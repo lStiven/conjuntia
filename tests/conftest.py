@@ -1,0 +1,151 @@
+"""Database fixtures for integration tests. Unit tests never touch them.
+
+The first integration test of a run recreates `<POSTGRES_DB>_test` and applies
+every migration to it, so the migrations themselves are tested on each run and
+the development data is never touched. After each test every table is emptied:
+concurrency tests use several connections, so a rolled-back transaction per
+test would not isolate them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import argon2
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import URL, Connection, Engine, create_engine, text
+from sqlalchemy.orm import Session, sessionmaker
+
+from mi_conjunto.database import METADATA, create_db_engine, make_session_factory
+from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
+from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
+from mi_conjunto.identity.adapters.postgres import (
+    PostgresAccountRepository,
+    PostgresPlatformAdministrators,
+)
+from mi_conjunto.identity.adapters.web import IdentityServices
+from mi_conjunto.identity.application.authenticate import GrantPlatformAdministrator
+from mi_conjunto.identity.application.open_account import OpenAccount, OpenAccountCommand
+from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.main import create_app
+from mi_conjunto.settings import DatabaseSettings
+from mi_conjunto.shared.api import ManualClock
+
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+def _alembic_config(connection: Connection) -> Config:
+    config = Config(ALEMBIC_INI)
+    config.attributes["connection"] = connection
+    config.attributes["configure_logger"] = False
+    return config
+
+
+@pytest.fixture(scope="session")
+def alembic_config() -> Callable[[Connection], Config]:
+    """Alembic configuration bound to a connection: `alembic_config(connection)`."""
+    return _alembic_config
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> URL:
+    base = DatabaseSettings().sqlalchemy_url()
+    name = f"{base.database}_test"
+    admin = create_engine(base, isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as connection:
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+    finally:
+        admin.dispose()
+    return base.set(database=name)
+
+
+@pytest.fixture(scope="session")
+def engine(test_database_url: URL) -> Iterator[Engine]:
+    engine = create_db_engine(test_database_url)
+    with engine.begin() as connection:
+        command.upgrade(_alembic_config(connection), "head")
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
+    yield make_session_factory(engine)
+    tables = ", ".join(
+        f'"{table.schema}"."{table.name}"'
+        for metadata in METADATA
+        for table in metadata.tables.values()
+    )
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {tables} CASCADE"))
+
+
+# --- HTTP ------------------------------------------------------------------------------
+# The app is built as in production, but its state points at the test database, a
+# manual clock and an argon2 cheap enough to hash in milliseconds. The TestClient is
+# not entered as a context manager, so the real lifespan (and its settings) never runs.
+
+CHEAP_ARGON2 = argon2.PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+TEST_JWT_SECRET = "test-only-secret-that-is-long-enough-for-hs256"
+PASSWORD = "correct horse battery staple"
+START = datetime(2026, 3, 1, 15, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock() -> ManualClock:
+    return ManualClock(START)
+
+
+@pytest.fixture
+def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestClient:
+    app = create_app()
+    app.state.session_factory = session_factory
+    app.state.clock = clock
+    app.state.identity = IdentityServices(
+        hasher=Argon2PasswordHasher(CHEAP_ARGON2), tokens=JwtAccessTokens(TEST_JWT_SECRET)
+    )
+    return TestClient(app)
+
+
+@pytest.fixture
+def open_account(
+    session_factory: sessionmaker[Session], clock: ManualClock
+) -> Callable[..., AccountId]:
+    """Opens an account straight through the use cases: `open_account(administrator=True)`."""
+
+    def open_(
+        email: str = "ana@example.com",
+        password: str = PASSWORD,
+        *,
+        administrator: bool = False,
+    ) -> AccountId:
+        with session_factory.begin() as session:
+            accounts = PostgresAccountRepository(session)
+            account = OpenAccount(accounts, Argon2PasswordHasher(CHEAP_ARGON2), clock)(
+                OpenAccountCommand(email=email, full_name="Ana Gómez", password=password)
+            )
+            if administrator:
+                administrators = PostgresPlatformAdministrators(session)
+                GrantPlatformAdministrator(accounts, administrators, clock)(account.id)
+        return account.id
+
+    return open_
+
+
+@pytest.fixture
+def auth_headers(client: TestClient) -> Callable[..., dict[str, str]]:
+    """Logs in through the API and returns the Authorization header to send."""
+
+    def login(email: str = "ana@example.com", password: str = PASSWORD) -> dict[str, str]:
+        response = client.post("/identity/token", json={"email": email, "password": password})
+        assert response.status_code == 200, response.text
+        return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+    return login

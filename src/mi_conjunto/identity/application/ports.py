@@ -1,0 +1,57 @@
+"""Ports of identity: what its use cases need from the outside world."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Protocol
+
+from mi_conjunto.identity.domain.access_token import AccessToken
+from mi_conjunto.identity.domain.account import Account, AccountId, Email
+from mi_conjunto.identity.domain.login_policy import RecentFailures
+
+
+class AccountRepository(Protocol):
+    def add(self, account: Account) -> bool:
+        """Saves the account unless its email is taken; False then, decided by the database."""
+        ...
+
+    def get(self, account_id: AccountId) -> Account | None: ...
+
+    def get_by_email(self, email: Email) -> Account | None: ...
+
+    def update_password_hash(self, account_id: AccountId, password_hash: str) -> None: ...
+
+
+class PasswordHasher(Protocol):
+    def hash(self, password: str) -> str: ...
+
+    def verify(self, password_hash: str | None, password: str) -> bool:
+        """With no hash (unknown email) it still does the work of a real check and says
+        False, so the response time does not reveal which emails have an account."""
+        ...
+
+    def needs_rehash(self, password_hash: str) -> bool:
+        """True when the hash was made with weaker parameters than the current ones."""
+        ...
+
+
+class AccessTokens(Protocol):
+    def issue(self, account_id: AccountId, now: datetime) -> AccessToken: ...
+
+    def read(self, token: str, now: datetime) -> AccountId:
+        """The account the token names. Raises InvalidToken."""
+        ...
+
+
+class LoginAttempts(Protocol):
+    def recent_failures(self, email: Email, ip: str, since: datetime) -> RecentFailures: ...
+
+    def record_failure(self, email: Email, ip: str, at: datetime) -> None: ...
+
+
+class PlatformAdministrators(Protocol):
+    def grant(self, account_id: AccountId, at: datetime) -> bool:
+        """Opens a grant unless one is already open; False then."""
+        ...
+
+    def is_active(self, account_id: AccountId, at: datetime) -> bool: ...

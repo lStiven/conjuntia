@@ -1,0 +1,3 @@
+#!/usr/bin/env sh
+# Blocks the push if `just check` fails. Enabled by `just setup`.
+exec just check

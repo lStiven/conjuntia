@@ -1,0 +1,82 @@
+"""Tables of identity, in the `identity` schema. Rows, not the domain."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Final
+from uuid import UUID
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    MetaData,
+    String,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+from mi_conjunto.identity.domain.account import EMAIL_MAX_LENGTH, FULL_NAME_MAX_LENGTH
+from mi_conjunto.shared.api import NAMING_CONVENTION
+
+SCHEMA: Final = "identity"
+IP_MAX_LENGTH: Final = 45  # an IPv6 address in text form
+
+metadata = MetaData(schema=SCHEMA, naming_convention=NAMING_CONVENTION)
+
+
+class Base(DeclarativeBase):
+    metadata = metadata
+
+
+class AccountRow(Base):
+    __tablename__ = "account"
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("full_name = btrim(full_name) AND full_name <> ''", name="name_not_blank"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH), unique=True)
+    full_name: Mapped[str] = mapped_column(String(FULL_NAME_MAX_LENGTH))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PlatformAdministratorRow(Base):
+    """A grant with a validity period: revoking it closes valid_until, it is never deleted."""
+
+    __tablename__ = "platform_administrator"
+    __table_args__ = (
+        CheckConstraint("valid_until IS NULL OR valid_until > valid_from", name="valid_period"),
+        Index(
+            "uq_platform_administrator_open_grant",
+            "account_id",
+            unique=True,
+            postgresql_where=text("valid_until IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    account_id: Mapped[UUID] = mapped_column(ForeignKey(AccountRow.id))
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class LoginAttemptRow(Base):
+    """Failed logins only. The email is stored even when no account has it."""
+
+    __tablename__ = "login_attempt"
+    __table_args__ = (
+        Index("ix_login_attempt_email_attempted_at", "email", "attempted_at"),
+        Index("ix_login_attempt_ip_attempted_at", "ip", "attempted_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
+    ip: Mapped[str] = mapped_column(String(IP_MAX_LENGTH))
+    attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

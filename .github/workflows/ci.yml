@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Integration tests need Postgres. This database lives only during the job, so its
+    # password is not a secret.
+    env:
+      POSTGRES_USER: mi_conjunto
+      POSTGRES_PASSWORD: ci-throwaway
+      POSTGRES_DB: mi_conjunto
+      POSTGRES_HOST: localhost
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: mi_conjunto
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: mi_conjunto
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mi_conjunto -d mi_conjunto"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: extractions/setup-just@v3
+      - run: uv sync --locked
+      - run: just check

@@ -1,0 +1,78 @@
+{
+    "name": "Mi Conjunto - Development",
+    "dockerComposeFile": [
+        "../compose.yaml",
+        "compose.yaml"
+    ],
+    "service": "dev",
+    "runServices": [
+        "dev",
+        "postgres",
+        "dynamodb"
+    ],
+    "shutdownAction": "stopCompose",
+    "remoteUser": "vscode",
+    "updateRemoteUserUID": true,
+    "workspaceFolder": "/workspaces/mi-conjunto",
+    "containerEnv": {
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONUNBUFFERED": "1",
+        "UV_PYTHON_DOWNLOADS": "never",
+        "UV_LINK_MODE": "copy",
+        "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv"
+    },
+    "forwardPorts": [
+        8000
+    ],
+    "portsAttributes": {
+        "8000": {
+            "label": "FastAPI",
+            "onAutoForward": "notify"
+        }
+    },
+    // Runs on the host: compose.yaml refuses to start without a .env file.
+    "initializeCommand": [
+        "sh",
+        "-c",
+        "[ -f .env ] || cp .env.example .env"
+    ],
+    // uv sync --locked + enable the pre-push hook.
+    "postCreateCommand": "just setup",
+    "waitFor": "postCreateCommand",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-python.python",
+                "ms-python.vscode-pylance",
+                "ms-python.debugpy",
+                "charliermarsh.ruff",
+                "redhat.vscode-yaml",
+                "tamasfe.even-better-toml",
+                "EditorConfig.EditorConfig",
+                "nefrob.vscode-just-syntax"
+            ],
+            "settings": {
+                "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
+                "python.testing.pytestEnabled": true,
+                "python.testing.unittestEnabled": false,
+                "python.analysis.typeCheckingMode": "standard",
+                "python.analysis.diagnosticSeverityOverrides": {
+                    "reportDeprecated": "error"
+                },
+                "ruff.path": [
+                    "/home/vscode/.venv/bin/ruff"
+                ],
+                "ruff.configurationPreference": "filesystemFirst",
+                "terminal.integrated.defaultProfile.linux": "bash",
+                "[python]": {
+                    "editor.defaultFormatter": "charliermarsh.ruff",
+                    "editor.formatOnSave": true,
+                    "editor.codeActionsOnSave": {
+                        "source.fixAll.ruff": "always",
+                        "source.organizeImports.ruff": "always"
+                    }
+                }
+            }
+        }
+    }
+}

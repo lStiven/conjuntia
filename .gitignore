@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+*.egg-info/
+
+# Tooling
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Secrets and local configuration: the repository is public
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Personal Claude Code configuration: local permissions and MCP servers bound to this machine
+.claude/settings.local.json
+.mcp.json

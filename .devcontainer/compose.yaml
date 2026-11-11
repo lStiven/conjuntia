@@ -1,0 +1,15 @@
+# Dev container service, layered on top of the root compose.yaml.
+# Compose resolves every relative path against the first file's directory (the repository root).
+services:
+  dev:
+    build:
+      context: .devcontainer
+      dockerfile: Dockerfile
+    volumes:
+      - .:/workspaces/mi-conjunto:cached
+    command: sleep infinity
+    depends_on:
+      postgres:
+        condition: service_healthy
+      dynamodb:
+        condition: service_started

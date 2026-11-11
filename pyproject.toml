@@ -1,0 +1,60 @@
+[project]
+name = "mi-conjunto"
+version = "0.1.0"
+description = "Backend for the day-to-day running of residential communities in Colombia"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "email-validator>=2.3.0",
+    "fastapi",
+    "psycopg[binary]>=3.3.8",
+    "pydantic>=2",
+    "pydantic-settings>=2.16.2",
+    "pyjwt>=2.15.1",
+    "sqlalchemy>=2.1.8",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.16.0",
+    "mypy",
+    "pip-audit",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/F: basic errors · I: import order · UP: modern syntax · B: common bugs
+# SIM: simplifications · DTZ: naive datetimes · RUF: ruff's own rules
+select = ["E", "F", "I", "UP", "B", "SIM", "DTZ", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+plugins = ["pydantic.mypy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--import-mode=importlib", "--strict-markers"]
+filterwarnings = [
+    "error::DeprecationWarning",
+    # Starlette's deprecations are UserWarning subclasses, so the line above misses them.
+    "error::starlette.exceptions.StarletteDeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["src/mi_conjunto"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = ["if TYPE_CHECKING:", "\\.\\.\\."]
