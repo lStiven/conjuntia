@@ -6,7 +6,7 @@ identity's hasher and token service) is built at start-up, in the lifespan, and
 kept in `app.state`: creating the app connects to nothing and reads no secret.
 """
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -52,7 +52,7 @@ def health() -> Health:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     auth = AuthSettings()
     engine = create_db_engine()
     app.state.session_factory = make_session_factory(engine)

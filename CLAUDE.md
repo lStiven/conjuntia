@@ -146,6 +146,7 @@ just check               lint + types + coverage + audit
 - The author uses this project to practise and prepare for interviews. Explain the why of every non-trivial change, in Spanish, in the conversation. What is written to the repository is in English.
 - Do not change a decision from the project document without asking. If a task contradicts one, stop and say so.
 - Small, focused changes. Do not add dependencies without proposing them first.
+- `ROADMAP.md` is the build order: what is done, where we are and what comes next. Read it before starting a feature; tick its items and update "Where we are" when work lands; record taken decisions in the module's `CLAUDE.md` and remove them from its open decisions.
 - Domain names in English, following the glossary above (`unit`, `owner`, `assembly`, `vote`).
 - When a task is done, run `just check` and report the real result, failures included.
 - Claude Code hooks (`.claude/settings.json`, scripts in `.claude/hooks/`) run ruff on every Python edit and, when Claude stops, mypy and the changed modules' tests with coverage. Do not repeat those by hand mid-task; fix what they report. Skills in `.claude/skills/`: `new-feature`, `concurrency-test`.

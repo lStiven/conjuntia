@@ -11,15 +11,17 @@ work. This skill is about what to build and in which order.
 
 ## 1. Before writing code
 
-1. Read `src/mi_conjunto/<module>/CLAUDE.md`. It overrides the root `CLAUDE.md`; if they
+1. Find the item in `ROADMAP.md`. If its milestone's dependencies are not done, or one of
+   its open decisions is still open, say so before writing code.
+2. Read `src/mi_conjunto/<module>/CLAUDE.md`. It overrides the root `CLAUDE.md`; if they
    conflict, say so.
-2. Find the rule you are implementing there. If the task contradicts a decision from the
+3. Find the rule you are implementing there. If the task contradicts a decision from the
    project document, stop and ask.
-3. Decide how the module talks to others:
+4. Decide how the module talks to others:
    - needs an answer to decide → call the other module's `api.py`;
    - something happened and others react → internal event from `shared`;
    - the reaction must be consistent now → same transaction; it can wait → the queue.
-4. Check that `LEVELS` in `tests/test_architecture.py` allows the dependency. Never move
+5. Check that `LEVELS` in `tests/test_architecture.py` allows the dependency. Never move
    a module between levels to make an import fit without asking.
 
 ## 2. Order of work, inside out
@@ -61,4 +63,5 @@ skill.
 
 1. Per-module coverage must stay at 90 % or above; the Stop hook warns when it drops.
 2. Run `just check` once at the end and report the real result, failures included.
-3. Explain the why of each non-trivial decision to the user, in Spanish.
+3. Tick the items in `ROADMAP.md` and update its "Where we are" table.
+4. Explain the why of each non-trivial decision to the user, in Spanish.

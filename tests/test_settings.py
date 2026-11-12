@@ -89,6 +89,12 @@ def test_settings_cannot_change_once_loaded() -> None:
         settings.postgres_host = "elsewhere"  # type: ignore[misc]  # proving it is frozen
 
 
+def test_auth_settings_refuse_to_load_without_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(ValidationError, match="JWT_SECRET needs at least 32 characters"):
+        AuthSettings(_env_file=None)
+
+
 def test_auth_settings_need_a_long_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET", "short")
     with pytest.raises(ValidationError, match="at least 32 characters"):

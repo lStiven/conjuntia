@@ -73,7 +73,7 @@ class AuthSettings(BaseSettings):
 
     model_config = COMMON
 
-    jwt_secret: SecretStr
+    jwt_secret: SecretStr = SecretStr("")
 
     @model_validator(mode="after")
     def _secret_is_long_enough(self) -> Self:

@@ -3,6 +3,10 @@
 Runs `ruff check --fix` (imports included) and `ruff format` on that file only. If
 ruff still finds something it cannot fix, it exits with code 2 so Claude gets the
 errors at once and fixes them before going on. Silent when everything is clean.
+
+Unused imports (F401) are neither removed nor reported here: in the middle of a
+change an import is often added one edit before the code that uses it. The Stop
+hook removes the ones still unused when Claude finishes.
 """
 
 from __future__ import annotations
@@ -29,9 +33,9 @@ def main() -> int:
     if path.suffix != ".py" or not path.is_file() or not path.resolve().is_relative_to(ROOT):
         return 0
 
-    ruff("check", "--fix", "--quiet", str(path))
+    ruff("check", "--fix", "--unfixable", "F401", "--quiet", str(path))
     ruff("format", "--quiet", str(path))
-    remaining = ruff("check", "--output-format=concise", str(path))
+    remaining = ruff("check", "--output-format=concise", "--ignore", "F401", str(path))
     if remaining.returncode == 0:
         return 0
 
