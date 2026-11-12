@@ -48,7 +48,6 @@ def _alembic_config(connection: Connection) -> Config:
 
 @pytest.fixture(scope="session")
 def alembic_config() -> Callable[[Connection], Config]:
-    """Alembic configuration bound to a connection: `alembic_config(connection)`."""
     return _alembic_config
 
 
@@ -87,11 +86,6 @@ def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
 
-# --- HTTP ------------------------------------------------------------------------------
-# The app is built as in production, but its state points at the test database, a
-# manual clock and an argon2 cheap enough to hash in milliseconds. The TestClient is
-# not entered as a context manager, so the real lifespan (and its settings) never runs.
-
 CHEAP_ARGON2 = argon2.PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 TEST_JWT_SECRET = "test-only-secret-that-is-long-enough-for-hs256"
 PASSWORD = "correct horse battery staple"
@@ -111,6 +105,7 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
     app.state.identity = IdentityServices(
         hasher=Argon2PasswordHasher(CHEAP_ARGON2), tokens=JwtAccessTokens(TEST_JWT_SECRET)
     )
+    # Not entered as a context manager: the real lifespan and its settings never run.
     return TestClient(app)
 
 
@@ -118,7 +113,6 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
 def open_account(
     session_factory: sessionmaker[Session], clock: ManualClock
 ) -> Callable[..., AccountId]:
-    """Opens an account straight through the use cases: `open_account(administrator=True)`."""
 
     def open_(
         email: str = "ana@example.com",
@@ -141,7 +135,6 @@ def open_account(
 
 @pytest.fixture
 def auth_headers(client: TestClient) -> Callable[..., dict[str, str]]:
-    """Logs in through the API and returns the Authorization header to send."""
 
     def login(email: str = "ana@example.com", password: str = PASSWORD) -> dict[str, str]:
         response = client.post("/identity/token", json={"email": email, "password": password})

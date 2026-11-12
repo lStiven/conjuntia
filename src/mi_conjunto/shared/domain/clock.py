@@ -7,6 +7,6 @@ from typing import Protocol
 
 
 class Clock(Protocol):
-    def now(self) -> datetime:
-        """The current instant, timezone-aware and in UTC."""
-        ...
+    """`now()` is always timezone-aware and in UTC."""
+
+    def now(self) -> datetime: ...

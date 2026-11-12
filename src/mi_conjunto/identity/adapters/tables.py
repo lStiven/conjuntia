@@ -23,7 +23,7 @@ from mi_conjunto.identity.domain.account import EMAIL_MAX_LENGTH, FULL_NAME_MAX_
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
 SCHEMA: Final = "identity"
-IP_MAX_LENGTH: Final = 45  # an IPv6 address in text form
+IP_MAX_LENGTH: Final = 45
 
 metadata = MetaData(schema=SCHEMA, naming_convention=NAMING_CONVENTION)
 

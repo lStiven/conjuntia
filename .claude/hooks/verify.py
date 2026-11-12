@@ -33,8 +33,7 @@ ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().par
 PACKAGE = ROOT / "src" / "mi_conjunto"
 WATCHED_DIRS = ("src", "tests", "migrations", "scripts", ".claude/hooks")
 WATCHED_FILES = ("pyproject.toml", "uv.lock", "alembic.ini")
-# A change in one of these can break any module, so every test runs. So does a change
-# in the composition root (src/mi_conjunto/*.py), shared and the migrations.
+# A change here can break any module, so every test runs (see is_broad for the rest).
 BROAD_FILES = frozenset({"pyproject.toml", "uv.lock", "alembic.ini"})
 STATE_DIR = Path(tempfile.gettempdir()) / "mi-conjunto-claude-hooks"
 UV = ("uv", "run", "--no-sync", "--quiet")
@@ -43,9 +42,6 @@ NO_TESTS_COLLECTED = 5
 MAX_BLOCKS = 3
 TAIL_LINES = 60
 STEP_TIMEOUT = 300
-
-
-# --- state -----------------------------------------------------------------------------
 
 
 def state_file(event: dict[str, Any]) -> Path:
@@ -75,9 +71,6 @@ def fingerprint() -> dict[str, str]:
         for path in paths
         if path.is_file() and "__pycache__" not in path.parts
     }
-
-
-# --- what to check ---------------------------------------------------------------------
 
 
 def coverage_threshold() -> int:
@@ -205,9 +198,6 @@ def verify(changed: Iterable[str]) -> tuple[list[str], list[str], list[str]]:
         ran.append("coverage")
 
     return failures, warnings, ran
-
-
-# --- entry points ----------------------------------------------------------------------
 
 
 def start(event: dict[str, Any]) -> int:

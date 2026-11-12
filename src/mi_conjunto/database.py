@@ -15,8 +15,6 @@ from mi_conjunto.communities.adapters.tables import metadata as communities
 from mi_conjunto.identity.adapters.tables import metadata as identity
 from mi_conjunto.settings import DatabaseSettings
 
-# One MetaData per module, each in its own Postgres schema. Add a module here when
-# it gets its first table.
 METADATA: Final[tuple[MetaData, ...]] = (identity, communities)
 
 

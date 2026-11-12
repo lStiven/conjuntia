@@ -53,7 +53,7 @@ def health() -> Health:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    auth = AuthSettings()  # fails at start-up, not on the first login, if the secret is missing
+    auth = AuthSettings()
     engine = create_db_engine()
     app.state.session_factory = make_session_factory(engine)
     app.state.clock = SystemClock()

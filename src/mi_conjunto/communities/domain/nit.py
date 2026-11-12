@@ -8,7 +8,7 @@ from typing import Final
 
 from mi_conjunto.shared.api import DomainError
 
-# DIAN weights, applied from the rightmost digit of the number.
+# Official DIAN weights.
 _WEIGHTS: Final = (3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71)
 _FORMAT: Final = re.compile(r"(?P<number>\d{5,15})-(?P<check_digit>\d)")
 
@@ -18,7 +18,6 @@ class InvalidNit(DomainError):
 
 
 def check_digit(number: str) -> int:
-    """The DIAN check digit (dígito de verificación) of a NIT number."""
     remainder = sum(int(d) * w for d, w in zip(reversed(number), _WEIGHTS, strict=False)) % 11
     return remainder if remainder < 2 else 11 - remainder
 
@@ -36,7 +35,6 @@ class Nit:
 
     @classmethod
     def parse(cls, raw: str) -> Nit:
-        """Accepts the usual spellings: '900123456-7', '900.123.456-7', ' 900 123 456 - 7 '."""
         cleaned = re.sub(r"[\s.]", "", raw)
         match = _FORMAT.fullmatch(cleaned)
         if match is None:

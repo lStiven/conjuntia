@@ -71,7 +71,6 @@ def test_the_environment_wins_over_the_env_file(
     )
     monkeypatch.setenv("POSTGRES_USER", "from_env")
     url = DatabaseSettings(_env_file=env_file).sqlalchemy_url()
-    # Empty values fall back to the default; values that are not ours are ignored.
     assert (url.username, url.password, url.host) == ("from_env", "secret", "postgres")
 
 

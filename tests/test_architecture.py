@@ -32,7 +32,6 @@ MODULES = sorted(LEVEL)
 INFRASTRUCTURE = frozenset(
     {"alembic", "boto3", "botocore", "fastapi", "httpx", "psycopg", "sqlalchemy", "starlette"}
 )
-# Inside a module the layers also point inwards.
 FORBIDDEN_LAYERS = {
     "domain": ("application", "adapters", "routes"),
     "application": ("adapters", "routes"),
@@ -42,7 +41,6 @@ PARTS = ("CLAUDE.md", "__init__.py", "api.py", "domain", "application", "adapter
 
 
 def _imports(file: Path, tree: ast.AST) -> Iterator[str]:
-    """Full names of everything a file imports, with relative imports resolved."""
     package = file.relative_to(PACKAGE.parent).with_suffix("").parts[:-1]
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):

@@ -32,7 +32,6 @@ class PostgresCommunityRepository:
             .on_conflict_do_nothing(index_elements=[CommunityRow.nit])
             .returning(CommunityRow.id)
         )
-        # No row back means the NIT was taken: Postgres resolved the race, not Python.
         return self._session.execute(statement).scalar_one_or_none() is not None
 
     def get(self, community_id: CommunityId) -> Community | None:

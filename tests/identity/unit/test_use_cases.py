@@ -37,9 +37,6 @@ PASSWORD = "correct horse battery staple"
 IP = "203.0.113.7"
 
 
-# --- fakes -----------------------------------------------------------------------------
-
-
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_id: dict[AccountId, Account] = {}
@@ -155,9 +152,6 @@ def login(
     return Login(accounts, hasher, FakeTokens(), attempts, clock)
 
 
-# --- OpenAccount -----------------------------------------------------------------------
-
-
 def test_open_account_hashes_the_password(ana: Account) -> None:
     assert ana.password_hash == f"v2:{PASSWORD}"
     assert str(ana.email) == "ana@example.com"
@@ -180,9 +174,6 @@ def test_a_weak_password_opens_nothing(
             OpenAccountCommand(email="ana@example.com", full_name="Ana", password="123")
         )
     assert accounts.by_id == {}
-
-
-# --- Login -----------------------------------------------------------------------------
 
 
 def test_login_with_the_right_password_gives_a_token(ana: Account, login: Login) -> None:
@@ -245,9 +236,6 @@ def test_an_old_hash_is_upgraded_on_login(
     accounts.update_password_hash(ana.id, f"v1:{PASSWORD}")
     login("ana@example.com", PASSWORD, IP)
     assert accounts.by_id[ana.id].password_hash == f"v2:{PASSWORD}"
-
-
-# --- Authenticate and platform administrators ------------------------------------------
 
 
 def test_authenticate_returns_the_account(

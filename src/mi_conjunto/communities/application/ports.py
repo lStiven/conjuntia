@@ -9,11 +9,7 @@ from mi_conjunto.communities.domain.community import Community, CommunityId
 
 class CommunityRepository(Protocol):
     def add(self, community: Community) -> bool:
-        """Saves the community unless its NIT is already registered.
-
-        Returns False, without raising, when the NIT exists: the database decides
-        atomically, so two simultaneous registrations cannot both succeed.
-        """
+        """False when the NIT is already registered; the database decides atomically."""
         ...
 
     def get(self, community_id: CommunityId) -> Community | None: ...

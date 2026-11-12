@@ -37,9 +37,6 @@ def account(email: str = "ana@example.com") -> Account:
     )
 
 
-# --- argon2 ----------------------------------------------------------------------------
-
-
 def test_argon2_verifies_only_the_right_password() -> None:
     hasher = Argon2PasswordHasher(CHEAP)
     password_hash = hasher.hash("correct horse battery staple")
@@ -60,9 +57,6 @@ def test_argon2_asks_to_rehash_weaker_hashes() -> None:
     weak = Argon2PasswordHasher(CHEAP).hash("correct horse battery staple")
     assert Argon2PasswordHasher().needs_rehash(weak)
     assert not Argon2PasswordHasher(CHEAP).needs_rehash(weak)
-
-
-# --- JWT -------------------------------------------------------------------------------
 
 
 def test_a_token_names_its_account_for_15_minutes() -> None:
@@ -103,9 +97,6 @@ def test_hs256_is_the_only_algorithm() -> None:
     assert ALGORITHM == "HS256"
 
 
-# --- Postgres --------------------------------------------------------------------------
-
-
 def test_accounts_round_trip_and_emails_are_unique(
     session_factory: sessionmaker[Session],
 ) -> None:
@@ -113,7 +104,8 @@ def test_accounts_round_trip_and_emails_are_unique(
     with session_factory.begin() as session:
         accounts = PostgresAccountRepository(session)
         assert accounts.add(ana)
-        assert not accounts.add(account())  # same email, another id
+        same_email_other_id = account()
+        assert not accounts.add(same_email_other_id)
 
     with session_factory.begin() as session:
         accounts = PostgresAccountRepository(session)
@@ -135,7 +127,8 @@ def test_login_failures_are_counted_per_email_and_per_ip_inside_the_window(
     ana, bob = Email.parse("ana@example.com"), Email.parse("bob@example.com")
     with session_factory.begin() as session:
         attempts = PostgresLoginAttempts(session)
-        attempts.record_failure(ana, "10.0.0.1", NOW - timedelta(hours=1))  # outside the window
+        before_the_window = NOW - timedelta(hours=1)
+        attempts.record_failure(ana, "10.0.0.1", before_the_window)
         attempts.record_failure(ana, "10.0.0.1", NOW)
         attempts.record_failure(ana, "10.0.0.2", NOW)
         attempts.record_failure(bob, "10.0.0.1", NOW)
@@ -156,7 +149,7 @@ def test_platform_administrator_grants_have_a_validity_period(
         administrators = PostgresPlatformAdministrators(session)
         assert not administrators.is_active(ana.id, NOW)
         assert administrators.grant(ana.id, NOW)
-        assert not administrators.grant(ana.id, NOW)  # one open grant at a time
+        assert not administrators.grant(ana.id, NOW)
         assert administrators.is_active(ana.id, NOW)
         assert not administrators.is_active(ana.id, NOW - timedelta(seconds=1))
 

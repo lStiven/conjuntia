@@ -22,7 +22,6 @@ class InvalidCommunity(DomainError):
 
 
 def normalize_text(value: str) -> str:
-    """Trims and collapses inner whitespace, so 'Torres  del Parque ' is 'Torres del Parque'."""
     return " ".join(value.split())
 
 
@@ -62,7 +61,6 @@ class Community:
         address: str,
         now: datetime,
     ) -> Community:
-        """A new community, with its text normalized. `now` comes from the Clock port."""
         return cls(
             id=id,
             name=normalize_text(name),

@@ -12,7 +12,7 @@ from mi_conjunto.identity.domain.login_policy import RecentFailures
 
 class AccountRepository(Protocol):
     def add(self, account: Account) -> bool:
-        """Saves the account unless its email is taken; False then, decided by the database."""
+        """False when the email is taken; the database decides atomically."""
         ...
 
     def get(self, account_id: AccountId) -> Account | None: ...
@@ -30,16 +30,14 @@ class PasswordHasher(Protocol):
         False, so the response time does not reveal which emails have an account."""
         ...
 
-    def needs_rehash(self, password_hash: str) -> bool:
-        """True when the hash was made with weaker parameters than the current ones."""
-        ...
+    def needs_rehash(self, password_hash: str) -> bool: ...
 
 
 class AccessTokens(Protocol):
     def issue(self, account_id: AccountId, now: datetime) -> AccessToken: ...
 
     def read(self, token: str, now: datetime) -> AccountId:
-        """The account the token names. Raises InvalidToken."""
+        """Raises InvalidToken."""
         ...
 
 
@@ -51,7 +49,7 @@ class LoginAttempts(Protocol):
 
 class PlatformAdministrators(Protocol):
     def grant(self, account_id: AccountId, at: datetime) -> bool:
-        """Opens a grant unless one is already open; False then."""
+        """False when a grant is already open."""
         ...
 
     def is_active(self, account_id: AccountId, at: datetime) -> bool: ...

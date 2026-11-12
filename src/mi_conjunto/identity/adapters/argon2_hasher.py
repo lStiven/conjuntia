@@ -10,9 +10,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 class Argon2PasswordHasher:
     def __init__(self, hasher: argon2.PasswordHasher | None = None) -> None:
-        """Tests pass a cheaper `argon2.PasswordHasher`; production uses the defaults."""
         self._hasher = hasher or argon2.PasswordHasher()
-        # Compared against when the email has no account, so both paths cost the same.
         self._dummy_hash = self._hasher.hash(secrets.token_urlsafe(32))
 
     def hash(self, password: str) -> str:

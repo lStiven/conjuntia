@@ -109,6 +109,7 @@ Modules: `identity`, `communities`, `residents`, `account_status`, `gatehouse`, 
 
 - **Typing:** `mypy --strict` with no errors. Every function declares parameter and return types. No implicit `Any`. A `# type: ignore` only with the error code and the reason next to it.
 - **Formatting and imports:** `ruff format` and `ruff check` (includes import order). No per-file exceptions without a justification.
+- **Comments:** as few as possible. Write a comment or docstring only when it is strictly necessary (a why that the names and types cannot express) or to document a class. Never a comment that repeats what the code says. The reasoning behind a change goes in the conversation and the commit, not in the code.
 - **Coverage:** at least 90 % per module, measured module by module, not as a global average.
 - **Dependencies:** none deprecated or unmaintained. Versions pinned with a lock file. `pip-audit` with no known vulnerabilities.
 - **Deprecated APIs:** pytest runs with `-W error::DeprecationWarning`. Using something deprecated breaks the tests.

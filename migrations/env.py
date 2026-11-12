@@ -33,7 +33,6 @@ def _configure(connection: Connection) -> None:
 
 
 def run_offline() -> None:
-    """Writes the SQL instead of running it: `alembic upgrade head --sql`."""
     context.configure(
         url=DatabaseSettings().sqlalchemy_url().render_as_string(hide_password=False),
         target_metadata=target_metadata,

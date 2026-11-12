@@ -20,7 +20,6 @@ def test_downgrade_to_base_and_back_to_head(
 
 
 def test_models_and_migrations_agree(engine: Engine) -> None:
-    """A model changed without its migration would show up here as a difference."""
     with engine.connect() as connection:
         context = MigrationContext.configure(
             connection, opts={"include_schemas": True, "compare_type": True}

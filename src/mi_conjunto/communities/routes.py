@@ -45,7 +45,6 @@ def register_community(
     session: DbSession,
     clock: AppClock,
 ) -> CommunityResponse:
-    """Only the platform administrator creates a community (module rule)."""
     register = RegisterCommunity(PostgresCommunityRepository(session), clock)
     try:
         community = register(

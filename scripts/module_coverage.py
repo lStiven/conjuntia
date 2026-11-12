@@ -15,7 +15,7 @@ from pathlib import Path
 THRESHOLD = 90
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "mi_conjunto"
-NO_TESTS_COLLECTED = 5  # pytest exit code when it collects no tests
+NO_TESTS_COLLECTED = 5
 
 
 def modules() -> list[str]:

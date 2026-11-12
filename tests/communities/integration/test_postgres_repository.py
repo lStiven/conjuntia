@@ -68,7 +68,6 @@ def test_a_repeated_nit_is_not_saved(session_factory: sessionmaker[Session]) -> 
 def test_the_database_rejects_blank_text_on_its_own(
     session_factory: sessionmaker[Session],
 ) -> None:
-    """The check constraints hold even for a write that skips the domain."""
     with (
         pytest.raises(IntegrityError, match="ck_community_name_not_blank"),
         session_factory.begin() as session,
@@ -85,7 +84,6 @@ def test_the_database_rejects_blank_text_on_its_own(
 def test_same_nit_registered_at_once_by_two_instances(
     session_factory: sessionmaker[Session],
 ) -> None:
-    """Unique constraint + ON CONFLICT: one wins, the other gets a clear rejection."""
     competitors = 2
     start = Barrier(competitors)
 
