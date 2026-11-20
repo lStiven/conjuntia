@@ -1,17 +1,39 @@
-# Roadmap
+# Mi Conjunto — Roadmap
 
 The build order of Mi Conjunto: what is done, where we are and what comes next.
 
 A module is built after the modules it depends on (the levels in `tests/test_architecture.py`). The five top-level modules follow the order in which the product describes itself: gatehouse, assemblies, lottery, reservations, service requests. Rule numbers and stories (rule 1, H1…) are the project document's. If the document's phases disagree with this order, the document wins and this file is updated.
 
-Tick an item when it is merged with `just check` and CI green. When a decision is taken, record it in the module's `CLAUDE.md` and tick it here.
+## How to use this roadmap
 
-## Where we are (2026-11-12)
+- This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
+- Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
+- Work from the **next** milestone, M4, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
+- Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
+- Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
+
+## Definition of ready (before a feature)
+
+Before implementing a new milestone feature, confirm: actor and goal; main/alternate/error flows; roles and permissions; ownership of data; community isolation; allowed states and transitions; time/cutoff semantics; API contract; transaction and concurrency constraints; and concrete acceptance tests. Use existing rules when already approved.
+
+If any decision is absent or contradictory, list options and impacts for the author. **Do not fill business gaps by assumption.** A small independently specified change may proceed while the blocked part remains pending. New agents must observe the same gate.
+
+## Working method
+
+1. Identify the active milestone and its actual prerequisite state.
+2. Inspect the owning module's `CLAUDE.md` and the corresponding approved rules/stories in the project document.
+3. Resolve blocking decisions before implementation; record the approved outcome.
+4. Implement and test a small end-to-end feature slice, including security and concurrency where applicable.
+5. Run targeted checks during work and `just check` for the final gate; report genuine results.
+6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
+
+## Where we are (last documented: 2026-11-12)
 
 | Milestone | Status |
 | --- | --- |
 | M0 Repository foundation | Done |
-| M1 Persistence, configuration and wiring | Done, except the first CI run |
+| M1 Persistence, configuration and wiring | Done |
 | M2 identity: accounts and login | Done |
 | M3 communities: register a community | Done |
 | **M4 communities: units, coefficients and configuration** | **Next** |
@@ -27,7 +49,7 @@ Tick an item when it is merged with `just check` and CI green. When a decision i
 | M14 service_requests | Pending |
 | M15 Production readiness | Pending |
 
-Before starting M4: add the GitHub remote and push, so CI runs for the first time (it has never run, and its Postgres service is untested).
+CI ran for the first time on GitHub, green, Postgres service included.
 
 ## Open decisions
 
@@ -35,22 +57,59 @@ Each one needs the author before its milestone starts.
 
 | Milestone | Decision |
 | --- | --- |
-| M4 | How "every query is scoped to one community, even if the filter is forgotten" is enforced, for example Postgres row-level security keyed by a per-transaction setting. It applies to every table from M4 on. |
 | M5 | How the queue worker runs on a free tier where the instance may be asleep: a separate process, a scheduled call to an endpoint, or both. |
 | M6 | The email provider: the only paid service. |
+| M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
 | M12 | Where the notice of meeting that assemblies and lotteries share lives: `lottery` cannot import from `assemblies`. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. |
 
+### Cross-cutting questions to validate (not approved decisions)
+
+These are review items, **not changes to the accepted scope or milestone order**. Resolve them in the owning module/phase when relevant:
+
+- **Business rules vs configurable policies (M4, M8, M13):** distinguish product invariants, applicable legal requirements and per-community settings before hardcoding limits or eligibility.
+- **Tenant isolation (M4 onward):** strategy **approved** (PostgreSQL RLS with `FORCE`, separate owner and application roles, explicit repository filters as a second layer; see `communities/CLAUDE.md`). Still to be proven by tests as it lands: cross-community foreign-key/resource access, unscoped queries, denial responses and pool reuse. Cross-community reads are deferred to M8.
+- **Atomicity and external delivery (M5, M6, M10):** PostgreSQL-to-DynamoDB projection and email delivery require idempotency and recovery. Evaluate which 'exactly once' claims can be guaranteed by the application versus an external provider.
+- **Retention and audit (M10, M11):** reconcile immutable audit history with deletion/privacy requirements before choosing data lifecycle behavior.
+- **API contract/consumer readiness (each new module):** define permissions, response/errors, retry semantics and OpenAPI examples before integrating a UI. No frontend implementation is implied by this roadmap.
+- **Sync database / ASGI execution (next API additions):** follow the established synchronous route pattern; check blocking behavior if introducing `async def` endpoints.
+- **Dependency documentation (next dependency edit):** the original root instructions say `httpx2` for `TestClient`; verify the actual pinned package in `uv.lock` before correcting this reference.
+- **Voting eligibility and coefficient snapshots (M11):** validate legal and product-specific eligibility/cutoff rules. The coefficient-copying decision remains explicitly open above.
+
+When the author resolves any item, record the decision where it belongs; do not treat this review list as authorization to alter requirements.
+
 ## Definition of done (every milestone)
 
 - `just check` passes: lint, `mypy --strict`, per-module coverage of at least 90 %, `pip-audit`.
 - Every rule marked (C) has its concurrency test.
+- Relevant access-control, tenant-boundary, state-transition and failure/retry cases are covered with assertions, not coverage percentage alone.
+- Public endpoints changed by the milestone have documented request/response schemas, permissions and error contracts consistent with OpenAPI.
+- Confirmed functional assumptions are traceable to the project document or a recorded approved module decision.
 - Migrations are reversible and compatible with the previous version of the code; `tests/test_migrations.py` passes.
 - The module's `CLAUDE.md` describes its tables and decisions, and this file is ticked.
+- `README.md` tells the truth about the milestone: the module's status in "What it will do", its bullets in "What works today", its rows in "Each rule, held by the database", the "Roadmap" table, the milestone and test-count badges, and the figures in "Quality" with the date they were measured. Nothing planned is described as working.
 
-## M0 Repository foundation (done)
+## README.md synchronization
+
+`README.md` is the repository's public face, so it only changes when something lands. Beyond the end of every milestone, update it when any of these happens:
+
+| When… | Update in `README.md` |
+| --- | --- |
+| A milestone is done | Badges, "What it will do", "What works today", "Roadmap", "Quality" |
+| A rule marked (C) gets its concurrency test | Its row in "Each rule, held by the database" |
+| An endpoint is added, changed or removed | "What works today" |
+| A dependency or tool enters or leaves the stack | "Stack", the technology badges (two rows of three; DynamoDB gets one when M6 or M10 starts using it) and, if it applies, "Running it locally" |
+| A `just` recipe or a step of the local setup changes | "Running it locally" |
+| An open decision changes the architecture (row-level security, queue worker, hosting) | "Architecture" and its "Why it is built this way" |
+| A server to run the API is added | Replace the note in "Running it locally" with the command and the Swagger URL |
+
+## Milestone checklists
+
+The items below are the existing project commitments. New review questions above do not silently modify them.
+
+### M0 Repository foundation (done)
 
 - [x] Modular monolith: 11 modules, each with `api.py`, `domain/`, `application/`, `adapters/`, `routes.py` and its `CLAUDE.md`
 - [x] Architecture test: import levels, layers pointing inwards, no system time in the domain
@@ -58,7 +117,7 @@ Each one needs the author before its milestone starts.
 - [x] Dev container with Postgres 17 and DynamoDB Local; pre-push hook running `just check`; GitHub Actions workflow
 - [x] Claude Code: hooks (ruff on every edit, verification when Claude stops, guard) and skills (`new-feature`, `concurrency-test`)
 
-## M1 Persistence, configuration and wiring (done)
+### M1 Persistence, configuration and wiring (done)
 
 - [x] SQLAlchemy 2 (synchronous) with psycopg 3; one Postgres schema and one `MetaData` per module; constraint naming convention
 - [x] Alembic with reversible migrations; `just migrate`, `just migration`, `just downgrade`
@@ -66,9 +125,9 @@ Each one needs the author before its milestone starts.
 - [x] Test database recreated and migrated on every run; models and migrations checked against each other
 - [x] `shared`: `Clock` port (`SystemClock`, `ManualClock`), `DomainError`, `DbSession`, `AppClock`
 - [x] The app's lifespan builds sessions, clock and identity's services; one session per request
-- [ ] First CI run with its Postgres service
+- [x] First CI run with its Postgres service
 
-## M2 identity: accounts and login (done)
+### M2 identity: accounts and login (done)
 
 - [x] One account per person; unique email in lower case; argon2id; password policy
 - [x] `POST /identity/token`: HS256 JWT valid for 15 minutes; `GET /identity/me`
@@ -77,20 +136,23 @@ Each one needs the author before its milestone starts.
 - [x] Platform administrator with a validity period; `just create-admin`
 - [x] `identity.api`: `CurrentAccountId`, `PlatformAdministratorId`
 
-## M3 communities: register a community (done)
+### M3 communities: register a community (done)
 
 - [x] `Community` with `Nit` (DIAN check digit); unique NIT written with `INSERT ... ON CONFLICT`
 - [x] `POST /communities`, platform administrators only: 201, 409 or 422
 - [x] Concurrency test: the same NIT registered twice at once
 
-## M4 communities: units, coefficients and configuration (next)
+### M4 communities: units, coefficients and configuration (next)
 
 Needs: M3.
 
-- [ ] Decide how queries are scoped to one community (see Open decisions)
-- [ ] Unit (tower, number), unique within its community
+- [ ] M4.1 Database roles: owner/migration role and `NOSUPERUSER NOBYPASSRLS` application role; second database URL in settings, `.env.example`, compose and CI; the app engine and integration tests run as the application role, while Alembic and test DDL/`TRUNCATE` use the owner. Acceptance: a test proves the application role is neither superuser nor `BYPASSRLS` — _implemented in the working tree; awaiting merge and green CI before it is checked_
+- [ ] M4.2 Community context in `shared`: per-transaction setting (`set_config(..., true)`, never session-level) set by the route dependency after authentication, re-applied after a mid-request commit. Acceptance: no setting means no rows and no writes; a pool of size 1 with two consecutive transactions never leaks the previous community — _implemented in the working tree; awaiting merge and green CI before it is checked_
+- [ ] M4.3 RLS meta-test: fails if a table with `community_id` lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` (`pg_class`), so new tables cannot forget the policy — _implemented in the working tree; awaiting merge and green CI before it is checked_
+- [ ] M4.4 First table with `community_id` (unit) with its policy (`USING` and `WITH CHECK`), `UNIQUE (community_id, tower, number)` and reversible migration. Acceptance: an unfiltered query as community A returns nothing of B; an insert or update with another community's `community_id` is rejected — _implemented in the working tree; awaiting merge and green CI before it is checked_
+- [ ] Unit (tower, number), unique within its community — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal` must add up to exactly 100 %, otherwise nothing is created
-- [ ] Asking for a unit of another community answers 404, with no hint that it exists
+- [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
 - [ ] `communities.api`: the coefficients of a list of units
 - [ ] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
 - [ ] Per-community feature switches behind a port
@@ -98,10 +160,11 @@ Needs: M3.
 - [ ] Tests: a query without a filter returns no data from another community; a load that does not add up to 100 % leaves no unit
 - Until M8 brings community roles, these endpoints accept platform administrators only.
 
-## M5 shared: internal events and job queue
+### M5 shared: internal events and job queue
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
+- [ ] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4)
 - [ ] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
 - [ ] Job queue in a Postgres table, written in the same transaction as the fact
 - [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with Fibonacci backoff (1, 1, 2, 3, 5 minutes); then failed, with its error saved
@@ -109,7 +172,7 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 - [ ] (C) Two workers never take the same job and never wait on each other
 - [ ] Pagination helper for list endpoints
 
-## M6 notifications: port, email and delivery log
+### M6 notifications: port, email and delivery log
 
 Needs: M5. Sending to a whole community waits for M8.
 
@@ -122,7 +185,7 @@ Needs: M5. Sending to a whole community waits for M8.
 - [ ] (C) A notice to 3,000 people without exceeding the email per-second limit
 - [ ] (C) A job that fails 5 times stays failed and is not retried
 
-## M7 identity: invitations and sessions
+### M7 identity: invitations and sessions
 
 Needs: M5 and M6.
 
@@ -130,7 +193,7 @@ Needs: M5 and M6.
 - [ ] Refresh tokens, so a session outlives the 15-minute access token
 - [ ] Old `login_attempt` rows deleted through the queue
 
-## M8 residents: people, units, roles and permissions
+### M8 residents: people, units, roles and permissions
 
 Needs: M4, M5 and M7.
 
@@ -143,12 +206,13 @@ Needs: M4, M5 and M7.
 - [ ] Rule 3: a tenant's access ends with the lease, together with their household, passes and future reservations; the owner can extend the lease
 - [ ] Rule 6: revocations and expiries take effect in under 1 minute; shared permission cache, deleted after commit, falls back to the database, never grants by default
 - [ ] `OwnerRemoved` event
+- [ ] Decide the cross-community read mechanism (see Open decisions) before implementing it
 - [ ] Move M4's endpoints from platform administrators to community permissions
 - [ ] (C) A unit never ends up with 3 owners
 - [ ] (C) Fifth household member added by both owners at once: there are never 5
 - [ ] (C) Expired lease: tenant, household and passes stop working in under 1 minute
 
-## M9 account_status: outstanding items
+### M9 account_status: outstanding items
 
 Needs: M4 and M8.
 
@@ -158,7 +222,7 @@ Needs: M4 and M8.
 - [ ] `account_status.api`: which units of a list were in good standing at a given instant
 - [ ] Test: a unit that gets into good standing after an instant still shows outstanding items at that instant
 
-## M10 gatehouse
+### M10 gatehouse
 
 Needs: M6 and M8.
 
@@ -172,7 +236,7 @@ Needs: M6 and M8.
 - [ ] (C) The same QR scanned at 2 gates at once lets one person in, once
 - [ ] (C) A 1-day pass stops working the next day
 
-## M11 assemblies
+### M11 assemblies
 
 Needs: M6, M8 and M9.
 
@@ -187,7 +251,7 @@ Needs: M6, M8 and M9.
 - [ ] Minutes as a PDF generated through the queue
 - [ ] The (C) tests in the module's `CLAUDE.md`: triple vote, retried vote, stampede of 1,200 units, unit with outstanding items, rule changed mid-flight, closed question, quorum, proxy limit, interrupted notice
 
-## M12 lottery
+### M12 lottery
 
 Needs: M8, M9 and M11 (the shared notice of meeting).
 
@@ -198,7 +262,7 @@ Needs: M8, M9 and M11 (the shared notice of meeting).
 - [ ] (C) A unit in good standing 5 minutes after the cutoff does not take part
 - [ ] (C) Run twice: 1 valid run, and the same result when verified with the published data
 
-## M13 reservations
+### M13 reservations
 
 Needs: M8 and M9.
 
@@ -208,7 +272,7 @@ Needs: M8 and M9.
 - [ ] (C) 2 administrators approve different requests for the same slot at once: 1 approved
 - [ ] (C) Out of 10 requests for the same slot, 1 ends up approved
 
-## M14 service_requests
+### M14 service_requests
 
 Needs: M8.
 
@@ -216,9 +280,10 @@ Needs: M8.
 - [ ] History of every change with assignee and date, never edited
 - [ ] Visible only to its creator and to staff with the permission; 404 for anyone else
 
-## M15 Production readiness
+### M15 Production readiness
 
 - [ ] Hosting on free tiers (see Open decisions); secrets per environment
+- [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision)
 - [ ] Logs without tokens, passwords, identity documents or secret votes
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill

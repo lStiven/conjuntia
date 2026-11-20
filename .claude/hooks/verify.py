@@ -1,19 +1,8 @@
-"""Verify what Claude changed before it hands control back to the user.
+"""Incremental, read-only verification for Claude Code sessions.
 
-`start` (SessionStart) saves a fingerprint of every watched file and warns Claude
-if the environment is not set up. `stop` (Stop) compares the files against that
-fingerprint and, only for what changed, runs the checks the justfile declares:
-
-1. ruff on the changed files (what it can fix is fixed silently),
-2. `mypy --strict src` if anything under src/ or the dependencies changed,
-3. pytest with per-module coverage for the affected modules, plus the
-   architecture and app tests.
-
-A failure in 1-3 blocks the stop and hands Claude the tail of the output, up to
-MAX_BLOCKS times in a row. Coverage below the threshold is only reported to the
-user: it does not block, because a task can stop half-way to ask something.
-When everything passes, the fingerprint moves forward. With no changes, nothing
-runs. Changes made through Bash or by subagents are caught as well.
+SessionStart records the initial source fingerprint and checks environment readiness.
+Stop validates modified Python files and relevant tests, without rewriting source.
+A successful partial check never replaces the final `just check` requirement.
 """
 
 from __future__ import annotations
@@ -31,21 +20,48 @@ from typing import Any
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 PACKAGE = ROOT / "src" / "mi_conjunto"
-WATCHED_DIRS = ("src", "tests", "migrations", "scripts", ".claude/hooks")
-WATCHED_FILES = ("pyproject.toml", "uv.lock", "alembic.ini")
-# A change here can break any module, so every test runs (see is_broad for the rest).
-BROAD_FILES = frozenset({"pyproject.toml", "uv.lock", "alembic.ini"})
+
+WATCHED_DIRS = (
+    "src",
+    "tests",
+    "migrations",
+    "scripts",
+    ".claude/hooks",
+)
+
+WATCHED_FILES = (
+    "pyproject.toml",
+    "uv.lock",
+    "alembic.ini",
+)
+
+BROAD_FILES = frozenset(WATCHED_FILES)
+
 STATE_DIR = Path(tempfile.gettempdir()) / "mi-conjunto-claude-hooks"
+
 UV = ("uv", "run", "--no-sync", "--quiet")
-PYTEST = (*UV, "pytest", "-q", "--no-header", "--tb=short", "-W", "error::DeprecationWarning")
-NO_TESTS_COLLECTED = 5
+
+PYTEST = (
+    *UV,
+    "pytest",
+    "-q",
+    "--no-header",
+    "--tb=short",
+    "-W",
+    "error::DeprecationWarning",
+)
+
 MAX_BLOCKS = 3
-TAIL_LINES = 60
 STEP_TIMEOUT = 300
+TAIL_LINES = 60
 
 
 def state_file(event: dict[str, Any]) -> Path:
-    session = re.sub(r"[^A-Za-z0-9_-]", "_", str(event.get("session_id") or "default"))
+    session = re.sub(
+        r"[^A-Za-z0-9_-]",
+        "_",
+        str(event.get("session_id") or "default"),
+    )
     return STATE_DIR / f"{session}.json"
 
 
@@ -54,55 +70,77 @@ def load(path: Path) -> dict[str, Any] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
     return data if isinstance(data, dict) else None
 
 
-def save(path: Path, files: dict[str, str], blocks: int = 0) -> None:
+def save(
+    path: Path,
+    files: dict[str, str],
+    blocks: int = 0,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"files": files, "blocks": blocks}), encoding="utf-8")
+
+    temporary = path.with_suffix(".tmp")
+
+    temporary.write_text(
+        json.dumps(
+            {
+                "files": files,
+                "blocks": blocks,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    temporary.replace(path)
 
 
 def fingerprint() -> dict[str, str]:
     paths = [ROOT / name for name in WATCHED_FILES]
+
     for directory in WATCHED_DIRS:
         paths.extend((ROOT / directory).rglob("*.py"))
+
     return {
-        path.relative_to(ROOT).as_posix(): hashlib.sha1(path.read_bytes()).hexdigest()
+        path.relative_to(ROOT).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in paths
         if path.is_file() and "__pycache__" not in path.parts
     }
 
 
-def coverage_threshold() -> int:
-    """Read from scripts/module_coverage.py so there is a single source of truth."""
-    source = (ROOT / "scripts" / "module_coverage.py").read_text(encoding="utf-8")
-    match = re.search(r"^THRESHOLD = (\d+)", source, re.MULTILINE)
-    return int(match.group(1)) if match else 90
-
-
 def module_of(path: str) -> str | None:
     parts = path.split("/")
+
     if path.startswith("src/mi_conjunto/") and len(parts) > 3:
         name = parts[2]
+
     elif path.startswith("tests/") and len(parts) > 2:
         name = parts[1]
+
     else:
         return None
+
     return name if (PACKAGE / name / "__init__.py").is_file() else None
 
 
 def is_broad(path: str) -> bool:
     return (
         path in BROAD_FILES
-        or path.startswith(("src/mi_conjunto/shared/", "migrations/"))
-        or (path.startswith("src/mi_conjunto/") and path.count("/") == 2)  # composition root
-        or (path.startswith("tests/") and path.count("/") == 1)  # conftest, root tests
+        or path.startswith(
+            (
+                "src/mi_conjunto/shared/",
+                "migrations/",
+            )
+        )
+        or (path.startswith("src/mi_conjunto/") and path.count("/") == 2)
+        or (path.startswith("tests/") and path.count("/") == 1)
     )
 
 
 def run(command: Sequence[str]) -> tuple[int, str]:
     try:
-        done = subprocess.run(
+        completed = subprocess.run(
             command,
             cwd=ROOT,
             capture_output=True,
@@ -110,162 +148,390 @@ def run(command: Sequence[str]) -> tuple[int, str]:
             timeout=STEP_TIMEOUT,
             check=False,
         )
+
     except subprocess.TimeoutExpired:
-        return 1, f"Timed out after {STEP_TIMEOUT} s."
+        return 1, f"Timed out after {STEP_TIMEOUT} seconds."
+
     except OSError as error:
         return 1, str(error)
-    return done.returncode, (done.stdout + done.stderr).strip()
+
+    return (
+        completed.returncode,
+        (completed.stdout + completed.stderr).strip(),
+    )
 
 
-def failure(name: str, command: Sequence[str], output: str) -> str:
+def failure(
+    name: str,
+    command: Sequence[str],
+    output: str,
+) -> str:
     lines = output.splitlines()
-    shown = "\n".join(lines[-TAIL_LINES:])
-    cut = f"(last {TAIL_LINES} of {len(lines)} lines)\n" if len(lines) > TAIL_LINES else ""
-    return f"## {name} failed: `{' '.join(command)}`\n{cut}{shown}"
+
+    tail = "\n".join(lines[-TAIL_LINES:])
+
+    prefix = f"(last {TAIL_LINES} of {len(lines)} lines)\n" if len(lines) > TAIL_LINES else ""
+
+    return f"## {name} failed: `{' '.join(command)}`\n{prefix}{tail}"
 
 
-def verify(changed: Iterable[str]) -> tuple[list[str], list[str], list[str]]:
-    """Returns (failures, coverage warnings, names of the checks that ran)."""
-    changed = sorted(changed)
+def coverage_threshold() -> int:
+    source = (ROOT / "scripts" / "module_coverage.py").read_text(encoding="utf-8")
+
+    match = re.search(
+        r"^THRESHOLD\s*=\s*(\d+)",
+        source,
+        re.MULTILINE,
+    )
+
+    if match is None:
+        raise ValueError("Missing THRESHOLD in scripts/module_coverage.py")
+
+    return int(match.group(1))
+
+
+def verify(
+    changed: Iterable[str],
+) -> tuple[list[str], list[str], list[str]]:
+    """Return blocking failures, non-blocking coverage warnings, and checks run."""
+
+    paths = sorted(set(changed))
+
     failures: list[str] = []
     warnings: list[str] = []
-    ran: list[str] = []
+    checks: list[str] = []
 
-    python_files = [p for p in changed if p.endswith(".py") and (ROOT / p).is_file()]
+    python_files = [path for path in paths if path.endswith(".py") and (ROOT / path).is_file()]
+
+    # Ruff: validation only, never modify source during Stop.
     if python_files:
-        run((*UV, "ruff", "check", "--fix", "--quiet", *python_files))
-        run((*UV, "ruff", "format", "--quiet", *python_files))
         for name, command in (
-            ("ruff check", (*UV, "ruff", "check", "--output-format=concise", *python_files)),
-            ("ruff format", (*UV, "ruff", "format", "--check", *python_files)),
-        ):
-            code, output = run(command)
-            if code != 0:
-                failures.append(failure(name, command, output))
-        ran.append("ruff")
-
-    if any(p.startswith("src/") or p in BROAD_FILES for p in changed):
-        command = (*UV, "mypy", "--strict", "src")
-        code, output = run(command)
-        if code != 0:
-            failures.append(failure("mypy --strict", command, output))
-        ran.append("mypy")
-
-    if not any(
-        p.startswith(("src/", "tests/", "migrations/")) or p in BROAD_FILES for p in changed
-    ):
-        return failures, warnings, ran
-
-    broad = any(is_broad(p) for p in changed)
-    modules = sorted({m for p in changed if (m := module_of(p))})
-    if broad:
-        targets = ["tests"]
-    else:
-        targets = [f"tests/{m}" for m in modules if (ROOT / "tests" / m).is_dir()]
-        targets += ["tests/test_architecture.py", "tests/test_app.py"]
-
-    # The modules' own tests run with coverage, exactly like `just coverage <module>`.
-    covered = [t for t in targets if t == "tests" or (ROOT / t).is_dir()]
-    plain = [t for t in targets if t not in covered]
-    tests_ok = True
-    for paths, extra in ((covered, ("--cov", "--cov-report=")), (plain, ())):
-        if not paths:
-            continue
-        command = (*PYTEST, *extra, *paths)
-        code, output = run(command)
-        if code not in (0, NO_TESTS_COLLECTED):
-            failures.append(failure("pytest", command, output))
-            tests_ok = False
-    ran.append("tests")
-
-    if tests_ok and covered and modules:
-        threshold = coverage_threshold()
-        for module in modules:
-            base = f"src/mi_conjunto/{module}"
-            code, output = run(
+            (
+                "ruff check",
                 (
                     *UV,
-                    "coverage",
-                    "report",
-                    f"--include={base}/*,{base}/**/*",
-                    f"--fail-under={threshold}",
+                    "ruff",
+                    "check",
+                    "--output-format=concise",
+                    *python_files,
+                ),
+            ),
+            (
+                "ruff format",
+                (
+                    *UV,
+                    "ruff",
+                    "format",
+                    "--check",
+                    *python_files,
+                ),
+            ),
+        ):
+            code, output = run(command)
+
+            if code != 0:
+                failures.append(failure(name, command, output))
+
+        checks.append("ruff")
+
+    # Type checking is required for production source changes.
+    if any(path.startswith("src/") or path in BROAD_FILES for path in paths):
+        command = (
+            *UV,
+            "mypy",
+            "--strict",
+            "src",
+        )
+
+        code, output = run(command)
+
+        if code != 0:
+            failures.append(
+                failure(
+                    "mypy --strict",
+                    command,
+                    output,
                 )
             )
-            if code != 0:
-                total = next((ln for ln in output.splitlines() if ln.startswith("TOTAL")), "")
-                measured = total.split()[-1] if total else "no data"
-                warnings.append(f"{module} below {threshold} % ({measured})")
-        ran.append("coverage")
 
-    return failures, warnings, ran
+        checks.append("mypy")
+
+    # Skip pytest when only unrelated files changed.
+    if not any(
+        path.startswith(
+            (
+                "src/",
+                "tests/",
+                "migrations/",
+            )
+        )
+        or path in BROAD_FILES
+        for path in paths
+    ):
+        return failures, warnings, checks
+
+    broad = any(is_broad(path) for path in paths)
+
+    modules = sorted({module for path in paths if (module := module_of(path))})
+
+    # Production modules must have corresponding test directories.
+    missing = [
+        module
+        for module in modules
+        if any(path.startswith(f"src/mi_conjunto/{module}/") for path in paths)
+        and not (ROOT / "tests" / module).is_dir()
+    ]
+
+    if missing:
+        failures.append("Missing test directories for changed modules: " + ", ".join(missing))
+
+    # Broad changes require the complete test suite.
+    if broad:
+        targets = ["tests"]
+
+    else:
+        targets = [f"tests/{module}" for module in modules if (ROOT / "tests" / module).is_dir()]
+
+        targets.extend(
+            path
+            for path in (
+                "tests/test_architecture.py",
+                "tests/test_app.py",
+            )
+            if (ROOT / path).is_file()
+        )
+
+    if not targets:
+        failures.append("No test targets were found for the changed Python files.")
+        return failures, warnings, checks
+
+    # Execute the affected tests and collect coverage.
+    command = (
+        *PYTEST,
+        "--cov",
+        "--cov-report=",
+        *targets,
+    )
+
+    code, output = run(command)
+
+    checks.append("pytest")
+
+    if code != 0:
+        failures.append(
+            failure(
+                "pytest",
+                command,
+                output,
+            )
+        )
+
+        return failures, warnings, checks
+
+    if not modules:
+        return failures, warnings, checks
+
+    try:
+        threshold = coverage_threshold()
+
+    except (OSError, ValueError) as error:
+        failures.append(f"Coverage threshold cannot be determined: {error}")
+
+        return failures, warnings, checks
+
+    # Check coverage per affected module.
+    for module in modules:
+        base = f"src/mi_conjunto/{module}"
+
+        report = (
+            *UV,
+            "coverage",
+            "report",
+            f"--include={base}/*,{base}/**/*",
+            f"--fail-under={threshold}",
+        )
+
+        code, output = run(report)
+
+        if code != 0:
+            total = next(
+                (line for line in output.splitlines() if line.startswith("TOTAL")),
+                "",
+            )
+
+            measured = total.split()[-1] if total else "unknown (see coverage report)"
+
+            warnings.append(f"{module} coverage not verified at >= {threshold}%: {measured}")
+
+    checks.append("coverage")
+
+    return failures, warnings, checks
 
 
 def start(event: dict[str, Any]) -> int:
     path = state_file(event)
-    if load(path) is None:  # on resume or compaction the pending changes are kept
+
+    if load(path) is None:
         save(path, fingerprint())
 
     notes: list[str] = []
-    _, hooks_path = run(("git", "config", "core.hooksPath"))
-    if hooks_path != ".githooks":
-        notes.append("The git pre-push hook is not enabled: tell the user to run `just setup`.")
-    code, _ = run(("uv", "sync", "--locked", "--check"))
+
+    code, hooks_path = run(
+        (
+            "git",
+            "config",
+            "core.hooksPath",
+        )
+    )
+
+    if code != 0 or hooks_path != ".githooks":
+        notes.append("Git pre-push hook unavailable: run `just setup`.")
+
+    code, _ = run(
+        (
+            "uv",
+            "sync",
+            "--locked",
+            "--check",
+        )
+    )
+
     if code != 0:
-        notes.append("The environment does not match uv.lock: tell the user to run `just setup`.")
+        notes.append("Local environment differs from uv.lock: run `just setup`.")
+
     if notes:
-        print("\n".join(notes))  # SessionStart stdout is added to Claude's context
+        print("\n".join(notes))
+
     return 0
 
 
 def stop(event: dict[str, Any]) -> int:
     path = state_file(event)
+
     state = load(path)
+
     if state is None:
         save(path, fingerprint())
         return 0
 
-    before: dict[str, str] = state.get("files", {})
-    now = fingerprint()
-    changed = {p for p in before.keys() | now.keys() if before.get(p) != now.get(p)}
+    before = state.get("files", {})
+
+    if not isinstance(before, dict):
+        save(path, fingerprint())
+        return 0
+
+    current = fingerprint()
+
+    changed = {
+        path for path in before.keys() | current.keys() if before.get(path) != current.get(path)
+    }
+
     if not changed:
         return 0
 
-    failures, warnings, ran = verify(changed)
+    failures, warnings, checks = verify(changed)
 
+    # Blocking verification failures.
     if failures:
-        blocks = int(state.get("blocks", 0)) + 1
-        if blocks > MAX_BLOCKS:
-            save(path, before)
-            message = (
-                f"Automatic verification still fails after {MAX_BLOCKS} attempts; "
-                "Claude stopped anyway. Run `just check` to see the problems."
+        attempts = int(state.get("blocks", 0)) + 1
+
+        if attempts > MAX_BLOCKS:
+            save(
+                path,
+                before,
+                blocks=MAX_BLOCKS,
             )
-            print(json.dumps({"systemMessage": message}))
+
+            print(
+                json.dumps(
+                    {
+                        "systemMessage": (
+                            "Automatic verification still FAILS "
+                            "after 3 retries. "
+                            "Do not mark the work complete; "
+                            "run `just check` and resolve the errors. " + " ".join(failures)[:500]
+                        )
+                    }
+                )
+            )
+
             return 0
-        save(path, before, blocks)
-        reason = (
-            "Automatic verification of the files changed in this session failed. "
-            "Fix the cause (never by relaxing a check) before finishing.\n\n"
-            + "\n\n".join(failures)
+
+        save(
+            path,
+            before,
+            blocks=attempts,
         )
-        print(json.dumps({"decision": "block", "reason": reason}))
+
+        print(
+            json.dumps(
+                {
+                    "decision": "block",
+                    "reason": (
+                        "Changed-file checks failed. "
+                        "Fix the actual error, "
+                        "do not relax quality rules.\n\n" + "\n\n".join(failures)
+                    ),
+                }
+            )
+        )
+
         return 0
 
-    save(path, fingerprint())  # ruff may have rewritten files
-    message = f"Verified {len(changed)} changed file(s): {', '.join(ran) or 'nothing to run'} OK."
+    # Coverage warnings must not mark the task as complete.
     if warnings:
-        message += " Coverage: " + "; ".join(warnings) + ". `just check` will fail until fixed."
-    print(json.dumps({"systemMessage": message}))
+        save(path, before)
+
+        print(
+            json.dumps(
+                {
+                    "systemMessage": (
+                        f"Incremental checks passed "
+                        f"({', '.join(checks)}), "
+                        "but coverage is below threshold "
+                        "or unverified: " + "; ".join(warnings) + ". Work is NOT done; "
+                        "`just check` remains mandatory."
+                    )
+                }
+            )
+        )
+
+        return 0
+
+    # Advance the fingerprint only after successful verification.
+    save(path, current)
+
+    print(
+        json.dumps(
+            {
+                "systemMessage": (
+                    f"Incremental checks passed for "
+                    f"{len(changed)} changed file(s): "
+                    f"{', '.join(checks) or 'no checks required'}. "
+                    "Final `just check` and CI are still "
+                    "required before completion."
+                )
+            }
+        )
+    )
+
     return 0
 
 
 def main(arguments: list[str]) -> int:
     event = json.load(sys.stdin) if not sys.stdin.isatty() else {}
+
     if arguments == ["start"]:
         return start(event)
+
     if arguments == ["stop"]:
         return stop(event)
-    print("Usage: verify.py start|stop", file=sys.stderr)
+
+    print(
+        "Usage: verify.py start|stop",
+        file=sys.stderr,
+    )
+
     return 2
 
 

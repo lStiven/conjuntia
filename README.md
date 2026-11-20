@@ -1,0 +1,327 @@
+<div align="center">
+
+# Mi Conjunto
+
+### The day-to-day running of a Colombian residential community, without the WhatsApp chaos.
+
+<a href="#the-problem"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=18&duration=2800&pause=900&color=0EA5E9&center=true&vCenter=true&width=600&lines=One+vote+per+unit%2C+weighted+by+coefficient.;One+entry+per+QR%2C+even+at+two+gates+at+once.;One+approved+reservation+per+time+slot." alt="One vote per unit, weighted by coefficient. One entry per QR, even at two gates at once. One approved reservation per time slot."/></a>
+
+<br/>
+
+[![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](#stack)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](#stack)
+[![Pydantic](https://img.shields.io/badge/Pydantic_v2-E92063?style=for-the-badge&logo=pydantic&logoColor=white)](#stack)
+<br/>
+[![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy_2-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)](#stack)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL_17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](#stack)
+[![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
+
+[![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-155-2ea44f?style=flat-square)](#quality)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
+[![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
+<br/>
+[![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
+[![Milestones](https://img.shields.io/badge/roadmap-4_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+
+[**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
+
+</div>
+
+---
+
+> [!NOTE]
+> **A backend under construction**, built in the open as practice and interview
+> preparation. Milestones M0 to M3 are done: the foundation, persistence,
+> accounts and login, and registering a community. Everything else in this file
+> is marked as planned. Mi Conjunto **handles no money** and is designed to run
+> on free tiers, with one exception: sending email.
+
+## The problem
+
+A *conjunto residencial* runs on a WhatsApp group, a paper notebook at the
+gatehouse and an annual assembly counted by hand. That works until it matters:
+a vote where each unit weighs its **coefficient**, a quorum someone disputes, a
+parking lottery whose list changed after the cutoff, two families who booked the
+same common area for the same Saturday.
+
+Mi Conjunto takes those moments and turns each rule into something the system
+**guarantees**, not something someone has to remember. Every community lives
+behind its own path, every request checks membership and permission again, and
+every rule that could break under two simultaneous requests is held by the
+database, not by an `if`.
+
+## What it will do
+
+| Module | Its job | Status |
+| :--- | :--- | :--- |
+| **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login · ⏳ invitations, refresh tokens |
+| **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community · 🔜 units and rules (M4) |
+| **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
+| **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
+| **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
+| **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ⏳ |
+| **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
+| **reservations** | Common areas, time slots and administrator approval | ⏳ |
+| **service_requests** | Requests from residents, their states and history | ⏳ |
+| **notifications** | One port for every channel; email and the delivery log | ⏳ |
+| **shared** | Clock, errors, database session, internal events and the job queue | ✅ Clock and session · ⏳ events and queue |
+
+<sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
+
+## Architecture
+
+A **modular monolith**: one FastAPI app, eleven modules, and a dependency
+direction that a test enforces. A module talks to another one only through its
+`api.py`; it never touches its tables, models or adapters.
+
+```mermaid
+flowchart TB
+    subgraph L5["Product modules"]
+        direction LR
+        gatehouse ~~~ assemblies ~~~ lottery ~~~ reservations ~~~ service_requests
+    end
+    subgraph L4[" "]
+        direction LR
+        account_status ~~~ notifications
+    end
+    L5 --> L4 --> residents --> communities --> identity --> shared
+```
+
+<sub>Arrows point to what a module may import. Nothing points back up, so there are no cycles. `tests/test_architecture.py` reads every import and fails the build if one breaks the rule.</sub>
+
+Inside every module the layers point inwards:
+
+```text
+<module>/
+  api.py          the only thing other modules may import
+  domain/         entities and rules: no SQL, no HTTP, no frameworks, no system time
+  application/    use cases and their ports (typing.Protocol)
+  adapters/       Postgres, DynamoDB, HTTP, external providers
+  routes.py       the module's FastAPI endpoints
+  CLAUDE.md       the module's rules, tables and decisions
+```
+
+<details>
+<summary><b>Why it is built this way</b></summary>
+<br/>
+
+- **A monolith, but with walls.** One deploy and one database fit a free tier;
+  the import rules keep the modules separable if one ever needs to leave.
+- **Ask or announce.** When a module needs an answer to decide, it calls the
+  other module's `api.py`. When something happened and others must react, it
+  publishes an internal event and does not know who listens.
+- **The fact and its pending work in one transaction.** A vote and its
+  notification, an entry and its gate log line: saved together, then a worker
+  does the slow part. The queue is a Postgres table read with
+  `FOR UPDATE SKIP LOCKED`, at most 5 attempts with Fibonacci backoff.
+- **The domain never asks for the time.** It receives a `Clock` port, so a
+  test can stand one second before a cutoff time. Everything is stored in UTC.
+- **The community comes from the path, not the token.** The JWT only says who
+  you are; `/communities/{community_id}/...` says where, and membership and
+  permission are checked on every request. An expired permission does not pass
+  with a valid token.
+- **Coefficients are never `float`.** `Decimal` or integers, because a unit's
+  weight in a vote cannot lose a decimal.
+- **History is never deleted.** Removing someone closes their relationship with
+  a `valid_until` date.
+- **One Postgres schema per module.** `communities.community`,
+  `identity.account`: who owns a table is visible in its name.
+
+</details>
+
+### Each rule, held by the database
+
+The rules that can break when two requests arrive at the same instant are not
+guarded by application code alone. Each one has the database mechanism that
+makes it hold, and a test that fires the requests concurrently.
+
+| The rule says… | It is held by… | Status |
+| :--- | :--- | :--- |
+| A NIT registers a single community | Unique constraint and `INSERT ... ON CONFLICT DO NOTHING` | ✅ with its concurrency test |
+| An email opens a single account | Unique constraint on the lower-cased email | ✅ |
+| One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
+| At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
+| No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
+| Two workers never take the same job | `FOR UPDATE SKIP LOCKED` | ⏳ |
+| The lottery runs exactly once | Unique run per lottery, verifiable seed | ⏳ |
+
+## What works today
+
+<details open>
+<summary><b>🔐 Accounts and login</b> · <code>identity</code></summary>
+<br/>
+
+- **One account per person**, even if they own several units or belong to
+  several communities. The email is unique and stored in lower case.
+- **Passwords with argon2id**: between 12 and 128 characters, no composition
+  rules. A hash made with weaker parameters is upgraded on the next login.
+- **`POST /identity/token`** returns an HS256 JWT valid for 15 minutes,
+  carrying only who you are: no community, no roles. **`GET /identity/me`**
+  answers who the token belongs to.
+- **Rate limit on login**: 5 failures per email or 20 per IP in a 15-minute
+  window, then `429` with `Retry-After`. A wrong password, an unknown email and
+  a disabled account all get the same `401`, and an unknown email still costs an
+  argon2 check, so login does not reveal who has an account.
+- **Every request reads the account**, so a disabled account stops working at
+  once, even with a token that has not expired.
+- **Platform administrators** with a validity period, created with
+  `just create-admin`.
+
+</details>
+
+<details>
+<summary><b>🏘️ Communities</b> · <code>communities</code></summary>
+<br/>
+
+- **`POST /communities`**, platform administrators only: `201`, `409` for a
+  NIT that already exists, `422` for invalid data.
+- **The NIT is validated with the DIAN check digit** in the domain and stored
+  as `900123456-8`.
+- Registering the same NIT twice at the same instant leaves exactly one
+  community, proved by a concurrency test.
+
+</details>
+
+<details>
+<summary><b>🧱 Foundation</b> · <code>shared</code> and the composition root</summary>
+<br/>
+
+- **SQLAlchemy 2 (typed, synchronous) with psycopg 3**, one session per
+  request shared by the route and its dependencies. A repository never commits;
+  the route does, before answering.
+- **Alembic with reversible migrations**, compatible with the previous version
+  of the code. A test checks that models and migrations agree.
+- **Configuration with pydantic-settings**, secrets as `SecretStr`. **The app
+  refuses to start without its `JWT_SECRET`**.
+- **`Clock` port** with a system clock and a manual clock for tests.
+- **`GET /health`** answers without touching any database.
+
+</details>
+
+## Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **API** | Python 3.12 · FastAPI · Pydantic v2 · pydantic-settings |
+| **Security** | argon2-cffi (argon2id) · PyJWT (HS256) |
+| **Persistence** | PostgreSQL 17 as the source of truth · SQLAlchemy 2 · psycopg 3 · Alembic |
+| **Planned** | DynamoDB for the gate log and the notification delivery log |
+| **Quality** | pytest · pytest-cov · mypy `--strict` · ruff · pip-audit |
+| **Tooling** | uv with a lock file · just · Docker Compose · Dev Container · GitHub Actions |
+
+## Running it locally
+
+Everything runs inside the **Dev Container**, which starts Postgres 17 and
+DynamoDB Local next to it and runs `just setup` (dependencies from the lock
+file and the pre-push hook).
+
+```bash
+# 1. Open the folder in VS Code and choose "Reopen in Container".
+#    .env is created from .env.example the first time.
+
+# 2. Set your own JWT_SECRET in .env (at least 32 characters):
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+
+# 3. Create the tables and your first administrator:
+just migrate
+just create-admin you@example.com "Your Name"
+
+# 4. Run the tests and every check:
+just test
+just check
+```
+
+> [!IMPORTANT]
+> There is no recipe to serve the API yet: the project does not include an
+> ASGI server such as `uvicorn`. Until it does, the endpoints are exercised
+> through the tests, which use FastAPI's `TestClient` against a real Postgres.
+
+The tests recreate a `<POSTGRES_DB>_test` database and migrate it on every run,
+so they never touch your development data. The API and the integration tests connect as
+the `APP_POSTGRES_*` role (DML only, no `BYPASSRLS`); Alembic uses the `POSTGRES_*` owner.
+On a Postgres volume created before this role existed, keep your data and run
+`docker compose exec postgres /docker-entrypoint-initdb.d/create-app-role.sh` (needs `APP_POSTGRES_*`
+in `.env`; recreate the container first so it sees them): it is idempotent and also grants the
+role on the existing schemas, tables and sequences. `just --list` shows every recipe.
+
+## From commit to merge
+
+```mermaid
+flowchart LR
+    edit["Edit"] --> push["git push"]
+    push --> hook{"pre-push hook<br/>just check"}
+    hook -- fails --> blocked["Push blocked"]
+    hook -- passes --> ci{"GitHub Actions<br/>just check + Postgres"}
+    ci -- red --> nomerge["No merge"]
+    ci -- green --> merge["Merge"]
+```
+
+`just check` is the same everywhere: on your machine before the push and in CI
+on every push and pull request. `--no-verify` is not used and no check is
+disabled to make something pass.
+
+## Quality
+
+| | |
+| :--- | :--- |
+| **Tests** | 155, unit tests of the domain with fakes and integration tests against Postgres |
+| **Coverage** | At least 90 % **per module**, never as a global average |
+| **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
+| **Deprecations** | pytest turns every `DeprecationWarning` into an error |
+| **Architecture** | Import levels, inward-pointing layers and no system time in the domain, checked by a test |
+| **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
+| **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
+
+<sub>Figures measured on 12 November 2026.</sub>
+
+## Roadmap
+
+| Milestone | Status |
+| :--- | :--- |
+| M0 Repository foundation | ✅ Done |
+| M1 Persistence, configuration and wiring | ✅ Done |
+| M2 identity: accounts and login | ✅ Done |
+| M3 communities: register a community | ✅ Done |
+| **M4 communities: units, coefficients and configuration** | 🔜 **Next** |
+| M5–M9 Events and queue, notifications, invitations, residents, account status | ⏳ |
+| M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
+| M15 Production readiness | ⏳ |
+
+The detail of each milestone, its open decisions and its definition of done
+are in [ROADMAP.md](ROADMAP.md).
+
+## Where to read next
+
+| I want to… | Read |
+| :--- | :--- |
+| Know the build order and what comes next | [ROADMAP.md](ROADMAP.md) |
+| Know the rules every change follows: architecture, data, quality | [CLAUDE.md](CLAUDE.md) |
+| Know a module's rules, tables and decisions | `src/mi_conjunto/<module>/CLAUDE.md` |
+| See how the import rules are enforced | [tests/test_architecture.py](tests/test_architecture.py) |
+| See how the test database is prepared | [tests/conftest.py](tests/conftest.py) |
+
+## The repository
+
+```text
+.
+├── src/mi_conjunto/
+│   ├── main.py            # Composition root: builds the app and mounts every module
+│   ├── settings.py        # DatabaseSettings and AuthSettings
+│   ├── database.py        # Engine, sessions and every module's tables
+│   └── <module>/          # identity · communities · residents · … · shared
+├── migrations/            # Alembic, one schema per module
+├── tests/                 # <module>/unit, <module>/integration, architecture, migrations
+├── scripts/               # Per-module coverage, create a platform administrator
+├── .devcontainer/         # Python 3.12 with uv and just, next to Postgres and DynamoDB Local
+├── .github/workflows/     # CI: just check against a Postgres service
+├── compose.yaml           # Postgres 17 and DynamoDB Local
+├── ROADMAP.md             # Build order and open decisions
+└── justfile               # Every task: just --list
+```
+
+---
+
+<div align="center">
+  <sub>Mi Conjunto · the day-to-day running of residential communities in Colombia</sub>
+</div>
