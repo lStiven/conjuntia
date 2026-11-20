@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from mi_conjunto.account_status.routes import router as account_status
 from mi_conjunto.assemblies.routes import router as assemblies
 from mi_conjunto.communities.routes import router as communities
-from mi_conjunto.database import create_db_engine, make_session_factory
+from mi_conjunto.database import create_app_db_engine, make_session_factory
 from mi_conjunto.gatehouse.routes import router as gatehouse
 from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.routes import router as identity
@@ -54,7 +54,7 @@ def health() -> Health:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     auth = AuthSettings()
-    engine = create_db_engine()
+    engine = create_app_db_engine()
     app.state.session_factory = make_session_factory(engine)
     app.state.clock = SystemClock()
     app.state.identity = IdentityServices.build(auth.jwt_secret.get_secret_value())

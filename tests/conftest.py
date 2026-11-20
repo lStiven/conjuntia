@@ -21,7 +21,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import URL, Connection, Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from mi_conjunto.database import METADATA, create_db_engine, make_session_factory
+from mi_conjunto.database import (
+    METADATA,
+    create_app_db_engine,
+    create_db_engine,
+    make_session_factory,
+)
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
 from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
@@ -37,6 +42,7 @@ from mi_conjunto.settings import DatabaseSettings
 from mi_conjunto.shared.api import ManualClock
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+GRANTS_SQL = Path(__file__).resolve().parents[1] / "scripts" / "app-role-grants.sql"
 
 
 def _alembic_config(connection: Connection) -> Config:
@@ -66,23 +72,41 @@ def test_database_url() -> URL:
 
 
 @pytest.fixture(scope="session")
-def engine(test_database_url: URL) -> Iterator[Engine]:
+def owner_engine(test_database_url: URL) -> Iterator[Engine]:
+    """The owner role: Alembic, test DDL and TRUNCATE. Never use it to exercise the app."""
     engine = create_db_engine(test_database_url)
+    app_user = DatabaseSettings().sqlalchemy_app_url().username
+    if not app_user:
+        raise RuntimeError("The application URL has no user: set APP_POSTGRES_USER or the URL.")
     with engine.begin() as connection:
+        # The very SQL scripts/create-app-role.sh runs, so tests and deployment cannot drift.
+        connection.execute(
+            text("SELECT set_config('app.role_name', :name, true)"), {"name": app_user}
+        )
+        connection.connection.cursor().execute(GRANTS_SQL.read_text(encoding="utf-8"))
         command.upgrade(_alembic_config(connection), "head")
     yield engine
     engine.dispose()
 
 
+@pytest.fixture(scope="session")
+def engine(owner_engine: Engine, test_database_url: URL) -> Iterator[Engine]:
+    """The application role (no BYPASSRLS), like the API in production."""
+    app_url = DatabaseSettings().sqlalchemy_app_url().set(database=test_database_url.database)
+    engine = create_app_db_engine(app_url)
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
-def session_factory(engine: Engine) -> Iterator[sessionmaker[Session]]:
+def session_factory(engine: Engine, owner_engine: Engine) -> Iterator[sessionmaker[Session]]:
     yield make_session_factory(engine)
     tables = ", ".join(
         f'"{table.schema}"."{table.name}"'
         for metadata in METADATA
         for table in metadata.tables.values()
     )
-    with engine.begin() as connection:
+    with owner_engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
 

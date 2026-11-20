@@ -5,6 +5,9 @@ Usage: just create-admin <email> "<full name>"
 The password is asked for interactively, so it never ends up in the shell history.
 If the email already has an account, it is only granted the role. Running it
 twice changes nothing.
+
+It connects as the owner role (POSTGRES_*), not the application role: it is an operator
+tool run by hand and never serves requests. Explicit exception, to revisit in M8.
 """
 
 from __future__ import annotations

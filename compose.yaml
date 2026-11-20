@@ -6,10 +6,17 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      APP_POSTGRES_USER: ${APP_POSTGRES_USER:?set APP_POSTGRES_USER in .env}
+      APP_POSTGRES_PASSWORD: ${APP_POSTGRES_PASSWORD:?set APP_POSTGRES_PASSWORD in .env}
+      APP_ROLE_GRANTS_SQL: /usr/local/share/mi-conjunto/app-role-grants.sql
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      # Runs only when the volume is new; see the script for existing volumes. The SQL lives
+      # outside initdb.d on purpose: the entrypoint would run it on its own, without a role name.
+      - ./scripts/create-app-role.sh:/docker-entrypoint-initdb.d/create-app-role.sh:ro
+      - ./scripts/app-role-grants.sql:/usr/local/share/mi-conjunto/app-role-grants.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -20,7 +27,7 @@ services:
     image: amazon/dynamodb-local:latest
     command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-inMemory"]
     ports:
-      - "${DYNAMODB_PORT:-8001}:8000"
+      - "127.0.0.1:${DYNAMODB_PORT:-8001}:8000"
 
 volumes:
   postgres_data:
