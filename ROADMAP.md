@@ -57,7 +57,6 @@ Each one needs the author before its milestone starts.
 
 | Milestone | Decision |
 | --- | --- |
-| M4 | Whether a community can change its units after the first CSV load (replace them, add more, or never). Today a second load is rejected with 409. |
 | M5 | How the queue worker runs on a free tier where the instance may be asleep: a separate process, a scheduled call to an endpoint, or both. |
 | M6 | The email provider: the only paid service. |
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
@@ -152,13 +151,15 @@ Needs: M3.
 - [ ] M4.3 RLS meta-test: fails if a table with `community_id` lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` (`pg_class`), so new tables cannot forget the policy — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] M4.4 First table with `community_id` (unit) with its policy (`USING` and `WITH CHECK`), `UNIQUE (community_id, tower, number)` and reversible migration. Acceptance: an unfiltered query as community A returns nothing of B; an insert or update with another community's `community_id` is rejected — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] Unit (tower, number), unique within its community — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal` must add up to exactly 100 %, otherwise nothing is created — _in the working tree (`POST /communities/{community_id}/units`); integration tests not yet run against PostgreSQL_
+- [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal`; any malformed row rejects the whole file — _first version in the working tree (`POST /communities/{community_id}/units`); integration tests not yet run against PostgreSQL_
+- [ ] H1 revision (approved 2026-11-21, design in `communities/CLAUDE.md`): existing units are skipped and reported (with the coefficient difference, if any) instead of rejecting the load; the community's total may stay below 100 % but never exceed it; the answer is a report of created and skipped rows and the resulting total; the `(C)` test is rewritten for the new rule
+- [ ] Coefficient updates (approved 2026-11-21, design in `communities/CLAUDE.md`): `PATCH .../units` with a CSV (all or nothing, unknown units reject the file) and `PATCH .../units/{unit_id}`; only the coefficient changes; total never above 100 %; every change audited (who, when, previous, new) in a new RLS table; `(C)` tests for a load and an update at once and for two simultaneous raises
 - [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`) — _404 in the working tree; integration tests not yet run against PostgreSQL_
 - [ ] `communities.api`: the coefficients of a list of units — _in the working tree (`unit_coefficients`, documented in `communities/CLAUDE.md`); integration tests not yet run against PostgreSQL_
 - [ ] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
 - [ ] Per-community feature switches behind a port
 - [ ] Reading endpoints: a community and its units — _in the working tree (`GET /communities/{community_id}`, `/units`, `/units/{unit_id}`); integration tests not yet run against PostgreSQL_
-- [ ] Tests: a query without a filter returns no data from another community; a load that does not add up to 100 % leaves no unit — _written in the working tree; integration tests not yet run against PostgreSQL_
+- [ ] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit — _first version written in the working tree; integration tests not yet run against PostgreSQL_
 - Until M8 brings community roles, these endpoints accept platform administrators only.
 
 ### M5 shared: internal events and job queue
@@ -243,6 +244,7 @@ Needs: M6, M8 and M9.
 
 - [ ] Notice of meeting with the minimum days of notice; email plus the WhatsApp message; nobody gets it twice
 - [ ] Rules in force copied into the assembly when it opens (rule 16)
+- [ ] An assembly opens only if the community's coefficients total exactly 100 % (decision of 2026-11-21: during loading the total may be lower, never higher)
 - [ ] Attendance, never edited; quorum measured at the start, with each unit counted once (rule 12)
 - [ ] Proxies: granted and revoked until the assembly opens; limit per person with `SELECT ... FOR UPDATE`; voided on `OwnerRemoved`
 - [ ] Questions with a simple or qualified majority (70 %); open or secret ballot

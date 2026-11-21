@@ -46,7 +46,8 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 - **Approved decisions (author):**
   - Coefficient: `NUMERIC(9, 6)`, a percentage between 0 and 100 (exclusive of 0), handled as `Decimal`; more than six decimals is rejected, never rounded.
   - `tower`: `NOT NULL`; an empty string means a unit that belongs to no tower. Whitespace is normalized (trimmed); uniqueness stays `(community_id, tower, number)`.
-  - H1 (CSV load): the sum must be exactly 100 %. Coefficients are never rounded or adjusted to complete the percentage.
+  - Coefficients are never rounded or adjusted to complete the percentage.
+  - (2026-11-21, supersedes "each load must add up to exactly 100 %") A community's coefficients may total less than 100 % while units are being loaded, never more. Exactly 100 % is required where it matters: before an assembly opens (M11).
 - **Unverified (check before relying on it):** Ley 675 de 2001, arts. 3 and 25-26, fixes no number of decimals and no rounding rule, and does not say coefficients add up to 100 %; a decree (e.g. 1060 of 2009) may, and was not checked. Whether six decimals fits real regulations is unconfirmed. If legitimate data cannot be represented, present alternatives and trade-offs to the author before changing the decision; meanwhile, rejection stays the behavior.
 - The NIT is stored as `900123456-8`. Its DIAN check digit is validated in the domain (`Nit`).
 
@@ -69,7 +70,25 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 - All or nothing: any rejection raises before the commit, so a rejected load leaves no unit.
 - Answers: 201 `{units_created}`; 422 for invalid rows, a bad header, no rows, invalid UTF-8, a line over 1,000 characters or coefficients that do not add up to exactly 100; 409 for repeated tower and number, for a community that already has units, and when another load holds the lock; 404 for an unknown community; 400 when the client disconnects mid-body. Row errors come as `{message, errors: [{line, message}], truncated}`, at most 20 errors.
 - `(C)` test: two simultaneous loads into one community: one created, one rejected, and the stored units are exactly one load's set (`tests/communities/integration/test_units_load_concurrency.py`).
-- **To confirm with the author:** a community loads its units once; a second load is rejected with 409 even if the first one finished. Replacing or adding units later is not specified anywhere.
+- The section above describes the code as it is today. It changes as follows.
+
+## Units load and coefficient updates: approved design (2026-11-21, not implemented yet)
+
+**Load (`POST /communities/{community_id}/units`), replacing "a community loads its units once":**
+- Any malformed row (format, coefficient, range, the same tower and number twice in the file) still rejects the whole file, with every error listed.
+- A row whose tower and number already exist is skipped and reported: "already exists", or "already exists with coefficient X; the file has Y" when they differ. The load never changes an existing unit.
+- New rows are inserted if the community's total (existing units + new rows) stays at or below 100 %; otherwise nothing is inserted and the report gives the total it would reach.
+- Answer: a report with the units created, the rows skipped (line, tower, number, reason) and the resulting total. 201 when at least one unit was created, 200 when every row already existed.
+
+**Coefficient updates (new), only the coefficient changes; tower and number identify the unit:**
+- `PATCH /communities/{community_id}/units` with a `text/csv` body in the load's format: overwrites the coefficient of every listed unit and leaves the others untouched. All or nothing: a malformed row or a unit that does not exist rejects the whole file, with every problem listed.
+- `PATCH /communities/{community_id}/units/{unit_id}` with a JSON body `{coefficient}`: one unit; another community's unit answers 404 like a missing one.
+- Both: the community's total after the change must stay at or below 100 %; a unit whose coefficient does not change is reported as unchanged and not audited.
+- Every change is audited and never deleted: unit, previous value, new value, who (`account_id`) and when (UTC). New table in this schema with `community_id`, so the full RLS checklist applies, with a composite foreign key `(community_id, unit_id)` to `unit`.
+
+**Concurrency:** the load and both updates lock the community row (`FOR UPDATE`) before reading the total, so simultaneous operations can never take it above 100 %. `(C)` tests: a load and an update at once; two single-unit updates raising coefficients at once.
+
+**Related open decision (M11):** whether an assembly copies the coefficients when it opens, so a later update does not change its votes.
 
 ## For other modules (`communities.api`)
 
@@ -97,4 +116,4 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 - Pool reuse: with a pool of size 1, two consecutive transactions for different communities never see each other's context.
 - Meta-test: every table with `community_id` has RLS enabled and forced.
 - A test that the application role is neither superuser nor `BYPASSRLS`.
-- A load whose coefficients do not add up to 100 % leaves no unit created.
+- A rejected load leaves no unit created: a malformed row and, after the H1 revision, a total that would exceed 100 %.
