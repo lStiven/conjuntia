@@ -1,0 +1,174 @@
+"""The LoadUnits use case with fake repositories and a manual clock."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable, Iterator
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+import pytest
+
+from mi_conjunto.communities.application.load_units import (
+    MAX_REPORTED_ERRORS,
+    CommunityNotFound,
+    DuplicateUnits,
+    InvalidUnitsLoad,
+    LoadInProgress,
+    LoadUnits,
+    UnitsAlreadyLoaded,
+    stage_units,
+)
+from mi_conjunto.communities.domain.community import CommunityId
+from mi_conjunto.communities.domain.unit import Unit, UnitId
+from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile
+from mi_conjunto.shared.api import ManualClock
+
+NOW = datetime(2026, 3, 1, 15, tzinfo=UTC)
+COMMUNITY = CommunityId(UUID("00000000-0000-4000-8000-000000000001"))
+HEADER = "tower,number,coefficient"
+
+
+class FakeCommunities:
+    def __init__(self, known: bool = True) -> None:
+        self.known = known
+
+    def get(self, community_id: CommunityId) -> object | None:
+        return object() if self.known else None
+
+    def lock(self, community_id: CommunityId) -> bool:
+        return self.known
+
+
+class FakeUnits:
+    def __init__(self, existing: list[Unit] | None = None) -> None:
+        self.saved = list(existing or [])
+
+    def add(self, unit: Unit) -> bool:
+        if any((u.tower, u.number) == (unit.tower, unit.number) for u in self.saved):
+            return False
+        self.saved.append(unit)
+        return True
+
+    def exists(self, community_id: CommunityId) -> bool:
+        return bool(self.saved)
+
+    def coefficients(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Decimal]:
+        return {}
+
+    def get(self, community_id: CommunityId, unit_id: UnitId) -> Unit | None:
+        return None
+
+    def list(self, community_id: CommunityId) -> list[Unit]:
+        return self.saved
+
+
+def run(lines: Iterable[str], units: FakeUnits | None = None, known: bool = True) -> FakeUnits:
+    units = units or FakeUnits()
+    clock = ManualClock(NOW)
+    with stage_units(COMMUNITY, lines, clock) as staged:
+        LoadUnits(FakeCommunities(known), units, clock, uuid4)(COMMUNITY, staged)
+    return units
+
+
+def test_units_adding_up_to_exactly_100_are_loaded() -> None:
+    units = run([HEADER, "A,1,33.333334", "A,2,33.333333", "A,3,33.333333"])
+    assert [u.coefficient for u in units.saved] == [
+        Decimal("33.333334"),
+        Decimal("33.333333"),
+        Decimal("33.333333"),
+    ]
+    assert all(u.created_at == NOW and u.community_id == COMMUNITY for u in units.saved)
+
+
+@pytest.mark.parametrize("second", ["49.999999", "50.000001"])
+def test_a_sum_that_is_not_exactly_100_is_rejected(second: str) -> None:
+    with pytest.raises(InvalidUnitsLoad, match="not exactly 100"):
+        run([HEADER, "A,1,50", f"A,2,{second}"])
+
+
+def test_no_rows_is_rejected() -> None:
+    with pytest.raises(InvalidUnitsLoad, match="no unit rows"):
+        run([HEADER, ""])
+
+
+def test_missing_header_is_rejected() -> None:
+    with pytest.raises(InvalidUnitsFile):
+        run([])
+
+
+def test_invalid_rows_are_reported_with_their_lines() -> None:
+    with pytest.raises(InvalidUnitsLoad) as raised:
+        run([HEADER, "A,1,50", "A,2,0,5", "A,,50", "A,4,7.1234567", "A,5,101"])
+    assert [e.line for e in raised.value.errors] == [3, 4, 5, 6]
+
+
+def test_repeated_rows_are_a_duplicate_rejection_with_the_repeating_line() -> None:
+    with pytest.raises(DuplicateUnits) as raised:
+        run([HEADER, "A,1,50", "A,2,25", " A , 1 ,25"])
+    assert [e.line for e in raised.value.errors] == [4]
+
+
+def test_invalid_rows_take_precedence_over_duplicates() -> None:
+    with pytest.raises(InvalidUnitsLoad):
+        run([HEADER, "A,1,50", "A,1,25", "A,2,x"])
+
+
+def test_a_community_that_already_has_units_rejects_the_load() -> None:
+    existing = run([HEADER, "A,1,100"])
+    with pytest.raises(UnitsAlreadyLoaded):
+        run([HEADER, "B,1,100"], existing)
+
+
+def test_an_unknown_community_is_not_found() -> None:
+    with pytest.raises(CommunityNotFound):
+        run([HEADER, "A,1,100"], known=False)
+
+
+def test_error_reports_are_capped_and_reading_stops() -> None:
+    read = 0
+
+    def lines() -> Iterator[str]:
+        nonlocal read
+        yield HEADER
+        for i in range(MAX_REPORTED_ERRORS * 3):
+            read += 1
+            yield f"A,{i},x"
+
+    with pytest.raises(InvalidUnitsLoad) as raised:
+        stage_units(COMMUNITY, lines(), ManualClock(NOW))
+    assert len(raised.value.errors) == MAX_REPORTED_ERRORS
+    assert raised.value.truncated
+    assert read == MAX_REPORTED_ERRORS + 1
+
+
+def test_staging_touches_no_repository_and_precheck_answers_early() -> None:
+    with stage_units(COMMUNITY, [HEADER, "A,1,100"], ManualClock(NOW)) as staged:
+        assert staged.count == 1
+        assert [d.number for d in staged.drafts()] == ["1"]
+    clock = ManualClock(NOW)
+    with pytest.raises(CommunityNotFound):
+        LoadUnits(FakeCommunities(known=False), FakeUnits(), clock).precheck(COMMUNITY)
+    existing = run([HEADER, "A,1,100"])
+    with pytest.raises(UnitsAlreadyLoaded):
+        LoadUnits(FakeCommunities(), existing, clock).precheck(COMMUNITY)
+    LoadUnits(FakeCommunities(), FakeUnits(), clock).precheck(COMMUNITY)
+
+
+def test_rows_spill_to_disk_beyond_the_memory_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("mi_conjunto.communities.application.load_units.SPOOL_MEMORY_BYTES", 10)
+    units = run([HEADER, "A,1,50", "A,2,50"])
+    assert len(units.saved) == 2
+
+
+def test_a_duplicate_found_under_the_lock_rejects_the_load() -> None:
+    clash = FakeUnits()
+    clash.add = lambda unit: False  # type: ignore[method-assign]  # simulates a late conflict
+    with pytest.raises(DuplicateUnits):
+        run([HEADER, "A,1,100"], clash)
+
+
+def test_load_in_progress_is_a_domain_error() -> None:
+    assert issubclass(LoadInProgress, Exception)

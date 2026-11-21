@@ -8,11 +8,8 @@ Owns accounts, login and sessions.
 ## Rules
 
 - A person has a single account, even if they own several units or belong to several communities.
-- The JWT only says who the user is. It carries no community, roles or permissions: those are validated on every request (`residents` module).
-- The token lasts 15 minutes and is never the source of truth for a permission.
-- Passwords with bcrypt or argon2.
-- The invitation to activate an account arrives by email and expires after 72 hours (H2).
-- Rate limit per user and per IP on login.
+- The JWT carries no community, roles or permissions: those are validated on every request (`residents` module, M8). It lasts 15 minutes.
+- The invitation to activate an account arrives by email and expires after 72 hours (H2, M7).
 - A minor has no account (H3): they do not exist in this module.
 
 ## Tables (schema `identity`)
@@ -37,13 +34,3 @@ Owns accounts, login and sessions.
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
-
-## Pending
-
-- Invitations by email that expire after 72 hours (H2): needs internal events and the queue in `shared`, and the email channel in `notifications`.
-- Refresh tokens, so the session outlives the 15-minute access token.
-- Deleting old `login_attempt` rows through the queue.
-
-## Never
-
-- Tokens, passwords or identity documents in the logs.

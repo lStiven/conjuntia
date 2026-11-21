@@ -6,7 +6,9 @@ community explicitly, so a missing or wrong context can never widen a result.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -40,6 +42,26 @@ class PostgresUnitRepository:
             .returning(UnitRow.id)
         )
         return self._session.execute(statement).scalar_one_or_none() is not None
+
+    def exists(self, community_id: CommunityId) -> bool:
+        return (
+            self._session.execute(
+                select(UnitRow.id).where(UnitRow.community_id == community_id).limit(1)
+            ).first()
+            is not None
+        )
+
+    def coefficients(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Decimal]:
+        if not unit_ids:
+            return {}
+        rows = self._session.execute(
+            select(UnitRow.id, UnitRow.coefficient).where(
+                UnitRow.community_id == community_id, UnitRow.id.in_(unit_ids)
+            )
+        )
+        return {UnitId(unit_id): coefficient for unit_id, coefficient in rows}
 
     def get(self, community_id: CommunityId, unit_id: UnitId) -> Unit | None:
         row = self._session.scalars(

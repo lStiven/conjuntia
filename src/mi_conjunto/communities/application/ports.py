@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from decimal import Decimal
 from typing import Protocol
 
 from mi_conjunto.communities.domain.community import Community, CommunityId
@@ -15,12 +17,26 @@ class CommunityRepository(Protocol):
 
     def get(self, community_id: CommunityId) -> Community | None: ...
 
+    def lock(self, community_id: CommunityId) -> bool:
+        """Lock the community row until the transaction ends; False when it does not exist."""
+        ...
+
 
 class UnitRepository(Protocol):
     """Every method is scoped to one community; a foreign unit looks like a missing one."""
 
     def add(self, unit: Unit) -> bool:
         """False when (community, tower, number) already exists; the database decides."""
+        ...
+
+    def exists(self, community_id: CommunityId) -> bool:
+        """Whether the community has at least one unit."""
+        ...
+
+    def coefficients(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Decimal]:
+        """Unknown or foreign ids are simply absent from the answer."""
         ...
 
     def get(self, community_id: CommunityId, unit_id: UnitId) -> Unit | None: ...

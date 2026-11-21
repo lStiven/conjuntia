@@ -75,7 +75,6 @@ These are review items, **not changes to the accepted scope or milestone order**
 - **Retention and audit (M10, M11):** reconcile immutable audit history with deletion/privacy requirements before choosing data lifecycle behavior.
 - **API contract/consumer readiness (each new module):** define permissions, response/errors, retry semantics and OpenAPI examples before integrating a UI. No frontend implementation is implied by this roadmap.
 - **Sync database / ASGI execution (next API additions):** follow the established synchronous route pattern; check blocking behavior if introducing `async def` endpoints.
-- **Dependency documentation (next dependency edit):** the original root instructions say `httpx2` for `TestClient`; verify the actual pinned package in `uv.lock` before correcting this reference.
 - **Voting eligibility and coefficient snapshots (M11):** validate legal and product-specific eligibility/cutoff rules. The coefficient-copying decision remains explicitly open above.
 
 When the author resolves any item, record the decision where it belongs; do not treat this review list as authorization to alter requirements.
@@ -115,6 +114,7 @@ The items below are the existing project commitments. New review questions above
 - [x] Architecture test: import levels, layers pointing inwards, no system time in the domain
 - [x] Tooling: uv with a lock file, ruff, `mypy --strict`, pytest with deprecations as errors, per-module coverage, pip-audit, `just`
 - [x] Dev container with Postgres 17 and DynamoDB Local; pre-push hook running `just check`; GitHub Actions workflow
+- [ ] Claude Code configuration review: root and module `CLAUDE.md` without duplicates or contradictions, hooks completed (guard, ruff after edits, verification on start and stop), subagents `code-reviewer`, `security-reviewer` and `test-runner`, skills rewritten — _in the working tree; awaiting `just check` in the dev container, merge and green CI_
 - [x] Claude Code: hooks (ruff on every edit, verification when Claude stops, guard) and skills (`new-feature`, `concurrency-test`)
 
 ### M1 Persistence, configuration and wiring (done)
@@ -151,13 +151,13 @@ Needs: M3.
 - [ ] M4.3 RLS meta-test: fails if a table with `community_id` lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` (`pg_class`), so new tables cannot forget the policy — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] M4.4 First table with `community_id` (unit) with its policy (`USING` and `WITH CHECK`), `UNIQUE (community_id, tower, number)` and reversible migration. Acceptance: an unfiltered query as community A returns nothing of B; an insert or update with another community's `community_id` is rejected — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] Unit (tower, number), unique within its community — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal` must add up to exactly 100 %, otherwise nothing is created
-- [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
-- [ ] `communities.api`: the coefficients of a list of units
+- [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal` must add up to exactly 100 %, otherwise nothing is created — _in the working tree (`POST /communities/{community_id}/units`); integration tests not yet run against PostgreSQL_
+- [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`) — _404 in the working tree; integration tests not yet run against PostgreSQL_
+- [ ] `communities.api`: the coefficients of a list of units — _in the working tree (`unit_coefficients`); not yet documented in `communities/CLAUDE.md`_
 - [ ] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
 - [ ] Per-community feature switches behind a port
-- [ ] Reading endpoints: a community and its units
-- [ ] Tests: a query without a filter returns no data from another community; a load that does not add up to 100 % leaves no unit
+- [ ] Reading endpoints: a community and its units — _in the working tree (`GET /communities/{community_id}`, `/units`, `/units/{unit_id}`); integration tests not yet run against PostgreSQL_
+- [ ] Tests: a query without a filter returns no data from another community; a load that does not add up to 100 % leaves no unit — _written in the working tree; integration tests not yet run against PostgreSQL_
 - Until M8 brings community roles, these endpoints accept platform administrators only.
 
 ### M5 shared: internal events and job queue
