@@ -57,6 +57,7 @@ Each one needs the author before its milestone starts.
 
 | Milestone | Decision |
 | --- | --- |
+| M4 | Whether a community can change its units after the first CSV load (replace them, add more, or never). Today a second load is rejected with 409. |
 | M5 | How the queue worker runs on a free tier where the instance may be asleep: a separate process, a scheduled call to an endpoint, or both. |
 | M6 | The email provider: the only paid service. |
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
@@ -153,7 +154,7 @@ Needs: M3.
 - [ ] Unit (tower, number), unique within its community — _implemented in the working tree; awaiting merge and green CI before it is checked_
 - [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal` must add up to exactly 100 %, otherwise nothing is created — _in the working tree (`POST /communities/{community_id}/units`); integration tests not yet run against PostgreSQL_
 - [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`) — _404 in the working tree; integration tests not yet run against PostgreSQL_
-- [ ] `communities.api`: the coefficients of a list of units — _in the working tree (`unit_coefficients`); not yet documented in `communities/CLAUDE.md`_
+- [ ] `communities.api`: the coefficients of a list of units — _in the working tree (`unit_coefficients`, documented in `communities/CLAUDE.md`); integration tests not yet run against PostgreSQL_
 - [ ] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
 - [ ] Per-community feature switches behind a port
 - [ ] Reading endpoints: a community and its units — _in the working tree (`GET /communities/{community_id}`, `/units`, `/units/{unit_id}`); integration tests not yet run against PostgreSQL_

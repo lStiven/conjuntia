@@ -49,7 +49,32 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
   - H1 (CSV load): the sum must be exactly 100 %. Coefficients are never rounded or adjusted to complete the percentage.
 - **Unverified (check before relying on it):** Ley 675 de 2001, arts. 3 and 25-26, fixes no number of decimals and no rounding rule, and does not say coefficients add up to 100 %; a decree (e.g. 1060 of 2009) may, and was not checked. Whether six decimals fits real regulations is unconfirmed. If legitimate data cannot be represented, present alternatives and trade-offs to the author before changing the decision; meanwhile, rejection stays the behavior.
 - The NIT is stored as `900123456-8`. Its DIAN check digit is validated in the domain (`Nit`).
-- `POST /communities` registers one: platform administrators only (`identity.api.PlatformAdministratorId`). 409 for a repeated NIT, 422 for invalid data.
+
+## Endpoints (platform administrators only until M8)
+
+| Endpoint | Answers |
+| --- | --- |
+| `POST /communities` | 201; 409 for a repeated NIT; 422 for invalid data |
+| `GET /communities/{community_id}` | 200 or 404 |
+| `POST /communities/{community_id}/units` | H1 load, see below |
+| `GET /communities/{community_id}/units` | 200 with the community's units; 404 if the community does not exist |
+| `GET /communities/{community_id}/units/{unit_id}` | 200; 404 for a missing unit and for another community's unit, with the same body |
+
+## Units load (H1)
+
+- Body: raw `text/csv` (any other media type gets 415), UTF-8 with an optional BOM, header `tower,number,coefficient`, one unit per row. Coefficients use a dot as decimal separator; `0,5` is rejected as ambiguous. Error messages never echo cell contents.
+- Two phases, so a slow upload holds no connection or lock:
+  1. `stage_units` reads the stream line by line (`adapters/csv_body.decode_lines`), validates every row, and spools valid rows to a temporary file (memory up to 1 MiB, then disk). The database is not touched; the route rolls back the cheap precheck before streaming.
+  2. `LoadUnits` runs one short transaction: `SELECT ... FOR UPDATE` on the community row (a global table, so the lock sees it under RLS) with a 5 s `lock_timeout`, re-checks that the community has no units, inserts the spooled rows. The route commits once.
+- All or nothing: any rejection raises before the commit, so a rejected load leaves no unit.
+- Answers: 201 `{units_created}`; 422 for invalid rows, a bad header, no rows, invalid UTF-8, a line over 1,000 characters or coefficients that do not add up to exactly 100; 409 for repeated tower and number, for a community that already has units, and when another load holds the lock; 404 for an unknown community; 400 when the client disconnects mid-body. Row errors come as `{message, errors: [{line, message}], truncated}`, at most 20 errors.
+- `(C)` test: two simultaneous loads into one community: one created, one rejected, and the stored units are exactly one load's set (`tests/communities/integration/test_units_load_concurrency.py`).
+- **To confirm with the author:** a community loads its units once; a second load is rejected with 409 even if the first one finished. Replacing or adding units later is not specified anywhere.
+
+## For other modules (`communities.api`)
+
+- `unit_coefficients(session, community_id, unit_ids) -> dict[UnitId, Decimal]`: each requested unit's coefficient (a percentage). Unknown ids and ids of other communities are absent from the answer; callers treat a missing entry as an error, never as 0. The caller's session must already carry the community context.
+- `CommunityId`, `UnitId`.
 
 ## Default values of the configurable rules
 
