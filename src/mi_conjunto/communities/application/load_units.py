@@ -41,7 +41,7 @@ class CommunityNotFound(DomainError):
 
 
 class LoadInProgress(DomainError):
-    """Another load of this community holds its lock; the lock wait timed out."""
+    """Another load or coefficient update holds the community lock; the wait timed out."""
 
 
 class RowError:

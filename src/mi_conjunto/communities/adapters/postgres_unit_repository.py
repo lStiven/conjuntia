@@ -10,7 +10,7 @@ from collections.abc import Collection
 from datetime import UTC
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -76,6 +76,15 @@ class PostgresUnitRepository:
             .order_by(UnitRow.tower, UnitRow.number)
         )
         return [_to_domain(row) for row in rows]
+
+    def set_coefficient(
+        self, community_id: CommunityId, unit_id: UnitId, coefficient: Decimal
+    ) -> None:
+        self._session.execute(
+            update(UnitRow)
+            .where(UnitRow.community_id == community_id, UnitRow.id == unit_id)
+            .values(coefficient=coefficient)
+        )
 
 
 def _to_domain(row: UnitRow) -> Unit:

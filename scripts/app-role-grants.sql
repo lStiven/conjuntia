@@ -34,5 +34,13 @@ BEGIN
     END LOOP;
 
     EXECUTE format('REVOKE ALL ON public.alembic_version FROM %I', app_role);
+
+    -- Append-only audit tables: the application role inserts and reads, never rewrites or
+    -- deletes. Their migration revokes the same on creation; this keeps a re-run from
+    -- restoring UPDATE and DELETE through the GRANT ON ALL TABLES above.
+    IF to_regclass('communities.coefficient_change') IS NOT NULL THEN
+        EXECUTE format(
+            'REVOKE UPDATE, DELETE ON communities.coefficient_change FROM %I', app_role);
+    END IF;
 END
 $grants$;

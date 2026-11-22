@@ -17,6 +17,8 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     MetaData,
     Numeric,
     String,
@@ -76,3 +78,35 @@ class UnitRow(Base):
     number: Mapped[str] = mapped_column(String(NUMBER_MAX_LENGTH))
     coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CoefficientChangeRow(Base):
+    """Audit of coefficient changes; append-only. Row-level security protects it (see the
+    migration). The composite foreign key keeps every change inside its unit's community."""
+
+    __tablename__ = "coefficient_change"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "unit_id"],
+            [f"{SCHEMA}.unit.community_id", f"{SCHEMA}.unit.id"],
+            name="fk_coefficient_change_community_id_unit",
+        ),
+        CheckConstraint(
+            "previous_coefficient > 0 AND previous_coefficient <= 100",
+            name="previous_coefficient_range",
+        ),
+        CheckConstraint(
+            "new_coefficient > 0 AND new_coefficient <= 100", name="new_coefficient_range"
+        ),
+        CheckConstraint("previous_coefficient <> new_coefficient", name="coefficient_changed"),
+        Index("ix_coefficient_change_community_id_unit_id", "community_id", "unit_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.community.id"))
+    unit_id: Mapped[UUID]
+    previous_coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    new_coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    # An identity account id. No foreign key across modules (approved 2026-11-22).
+    changed_by: Mapped[UUID]
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

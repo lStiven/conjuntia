@@ -46,9 +46,14 @@ class Unit:
                 raise InvalidUnit(f"The {field} is longer than {limit} characters")
         if not self.number:
             raise InvalidUnit("The number is required")
-        if not self.coefficient.is_finite() or not 0 < self.coefficient <= COEFFICIENT_MAX:
-            raise InvalidUnit("The coefficient must be greater than 0 and at most 100")
-        if self.coefficient != self.coefficient.quantize(Decimal(1).scaleb(-COEFFICIENT_DECIMALS)):
-            raise InvalidUnit(f"The coefficient has more than {COEFFICIENT_DECIMALS} decimals")
+        validate_coefficient(self.coefficient)
         if self.created_at.utcoffset() != timedelta(0):
             raise InvalidUnit("created_at must be in UTC")
+
+
+def validate_coefficient(coefficient: Decimal) -> None:
+    """A percentage greater than 0 and at most 100, with at most six decimals."""
+    if not coefficient.is_finite() or not 0 < coefficient <= COEFFICIENT_MAX:
+        raise InvalidUnit("The coefficient must be greater than 0 and at most 100")
+    if coefficient != coefficient.quantize(Decimal(1).scaleb(-COEFFICIENT_DECIMALS)):
+        raise InvalidUnit(f"The coefficient has more than {COEFFICIENT_DECIMALS} decimals")

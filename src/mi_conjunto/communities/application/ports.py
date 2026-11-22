@@ -6,6 +6,7 @@ from collections.abc import Collection
 from decimal import Decimal
 from typing import Protocol
 
+from mi_conjunto.communities.domain.coefficient_change import CoefficientChange
 from mi_conjunto.communities.domain.community import Community, CommunityId
 from mi_conjunto.communities.domain.unit import Unit, UnitId
 
@@ -42,3 +43,15 @@ class UnitRepository(Protocol):
     def get(self, community_id: CommunityId, unit_id: UnitId) -> Unit | None: ...
 
     def list(self, community_id: CommunityId) -> list[Unit]: ...
+
+    def set_coefficient(
+        self, community_id: CommunityId, unit_id: UnitId, coefficient: Decimal
+    ) -> None:
+        """Only the coefficient changes. The unit must exist (the caller read it)."""
+        ...
+
+
+class CoefficientChangeRepository(Protocol):
+    """Append-only: changes are added and never updated or deleted."""
+
+    def add(self, change: CoefficientChange) -> None: ...

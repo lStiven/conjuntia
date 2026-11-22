@@ -61,7 +61,9 @@ class PostgresCommunityRepository:
             )
         except OperationalError as error:
             if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
-                raise LoadInProgress("Another load of this community is in progress") from error
+                raise LoadInProgress(
+                    "Another operation on this community's units is in progress"
+                ) from error
             raise
 
 
