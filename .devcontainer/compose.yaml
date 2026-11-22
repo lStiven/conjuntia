@@ -8,6 +8,11 @@ services:
     volumes:
       - .:/workspaces/mi-conjunto:cached
     command: sleep infinity
+    # Resource caps: a runaway process inside the dev container must not starve WSL or Windows.
+    mem_limit: 6g
+    memswap_limit: 6g
+    cpus: 4
+    pids_limit: 2048
     depends_on:
       postgres:
         condition: service_healthy

@@ -37,6 +37,10 @@ class DatabaseSettings(BaseSettings):
     postgres_password: SecretStr | None = None
     postgres_db: str | None = None
     postgres_host: str = "postgres"
+    # Application role (DML only, no BYPASSRLS). The owner above runs Alembic and test DDL.
+    app_database_url: SecretStr | None = None
+    app_postgres_user: str | None = None
+    app_postgres_password: SecretStr | None = None
 
     @model_validator(mode="after")
     def _database_is_defined(self) -> Self:
@@ -66,6 +70,24 @@ class DatabaseSettings(BaseSettings):
             port=POSTGRES_PORT,
             database=self.postgres_db,
         )
+
+    def sqlalchemy_app_url(self) -> URL:
+        """URL of the application role; required by the API, not by Alembic."""
+        if self.app_database_url is not None:
+            url = make_url(self.app_database_url.get_secret_value()).set(drivername=DRIVER)
+        else:
+            password = self.app_postgres_password
+            if not self.app_postgres_user or not password:
+                raise ValueError(
+                    "Missing APP_POSTGRES_USER or APP_POSTGRES_PASSWORD. Set APP_DATABASE_URL "
+                    "or both variables (see .env.example)."
+                )
+            url = self.sqlalchemy_url().set(
+                username=self.app_postgres_user, password=password.get_secret_value()
+            )
+        if url.username == self.sqlalchemy_url().username:
+            raise ValueError("The application role must differ from the owner role.")
+        return url
 
 
 class AuthSettings(BaseSettings):

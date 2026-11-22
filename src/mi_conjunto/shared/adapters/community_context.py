@@ -1,0 +1,62 @@
+"""Community context of a transaction, the input of row-level security (M4.2).
+
+The setting `app.community_id` is transaction-local (`set_config(..., true)`, like
+`SET LOCAL`): it vanishes at commit or rollback, so a pooled connection never
+carries a community into another request. The id also lives in `session.info`;
+the `after_begin` listener applies it again to every transaction the session
+starts afterwards, so a mid-request `commit()` keeps the context. With no id the
+setting is unset and the policies see no rows and allow no writes (fail closed).
+
+Routes under `/communities/{community_id}/...` depend on `CommunityContext`
+after authenticating (`CurrentAccountId`). It does not decide permissions (M8).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import Depends, Path
+from sqlalchemy import Connection, event, text
+from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
+
+from mi_conjunto.shared.adapters.web import DbSession
+
+INFO_KEY = "community_id"
+_SET_CONTEXT = text("SELECT set_config('app.community_id', :community_id, true)")
+
+
+def _apply(connection: Connection, community_id: UUID) -> None:
+    connection.execute(_SET_CONTEXT, {"community_id": str(community_id)})
+
+
+def set_community_context(session: Session, community_id: UUID) -> None:
+    session.info[INFO_KEY] = community_id
+    _apply(session.connection(), community_id)
+
+
+def clear_community_context(session: Session) -> None:
+    """Forget the community; a transaction already open keeps its setting until it ends."""
+    session.info.pop(INFO_KEY, None)
+
+
+def install_community_context(factory: sessionmaker[Session]) -> None:
+    @event.listens_for(factory, "after_begin")
+    def _reapply(
+        session: Session, _transaction: SessionTransaction, connection: Connection
+    ) -> None:
+        community_id = session.info.get(INFO_KEY)
+        if community_id is not None:
+            _apply(connection, community_id)
+
+
+def community_context(community_id: Annotated[UUID, Path()], session: DbSession) -> Iterator[UUID]:
+    set_community_context(session, community_id)
+    try:
+        yield community_id
+    finally:
+        clear_community_context(session)
+
+
+CommunityContext = Annotated[UUID, Depends(community_context)]

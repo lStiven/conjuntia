@@ -8,7 +8,16 @@ from pydantic import ValidationError
 
 from mi_conjunto.settings import AuthSettings, DatabaseSettings
 
-VARIABLES = ("DATABASE_URL", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_HOST")
+VARIABLES = (
+    "DATABASE_URL",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_DB",
+    "POSTGRES_HOST",
+    "APP_DATABASE_URL",
+    "APP_POSTGRES_USER",
+    "APP_POSTGRES_PASSWORD",
+)
 PASSWORD = "p@ss:word"
 
 
@@ -107,3 +116,41 @@ def test_auth_settings_hide_the_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = AuthSettings(_env_file=None)
     assert settings.jwt_secret.get_secret_value() == secret
     assert secret not in repr(settings)
+
+
+@pytest.mark.usefixtures("postgres_env")
+def test_app_role_url_reuses_host_and_database_with_its_own_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_POSTGRES_USER", "runtime")
+    monkeypatch.setenv("APP_POSTGRES_PASSWORD", "other-secret")
+    url = DatabaseSettings(_env_file=None).sqlalchemy_app_url()
+    assert (url.username, url.password, url.host, url.database) == (
+        "runtime",
+        "other-secret",
+        "postgres",
+        "mi",
+    )
+
+
+@pytest.mark.usefixtures("postgres_env")
+def test_app_database_url_wins_over_the_app_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_DATABASE_URL", "postgres://r:p@db.example.com:6543/x")
+    url = DatabaseSettings(_env_file=None).sqlalchemy_app_url()
+    assert (url.drivername, url.username, url.host) == ("postgresql+psycopg", "r", "db.example.com")
+
+
+@pytest.mark.usefixtures("postgres_env")
+def test_app_role_is_required_only_when_asked_for() -> None:
+    settings = DatabaseSettings(_env_file=None)
+    settings.sqlalchemy_url()
+    with pytest.raises(ValueError, match="APP_POSTGRES_USER"):
+        settings.sqlalchemy_app_url()
+
+
+@pytest.mark.usefixtures("postgres_env")
+def test_app_role_cannot_be_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_POSTGRES_USER", "app")
+    monkeypatch.setenv("APP_POSTGRES_PASSWORD", "x")
+    with pytest.raises(ValueError, match="must differ"):
+        DatabaseSettings(_env_file=None).sqlalchemy_app_url()

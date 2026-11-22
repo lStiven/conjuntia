@@ -4,19 +4,27 @@ from __future__ import annotations
 
 from datetime import UTC
 
+from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from mi_conjunto.communities.adapters.tables import CommunityRow
+from mi_conjunto.communities.application.load_units import LoadInProgress
 from mi_conjunto.communities.domain.community import Community, CommunityId
 from mi_conjunto.communities.domain.nit import Nit
+
+# How long `lock` waits for a competing transaction (a short load) before giving up.
+LOCK_TIMEOUT_MS = 5_000
+LOCK_NOT_AVAILABLE = "55P03"
 
 
 class PostgresCommunityRepository:
     """Works inside the caller's session and transaction; it never commits."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, lock_timeout_ms: int = LOCK_TIMEOUT_MS) -> None:
         self._session = session
+        self._lock_timeout_ms = lock_timeout_ms
 
     def add(self, community: Community) -> bool:
         statement = (
@@ -37,6 +45,26 @@ class PostgresCommunityRepository:
     def get(self, community_id: CommunityId) -> Community | None:
         row = self._session.get(CommunityRow, community_id)
         return None if row is None else _to_domain(row)
+
+    def lock(self, community_id: CommunityId) -> bool:
+        # The community table is global (no row-level security), so FOR UPDATE sees every row.
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"),
+            {"ms": f"{self._lock_timeout_ms}ms"},
+        )
+        try:
+            return (
+                self._session.execute(
+                    select(CommunityRow.id).where(CommunityRow.id == community_id).with_for_update()
+                ).scalar_one_or_none()
+                is not None
+            )
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise LoadInProgress(
+                    "Another operation on this community's units is in progress"
+                ) from error
+            raise
 
 
 def _to_domain(row: CommunityRow) -> Community:

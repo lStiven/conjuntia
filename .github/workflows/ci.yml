@@ -17,6 +17,8 @@ jobs:
       POSTGRES_PASSWORD: ci-throwaway
       POSTGRES_DB: mi_conjunto
       POSTGRES_HOST: localhost
+      APP_POSTGRES_USER: mi_conjunto_app
+      APP_POSTGRES_PASSWORD: ci-throwaway-app
     services:
       postgres:
         image: postgres:17-alpine
@@ -39,4 +41,9 @@ jobs:
           enable-cache: true
       - uses: extractions/setup-just@v3
       - run: uv sync --locked
+      # Roles are cluster-wide, so the service container cannot create them from a migration.
+      - run: scripts/create-app-role.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-throwaway
       - run: just check

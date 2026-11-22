@@ -2,22 +2,53 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterator
+from contextlib import contextmanager
 from datetime import datetime
+from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from anyio import from_thread
+from fastapi import APIRouter, HTTPException, Path, Request, Response, status
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from starlette.requests import ClientDisconnect
 
+from mi_conjunto.communities.adapters.csv_body import decode_lines
+from mi_conjunto.communities.adapters.postgres_coefficient_change_repository import (
+    PostgresCoefficientChangeRepository,
+)
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
+from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
+from mi_conjunto.communities.application.load_units import (
+    COEFFICIENT_SCALE,
+    CommunityNotFound,
+    DuplicateUnits,
+    LoadInProgress,
+    LoadReport,
+    LoadUnits,
+    TotalAboveLimit,
+    UnitsLoadRejected,
+    stage_units,
+)
 from mi_conjunto.communities.application.register_community import (
     NitAlreadyRegistered,
     RegisterCommunity,
     RegisterCommunityCommand,
 )
-from mi_conjunto.communities.domain.community import InvalidCommunity
+from mi_conjunto.communities.application.update_coefficients import (
+    CoefficientsUpdateReport,
+    UnitNotFound,
+    UpdateCoefficients,
+    UpdateUnitCoefficient,
+)
+from mi_conjunto.communities.domain.community import Community, CommunityId, InvalidCommunity
 from mi_conjunto.communities.domain.nit import InvalidNit
+from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
+from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
 from mi_conjunto.identity.api import PlatformAdministratorId
-from mi_conjunto.shared.api import AppClock, DbSession
+from mi_conjunto.shared.api import AppClock, CommunityContext, DbSession
 
 router = APIRouter(prefix="/communities", tags=["communities"])
 
@@ -36,6 +67,66 @@ class CommunityResponse(BaseModel):
     city: str
     address: str
     created_at: datetime
+
+
+class UnitResponse(BaseModel):
+    id: UUID
+    tower: str
+    number: str
+    coefficient: Decimal
+    created_at: datetime
+
+
+class SkippedRowResponse(BaseModel):
+    line: int
+    tower: str
+    number: str
+    reason: str
+
+
+class CoefficientRequest(BaseModel):
+    # "100.000000" is 10 characters; longer strings are rejected before parsing.
+    coefficient: str = Field(max_length=20)
+
+
+class UnchangedRowResponse(BaseModel):
+    line: int
+    tower: str
+    number: str
+
+
+class CoefficientsUpdateResponse(BaseModel):
+    units_updated: int
+    unchanged: list[UnchangedRowResponse]
+    total_coefficient: Decimal
+
+
+class UnitCoefficientResponse(BaseModel):
+    unit: UnitResponse
+    changed: bool
+    total_coefficient: Decimal
+
+
+class UnitsLoadReportResponse(BaseModel):
+    units_created: int
+    skipped: list[SkippedRowResponse]
+    total_coefficient: Decimal
+
+
+def _community_response(community: Community) -> CommunityResponse:
+    return CommunityResponse(
+        id=community.id,
+        name=community.name,
+        nit=str(community.nit),
+        city=community.city,
+        address=community.address,
+        created_at=community.created_at,
+    )
+
+
+def _require_community(session: Session, community_id: UUID) -> None:
+    if PostgresCommunityRepository(session).get(CommunityId(community_id)) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)
@@ -57,11 +148,234 @@ def register_community(
     except (InvalidNit, InvalidCommunity) as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     session.commit()
-    return CommunityResponse(
-        id=community.id,
-        name=community.name,
-        nit=str(community.nit),
-        city=community.city,
-        address=community.address,
-        created_at=community.created_at,
+    return _community_response(community)
+
+
+@router.get("/{community_id}")
+def get_community(
+    community_id: Annotated[UUID, Path()],
+    _: PlatformAdministratorId,
+    session: DbSession,
+) -> CommunityResponse:
+    community = PostgresCommunityRepository(session).get(CommunityId(community_id))
+    if community is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
+    return _community_response(community)
+
+
+async def _next_chunk(chunks: AsyncIterator[bytes]) -> bytes | None:
+    return await anext(chunks, None)
+
+
+def _body_chunks(request: Request) -> Iterator[bytes]:
+    """The request body chunk by chunk, from this worker thread (the route is a sync `def`)."""
+    chunks = request.stream().__aiter__()
+    while (chunk := from_thread.run(_next_chunk, chunks)) is not None:
+        yield chunk
+
+
+def _require_csv(request: Request) -> None:
+    media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if media_type != "text/csv":
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send text/csv")
+
+
+def _total_above_limit(error: TotalAboveLimit) -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        detail={"message": str(error), "total_coefficient": str(error.total)},
+    )
+
+
+@contextmanager
+def _units_csv_errors() -> Iterator[None]:
+    """The answers shared by every units CSV endpoint (see the module's CLAUDE.md)."""
+    try:
+        yield
+    except CommunityNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
+    except LoadInProgress as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except TotalAboveLimit as error:
+        raise _total_above_limit(error) from error
+    except UnitsLoadRejected as error:
+        code = (
+            status.HTTP_409_CONFLICT
+            if isinstance(error, DuplicateUnits)
+            else status.HTTP_422_UNPROCESSABLE_CONTENT
+        )
+        raise HTTPException(
+            code,
+            detail={
+                "message": error.message,
+                "errors": [{"line": e.line, "message": e.message} for e in error.errors],
+                "truncated": error.truncated,
+            },
+        ) from error
+    except InvalidUnitsFile as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"message": str(error), "errors": [], "truncated": False},
+        ) from error
+    except ClientDisconnect as error:
+        # Nobody is listening; nothing was locked or written yet.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Client disconnected") from error
+
+
+@router.post(
+    "/{community_id}/units",
+    status_code=status.HTTP_201_CREATED,
+    responses={status.HTTP_200_OK: {"description": "Every row already existed"}},
+)
+def load_units(
+    request: Request,
+    response: Response,
+    _: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+    clock: AppClock,
+) -> UnitsLoadReportResponse:
+    """Raw `text/csv` body, read as a stream. All or nothing; see the module's CLAUDE.md.
+
+    Existing units are skipped and reported; 201 when at least one unit was created,
+    200 when every row already existed.
+    """
+    _require_csv(request)
+    id_ = CommunityId(community_id)
+    load = LoadUnits(PostgresCommunityRepository(session), PostgresUnitRepository(session), clock)
+    with _units_csv_errors():
+        # Early cheap answer; repeated under the lock in phase 2. The rollbacks hand the
+        # connection back so that nothing is held while the body streams in (phase 1).
+        load.precheck(id_)
+        session.rollback()
+        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
+            report = load(id_, staged)
+    session.commit()
+    if report.units_created == 0:
+        response.status_code = status.HTTP_200_OK
+    return _load_report_response(report)
+
+
+def _load_report_response(report: LoadReport) -> UnitsLoadReportResponse:
+    return UnitsLoadReportResponse(
+        units_created=report.units_created,
+        skipped=[
+            SkippedRowResponse(line=s.line, tower=s.tower, number=s.number, reason=s.reason)
+            for s in report.skipped
+        ],
+        total_coefficient=report.total_coefficient,
+    )
+
+
+@router.patch("/{community_id}/units")
+def update_coefficients(
+    request: Request,
+    account_id: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+    clock: AppClock,
+) -> CoefficientsUpdateResponse:
+    """Raw `text/csv` body in the load's format: overwrites the coefficient of every listed
+    unit. All or nothing; unknown units reject the file. See the module's CLAUDE.md."""
+    _require_csv(request)
+    id_ = CommunityId(community_id)
+    update = UpdateCoefficients(
+        PostgresCommunityRepository(session),
+        PostgresUnitRepository(session),
+        PostgresCoefficientChangeRepository(session),
+        clock,
+    )
+    with _units_csv_errors():
+        update.precheck(id_)
+        session.rollback()  # hold no connection while the body streams in
+        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
+            report = update(id_, staged, account_id)
+    session.commit()
+    return _update_report_response(report)
+
+
+def _update_report_response(report: CoefficientsUpdateReport) -> CoefficientsUpdateResponse:
+    return CoefficientsUpdateResponse(
+        units_updated=report.units_updated,
+        unchanged=[
+            UnchangedRowResponse(line=u.line, tower=u.tower, number=u.number)
+            for u in report.unchanged
+        ],
+        total_coefficient=report.total_coefficient,
+    )
+
+
+@router.patch("/{community_id}/units/{unit_id}")
+def update_unit_coefficient(
+    unit_id: UUID,
+    body: CoefficientRequest,
+    account_id: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+    clock: AppClock,
+) -> UnitCoefficientResponse:
+    """`{"coefficient": "1.25"}`, a string like every coefficient in the API (never a float).
+    Another community's unit answers 404 exactly like a missing one."""
+    update = UpdateUnitCoefficient(
+        PostgresCommunityRepository(session),
+        PostgresUnitRepository(session),
+        PostgresCoefficientChangeRepository(session),
+        clock,
+    )
+    try:
+        coefficient = parse_coefficient(body.coefficient)
+    except ValueError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    try:
+        result = update(CommunityId(community_id), UnitId(unit_id), coefficient, account_id)
+    except InvalidUnit as error:  # out of range or too many decimals, checked before the lock
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except CommunityNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
+    except UnitNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unit not found") from error
+    except LoadInProgress as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except TotalAboveLimit as error:
+        raise _total_above_limit(error) from error
+    session.commit()
+    return UnitCoefficientResponse(
+        unit=_unit_response(result.unit),
+        changed=result.changed,
+        total_coefficient=result.total_coefficient,
+    )
+
+
+@router.get("/{community_id}/units")
+def list_units(
+    _: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+) -> list[UnitResponse]:
+    _require_community(session, community_id)
+    units = PostgresUnitRepository(session).list(CommunityId(community_id))
+    return [_unit_response(unit) for unit in units]
+
+
+@router.get("/{community_id}/units/{unit_id}")
+def get_unit(
+    unit_id: UUID,
+    _: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+) -> UnitResponse:
+    _require_community(session, community_id)
+    unit = PostgresUnitRepository(session).get(CommunityId(community_id), UnitId(unit_id))
+    if unit is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unit not found")
+    return _unit_response(unit)
+
+
+def _unit_response(unit: Unit) -> UnitResponse:
+    return UnitResponse(
+        id=unit.id,
+        tower=unit.tower,
+        number=unit.number,
+        coefficient=unit.coefficient.quantize(COEFFICIENT_SCALE),
+        created_at=unit.created_at,
     )

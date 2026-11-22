@@ -37,7 +37,3 @@ No question is answered by scanning the whole table.
 
 - Double QR: the same QR code scanned at 2 gates at once lets one person in, once.
 - A 1-day pass stops working the next day (with the test clock).
-
-## Never
-
-- Identity documents in the logs.

@@ -1,67 +1,59 @@
 ---
 name: new-feature
-description: Use when implementing a new use case, endpoint, entity or business rule in a Mi Conjunto module (identity, communities, residents, account_status, gatehouse, assemblies, lottery, reservations, service_requests, notifications, shared). Gives the order of work across domain, application, adapters, routes and api.py, and the project rules each layer must respect.
+description: Use when implementing a new use case, endpoint, entity, table or business rule in a Mi Conjunto module (identity, communities, residents, account_status, gatehouse, assemblies, lottery, reservations, service_requests, notifications, shared). Gives the order of work across domain, application, adapters, routes and api.py, how modules talk to each other, the checklist for a new community-scoped table, and which existing code to copy.
 ---
 
 # New feature in a module
 
-The hooks in `.claude/settings.json` already run ruff on every edit and, when you stop,
-mypy plus the affected modules' tests and coverage. Do not run those by hand while you
-work. This skill is about what to build and in which order.
+The root `CLAUDE.md` rules apply throughout; this skill adds the procedure.
 
-## 1. Before writing code
+## Before writing code
 
-1. Find the item in `ROADMAP.md`. If its milestone's dependencies are not done, or one of
-   its open decisions is still open, say so before writing code.
-2. Read `src/mi_conjunto/<module>/CLAUDE.md`. It overrides the root `CLAUDE.md`; if they
-   conflict, say so.
-3. Find the rule you are implementing there. If the task contradicts a decision from the
-   project document, stop and ask.
-4. Decide how the module talks to others:
-   - needs an answer to decide → call the other module's `api.py`;
-   - something happened and others react → internal event from `shared`;
-   - the reaction must be consistent now → same transaction; it can wait → the queue.
-5. Check that `LEVELS` in `tests/test_architecture.py` allows the dependency. Never move
-   a module between levels to make an import fit without asking.
+1. Find the item in the active milestone of `ROADMAP.md`. If a dependency milestone is not done or one of its open decisions is still open, say so and stop.
+2. Read `src/mi_conjunto/<module>/CLAUDE.md` and find the rule you are implementing. If the rule, a permission, a limit or a state transition is not written there or in the roadmap, ask the author before coding.
+3. Decide how the module talks to others:
+   - it needs an answer to decide → call the other module's `api.py`;
+   - something happened and others react → publish an internal event (`shared`, M5);
+   - the reaction must be consistent now → same transaction; it can wait → the job queue.
+4. Check that the dependency is allowed by `LEVELS` in `tests/test_architecture.py`. Never move a module between levels to make an import fit.
 
-## 2. Order of work, inside out
+## Order of work, inside out
 
-| Step | Where | Contents |
-| --- | --- | --- |
-| 1 | `domain/` | Entities, value objects and rules. Time only through the `Clock` port. `Decimal` or `int` for coefficients and percentages. No FastAPI, SQLAlchemy or boto3. |
-| 2 | `tests/<module>/unit/` | Domain tests with fakes and no database, written with step 1. |
-| 3 | `application/` | The use case and its ports as `typing.Protocol` (repositories, `Clock`, other modules' `api`, event publisher, queue). |
-| 4 | `tests/<module>/unit/` | Use case tests with fake ports. |
-| 5 | `adapters/` | `tables.py` (rows in the module's schema) and the repositories that translate rows ↔ entities. Integrity lives in the database (table below). Then `just migration "<msg>"`, review it, and register a new module's `metadata` in `database.METADATA`. Reference: `communities` (`Community`, `CommunityRow`, `PostgresCommunityRepository`). |
-| 6 | `routes.py` | Path `/communities/{community_id}/...`. Validate membership and permission on every request; an expired permission does not pass. Take `DbSession`/`AppClock` from `shared.api` and the caller from `identity.api`; `session.commit()` before answering; map domain errors to HTTP codes. Reference: `communities/routes.py`. |
-| 7 | `api.py` | Only what other modules need to ask. Everything else stays private. |
-| 8 | `tests/<module>/integration/` | Adapter and route tests. |
+1. `domain/`: entities, value objects and rules, with unit tests in `tests/<module>/unit/` using fakes.
+2. `application/`: the use case and its ports (`typing.Protocol`), tested with fake ports.
+3. `adapters/`: rows in `tables.py`, repositories, then `just migration "<message>"`. Read the generated migration, complete what autogenerate misses (RLS, `CHECK` text) and make `downgrade()` undo everything. A new module's `metadata` is registered in `database.METADATA`.
+4. `routes.py`: `def` handlers. Map domain errors to status codes; the route commits once before answering.
+5. `api.py`: only what other modules need to ask; everything else stays private.
+6. `tests/<module>/integration/`: repositories and routes against PostgreSQL. If the rule is in the module's "Tests (C)" section, also use the `concurrency-test` skill.
 
-## 3. Rule → mechanism
+## Rule → mechanism
 
 | The rule says | Mechanism |
 | --- | --- |
-| Cannot exist twice | Unique constraint and `INSERT ... ON CONFLICT` |
+| Cannot exist twice | Unique constraint (including `community_id`) and `INSERT ... ON CONFLICT` |
 | Depends on counting rows | `SELECT ... FOR UPDATE` on the parent row, then count and insert |
-| Approved reservations do not overlap | Exclusion constraint over ranges |
-| Someone is removed | Close the relationship with `valid_until`; never delete rows with history |
+| Ranges must not overlap | Exclusion constraint over UTC ranges |
+| Someone is removed | Close the relationship with `valid_until`; never delete history |
 | A fact has pending work | Fact and queue row in the same transaction |
-| Any query | Scoped to `community_id`, even if the caller forgets the filter |
 
-If the rule appears in the module's "Tests (C)" section, also use the `concurrency-test`
-skill.
+## New table with `community_id`
 
-## 4. Never
+All of these, in the same change:
 
-- `datetime.now()` or `date.today()` in the domain.
-- `float` for coefficients or percentages.
-- Identity documents, tokens or a secret vote's option in logs.
-- Reading or writing another module's tables.
-- A new dependency without proposing it first.
+- [ ] Column named exactly `community_id`; `UNIQUE (community_id, id)` if other tables will reference it; every uniqueness includes `community_id`.
+- [ ] Foreign keys to community-scoped tables are composite `(community_id, id)`. Ids are generated server-side, never taken from the client.
+- [ ] In the migration: `ENABLE` and `FORCE ROW LEVEL SECURITY` and the `community_isolation` policy with the exact approved expression (copy it from the `communities.unit` migration in `migrations/versions/`).
+- [ ] The repository filters by `community_id` explicitly as well.
+- [ ] Routes live under `/communities/{community_id}/...` with `CommunityContext` declared after the authentication dependency. Until M8 that dependency is `PlatformAdministratorId`.
+- [ ] Another community's row answers exactly like a missing one (same 404 body).
+- [ ] Integration tests as the application role: no data from another community without a filter, writes with another `community_id` rejected, nothing visible without context.
 
-## 5. Finish
+## Code to copy
 
-1. Per-module coverage must stay at 90 % or above; the Stop hook warns when it drops.
-2. Run `just check` once at the end and report the real result, failures included.
-3. Tick the items in `ROADMAP.md` and update its "Where we are" table.
-4. Explain the why of each non-trivial decision to the user, in Spanish.
+- Table, migration with RLS and repository: `communities.unit` (`adapters/tables.py`, `adapters/postgres_unit_repository.py`, the `create_communities_unit` migration).
+- Routes with `CommunityContext` and indistinguishable 404s: `communities/routes.py` (`list_units`, `get_unit`).
+- Isolation tests: `tests/communities/integration/test_unit_isolation.py`.
+
+## When the slice is done
+
+Follow "Finishing a change" in the root `CLAUDE.md`: reviewers, `just check`, and the module `CLAUDE.md` updated with new tables, `api.py` exports and approved decisions.

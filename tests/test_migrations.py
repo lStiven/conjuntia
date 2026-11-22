@@ -12,15 +12,15 @@ from mi_conjunto.database import METADATA
 
 
 def test_downgrade_to_base_and_back_to_head(
-    engine: Engine, alembic_config: Callable[[Connection], Config]
+    owner_engine: Engine, alembic_config: Callable[[Connection], Config]
 ) -> None:
-    with engine.begin() as connection:
+    with owner_engine.begin() as connection:
         command.downgrade(alembic_config(connection), "base")
         command.upgrade(alembic_config(connection), "head")
 
 
-def test_models_and_migrations_agree(engine: Engine) -> None:
-    with engine.connect() as connection:
+def test_models_and_migrations_agree(owner_engine: Engine) -> None:
+    with owner_engine.connect() as connection:
         context = MigrationContext.configure(
             connection, opts={"include_schemas": True, "compare_type": True}
         )
