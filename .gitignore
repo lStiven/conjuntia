@@ -25,3 +25,6 @@ htmlcov/
 # Personal Claude Code configuration: local permissions and MCP servers bound to this machine
 .claude/settings.local.json
 .mcp.json
+
+# Local state of the Hallmark design skill: pre-flight cache and build log
+.hallmark/
