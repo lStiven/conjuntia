@@ -43,6 +43,8 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 | `community` | `id` (UUID), `name`, `nit`, `city`, `address`, `created_at` (UTC) | `nit` unique, written with `INSERT ... ON CONFLICT DO NOTHING`; text columns trimmed and not blank |
 | `unit` | `id` (UUID), `community_id` (FK to `community.id`, NOT NULL), `tower`, `number`, `coefficient` NUMERIC(9, 6), `created_at` (UTC) | RLS enabled and forced (policy `community_isolation`); `UNIQUE (community_id, tower, number)` and `UNIQUE (community_id, id)` (target of future composite FKs); `tower` and `number` trimmed, `number` not blank; `0 < coefficient <= 100` (percentage) |
 | `coefficient_change` | `id` (UUID), `community_id` (FK to `community.id`, NOT NULL), `unit_id`, `previous_coefficient` and `new_coefficient` NUMERIC(9, 6), `changed_by` (account UUID), `changed_at` (UTC) | Append-only audit, enforced by PostgreSQL: the application role has `SELECT` and `INSERT` only (the migration revokes `UPDATE` and `DELETE` from every role but the owner, and `scripts/app-role-grants.sql` repeats the revoke on every run). RLS enabled and forced (policy `community_isolation`); composite FK `(community_id, unit_id)` to `unit (community_id, id)`; both coefficients `> 0 AND <= 100`; `previous_coefficient <> new_coefficient`; index `(community_id, unit_id)` |
+| `community_rules` | `community_id` (PK, FK to the global `community.id`), one typed column per configurable rule: two `boolean`, four `smallint`, `lottery_frequency` varchar(20) | RLS enabled and forced (policy `community_isolation`); `CHECK`s repeat every range of "Configurable rules" and the allowed frequencies. No row means every default; the row is written by the first change that changes something |
+| `rule_change` | `id` (UUID), `community_id` (FK to the global `community.id`, NOT NULL), `rule`, `previous_value` and `new_value` varchar(20) (`true`/`false`, digits or the frequency), `changed_by` (account UUID), `changed_at` (UTC) | Append-only audit (rule 16), enforced like `coefficient_change`: the migration revokes `UPDATE` and `DELETE` from every role but the owner and the grants script repeats it. RLS enabled and forced (policy `community_isolation`); `rule` one of the known names; `previous_value <> new_value`; index `(community_id, changed_at)` |
 
 - **Approved decisions (author):**
   - Coefficient: `NUMERIC(9, 6)`, a percentage between 0 and 100 (exclusive of 0), handled as `Decimal`; more than six decimals is rejected, never rounded.
@@ -66,6 +68,9 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 | `GET /communities/{community_id}/units/{unit_id}` | 200; 404 for a missing unit and for another community's unit, with the same body |
 | `PATCH /communities/{community_id}/units` | Coefficient update by CSV, see below |
 | `PATCH /communities/{community_id}/units/{unit_id}` | Coefficient update of one unit, see below |
+| `GET /communities/{community_id}/rules` | 200 with the rules in force; 404 if the community does not exist |
+| `PATCH /communities/{community_id}/rules` | Change some rules, see "Configurable rules" |
+| `GET /communities/{community_id}/rules/changes` | 200 with every audited change, newest first; 404 if the community does not exist |
 
 ## Units load (H1)
 
@@ -103,22 +108,31 @@ Only the coefficient changes; tower and number identify the unit (approved 2026-
 ## For other modules (`communities.api`)
 
 - `unit_coefficients(session, community_id, unit_ids) -> dict[UnitId, Decimal]`: each requested unit's coefficient (a percentage). Unknown ids and ids of other communities are absent from the answer; callers treat a missing entry as an error, never as 0. The caller's session must already carry the community context.
-- `CommunityId`, `UnitId`.
+- `community_rules(session, community_id) -> CommunityRules`: the rules in force (the default for any rule never changed). The module that owns an event copies them when it opens it (rule 16). The caller's session must carry that community's context: when no row is visible and the context is missing or another community's, it raises `RuntimeError` instead of answering the defaults (fail closed).
+- `CommunityId`, `UnitId`, `CommunityRules`, `LotteryFrequency`.
 
-## Default values of the configurable rules
+## Configurable rules
 
-| Rule | Default |
-| --- | --- |
-| A unit with outstanding items may vote | No |
-| Maximum proxies per person | 2 |
-| Minimum days of notice for a meeting | 15 |
-| Temporary pass duration | 1 day (maximum 2) |
-| A tenant may make reservations | Yes |
-| A tenant may enter the lottery | No |
-| People a tenant may register | 4 |
-| Reservations per unit per month | 2 |
-| Reserving requires good standing | Yes |
-| Lottery frequency | Yearly |
+Typed columns in `community_rules`, one per rule (approved 2026-11-22: a typed table, not key-value). The JSON key, the column and `RuleName` share the name.
+
+| Rule | Key | Default | Allowed |
+| --- | --- | --- | --- |
+| A unit with outstanding items may vote | `unit_with_outstanding_items_may_vote` | No | true or false |
+| Maximum proxies per person | `max_proxies_per_person` | 2 | 0 to 5 |
+| Minimum days of notice for a meeting | `min_notice_days` | 15 | 15 to 60 |
+| Temporary pass duration (days) | `temporary_pass_days` | 1 | 1 to 2 |
+| A tenant may enter the lottery | `tenant_may_enter_lottery` | No | true or false |
+| People a tenant may register | `max_people_per_tenant` | 4 | 0 to 4 (never above rule 2) |
+| Lottery frequency | `lottery_frequency` | `yearly` | `quarterly`, `semiannual`, `yearly` |
+
+- **Approved decisions (author, 2026-11-22):**
+  - The ranges and frequencies above. The domain (`domain/rules.py`) validates them and the database repeats them as `CHECK`s.
+  - Reservation rules (reservations per unit per month, reserving requires good standing, a tenant may make reservations) belong to each common area, with its own counter, and live in `reservations` (M13), not here.
+  - A community with no row follows the defaults. The first change writes the whole row, so the other rules keep the defaults in force at that moment. A `PATCH` that changes nothing writes nothing, not even the row.
+  - The audit is one generic append-only table (`rule_change`), one row per rule that changes, values as text.
+  - Per-community feature switches are postponed until the project document says which features they are.
+- **`PATCH .../rules`:** JSON with only the rules that change; unknown keys, `null`, an empty body and a value of the wrong type (strict: `"3"`, `3.0` or `true` is not a number, `1` is not a boolean) answer 422, and so does a value out of range, before any lock. All or nothing. 200 `{rules, changed: [rule names]}`; a rule sent with its current value is not listed or audited. 409 when another change to the same community's rules holds the lock for more than 5 s.
+- **Concurrency:** `ChangeRules` inserts the default row if missing (`INSERT ... ON CONFLICT DO NOTHING`) and locks it (`SELECT ... FOR UPDATE`) before reading, so simultaneous changes run one after the other and each audit record's previous value is the value really in force (`tests/communities/integration/test_rules_change_concurrency.py`, with and without an existing row). The rules lock is independent of the community lock used by units.
 
 ## Tests
 
@@ -129,3 +143,4 @@ Only the coefficient changes; tower and number identify the unit (approved 2026-
 - A rejected load leaves no unit created: a malformed row and a total that would exceed 100 %.
 - A rejected coefficient update changes no unit and writes no audit row: a malformed row, an unknown unit and a total that would exceed 100 %.
 - `coefficient_change` is append-only for the application role (update and delete denied, also after re-running the grants script). Isolation, as the application role: no rows of another community, nothing without context, no change for another community's unit (composite foreign key).
+- `community_rules` and `rule_change`: isolation as the application role, the database rejects out-of-range values, `rule_change` is append-only (also after re-running the grants script); a rejected change writes nothing.

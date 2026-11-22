@@ -8,6 +8,7 @@ from typing import Protocol
 
 from mi_conjunto.communities.domain.coefficient_change import CoefficientChange
 from mi_conjunto.communities.domain.community import Community, CommunityId
+from mi_conjunto.communities.domain.rules import CommunityRules, RuleChange
 from mi_conjunto.communities.domain.unit import Unit, UnitId
 
 
@@ -55,3 +56,28 @@ class CoefficientChangeRepository(Protocol):
     """Append-only: changes are added and never updated or deleted."""
 
     def add(self, change: CoefficientChange) -> None: ...
+
+
+class RulesRepository(Protocol):
+    """One community's rules; a community with no stored row follows every default."""
+
+    def get(self, community_id: CommunityId) -> CommunityRules: ...
+
+    def lock(self, community_id: CommunityId) -> CommunityRules:
+        """The rules, locked until the transaction ends. Stores the defaults first when the
+        community has no row yet, so there is always a row to lock. The community must exist."""
+        ...
+
+    def save(self, community_id: CommunityId, rules: CommunityRules) -> None:
+        """Overwrite the locked row."""
+        ...
+
+
+class RuleChangeRepository(Protocol):
+    """Append-only: changes are added and never updated or deleted."""
+
+    def add(self, change: RuleChange) -> None: ...
+
+    def list(self, community_id: CommunityId) -> list[RuleChange]:
+        """Newest first."""
+        ...
