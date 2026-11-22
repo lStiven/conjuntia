@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mi_conjunto.settings import AuthSettings, DatabaseSettings
+from mi_conjunto.settings import AuthSettings, DatabaseSettings, JobRunnerSettings
 
 VARIABLES = (
     "DATABASE_URL",
@@ -17,6 +17,10 @@ VARIABLES = (
     "APP_DATABASE_URL",
     "APP_POSTGRES_USER",
     "APP_POSTGRES_PASSWORD",
+    "WORKER_DATABASE_URL",
+    "WORKER_POSTGRES_USER",
+    "WORKER_POSTGRES_PASSWORD",
+    "JOB_RUNNER_SECRET",
 )
 PASSWORD = "p@ss:word"
 
@@ -154,3 +158,64 @@ def test_app_role_cannot_be_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_POSTGRES_PASSWORD", "x")
     with pytest.raises(ValueError, match="must differ"):
         DatabaseSettings(_env_file=None).sqlalchemy_app_url()
+
+
+@pytest.fixture
+def app_role_env(monkeypatch: pytest.MonkeyPatch, postgres_env: None) -> None:
+    monkeypatch.setenv("APP_POSTGRES_USER", "runtime")
+    monkeypatch.setenv("APP_POSTGRES_PASSWORD", "other-secret")
+
+
+@pytest.mark.usefixtures("app_role_env")
+def test_worker_role_url_reuses_host_and_database_with_its_own_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WORKER_POSTGRES_USER", "jobs")
+    monkeypatch.setenv("WORKER_POSTGRES_PASSWORD", "worker-secret")
+    url = DatabaseSettings(_env_file=None).sqlalchemy_worker_url()
+    assert (url.username, url.password, url.host, url.database) == (
+        "jobs",
+        "worker-secret",
+        "postgres",
+        "mi",
+    )
+
+
+@pytest.mark.usefixtures("app_role_env")
+def test_worker_database_url_wins_over_the_worker_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WORKER_DATABASE_URL", "postgres://w:p@db.example.com:6543/x")
+    url = DatabaseSettings(_env_file=None).sqlalchemy_worker_url()
+    assert (url.drivername, url.username, url.host) == ("postgresql+psycopg", "w", "db.example.com")
+
+
+@pytest.mark.usefixtures("app_role_env")
+def test_worker_role_variables_are_required_when_asked_for() -> None:
+    with pytest.raises(ValueError, match="WORKER_POSTGRES_USER or WORKER_POSTGRES_PASSWORD"):
+        DatabaseSettings(_env_file=None).sqlalchemy_worker_url()
+
+
+@pytest.mark.usefixtures("app_role_env")
+@pytest.mark.parametrize("user", ["app", "runtime"])
+def test_worker_role_must_differ_from_the_owner_and_the_app_role(
+    monkeypatch: pytest.MonkeyPatch, user: str
+) -> None:
+    monkeypatch.setenv("WORKER_POSTGRES_USER", user)
+    monkeypatch.setenv("WORKER_POSTGRES_PASSWORD", "worker-secret")
+    with pytest.raises(ValueError, match="must differ from the owner and application roles"):
+        DatabaseSettings(_env_file=None).sqlalchemy_worker_url()
+
+
+def test_job_runner_settings_need_a_long_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JOB_RUNNER_SECRET", "short")
+    with pytest.raises(ValidationError, match="JOB_RUNNER_SECRET needs at least 32 characters"):
+        JobRunnerSettings(_env_file=None)
+
+
+def test_job_runner_settings_hide_the_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    secret = "j" * 40
+    monkeypatch.setenv("JOB_RUNNER_SECRET", secret)
+    settings = JobRunnerSettings(_env_file=None)
+    assert settings.job_runner_secret.get_secret_value() == secret
+    assert secret not in repr(settings)

@@ -19,6 +19,8 @@ jobs:
       POSTGRES_HOST: localhost
       APP_POSTGRES_USER: mi_conjunto_app
       APP_POSTGRES_PASSWORD: ci-throwaway-app
+      WORKER_POSTGRES_USER: mi_conjunto_worker
+      WORKER_POSTGRES_PASSWORD: ci-throwaway-worker
     services:
       postgres:
         image: postgres:17-alpine

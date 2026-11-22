@@ -5,7 +5,10 @@ from mi_conjunto.shared.adapters.community_context import (
     CommunityContext,
     install_community_context,
 )
+from mi_conjunto.shared.adapters.events import Events
+from mi_conjunto.shared.adapters.job_queue import Job, JobHandler, enqueue_job
 from mi_conjunto.shared.adapters.naming import NAMING_CONVENTION
+from mi_conjunto.shared.adapters.pagination import CursorPage, PageRequest, Pagination, paginate
 from mi_conjunto.shared.adapters.web import (
     AppClock,
     DbSession,
@@ -16,19 +19,32 @@ from mi_conjunto.shared.adapters.web import (
 )
 from mi_conjunto.shared.domain.clock import Clock
 from mi_conjunto.shared.domain.errors import DomainError
+from mi_conjunto.shared.domain.events import EventPublisher
+from mi_conjunto.shared.domain.jobs import PermanentJobError, RetryJobLater
 
 __all__ = [
     "NAMING_CONVENTION",
     "AppClock",
     "Clock",
     "CommunityContext",
+    "CursorPage",
     "DbSession",
     "DomainError",
     "ErrorResponse",
+    "EventPublisher",
+    "Events",
+    "Job",
+    "JobHandler",
     "ManualClock",
+    "PageRequest",
+    "Pagination",
+    "PermanentJobError",
+    "RetryJobLater",
     "SystemClock",
     "UnprocessableResponse",
     "ValidationIssue",
+    "enqueue_job",
     "install_community_context",
     "install_validation_errors",
+    "paginate",
 ]

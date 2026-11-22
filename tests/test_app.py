@@ -1,12 +1,19 @@
 """The application starts and exposes the health endpoint."""
 
+from typing import cast
+
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.main import app, create_app, health
+from mi_conjunto.shared.adapters.events import EventBus
+from mi_conjunto.shared.adapters.job_runner import JobRunner
 from mi_conjunto.shared.api import SystemClock
+from mi_conjunto.shared.application.run_jobs import RunJobs
+
+JOB_SECRET = "a-job-runner-secret-long-enough-for-the-check"
 
 
 def test_health_answers_ok() -> None:
@@ -24,14 +31,44 @@ def test_create_app_returns_a_new_app_each_time() -> None:
 
 def test_the_lifespan_builds_what_the_routes_need(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET", "a-secret-long-enough-for-the-settings-check")
+    monkeypatch.setenv("JOB_RUNNER_SECRET", JOB_SECRET)
     application = create_app()
     with TestClient(application) as client:
         assert client.get("/health").status_code == 200
         assert isinstance(application.state.identity, IdentityServices)
         assert isinstance(application.state.clock, SystemClock)
+        assert isinstance(application.state.events, EventBus)
+        assert isinstance(application.state.jobs, JobRunner)
+        assert application.state.jobs.secret.get_secret_value() == JOB_SECRET
+
+
+def test_the_app_refuses_to_start_without_a_job_runner_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JWT_SECRET", "a-secret-long-enough-for-the-settings-check")
+    monkeypatch.setenv("JOB_RUNNER_SECRET", "short")
+    with pytest.raises(ValidationError, match="JOB_RUNNER_SECRET"), TestClient(create_app()):
+        pass
+
+
+def test_the_job_endpoint_is_mounted_but_not_in_the_public_contract() -> None:
+    application = create_app()
+    application.state.jobs = JobRunner(SecretStr(JOB_SECRET), cast(RunJobs, None))
+    # Not entered as a context manager: no lifespan, no database. 401 proves the route exists.
+    assert TestClient(application).post("/internal/jobs/run").status_code == 401
+    assert "/internal/jobs/run" not in application.openapi()["paths"]
 
 
 def test_the_app_refuses_to_start_with_a_short_jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("JWT_SECRET", "short")
     with pytest.raises(ValidationError, match="JWT_SECRET"), TestClient(create_app()):
+        pass
+
+
+def test_the_app_refuses_to_start_when_the_job_secret_is_the_jwt_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JWT_SECRET", JOB_SECRET)
+    monkeypatch.setenv("JOB_RUNNER_SECRET", JOB_SECRET)
+    with pytest.raises(ValueError, match="must differ from JWT_SECRET"), TestClient(create_app()):
         pass

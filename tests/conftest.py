@@ -30,6 +30,7 @@ from mi_conjunto.database import (
     METADATA,
     create_app_db_engine,
     create_db_engine,
+    create_worker_db_engine,
     make_session_factory,
 )
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
@@ -44,6 +45,7 @@ from mi_conjunto.identity.application.open_account import OpenAccount, OpenAccou
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.main import create_app
 from mi_conjunto.settings import DatabaseSettings
+from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.api import ManualClock
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
@@ -163,6 +165,15 @@ def engine(owner_engine: Engine, test_database_url: URL) -> Iterator[Engine]:
     engine.dispose()
 
 
+@pytest.fixture(scope="session")
+def worker_engine(owner_engine: Engine, test_database_url: URL) -> Iterator[Engine]:
+    """The job worker role: BYPASSRLS, but only a few columns of shared.job (M5)."""
+    url = DatabaseSettings().sqlalchemy_worker_url().set(database=test_database_url.database)
+    engine = create_worker_db_engine(url)
+    yield engine
+    engine.dispose()
+
+
 @pytest.fixture
 def session_factory(engine: Engine, owner_engine: Engine) -> Iterator[sessionmaker[Session]]:
     yield make_session_factory(engine)
@@ -191,6 +202,7 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
     app = create_app()
     app.state.session_factory = session_factory
     app.state.clock = clock
+    app.state.events = EventBus()
     app.state.identity = IdentityServices(
         hasher=Argon2PasswordHasher(CHEAP_ARGON2), tokens=JwtAccessTokens(TEST_JWT_SECRET)
     )

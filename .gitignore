@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 dist/
 *.egg-info/
+build/
 
 # Tooling
 .mypy_cache/
@@ -12,6 +13,8 @@ dist/
 .coverage
 .coverage.*
 htmlcov/
+coverage.xml
+.hypothesis/
 
 # Secrets and local configuration: the repository is public
 .env
@@ -30,3 +33,16 @@ htmlcov/
 .hallmark/
 # Frontend: pnpm's content-addressable store lands at the repository root inside the dev container
 .pnpm-store/
+
+# Frontend (web/ keeps its own .gitignore; these also cover tools run from the root)
+node_modules/
+.pnpm-debug.log*
+npm-debug.log*
+*.tsbuildinfo
+.vite/
+.tanstack/
+
+# OS and logs
+.DS_Store
+Thumbs.db
+*.log
