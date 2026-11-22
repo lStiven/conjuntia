@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     UniqueConstraint,
 )
@@ -31,6 +32,7 @@ from mi_conjunto.communities.domain.community import (
     CITY_MAX_LENGTH,
     NAME_MAX_LENGTH,
 )
+from mi_conjunto.communities.domain.rules import INT_RANGES, LotteryFrequency, RuleName
 from mi_conjunto.communities.domain.unit import NUMBER_MAX_LENGTH, TOWER_MAX_LENGTH
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
@@ -107,6 +109,64 @@ class CoefficientChangeRow(Base):
     unit_id: Mapped[UUID]
     previous_coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
     new_coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    # An identity account id. No foreign key across modules (approved 2026-11-22).
+    changed_by: Mapped[UUID]
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+def _in(column: str, values: list[str]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+def _int_range(rule: RuleName) -> CheckConstraint:
+    low, high = INT_RANGES[rule]
+    return CheckConstraint(f"{rule} BETWEEN {low} AND {high}", name=f"{rule}_range")
+
+
+RULE_TEXT_MAX_LENGTH: Final = 20
+
+
+class CommunityRulesRow(Base):
+    """The rules in force for one community; no row means every default. Row-level security
+    protects it (see the migration). One row per community: `community_id` is the key."""
+
+    __tablename__ = "community_rules"
+    __table_args__ = (
+        *(_int_range(rule) for rule in INT_RANGES),
+        CheckConstraint(
+            _in("lottery_frequency", [f.value for f in LotteryFrequency]),
+            name="lottery_frequency_allowed",
+        ),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(
+        ForeignKey(f"{SCHEMA}.community.id"), primary_key=True
+    )
+    unit_with_outstanding_items_may_vote: Mapped[bool]
+    max_proxies_per_person: Mapped[int] = mapped_column(SmallInteger)
+    min_notice_days: Mapped[int] = mapped_column(SmallInteger)
+    temporary_pass_days: Mapped[int] = mapped_column(SmallInteger)
+    tenant_may_enter_lottery: Mapped[bool]
+    max_people_per_tenant: Mapped[int] = mapped_column(SmallInteger)
+    lottery_frequency: Mapped[str] = mapped_column(String(RULE_TEXT_MAX_LENGTH))
+
+
+class RuleChangeRow(Base):
+    """Audit of rule changes (rule 16); append-only. Row-level security protects it (see the
+    migration). Values are stored as text (`true`, `3`, `yearly`)."""
+
+    __tablename__ = "rule_change"
+    __table_args__ = (
+        CheckConstraint(_in("rule", [r.value for r in RuleName]), name="rule_known"),
+        CheckConstraint("previous_value <> new_value", name="value_changed"),
+        Index("ix_rule_change_community_id_changed_at", "community_id", "changed_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID] = mapped_column(ForeignKey(f"{SCHEMA}.community.id"))
+    rule: Mapped[str] = mapped_column(String(64))
+    previous_value: Mapped[str] = mapped_column(String(RULE_TEXT_MAX_LENGTH))
+    new_value: Mapped[str] = mapped_column(String(RULE_TEXT_MAX_LENGTH))
     # An identity account id. No foreign key across modules (approved 2026-11-22).
     changed_by: Mapped[UUID]
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

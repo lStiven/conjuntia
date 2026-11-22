@@ -11,7 +11,7 @@ from uuid import UUID
 
 from anyio import from_thread
 from fastapi import APIRouter, HTTPException, Path, Request, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
@@ -20,7 +20,12 @@ from mi_conjunto.communities.adapters.postgres_coefficient_change_repository imp
     PostgresCoefficientChangeRepository,
 )
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
+from mi_conjunto.communities.adapters.postgres_rules_repository import (
+    PostgresRuleChangeRepository,
+    PostgresRulesRepository,
+)
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
+from mi_conjunto.communities.application.change_rules import ChangeRules, RulesChangeInProgress
 from mi_conjunto.communities.application.load_units import (
     COEFFICIENT_SCALE,
     CommunityNotFound,
@@ -45,6 +50,13 @@ from mi_conjunto.communities.application.update_coefficients import (
 )
 from mi_conjunto.communities.domain.community import Community, CommunityId, InvalidCommunity
 from mi_conjunto.communities.domain.nit import InvalidNit
+from mi_conjunto.communities.domain.rules import (
+    CommunityRules,
+    InvalidRules,
+    LotteryFrequency,
+    RuleName,
+    RuleValue,
+)
 from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
 from mi_conjunto.identity.api import PlatformAdministratorId
@@ -379,3 +391,120 @@ def _unit_response(unit: Unit) -> UnitResponse:
         coefficient=unit.coefficient.quantize(COEFFICIENT_SCALE),
         created_at=unit.created_at,
     )
+
+
+class RulesResponse(BaseModel):
+    unit_with_outstanding_items_may_vote: bool
+    max_proxies_per_person: int
+    min_notice_days: int
+    temporary_pass_days: int
+    tenant_may_enter_lottery: bool
+    max_people_per_tenant: int
+    lottery_frequency: LotteryFrequency
+
+
+class RulesChangeRequest(BaseModel):
+    """Only the rules that change. Types are strict (`"3"` is not 3, `1` is not true) and
+    `null` is rejected; the ranges are the domain's (`InvalidRules`, 422)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    unit_with_outstanding_items_may_vote: StrictBool | None = None
+    max_proxies_per_person: StrictInt | None = None
+    min_notice_days: StrictInt | None = None
+    temporary_pass_days: StrictInt | None = None
+    tenant_may_enter_lottery: StrictBool | None = None
+    max_people_per_tenant: StrictInt | None = None
+    lottery_frequency: LotteryFrequency | None = None
+
+    @model_validator(mode="after")
+    def _no_nulls(self) -> RulesChangeRequest:
+        if any(getattr(self, name) is None for name in self.model_fields_set):
+            raise ValueError("A rule cannot be null")
+        return self
+
+    def values(self) -> dict[RuleName, RuleValue]:
+        sent: dict[RuleName, RuleValue] = {}
+        for name in self.model_fields_set:
+            value = getattr(self, name)
+            assert value is not None  # rejected by _no_nulls
+            sent[RuleName(name)] = value
+        return sent
+
+
+class RulesChangeResponse(BaseModel):
+    rules: RulesResponse
+    changed: list[RuleName]
+
+
+class RuleChangeResponse(BaseModel):
+    id: UUID
+    rule: RuleName
+    previous_value: str
+    new_value: str
+    changed_by: UUID
+    changed_at: datetime
+
+
+def _rules_response(rules: CommunityRules) -> RulesResponse:
+    return RulesResponse(**{name.value: rules.value(name) for name in RuleName})
+
+
+@router.get("/{community_id}/rules")
+def get_rules(
+    _: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+) -> RulesResponse:
+    """The rules in force; a rule never changed has its default."""
+    _require_community(session, community_id)
+    return _rules_response(PostgresRulesRepository(session).get(CommunityId(community_id)))
+
+
+@router.patch("/{community_id}/rules")
+def change_rules(
+    body: RulesChangeRequest,
+    account_id: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+    clock: AppClock,
+) -> RulesChangeResponse:
+    """Only the rules sent change, all or nothing; each one that changes is audited."""
+    change = ChangeRules(
+        PostgresCommunityRepository(session),
+        PostgresRulesRepository(session),
+        PostgresRuleChangeRepository(session),
+        clock,
+    )
+    try:
+        report = change(CommunityId(community_id), body.values(), account_id)
+    except InvalidRules as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except CommunityNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
+    except RulesChangeInProgress as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return RulesChangeResponse(rules=_rules_response(report.rules), changed=list(report.changed))
+
+
+@router.get("/{community_id}/rules/changes")
+def list_rule_changes(
+    _: PlatformAdministratorId,
+    community_id: CommunityContext,
+    session: DbSession,
+) -> list[RuleChangeResponse]:
+    """Every audited change, newest first."""
+    _require_community(session, community_id)
+    changes = PostgresRuleChangeRepository(session).list(CommunityId(community_id))
+    return [
+        RuleChangeResponse(
+            id=c.id,
+            rule=c.rule,
+            previous_value=c.previous,
+            new_value=c.new,
+            changed_by=c.changed_by,
+            changed_at=c.changed_at,
+        )
+        for c in changes
+    ]

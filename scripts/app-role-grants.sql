@@ -42,5 +42,8 @@ BEGIN
         EXECUTE format(
             'REVOKE UPDATE, DELETE ON communities.coefficient_change FROM %I', app_role);
     END IF;
+    IF to_regclass('communities.rule_change') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON communities.rule_change FROM %I', app_role);
+    END IF;
 END
 $grants$;
