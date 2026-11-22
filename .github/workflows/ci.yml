@@ -21,6 +21,11 @@ jobs:
       APP_POSTGRES_PASSWORD: ci-throwaway-app
       WORKER_POSTGRES_USER: mi_conjunto_worker
       WORKER_POSTGRES_PASSWORD: ci-throwaway-worker
+      # The delivery log of notifications runs against DynamoDB Local, which accepts any
+      # credentials; these never reach AWS.
+      DYNAMODB_ENDPOINT_URL: http://localhost:8000
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
     services:
       postgres:
         image: postgres:17-alpine
@@ -35,6 +40,11 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      dynamodb:
+        # The image's default command already runs it in memory.
+        image: amazon/dynamodb-local:latest
+        ports:
+          - 8000:8000
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

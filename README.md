@@ -17,12 +17,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-420-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-560-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-5_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-6_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -64,8 +64,8 @@ database, not by an `if`.
 | **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
 | **reservations** | Common areas, time slots and administrator approval | ⏳ |
 | **service_requests** | Requests from residents, their states and history | ⏳ |
-| **notifications** | One port for every channel; email and the delivery log | ⏳ |
-| **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session and community context · 🔜 events and queue (M5) |
+| **notifications** | One port for every channel; email and the delivery log | 🔜 Port, email and delivery log (M6) |
+| **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
 
 <sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
 
@@ -151,7 +151,7 @@ makes it hold, and a test that fires the requests concurrently.
 | One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
-| Two workers never take the same job | `FOR UPDATE SKIP LOCKED` | ⏳ |
+| Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
 | The lottery runs exactly once | Unique run per lottery, verifiable seed | ⏳ |
 
 ## What works today
@@ -226,6 +226,18 @@ makes it hold, and a test that fires the requests concurrently.
 - **Validation errors never echo the input**, so a rejected login body does not
   send the password back. The API contract, `openapi.json`, is versioned and
   checked by a test.
+- **Internal events**: the publisher does not know who reacts; a reaction that
+  must be consistent runs in the same transaction as the fact.
+- **A job queue in PostgreSQL**, written in the same transaction as the fact
+  that causes it. An external cron calls `POST /internal/jobs/run` every minute
+  with its own secret (never a user's token) and a 20-second budget. Jobs are
+  claimed with `FOR UPDATE SKIP LOCKED` by a worker role that sees only a few
+  columns of the queue, and run as the application role inside their community.
+  At most 5 attempts with capped exponential backoff and jitter, `Retry-After`
+  respected, permanent errors not retried; a job whose process died reappears
+  when its 5-minute lease ends.
+- **Cursor pagination** for list endpoints (`?limit=&cursor=`, `{items,
+  next_cursor}`), with no page-number jumps and no total count.
 - **`GET /health`** answers without touching any database.
 
 </details>
@@ -236,8 +248,8 @@ makes it hold, and a test that fires the requests concurrently.
 | :--- | :--- |
 | **API** | Python 3.12 · FastAPI · Pydantic v2 · pydantic-settings |
 | **Security** | argon2-cffi (argon2id) · PyJWT (HS256) |
-| **Persistence** | PostgreSQL 17 as the source of truth · SQLAlchemy 2 · psycopg 3 · Alembic |
-| **Planned** | DynamoDB for the gate log and the notification delivery log |
+| **Persistence** | PostgreSQL 17 as the source of truth · SQLAlchemy 2 · psycopg 3 · Alembic · DynamoDB (boto3) for the notification delivery log |
+| **Planned** | DynamoDB for the gate log |
 | **Quality** | pytest · pytest-cov · mypy `--strict` · ruff · pip-audit |
 | **Tooling** | uv with a lock file · just · Docker Compose · Dev Container · GitHub Actions |
 
@@ -254,8 +266,10 @@ file and the pre-push hook).
 # 2. Set your own JWT_SECRET in .env (at least 32 characters):
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-# 3. Create the tables and your first administrator:
+# 3. Create the tables, the delivery log in DynamoDB Local and your first administrator
+#    (an existing .env needs the DYNAMODB_* and AWS_* lines of .env.example):
 just migrate
+just delivery-log-table
 just create-admin you@example.com "Your Name"
 
 # 4. Run the tests and every check:
@@ -296,7 +310,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 420, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 560, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -315,8 +329,9 @@ disabled to make something pass.
 | M2 identity: accounts and login | ✅ Done |
 | M3 communities: register a community | ✅ Done |
 | M4 communities: units, coefficients and configuration | ✅ Done |
-| **M5 shared: internal events and job queue** | 🔜 **Next** |
-| M6–M9 Notifications, invitations, residents, account status | ⏳ |
+| M5 shared: internal events and job queue | ✅ Done |
+| **M6 notifications: port, email and delivery log** | 🔜 **Next** |
+| M7–M9 Invitations, residents, account status | ⏳ |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 

@@ -32,6 +32,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - `src/mi_conjunto/<module>/CLAUDE.md`: the module's business rules, tables, approved decisions and `(C)` tests. Read it before changing that module. It adds to this file and never relaxes it; if the two contradict, stop and ask.
 - `pyproject.toml`, `justfile` and `tests/test_architecture.py` are the executable truth for versions, commands and dependency levels; read them instead of assuming.
 - If a business rule, permission, cutoff, state transition or open decision is missing or contradictory, stop, present concise options with trade-offs, and wait for the author. Do not fill gaps by assumption.
+- Every question to the author is written in Spanish, and every option offered includes its trade-offs (pros and cons).
 
 ## Architecture (enforced by `tests/test_architecture.py`)
 

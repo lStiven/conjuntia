@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M5, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M6, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -37,8 +37,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M2 identity: accounts and login | Done |
 | M3 communities: register a community | Done |
 | M4 communities: units, coefficients and configuration | Done |
-| **M5 shared: internal events and job queue** | **Next** (in progress on `m5-queue`) |
-| M6 notifications: port, email and delivery log | Pending |
+| M5 shared: internal events and job queue | Done |
+| **M6 notifications: port, email and delivery log** | **Next** (in progress on `m6-notifications`) |
 | M7 identity: invitations and sessions | Pending |
 | M8 residents: people, units, roles and permissions | Pending |
 | M9 account_status: outstanding items | Pending |
@@ -57,7 +57,7 @@ Each one needs the author before its milestone starts.
 
 | Milestone | Decision |
 | --- | --- |
-| M6 | The email provider: the only paid service. It must accept an idempotency key (the job id), so a retried job never sends the same email twice (decision of 2026-11-22 on the M5 worker). |
+| M15 | The real email provider: the only paid service. It must accept an idempotency key (the job id), so a retried job never sends the same email twice (decision of 2026-11-22 on the M5 worker). M6 is built against a simulated provider (approved 2026-11-22); the real adapter is chosen before production. |
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
@@ -163,31 +163,31 @@ Needs: M3.
 - [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
 - Until M8 brings community roles, these endpoints accept platform administrators only.
 
-### M5 shared: internal events and job queue (next)
+### M5 shared: internal events and job queue (done)
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
-- [ ] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7 — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] Job queue in a Postgres table, written in the same transaction as the fact — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] The worker runs from an external cron that calls `POST /internal/jobs/run` every minute, protected by its own secret, with a time budget per call (approved 2026-11-22; details in `shared/CLAUDE.md`, cron provider chosen in M15) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] Nothing correct depends on a process being awake (a claimed job reappears when its 5-minute lease ends) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] (C) Two workers never take the same job and never wait on each other — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
-- [ ] Pagination helper for list endpoints (approved 2026-11-22: cursor/keyset, `?limit=&cursor=`, `{items, next_cursor}`) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7
+- [x] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
+- [x] Job queue in a Postgres table, written in the same transaction as the fact
+- [x] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
+- [x] The worker runs from an external cron that calls `POST /internal/jobs/run` every minute, protected by its own secret, with a time budget per call (approved 2026-11-22; details in `shared/CLAUDE.md`, cron provider chosen in M15)
+- [x] Nothing correct depends on a process being awake (a claimed job reappears when its 5-minute lease ends)
+- [x] (C) Two workers never take the same job and never wait on each other
+- [x] Pagination helper for list endpoints (approved 2026-11-22: cursor/keyset, `?limit=&cursor=`, `{items, next_cursor}`)
 
-### M6 notifications: port, email and delivery log
+### M6 notifications: port, email and delivery log (next)
 
 Needs: M5. Sending to a whole community waits for M8.
 
-- [ ] One notification port; whoever asks knows neither the channel nor the provider
-- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md`
-- [ ] Sending only through the queue; after 5 attempts the job stays failed as an anomaly
-- [ ] Per-provider per-second limit; a notice of meeting is sent in unit order
-- [ ] Delivery log in DynamoDB with a 90-day TTL, queried without scans
-- [ ] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2
-- [ ] (C) A notice to 3,000 people without exceeding the email per-second limit
-- [ ] (C) A job that fails 5 times stays failed and is not retried
+- [ ] One notification port; whoever asks knows neither the channel nor the provider — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md` — _email adapter and simulated email provider in the working tree (branch `m6-notifications`); the WhatsApp message text is pending the author_
+- [ ] Sending only through the queue; after 5 attempts the job stays failed as an anomaly — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] Per-provider per-second limit; a notice of meeting is sent in unit order — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] Delivery log in DynamoDB with a 90-day TTL, queried without scans — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2 — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] (C) A notice to 3,000 people without exceeding the email per-second limit — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [ ] (C) A job that fails 5 times stays failed and is not retried — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
 
 ### M7 identity: invitations and sessions
 
