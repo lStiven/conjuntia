@@ -94,3 +94,87 @@ def test_app_role_has_no_role_memberships(engine: Engine) -> None:
             )
         ).scalar_one()
     assert count == 0
+
+
+# --- The job worker role (M5, approved 2026-11-22): BYPASSRLS, a few columns of one table ---
+
+
+def test_worker_role_bypasses_rls_but_is_not_superuser(worker_engine: Engine) -> None:
+    with worker_engine.connect() as connection:
+        row = connection.execute(
+            text(
+                "SELECT rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolreplication "
+                "FROM pg_roles WHERE rolname = current_user"
+            )
+        ).one()
+    assert tuple(row) == (False, True, False, False, False)
+
+
+def test_worker_role_differs_from_the_owner_and_the_app_role(
+    worker_engine: Engine, engine: Engine, owner_engine: Engine
+) -> None:
+    users = set()
+    for each in (worker_engine, engine, owner_engine):
+        with each.connect() as connection:
+            users.add(connection.execute(text("SELECT current_user")).scalar_one())
+    assert len(users) == 3
+
+
+def test_worker_role_belongs_only_to_the_job_worker_group(worker_engine: Engine) -> None:
+    with worker_engine.connect() as connection:
+        groups = (
+            connection.execute(
+                text(
+                    "SELECT g.rolname FROM pg_auth_members m "
+                    "JOIN pg_roles r ON r.oid = m.member JOIN pg_roles g ON g.oid = m.roleid "
+                    "WHERE r.rolname = current_user"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        group = connection.execute(
+            text(
+                "SELECT rolcanlogin, rolsuper, rolbypassrls FROM pg_roles "
+                "WHERE rolname = 'mi_conjunto_job_worker'"
+            )
+        ).one()
+    assert groups == ["mi_conjunto_job_worker"]
+    assert tuple(group) == (False, False, False)
+
+
+def test_worker_role_privileges_are_only_the_queues_bookkeeping_columns(
+    worker_engine: Engine,
+) -> None:
+    with worker_engine.connect() as connection:
+        tables = (
+            connection.execute(
+                text(
+                    "SELECT DISTINCT table_schema || '.' || table_name "
+                    "FROM information_schema.table_privileges "
+                    "WHERE grantee IN (current_user, 'mi_conjunto_job_worker', 'PUBLIC') "
+                    "AND table_schema NOT IN ('pg_catalog', 'information_schema')"
+                )
+            )
+            .scalars()
+            .all()
+        )
+        columns = connection.execute(
+            text(
+                "SELECT privilege_type, column_name FROM information_schema.column_privileges "
+                "WHERE grantee = 'mi_conjunto_job_worker' ORDER BY 1, 2"
+            )
+        ).all()
+    assert tables == []  # no table-wide privilege anywhere
+    assert [tuple(row) for row in columns] == [
+        ("SELECT", "attempts"),
+        ("SELECT", "community_id"),
+        ("SELECT", "id"),
+        ("SELECT", "run_after"),
+        ("SELECT", "status"),
+        ("UPDATE", "attempts"),
+        ("UPDATE", "finished_at"),
+        ("UPDATE", "last_error"),
+        ("UPDATE", "run_after"),
+        ("UPDATE", "status"),
+    ]

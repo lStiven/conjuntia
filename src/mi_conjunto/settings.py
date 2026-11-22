@@ -19,6 +19,7 @@ ENV_FILE: Final = Path(__file__).resolve().parents[2] / ".env"
 DRIVER: Final = "postgresql+psycopg"
 POSTGRES_PORT: Final = 5432
 JWT_SECRET_MIN_LENGTH: Final = 32
+JOB_RUNNER_SECRET_MIN_LENGTH: Final = 32
 
 COMMON = SettingsConfigDict(
     env_file=ENV_FILE,
@@ -41,6 +42,11 @@ class DatabaseSettings(BaseSettings):
     app_database_url: SecretStr | None = None
     app_postgres_user: str | None = None
     app_postgres_password: SecretStr | None = None
+    # Job worker role (BYPASSRLS, but privileges on a few columns of shared.job only): it
+    # claims due jobs of every community; the job itself runs as the application role.
+    worker_database_url: SecretStr | None = None
+    worker_postgres_user: str | None = None
+    worker_postgres_password: SecretStr | None = None
 
     @model_validator(mode="after")
     def _database_is_defined(self) -> Self:
@@ -89,6 +95,26 @@ class DatabaseSettings(BaseSettings):
             raise ValueError("The application role must differ from the owner role.")
         return url
 
+    def sqlalchemy_worker_url(self) -> URL:
+        """URL of the job worker role; required by the API's job runner, not by Alembic."""
+        if self.worker_database_url is not None:
+            url = make_url(self.worker_database_url.get_secret_value()).set(drivername=DRIVER)
+        else:
+            password = self.worker_postgres_password
+            if not self.worker_postgres_user or not password:
+                raise ValueError(
+                    "Missing WORKER_POSTGRES_USER or WORKER_POSTGRES_PASSWORD. Set "
+                    "WORKER_DATABASE_URL or both variables (see .env.example)."
+                )
+            url = self.sqlalchemy_url().set(
+                username=self.worker_postgres_user, password=password.get_secret_value()
+            )
+        if url.username in (self.sqlalchemy_url().username, self.sqlalchemy_app_url().username):
+            raise ValueError(
+                "The job worker role must differ from the owner and application roles."
+            )
+        return url
+
 
 class AuthSettings(BaseSettings):
     """Separate from the database ones, so Alembic and the tests do not need the JWT secret."""
@@ -102,6 +128,23 @@ class AuthSettings(BaseSettings):
         if len(self.jwt_secret.get_secret_value()) < JWT_SECRET_MIN_LENGTH:
             raise ValueError(
                 f"JWT_SECRET needs at least {JWT_SECRET_MIN_LENGTH} characters. "
+                'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self
+
+
+class JobRunnerSettings(BaseSettings):
+    """The secret the external cron sends to `POST /internal/jobs/run`; never a user's JWT."""
+
+    model_config = COMMON
+
+    job_runner_secret: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def _secret_is_long_enough(self) -> Self:
+        if len(self.job_runner_secret.get_secret_value()) < JOB_RUNNER_SECRET_MIN_LENGTH:
+            raise ValueError(
+                f"JOB_RUNNER_SECRET needs at least {JOB_RUNNER_SECRET_MIN_LENGTH} characters. "
                 'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         return self

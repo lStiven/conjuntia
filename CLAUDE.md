@@ -52,7 +52,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 ## Tenant isolation (RLS)
 
-- The owner role (`POSTGRES_*`) runs only Alembic and test DDL/`TRUNCATE`. The application role (`APP_POSTGRES_*`, `NOSUPERUSER NOBYPASSRLS`) serves the API and runs the integration tests.
+- The owner role (`POSTGRES_*`) runs only Alembic and test DDL/`TRUNCATE`. The application role (`APP_POSTGRES_*`, `NOSUPERUSER NOBYPASSRLS`) serves the API and runs the integration tests. The job worker role (`WORKER_POSTGRES_*`, `BYPASSRLS` but privileges on a few columns of `shared.job` only) only claims queued jobs; see `shared/CLAUDE.md`. Never grant it anything else.
 - Every table with a `community_id` column has `ENABLE` and `FORCE ROW LEVEL SECURITY` with the approved `USING` and `WITH CHECK` policy; a meta-test fails otherwise. Global entities (accounts, `community` itself) carry no `community_id`.
 - The community context is transaction-local (`set_config(..., true)`, never a session-level `SET`) and is re-applied after a mid-request commit.
 - RLS is not the only layer: repositories also filter by `community_id`; foreign keys to community-scoped tables are composite `(community_id, id)`; uniqueness of community-scoped data includes `community_id`; another community's resource answers `404` with no hint that it exists.
@@ -63,6 +63,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 - The JWT carries identity only. The community comes from the path `/communities/{community_id}/...`, and account status and permissions are re-checked on every request, failing closed.
 - Secrets are typed `SecretStr`. Never log tokens, passwords, password hashes, identity documents or secret votes.
+- Every engine is built with `hide_parameters=True` (approved 2026-11-22), so SQLAlchemy errors never print bound values. PostgreSQL's own messages can still quote a value it rejects (an invalid cast, a check constraint's "Failing row contains"), so do not rely on it alone for a secret.
 
 ## Code quality
 

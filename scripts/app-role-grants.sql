@@ -1,4 +1,4 @@
--- Privileges of the application role. Plain SQL shared by scripts/create-app-role.sh (psql) and
+-- Privileges of the application role, and the group role the job worker's grants hang from. Plain SQL shared by scripts/create-app-role.sh (psql) and
 -- tests/conftest.py (driver), so they cannot drift apart. Run it as the owner role, with the
 -- role name in the `app.role_name` setting. Idempotent; safe on a database that already has data.
 DO $grants$
@@ -34,6 +34,16 @@ BEGIN
     END LOOP;
 
     EXECUTE format('REVOKE ALL ON public.alembic_version FROM %I', app_role);
+
+    -- Group role of the job worker (approved 2026-11-22). Fixed name, so the shared.job
+    -- migration can grant it a few columns without knowing any environment's login role;
+    -- scripts/create-app-role.sh makes the worker's login role a member. No login, no
+    -- attributes: BYPASSRLS is a role attribute and is never inherited through a group.
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mi_conjunto_job_worker') THEN
+        CREATE ROLE mi_conjunto_job_worker NOLOGIN;
+    END IF;
+    ALTER ROLE mi_conjunto_job_worker
+        NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;
 
     -- Append-only audit tables: the application role inserts and reads, never rewrites or
     -- deletes. Their migration revokes the same on creation; this keeps a re-run from

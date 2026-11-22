@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M4, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M5, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check` for the final gate; report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-11-12)
+## Where we are (last documented: 2026-11-22)
 
 | Milestone | Status |
 | --- | --- |
@@ -36,8 +36,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M1 Persistence, configuration and wiring | Done |
 | M2 identity: accounts and login | Done |
 | M3 communities: register a community | Done |
-| **M4 communities: units, coefficients and configuration** | **Next** |
-| M5 shared: internal events and job queue | Pending |
+| M4 communities: units, coefficients and configuration | Done |
+| **M5 shared: internal events and job queue** | **Next** (in progress on `m5-queue`) |
 | M6 notifications: port, email and delivery log | Pending |
 | M7 identity: invitations and sessions | Pending |
 | M8 residents: people, units, roles and permissions | Pending |
@@ -62,7 +62,7 @@ Each one needs the author before its milestone starts.
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
 | M12 | Where the notice of meeting that assemblies and lotteries share lives: `lottery` cannot import from `assemblies`. |
-| M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. |
+| M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
 ### Cross-cutting questions to validate (not approved decisions)
 
@@ -115,7 +115,7 @@ The items below are the existing project commitments. New review questions above
 - [x] Architecture test: import levels, layers pointing inwards, no system time in the domain
 - [x] Tooling: uv with a lock file, ruff, `mypy --strict`, pytest with deprecations as errors, per-module coverage, pip-audit, `just`
 - [x] Dev container with Postgres 17 and DynamoDB Local; pre-push hook running `just check`; GitHub Actions workflow
-- [ ] Claude Code configuration review: root and module `CLAUDE.md` without duplicates or contradictions, hooks completed (guard, ruff after edits, verification on start and stop), subagents `code-reviewer`, `security-reviewer` and `test-runner`, skills rewritten — _in the working tree; awaiting `just check` in the dev container, merge and green CI_
+- [x] Claude Code configuration review: root and module `CLAUDE.md` without duplicates or contradictions, hooks completed (guard, ruff after edits, verification on start and stop), subagents `code-reviewer`, `security-reviewer` and `test-runner`, skills rewritten
 - [x] Claude Code: hooks (ruff on every edit, verification when Claude stops, guard) and skills (`new-feature`, `concurrency-test`)
 
 ### M1 Persistence, configuration and wiring (done)
@@ -143,38 +143,38 @@ The items below are the existing project commitments. New review questions above
 - [x] `POST /communities`, platform administrators only: 201, 409 or 422
 - [x] Concurrency test: the same NIT registered twice at once
 
-### M4 communities: units, coefficients and configuration (next)
+### M4 communities: units, coefficients and configuration (done)
 
 Needs: M3.
 
-- [ ] M4.1 Database roles: owner/migration role and `NOSUPERUSER NOBYPASSRLS` application role; second database URL in settings, `.env.example`, compose and CI; the app engine and integration tests run as the application role, while Alembic and test DDL/`TRUNCATE` use the owner. Acceptance: a test proves the application role is neither superuser nor `BYPASSRLS` — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] M4.2 Community context in `shared`: per-transaction setting (`set_config(..., true)`, never session-level) set by the route dependency after authentication, re-applied after a mid-request commit. Acceptance: no setting means no rows and no writes; a pool of size 1 with two consecutive transactions never leaks the previous community — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] M4.3 RLS meta-test: fails if a table with `community_id` lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` (`pg_class`), so new tables cannot forget the policy — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] M4.4 First table with `community_id` (unit) with its policy (`USING` and `WITH CHECK`), `UNIQUE (community_id, tower, number)` and reversible migration. Acceptance: an unfiltered query as community A returns nothing of B; an insert or update with another community's `community_id` is rejected — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] Unit (tower, number), unique within its community — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal`; any malformed row rejects the whole file — _in the working tree (`POST /communities/{community_id}/units`), revised below; integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
-- [ ] H1 revision (approved 2026-11-21, design in `communities/CLAUDE.md`): existing units are skipped and reported (with the coefficient difference, if any) instead of rejecting the load; the community's total may stay below 100 % but never exceed it; the answer is a report of created and skipped rows and the resulting total; the `(C)` test is rewritten for the new rule — _implemented in the working tree; awaiting merge and green CI before it is checked_
-- [ ] Coefficient updates (approved 2026-11-21, design in `communities/CLAUDE.md`): `PATCH .../units` with a CSV (all or nothing, unknown units reject the file) and `PATCH .../units/{unit_id}`; only the coefficient changes; total never above 100 %; every change audited (who, when, previous, new) in a new RLS table; `(C)` tests for a load and an update at once and for two simultaneous raises — _implemented in the working tree; integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
-- [ ] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`) — _404 in the working tree; integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
-- [ ] `communities.api`: the coefficients of a list of units — _in the working tree (`unit_coefficients`, documented in `communities/CLAUDE.md`); integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
-- [ ] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16) — _in the working tree (`GET`/`PATCH /communities/{community_id}/rules`, `GET .../rules/changes`, `communities.api.community_rules`; decisions of 2026-11-22 in `communities/CLAUDE.md`); integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
+- [x] M4.1 Database roles: owner/migration role and `NOSUPERUSER NOBYPASSRLS` application role; second database URL in settings, `.env.example`, compose and CI; the app engine and integration tests run as the application role, while Alembic and test DDL/`TRUNCATE` use the owner. Acceptance: a test proves the application role is neither superuser nor `BYPASSRLS`
+- [x] M4.2 Community context in `shared`: per-transaction setting (`set_config(..., true)`, never session-level) set by the route dependency after authentication, re-applied after a mid-request commit. Acceptance: no setting means no rows and no writes; a pool of size 1 with two consecutive transactions never leaks the previous community
+- [x] M4.3 RLS meta-test: fails if a table with `community_id` lacks `ENABLE` and `FORCE ROW LEVEL SECURITY` (`pg_class`), so new tables cannot forget the policy
+- [x] M4.4 First table with `community_id` (unit) with its policy (`USING` and `WITH CHECK`), `UNIQUE (community_id, tower, number)` and reversible migration. Acceptance: an unfiltered query as community A returns nothing of B; an insert or update with another community's `community_id` is rejected
+- [x] Unit (tower, number), unique within its community
+- [x] H1: load units from a CSV (tower, number, coefficient), read with generators; coefficients as `Decimal`; any malformed row rejects the whole file
+- [x] H1 revision (approved 2026-11-21, design in `communities/CLAUDE.md`): existing units are skipped and reported (with the coefficient difference, if any) instead of rejecting the load; the community's total may stay below 100 % but never exceed it; the answer is a report of created and skipped rows and the resulting total; the `(C)` test is rewritten for the new rule
+- [x] Coefficient updates (approved 2026-11-21, design in `communities/CLAUDE.md`): `PATCH .../units` with a CSV (all or nothing, unknown units reject the file) and `PATCH .../units/{unit_id}`; only the coefficient changes; total never above 100 %; every change audited (who, when, previous, new) in a new RLS table; `(C)` tests for a load and an update at once and for two simultaneous raises
+- [x] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
+- [x] `communities.api`: the coefficients of a list of units
+- [x] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
 - [ ] Per-community feature switches behind a port — _postponed by the author (2026-11-22) until the project document names the features_
-- [ ] Reading endpoints: a community and its units — _in the working tree (`GET /communities/{community_id}`, `/units`, `/units/{unit_id}`); integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
-- [ ] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit — _in the working tree; integration tests pass against PostgreSQL; awaiting merge and green CI before it is checked_
+- [x] Reading endpoints: a community and its units
+- [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
 - Until M8 brings community roles, these endpoints accept platform administrators only.
 
-### M5 shared: internal events and job queue
+### M5 shared: internal events and job queue (next)
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
-- [ ] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4)
-- [ ] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
-- [ ] Job queue in a Postgres table, written in the same transaction as the fact
-- [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
-- [ ] The worker runs from an external cron that calls `POST /internal/jobs/run` every minute, protected by its own secret, with a time budget per call (approved 2026-11-22; details in `shared/CLAUDE.md`, cron provider chosen in M15)
-- [ ] Nothing correct depends on a process being awake
-- [ ] (C) Two workers never take the same job and never wait on each other
-- [ ] Pagination helper for list endpoints
+- [ ] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7 — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] Job queue in a Postgres table, written in the same transaction as the fact — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] The worker runs from an external cron that calls `POST /internal/jobs/run` every minute, protected by its own secret, with a time budget per call (approved 2026-11-22; details in `shared/CLAUDE.md`, cron provider chosen in M15) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] Nothing correct depends on a process being awake (a claimed job reappears when its 5-minute lease ends) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] (C) Two workers never take the same job and never wait on each other — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
+- [ ] Pagination helper for list endpoints (approved 2026-11-22: cursor/keyset, `?limit=&cursor=`, `{items, next_cursor}`) — _implemented in the working tree (branch `m5-queue`); awaiting merge and green CI before it is checked_
 
 ### M6 notifications: port, email and delivery log
 

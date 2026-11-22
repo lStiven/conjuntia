@@ -17,12 +17,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-155-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-420-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-4_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-5_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -56,7 +56,7 @@ database, not by an `if`.
 | Module | Its job | Status |
 | :--- | :--- | :--- |
 | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login · ⏳ invitations, refresh tokens |
-| **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community · 🔜 units and rules (M4) |
+| **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
 | **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
 | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
 | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
@@ -65,7 +65,7 @@ database, not by an `if`.
 | **reservations** | Common areas, time slots and administrator approval | ⏳ |
 | **service_requests** | Requests from residents, their states and history | ⏳ |
 | **notifications** | One port for every channel; email and the delivery log | ⏳ |
-| **shared** | Clock, errors, database session, internal events and the job queue | ✅ Clock and session · ⏳ events and queue |
+| **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session and community context · 🔜 events and queue (M5) |
 
 <sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
 
@@ -114,13 +114,19 @@ Inside every module the layers point inwards:
 - **The fact and its pending work in one transaction.** A vote and its
   notification, an entry and its gate log line: saved together, then a worker
   does the slow part. The queue is a Postgres table read with
-  `FOR UPDATE SKIP LOCKED`, at most 5 attempts with Fibonacci backoff.
+  `FOR UPDATE SKIP LOCKED`, at most 5 attempts with capped exponential backoff
+  (about 1, 2, 4 and 8 minutes).
 - **The domain never asks for the time.** It receives a `Clock` port, so a
   test can stand one second before a cutoff time. Everything is stored in UTC.
 - **The community comes from the path, not the token.** The JWT only says who
   you are; `/communities/{community_id}/...` says where, and membership and
   permission are checked on every request. An expired permission does not pass
   with a valid token.
+- **Each community is walled off by PostgreSQL itself.** Every table with a
+  `community_id` has row-level security (`ENABLE` and `FORCE`), the API connects
+  as a role that cannot bypass it, and a test fails if a new table forgets it.
+  Repositories filter by community too, and another community's unit answers
+  `404` exactly like a missing one.
 - **Coefficients are never `float`.** `Decimal` or integers, because a unit's
   weight in a vote cannot lose a decimal.
 - **History is never deleted.** Removing someone closes their relationship with
@@ -140,6 +146,8 @@ makes it hold, and a test that fires the requests concurrently.
 | :--- | :--- | :--- |
 | A NIT registers a single community | Unique constraint and `INSERT ... ON CONFLICT DO NOTHING` | ✅ with its concurrency test |
 | An email opens a single account | Unique constraint on the lower-cased email | ✅ |
+| A community's coefficients never total more than 100 %, even with loads and updates at once | `SELECT ... FOR UPDATE` on the community row before reading the total | ✅ with its concurrency tests |
+| Simultaneous rule changes run one after the other, and each audit record holds the value really in force before it | `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT ... FOR UPDATE` on the rules row | ✅ with its concurrency test |
 | One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
@@ -180,6 +188,21 @@ makes it hold, and a test that fires the requests concurrently.
   as `900123456-8`.
 - Registering the same NIT twice at the same instant leaves exactly one
   community, proved by a concurrency test.
+- **Units from a CSV** (`POST /communities/{id}/units`: tower, number,
+  coefficient), read as a stream and never whole in memory. Coefficients are
+  `Decimal`. Units that already exist are skipped and reported; a malformed row
+  rejects the whole file; the community's total may stay below 100 % but never
+  goes above it. The answer reports what was created, what was skipped and the
+  resulting total.
+- **Coefficient updates** by CSV (`PATCH .../units`, all or nothing) or one
+  unit at a time (`PATCH .../units/{unit_id}`), never above 100 % in total, each
+  change audited with who, when, the previous and the new value.
+- **Reading**: `GET /communities/{id}`, its units and a single unit.
+- **Configurable rules** with their defaults (proxies per person, days of
+  notice, pass duration, lottery frequency…): `GET` and `PATCH
+  /communities/{id}/rules`, every change audited (`GET .../rules/changes`).
+- Until community roles arrive (M8), these endpoints accept platform
+  administrators only.
 
 </details>
 
@@ -195,6 +218,14 @@ makes it hold, and a test that fires the requests concurrently.
 - **Configuration with pydantic-settings**, secrets as `SecretStr`. **The app
   refuses to start without its `JWT_SECRET`**.
 - **`Clock` port** with a system clock and a manual clock for tests.
+- **Community isolation with row-level security**: the community comes from the
+  path and is set per transaction (never per connection), so a pooled
+  connection never carries one community into another request. Alembic runs as
+  the owner role; the API and the integration tests run as an application role
+  without `BYPASSRLS`.
+- **Validation errors never echo the input**, so a rejected login body does not
+  send the password back. The API contract, `openapi.json`, is versioned and
+  checked by a test.
 - **`GET /health`** answers without touching any database.
 
 </details>
@@ -265,7 +296,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 155, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 420, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -273,7 +304,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 12 November 2026.</sub>
+<sub>Figures measured on 22 November 2026.</sub>
 
 ## Roadmap
 
@@ -283,8 +314,9 @@ disabled to make something pass.
 | M1 Persistence, configuration and wiring | ✅ Done |
 | M2 identity: accounts and login | ✅ Done |
 | M3 communities: register a community | ✅ Done |
-| **M4 communities: units, coefficients and configuration** | 🔜 **Next** |
-| M5–M9 Events and queue, notifications, invitations, residents, account status | ⏳ |
+| M4 communities: units, coefficients and configuration | ✅ Done |
+| **M5 shared: internal events and job queue** | 🔜 **Next** |
+| M6–M9 Notifications, invitations, residents, account status | ⏳ |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
