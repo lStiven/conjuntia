@@ -29,8 +29,10 @@ Owns accounts, login and sessions.
 - The login use case returns the rejection instead of raising it: the failed attempt is committed before answering.
 - The platform administrator is a global role, so it lives here and not in `residents` (whose permissions are per community). It is checked on every request, never carried in the token.
 - The first administrator is created with `just create-admin <email> "<name>"`.
+- (2026-11-22) Browser sessions: the access token is kept in memory by the web app; the refresh token (M7) is an `httpOnly`, `Secure`, `SameSite` cookie set by the backend, rotated on every use, with CSRF protection on the refresh endpoint. No token is ever stored in browser storage.
 
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
+- `AUTHENTICATED_RESPONSES`, `PLATFORM_ADMINISTRATOR_RESPONSES`: those 401 and 403 answers for a router's or route's `responses=`, so the contract declares them (`tests/test_openapi_contract.py` fails when a route that uses the dependency does not).

@@ -25,7 +25,7 @@ from mi_conjunto.identity.application.authenticate import (
 )
 from mi_conjunto.identity.application.ports import AccessTokens, PasswordHasher
 from mi_conjunto.identity.domain.account import Account, AccountId
-from mi_conjunto.shared.api import AppClock, DbSession
+from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,3 +88,19 @@ def platform_administrator(
 
 CurrentAccountId = Annotated[AccountId, Depends(current_account_id)]
 PlatformAdministratorId = Annotated[AccountId, Depends(platform_administrator)]
+
+# What these dependencies answer, for the routes' `responses=` (the OpenAPI contract).
+AUTHENTICATED_RESPONSES: dict[int | str, dict[str, object]] = {
+    status.HTTP_401_UNAUTHORIZED: {
+        "model": ErrorResponse,
+        "description": "Not authenticated",
+        "headers": {"WWW-Authenticate": {"schema": {"type": "string"}}},
+    },
+}
+PLATFORM_ADMINISTRATOR_RESPONSES: dict[int | str, dict[str, object]] = {
+    **AUTHENTICATED_RESPONSES,
+    status.HTTP_403_FORBIDDEN: {
+        "model": ErrorResponse,
+        "description": "Platform administrators only",
+    },
+}

@@ -58,16 +58,50 @@ def test_load_then_list_ordered_and_get(client: TestClient, admin: dict[str, str
     assert one.json() == listed[1]
 
 
-def test_a_charset_parameter_on_the_content_type_is_accepted(
-    client: TestClient, admin: dict[str, str]
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        "text/csv; charset=utf-8",
+        "text/csv;charset=UTF-8",
+        'text/csv; charset="utf-8"',
+        "TEXT/CSV; Charset=Utf-8",
+        "text/csv; header=present",
+    ],
+)
+def test_utf8_or_no_charset_is_accepted(
+    client: TestClient, admin: dict[str, str], content_type: str
 ) -> None:
     a = community(client, admin, "900123456-8")
     response = client.post(
-        f"/communities/{a}/units",
-        content=GOOD,
-        headers={**admin, "Content-Type": "text/csv; charset=utf-8"},
+        f"/communities/{a}/units", content=GOOD, headers={**admin, "Content-Type": content_type}
     )
     assert response.status_code == 201
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        "text/csv; charset=windows-1252",
+        "text/csv; charset=ISO-8859-1",
+        "text/csv; charset=utf-16",
+        "text/csv; charset=",
+        "text/csv; charset=utf-8; charset=windows-1252",
+        "text/csv; header=present; charset=windows-1252",
+    ],
+)
+def test_another_charset_is_415_and_leaves_no_unit(
+    client: TestClient, admin: dict[str, str], content_type: str
+) -> None:
+    """Excel on Windows exports CSV as windows-1252: rejected up front, not read as UTF-8."""
+    a = community(client, admin, "900123456-8")
+    response = client.post(
+        f"/communities/{a}/units",
+        content=GOOD.encode("cp1252"),
+        headers={**admin, "Content-Type": content_type},
+    )
+    assert response.status_code == 415
+    assert response.json() == {"detail": "Send text/csv in UTF-8"}
+    assert client.get(f"/communities/{a}/units", headers=admin).json() == []
 
 
 def test_a_quoted_cell_with_a_line_break_is_rejected_not_altered(

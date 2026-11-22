@@ -118,3 +118,9 @@ def test_disabling_an_account_stops_a_token_that_has_not_expired(
             update(AccountRow).where(AccountRow.id == account_id).values(disabled_at=clock.now())
         )
     assert client.get("/identity/me", headers=headers).status_code == 401
+
+
+def test_a_rejected_login_never_echoes_the_password(client: TestClient) -> None:
+    response = client.post("/identity/token", json={"password": PASSWORD})
+    assert response.status_code == 422
+    assert PASSWORD not in response.text

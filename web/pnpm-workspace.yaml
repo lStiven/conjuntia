@@ -1,0 +1,10 @@
+# pnpm settings for web/ (pnpm 11+ reads them here, not from .npmrc).
+
+# Exact versions only, and refuse a Node.js older than "engines".
+saveExact: true
+engineStrict: true
+
+# Install scripts run only when listed here. esbuild (pulled in by orval) works from its
+# prebuilt platform package, so its postinstall is denied.
+allowBuilds:
+  esbuild: false

@@ -26,7 +26,7 @@ from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import AuthSettings
-from mi_conjunto.shared.api import SystemClock
+from mi_conjunto.shared.api import SystemClock, install_validation_errors
 
 ROUTERS: tuple[APIRouter, ...] = (
     identity,
@@ -66,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 def create_app() -> FastAPI:
     app = FastAPI(title="Mi Conjunto", lifespan=lifespan)
+    install_validation_errors(app)
     app.add_api_route("/health", health, methods=["GET"], tags=["health"])
     for router in ROUTERS:
         app.include_router(router)

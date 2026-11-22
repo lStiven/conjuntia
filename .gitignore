@@ -25,3 +25,8 @@ htmlcov/
 # Personal Claude Code configuration: local permissions and MCP servers bound to this machine
 .claude/settings.local.json
 .mcp.json
+
+# Local state of the Hallmark design skill: pre-flight cache and build log
+.hallmark/
+# Frontend: pnpm's content-addressable store lands at the repository root inside the dev container
+.pnpm-store/

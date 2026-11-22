@@ -10,6 +10,14 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - `just migration "<message>"` autogenerates a migration; `just migrate` applies it. Downgrades are run by the author.
 - Integration tests need the dev container's Postgres. They recreate `<POSTGRES_DB>_test` on every run.
 - Dependencies change only through `uv` (`uv add`, `uv sync`); `uv.lock` is never edited by hand.
+- `just openapi` refreshes `openapi.json`, the API contract the web app is generated from.
+
+## Web app (`web/`)
+
+- React + Vite + TypeScript PWA in the same repository. Its rules, stack and commands are in `web/CLAUDE.md`: read it before changing anything under `web/`. Same bar as the backend: strict types, type-aware lint with deprecations as errors, per-feature coverage of at least 90 %, audit, current major versions only.
+- The contract between both is `openapi.json`, generated from FastAPI and checked by `tests/test_openapi_contract.py`. Change an endpoint, refresh the contract in the same change.
+- Every error a route can answer is declared in its `responses=` with a body model (`shared.api.ErrorResponse`, `UnprocessableResponse`, or the module's own model for a structured `detail`), so the generated client types it. The web client throws on any non-2xx.
+- Dependencies change only through `pnpm`; `pnpm-lock.yaml` is never edited by hand.
 
 ## Hooks (`.claude/settings.json`)
 

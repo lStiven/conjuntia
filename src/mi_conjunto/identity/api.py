@@ -2,9 +2,22 @@
 
 - `CurrentAccountId`: route parameter that authenticates the request (401 otherwise).
 - `PlatformAdministratorId`: the same, and the caller must administer the platform (403).
+- `AUTHENTICATED_RESPONSES`, `PLATFORM_ADMINISTRATOR_RESPONSES`: those answers for a
+  router's or route's `responses=`, so the OpenAPI contract declares them.
 """
 
-from mi_conjunto.identity.adapters.web import CurrentAccountId, PlatformAdministratorId
+from mi_conjunto.identity.adapters.web import (
+    AUTHENTICATED_RESPONSES,
+    PLATFORM_ADMINISTRATOR_RESPONSES,
+    CurrentAccountId,
+    PlatformAdministratorId,
+)
 from mi_conjunto.identity.domain.account import AccountId
 
-__all__ = ["AccountId", "CurrentAccountId", "PlatformAdministratorId"]
+__all__ = [
+    "AUTHENTICATED_RESPONSES",
+    "PLATFORM_ADMINISTRATOR_RESPONSES",
+    "AccountId",
+    "CurrentAccountId",
+    "PlatformAdministratorId",
+]

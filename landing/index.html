@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="es-CO">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi Conjunto, la administración del conjunto fuera del WhatsApp</title>
+<meta name="description" content="Portería, asambleas, sorteos, reservas y solicitudes de un conjunto residencial en Colombia, con reglas que el sistema hará cumplir. En construcción.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600&family=Red+Hat+Text:wght@400;500&family=Red+Hat+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<header class="nav">
+  <div class="container nav__inner">
+    <a class="wordmark" href="#main" aria-label="Mi Conjunto, inicio">Mi Conjunto</a>
+    <nav aria-label="Principal">
+      <ul class="nav__links">
+        <li><a href="#momentos">Cómo funciona</a></li>
+        <li><a href="#quien">Para quién</a></li>
+        <li><a href="#estado">Qué ya funciona</a></li>
+        <li class="nav__keep"><a href="#ingresar">Ingresar</a></li>
+        <li class="nav__keep"><a class="btn btn--small" href="#demo">Pedir una demo</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- hero: the plan of a sample conjunto -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container hero__grid">
+      <div class="hero__text">
+        <h1 id="hero-title">Tu conjunto, fuera del grupo de WhatsApp.</h1>
+        <p class="lead">Portería, asambleas, sorteos y reservas, con reglas que el sistema hará cumplir.</p>
+        <div class="hero__actions">
+          <a class="btn btn--primary" href="#demo">Pedir una demo</a>
+          <a class="btn" href="#estado">Ver qué ya funciona</a>
+        </div>
+      </div>
+
+      <figure class="plan" data-slot="hero-plan" data-kind="product" data-alt="Captura de Mi Conjunto: el plano del conjunto con los registros del día">
+        <svg class="plan__map" viewBox="0 0 720 580" role="img" aria-label="Plano ilustrativo de un conjunto de ejemplo con cuatro registros del día: un visitante en la portería, una solicitud en la torre 3, una reserva del salón social y una asamblea en el salón comunal">
+          <defs>
+            <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="6" class="c-hatch"/>
+            </pattern>
+          <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+          </defs>
+          <rect class="c-paper" width="720" height="580"/>
+          <rect class="c-grain" width="720" height="580" filter="url(#grain)"/>
+          <!-- contours: the lot sits on a slope, every fourth heavier -->
+          <path class="c-contour c-contour--major" d="M-10 118 C 90 96, 170 132, 260 112 S 420 86, 520 108 S 660 92, 730 120"/>
+          <path class="c-contour" d="M-10 162 C 70 150, 190 176, 300 150 S 470 140, 560 160 S 680 140, 730 166"/>
+          <path class="c-contour" d="M-10 214 C 120 196, 230 236, 340 206 S 500 186, 600 214 S 690 200, 730 210"/>
+          <path class="c-contour" d="M-10 248 C 100 240, 210 270, 330 252 S 520 230, 620 262 S 700 250, 730 258"/>
+          <path class="c-contour c-contour--major" d="M-10 296 C 130 276, 260 320, 380 296 S 560 270, 650 300 S 710 292, 730 300"/>
+          <path class="c-contour" d="M-10 352 C 90 340, 240 380, 360 350 S 540 330, 640 360 S 710 344, 730 352"/>
+          <path class="c-contour" d="M-10 410 C 140 392, 250 440, 380 406 S 560 392, 660 418 S 715 404, 730 410"/>
+          <path class="c-contour" d="M-10 470 C 110 456, 260 500, 400 466 S 580 450, 680 476 S 716 466, 730 470"/>
+          <text class="c-fig" x="10" y="108">1.505 m</text>
+          <line class="c-crease" x1="360" y1="0" x2="360" y2="580"/>
+          <line class="c-crease" x1="0" y1="290" x2="720" y2="290"/>
+
+          <!-- the lot, edged like a title plan -->
+          <polygon class="c-lot-band" points="50,34 680,26 700,500 430,532 360,532 40,500"/>
+          <polyline class="c-lot" points="360,532 40,500 50,34 680,26 700,500 430,532"/>
+          <path class="c-hedge" d="M70 48 L660 42"/>
+          <path class="c-hedge" d="M62 60 L54 300"/>
+
+          <!-- street, gate and the inner lane -->
+          <rect class="c-road" x="0" y="546" width="720" height="34"/>
+          <line class="c-road-edge" x1="0" y1="546" x2="720" y2="546"/>
+          <text class="c-label c-label--street" x="560" y="568">Carrera 70</text>
+          <text class="c-label c-label--street" x="349" y="568" text-anchor="middle">Portería</text>
+          <path class="c-lane" d="M395 546 L380 500 L380 92 L352 92"/>
+
+          <!-- towers -->
+          <rect class="c-bldg-base" x="90" y="66" width="110" height="64"/><rect class="c-bldg" x="90" y="66" width="110" height="64"/>
+          <rect class="c-bldg-base" x="240" y="60" width="110" height="64"/><rect class="c-bldg" x="240" y="60" width="110" height="64"/>
+          <rect class="c-bldg-base" x="400" y="66" width="110" height="64"/><rect class="c-bldg" x="400" y="66" width="110" height="64"/>
+          <rect class="c-bldg-base" x="560" y="58" width="110" height="110"/><rect class="c-bldg" x="560" y="58" width="110" height="110"/>
+          <text class="c-label" x="145" y="152" text-anchor="middle">Torre 1</text>
+          <text class="c-label" x="295" y="146" text-anchor="middle">Torre 2</text>
+          <text class="c-label" x="455" y="152" text-anchor="middle">Torre 3</text>
+          <text class="c-label" x="615" y="118" text-anchor="middle">Torre 4</text>
+
+          <!-- common areas, clear of the entry card -->
+          <ellipse class="c-hedge" cx="250" cy="190" rx="54" ry="24"/>
+          <text class="c-label" x="250" y="195" text-anchor="middle">Zona infantil</text>
+          <rect class="c-hall" x="430" y="222" width="110" height="60"/>
+          <text class="c-label" x="485" y="304" text-anchor="middle">Salón comunal</text>
+          <rect class="c-hall" x="580" y="216" width="96" height="52"/>
+          <text class="c-label" x="628" y="208" text-anchor="middle">Salón social</text>
+
+          <!-- parking -->
+          <rect class="c-stall-box" x="440" y="330" width="250" height="120"/>
+          <g aria-hidden="true">
+            <line class="c-stall" x1="471" y1="330" x2="471" y2="364"/><line class="c-stall" x1="502" y1="330" x2="502" y2="364"/><line class="c-stall" x1="533" y1="330" x2="533" y2="364"/><line class="c-stall" x1="564" y1="330" x2="564" y2="364"/><line class="c-stall" x1="595" y1="330" x2="595" y2="364"/><line class="c-stall" x1="626" y1="330" x2="626" y2="364"/><line class="c-stall" x1="657" y1="330" x2="657" y2="364"/>
+            <line class="c-stall" x1="471" y1="416" x2="471" y2="450"/><line class="c-stall" x1="502" y1="416" x2="502" y2="450"/><line class="c-stall" x1="533" y1="416" x2="533" y2="450"/><line class="c-stall" x1="564" y1="416" x2="564" y2="450"/><line class="c-stall" x1="595" y1="416" x2="595" y2="450"/><line class="c-stall" x1="626" y1="416" x2="626" y2="450"/><line class="c-stall" x1="657" y1="416" x2="657" y2="450"/>
+          </g>
+          <text class="c-label" x="565" y="395" text-anchor="middle">Parqueaderos</text>
+
+          <!-- gatehouse -->
+          <rect class="c-bldg-base" x="338" y="512" width="22" height="20"/><rect class="c-bldg" x="338" y="512" width="22" height="20"/>
+
+          <!-- the visitor's route, gate to Torre 2 -->
+          <path class="c-route" d="M395 532 L380 500 L380 92 L352 92"/>
+
+          <!-- the day's records, in time order -->
+          <g transform="translate(395 532)">
+            <g class="pin is-open" data-pin="0" style="--i:0">
+              <circle class="pin__mark" r="8"/>
+              <g class="pin__tag" transform="translate(16 -34)"><rect width="124" height="28" rx="4"/><text x="10" y="19"><tspan class="t">07:40</tspan> Visitante</text></g>
+            </g>
+          </g>
+          <g transform="translate(455 98)">
+            <g class="pin" data-pin="1" style="--i:1">
+              <path class="pin__mark" d="M0 -9 L8 6 L-8 6 Z"/>
+              <g class="pin__tag" transform="translate(-62 -54)"><rect width="124" height="28" rx="4"/><text x="10" y="19"><tspan class="t">10:30</tspan> Solicitud</text></g>
+            </g>
+          </g>
+          <g transform="translate(628 242)">
+            <g class="pin" data-pin="2" style="--i:2">
+              <path class="pin__mark" d="M0 -9 L8 6 L-8 6 Z"/>
+              <g class="pin__tag" transform="translate(-58 16)"><rect width="116" height="28" rx="4"/><text x="10" y="19"><tspan class="t">14:00</tspan> Reserva</text></g>
+            </g>
+          </g>
+          <g transform="translate(485 252)">
+            <g class="pin" data-pin="3" style="--i:3">
+              <path class="pin__mark" d="M0 -9 L9 0 L0 9 L-9 0 Z"/>
+              <g class="pin__tag" transform="translate(-64 -50)"><rect width="128" height="28" rx="4"/><text x="10" y="19"><tspan class="t">19:00</tspan> Asamblea</text></g>
+            </g>
+          </g>
+        </svg>
+
+        <div class="entry" data-entry aria-live="polite">
+          <div class="entry__head">
+            <span class="entry__kind" data-f="kind">Visitante</span>
+            <span class="entry__date num">sáb 21 nov</span>
+            <b class="entry__time" data-f="time">07:40</b>
+          </div>
+          <dl class="entry__cells notebook">
+            <div><dt data-f="k0">Unidad</dt><dd data-f="v0">Torre 2, 504</dd></div>
+            <div><dt data-f="k1">Autorizó</dt><dd data-f="v1">Residente</dd></div>
+            <div><dt data-f="k2">Código</dt><dd data-f="v2">QR único</dd></div>
+            <div><dt data-f="k3">Portería</dt><dd data-f="v3">Principal</dd></div>
+          </dl>
+          <div class="entry__foot">
+            <button class="key" type="button" data-step="-1" aria-label="Registro anterior">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <span class="entry__status"><span class="chip chip--ok" data-f="chip">Ingreso registrado</span></span>
+            <button class="key" type="button" data-step="1" aria-label="Registro siguiente">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- moments: each one with the rule that holds it -->
+  <section class="moments" id="momentos" aria-labelledby="momentos-title">
+    <div class="container">
+      <div class="section-head section-head--split">
+        <h2 id="momentos-title">Cada momento, con su regla</h2>
+        <p class="lead">Cuando dos personas lo intenten en el mismo segundo, decidirá la base de datos, no quien escriba primero en el chat.</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="Momentos del conjunto">
+        <button class="tab" type="button" role="tab" id="t-porteria" aria-controls="p-porteria" aria-selected="true">Portería</button>
+        <button class="tab" type="button" role="tab" id="t-asamblea" aria-controls="p-asamblea" aria-selected="false" tabindex="-1">Asamblea</button>
+        <button class="tab" type="button" role="tab" id="t-sorteo" aria-controls="p-sorteo" aria-selected="false" tabindex="-1">Sorteo</button>
+        <button class="tab" type="button" role="tab" id="t-reservas" aria-controls="p-reservas" aria-selected="false" tabindex="-1">Reservas</button>
+        <button class="tab" type="button" role="tab" id="t-solicitudes" aria-controls="p-solicitudes" aria-selected="false" tabindex="-1">Solicitudes</button>
+      </div>
+
+      <div class="panel" role="tabpanel" tabindex="0" id="p-porteria" aria-labelledby="t-porteria">
+        <div class="panel__text">
+          <h3>Un QR, un solo ingreso</h3>
+          <p>Aunque la portería principal y la vehicular lo lean en el mismo segundo.</p>
+        </div>
+        <div class="panel__sheet sheet" data-kind="product">
+          <div class="sheet__title"><h4>Bitácora de portería</h4><span>Conjunto Ejemplo</span></div>
+          <table class="log">
+            <thead><tr><th scope="col">Hora</th><th scope="col">Lectura</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>
+              <tr><td class="num">07:52:03</td><td><b>Portería principal</b><small>QR de Torre 2, 504</small></td><td><span class="chip chip--ok">Ingresa</span></td></tr>
+              <tr><td class="num">07:52:03</td><td><b>Portería vehicular</b><small>El mismo QR</small></td><td><span class="chip chip--no">Ya se usó</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet__note">Ejemplo. Llega con el hito <span class="num">M10</span>.</p>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" tabindex="0" id="p-asamblea" aria-labelledby="t-asamblea">
+        <div class="panel__text">
+          <h3>Un voto por unidad</h3>
+          <p>Cada voto pesa el coeficiente de su unidad, y cuenta una sola vez por pregunta.</p>
+        </div>
+        <div class="panel__sheet sheet" data-kind="product">
+          <div class="sheet__title"><h4>Pregunta 3, aprobación del presupuesto</h4><span>Conjunto Ejemplo</span></div>
+          <table class="log">
+            <thead><tr><th scope="col">Hora</th><th scope="col">Voto</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>
+              <tr><td class="num">19:41:10</td><td><b>Torre 1, 302 vota sí</b><small>Coeficiente <span class="num">0,842&nbsp;%</span></small></td><td><span class="chip chip--ok">Cuenta</span></td></tr>
+              <tr><td class="num">19:41:10</td><td><b>Torre 1, 302 vota no</b><small>Desde otro celular</small></td><td><span class="chip chip--no">La unidad ya votó</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet__note">Ejemplo. Llega con el hito <span class="num">M11</span>.</p>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" tabindex="0" id="p-sorteo" aria-labelledby="t-sorteo">
+        <div class="panel__text">
+          <h3>Un corte que no se mueve</h3>
+          <p>La lista se cierra a la hora fijada y el sorteo de parqueaderos corre una sola vez.</p>
+        </div>
+        <div class="panel__sheet sheet" data-kind="product">
+          <div class="sheet__title"><h4>Sorteo de parqueaderos</h4><span>Corte: vie 18:00</span></div>
+          <table class="log">
+            <thead><tr><th scope="col">Hora</th><th scope="col">Inscripción</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>
+              <tr><td class="num">17:59:59</td><td><b>Torre 4, 1102</b><small>Carro particular</small></td><td><span class="chip chip--ok">Inscrita</span></td></tr>
+              <tr><td class="num">18:00:00</td><td><b>Torre 3, 801</b><small>Carro particular</small></td><td><span class="chip chip--no">Fuera de plazo</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet__note">Ejemplo. Llega con el hito <span class="num">M12</span>.</p>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" tabindex="0" id="p-reservas" aria-labelledby="t-reservas">
+        <div class="panel__text">
+          <h3>Dos reservas nunca se cruzan</h3>
+          <p>La administración aprueba, y un turno aprobado no admite otro encima.</p>
+        </div>
+        <div class="panel__sheet sheet" data-kind="product">
+          <div class="sheet__title"><h4>Salón social, sábado</h4><span>Conjunto Ejemplo</span></div>
+          <table class="log">
+            <thead><tr><th scope="col">Turno</th><th scope="col">Unidad</th><th scope="col">Resultado</th></tr></thead>
+            <tbody>
+              <tr><td class="num">14:00 a 18:00</td><td><b>Torre 2, 504</b><small>Cumpleaños</small></td><td><span class="chip chip--ok">Aprobada</span></td></tr>
+              <tr><td class="num">15:00 a 19:00</td><td><b>Torre 1, 101</b><small>Reunión familiar</small></td><td><span class="chip chip--no">Se cruza</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet__note">Ejemplo. Llega con el hito <span class="num">M13</span>.</p>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" tabindex="0" id="p-solicitudes" aria-labelledby="t-solicitudes">
+        <div class="panel__text">
+          <h3>Cada estado, con su historia</h3>
+          <p>La solicitud guarda quién la movió y cuándo. Nada se borra.</p>
+        </div>
+        <div class="panel__sheet sheet" data-kind="product">
+          <div class="sheet__title"><h4>Filtración en el sótano 1</h4><span>Torre 3, 801</span></div>
+          <table class="log">
+            <thead><tr><th scope="col">Hora</th><th scope="col">Quién</th><th scope="col">Estado</th></tr></thead>
+            <tbody>
+              <tr><td class="num">08:10</td><td><b>Residente</b><small>Con foto adjunta</small></td><td><span class="chip chip--later">Recibida</span></td></tr>
+              <tr><td class="num">09:30</td><td><b>Administración</b><small>Asignada a mantenimiento</small></td><td><span class="chip chip--next">En revisión</span></td></tr>
+              <tr><td class="num">16:45</td><td><b>Mantenimiento</b><small>Tubería sellada</small></td><td><span class="chip chip--ok">Resuelta</span></td></tr>
+            </tbody>
+          </table>
+          <p class="sheet__note">Ejemplo. Llega con el hito <span class="num">M14</span>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- people: who uses it -->
+  <section class="people" id="quien" aria-labelledby="quien-title">
+    <div class="container grid12 people__grid">
+      <figure class="people__photo" data-slot="photo-residents" data-alt="Las torres del conjunto de día, con la portería a la vista">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Appartment_building_from_Banner_Street_2024-01-11.jpg/1280px-Appartment_building_from_Banner_Street_2024-01-11.jpg"
+             srcset="https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Appartment_building_from_Banner_Street_2024-01-11.jpg/960px-Appartment_building_from_Banner_Street_2024-01-11.jpg 960w, https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Appartment_building_from_Banner_Street_2024-01-11.jpg/1280px-Appartment_building_from_Banner_Street_2024-01-11.jpg 1280w, https://upload.wikimedia.org/wikipedia/commons/thumb/5/53/Appartment_building_from_Banner_Street_2024-01-11.jpg/1920px-Appartment_building_from_Banner_Street_2024-01-11.jpg 1920w"
+             sizes="(min-width: 60rem) 40vw, 100vw" width="7952" height="5304" loading="lazy"
+             alt="Bloque de apartamentos de ladrillo de noche, con las puertas iluminadas" style="object-position: 50% 45%">
+      </figure>
+      <div class="people__text">
+        <h2 id="quien-title">La administración configura, el residente usa</h2>
+        <div class="roles">
+          <div>
+            <h3>Administración</h3>
+            <dl>
+              <div><dt>Unidades y coeficientes</dt><dd>La lista del conjunto, cargada una vez.</dd></div>
+              <div><dt>Reglas propias</dt><dd>Horarios, límites y cortes de cada conjunto.</dd></div>
+              <div><dt>Aprobaciones</dt><dd>Reservas y solicitudes pasan por tu revisión.</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h3>Residentes</h3>
+            <dl>
+              <div><dt>Visitas</dt><dd>Un QR por visitante, desde el celular.</dd></div>
+              <div><dt>Votaciones</dt><dd>Tu voto pesa lo que pesa tu unidad.</dd></div>
+              <div><dt>Solicitudes</dt><dd>Ves en qué estado va cada una.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- members: people who already belong to a conjunto -->
+  <section class="members" id="ingresar" aria-labelledby="ingresar-title">
+    <div class="container grid12 members__grid">
+      <div class="members__head">
+        <h2 id="ingresar-title">Si ya perteneces a un conjunto</h2>
+        <p class="lead">Una sola cuenta sirve para todos tus conjuntos.</p>
+      </div>
+      <ol class="paths">
+        <li class="path">
+          <h3>Ingresar</h3>
+          <div class="path__body">
+            <p>Con tu correo y tu contraseña; después eliges el conjunto.</p>
+            <a class="btn" href="#ingresar" data-url="login">Ingresar</a>
+          </div>
+        </li>
+        <li class="path">
+          <h3>Aceptar una invitación</h3>
+          <div class="path__body">
+            <p>La administración te invita por correo y entras al conjunto con tu cuenta.</p>
+            <span class="chip chip--later">Llega con el hito M7</span>
+          </div>
+        </li>
+        <li class="path">
+          <h3>Ayuda</h3>
+          <div class="path__body faq">
+            <details>
+              <summary>¿Sirve la misma cuenta en dos conjuntos?</summary>
+              <p>Sí. Hay una cuenta por persona, aunque tengas varias unidades o varios conjuntos.</p>
+            </details>
+            <details>
+              <summary>¿Por qué no puedo entrar?</summary>
+              <p>Después de cinco intentos fallidos en <span class="num">15&nbsp;min</span>, el ingreso se pausa un rato. Espera e inténtalo de nuevo.</p>
+            </details>
+            <details>
+              <summary>¿Otro conjunto puede ver mis datos?</summary>
+              <p>No. Cada conjunto ve solo lo suyo, y los permisos se revisan en cada solicitud.</p>
+            </details>
+            <p class="faq__contact">¿Algo más? Escribe a <span class="fill" data-fill="support">correo de soporte por definir</span>.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- the field band -->
+  <section class="field" aria-label="Lo que Mi Conjunto no hace">
+    <div class="container grid12">
+      <p class="field__line">Mi Conjunto no maneja dinero. Lleva las reglas, no la caja.</p>
+    </div>
+  </section>
+
+  <!-- status: the truth about the build -->
+  <section class="status" id="estado" aria-labelledby="estado-title">
+    <div class="container grid12 status__grid">
+      <div class="status__body">
+        <div class="status__head">
+          <h2 id="estado-title">Lo que ya funciona</h2>
+          <p class="lead">Se construye en público: cuatro de dieciséis hitos están listos.</p>
+        </div>
+        <table class="milestones">
+          <thead><tr><th scope="col">Hito</th><th scope="col">Qué cubre</th><th scope="col">Estado</th></tr></thead>
+          <tbody>
+            <tr><td class="num">M0 y M1</td><td>Base del proyecto y datos</td><td><span class="chip chip--ok">Listo</span></td></tr>
+            <tr><td class="num">M2</td><td>Cuentas e inicio de sesión</td><td><span class="chip chip--ok">Listo</span></td></tr>
+            <tr><td class="num">M3</td><td>Registro de conjuntos</td><td><span class="chip chip--ok">Listo</span></td></tr>
+            <tr><td class="num">M4</td><td>Unidades, coeficientes y reglas</td><td><span class="chip chip--next">Siguiente</span></td></tr>
+            <tr><td class="num">M5 a M9</td><td>Avisos, invitaciones, residentes y estado de cuenta</td><td><span class="chip chip--later">Pendiente</span></td></tr>
+            <tr><td class="num">M10 a M14</td><td>Portería, asambleas, sorteo, reservas y solicitudes</td><td><span class="chip chip--later">Pendiente</span></td></tr>
+          </tbody>
+        </table>
+        <p class="status__note">Estado al <time datetime="2026-11-12">12 de noviembre de 2026</time>.</p>
+      </div>
+      <figure class="status__photo" data-slot="photo-plan" data-alt="Una maqueta o un plano real de un conjunto residencial">
+        <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg/1280px-Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg"
+             srcset="https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg/960px-Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg 960w, https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg/1280px-Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg 1280w, https://upload.wikimedia.org/wikipedia/commons/thumb/e/e6/Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg/1920px-Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg 1920w"
+             sizes="(min-width: 60rem) 30vw, 100vw" width="6000" height="3428" loading="lazy"
+             alt="Maqueta de madera de un conjunto de edificios bajos alrededor de patios" style="object-position: 40% 50%">
+      </figure>
+    </div>
+  </section>
+
+  <!-- the close: the demo request -->
+  <section class="demo" id="demo" aria-labelledby="demo-title">
+    <div class="container grid12 demo__grid">
+      <div class="demo__head">
+        <h2 id="demo-title">Trae las reglas de tu conjunto</h2>
+        <p class="lead">Te mostramos lo que ya funciona y el plan de lo que falta.</p>
+        <ul class="facts">
+          <li>Cada conjunto, aislado<span>Ningún conjunto ve los datos de otro.</span></li>
+          <li>Permisos en cada solicitud<span>Un permiso vencido deja de servir al instante.</span></li>
+        </ul>
+      </div>
+
+      <form class="form" data-endpoint="" novalidate aria-labelledby="demo-title">
+        <div class="form__row">
+          <div class="fieldbox"><label for="f-name">Nombre</label><input id="f-name" name="name" type="text" autocomplete="name" required></div>
+          <div class="fieldbox"><label for="f-email">Correo</label><input id="f-email" name="email" type="email" autocomplete="email" inputmode="email" required></div>
+        </div>
+        <div class="form__row">
+          <div class="fieldbox"><label for="f-community">Conjunto</label><input id="f-community" name="community" type="text" autocomplete="organization" required></div>
+          <div class="fieldbox"><label for="f-city">Ciudad (opcional)</label><input id="f-city" name="city" type="text" autocomplete="address-level2"></div>
+        </div>
+        <div class="fieldbox"><label for="f-units">Número de unidades (opcional)</label><input class="num" id="f-units" name="units" type="number" inputmode="numeric" min="1" step="1"></div>
+        <fieldset class="seg">
+          <legend>Soy</legend>
+          <div class="seg__opts">
+            <input type="radio" name="role" id="r-admin" value="administracion" checked><label for="r-admin">Administración</label>
+            <input type="radio" name="role" id="r-council" value="consejo"><label for="r-council">Consejo</label>
+            <input type="radio" name="role" id="r-resident" value="residente"><label for="r-resident">Residente</label>
+          </div>
+        </fieldset>
+        <div class="form__foot">
+          <button class="btn btn--primary" type="submit">Pedir la demo</button>
+          <p class="form__help" id="form-help" aria-live="polite"></p>
+        </div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="container">
+    <p class="foot__mast">Mi Conjunto</p>
+    <div class="foot__row">
+      <p>La administración diaria de conjuntos residenciales en Colombia.</p>
+      <ul class="foot__links">
+        <li><a href="#momentos">Cómo funciona</a></li>
+        <li><a href="#quien">Para quién</a></li>
+        <li><a href="#estado">Qué ya funciona</a></li>
+        <li><a href="#ingresar">Ingresar y ayuda</a></li>
+        <li><a href="#demo">Pedir una demo</a></li>
+      </ul>
+    </div>
+    <p class="foot__small" data-credits>Fotografías: <a href="https://commons.wikimedia.org/wiki/File:Appartment_building_from_Banner_Street_2024-01-11.jpg">Tom Page</a> (CC BY-SA 2.0, Wikimedia Commons), <a href="https://commons.wikimedia.org/wiki/File:Architectural_Masterplan_Model_of_Lieb_Tang_Rodfai_Villas.jpg">Designer Mario Kleff</a> (CC BY-SA 4.0, Wikimedia Commons).</p>
+  </div>
+</footer>
+
+<script>
+/* the entry card: steps through the day's records and opens their pin */
+(() => {
+  const card = document.querySelector('[data-entry]');
+  if (!card) return;
+  const entries = [
+    { kind: 'Visitante', time: '07:40', cells: [['Unidad', 'Torre 2, 504'], ['Autorizó', 'Residente'], ['Código', 'QR único'], ['Portería', 'Principal']], chip: 'Ingreso registrado', tone: 'ok' },
+    { kind: 'Solicitud', time: '10:30', cells: [['Unidad', 'Torre 3, 801'], ['Asunto', 'Filtración'], ['Lugar', 'Sótano 1'], ['Asignada a', 'Mantenimiento']], chip: 'En revisión', tone: 'next' },
+    { kind: 'Reserva', time: '14:00', cells: [['Espacio', 'Salón social'], ['Turno', '14:00 a 18:00'], ['Unidad', 'Torre 2, 504'], ['Aprobó', 'Administración']], chip: 'Aprobada, sin cruces', tone: 'ok' },
+    { kind: 'Asamblea', time: '19:00', cells: [['Lugar', 'Salón comunal'], ['Quórum', 'Por coeficiente'], ['Votos', 'Uno por unidad'], ['Poderes', 'Con límite']], chip: 'Convocada', tone: 'next' },
+  ];
+  const f = (k) => card.querySelector(`[data-f="${k}"]`);
+  const pins = document.querySelectorAll('.pin');
+  let i = 0;
+  const show = (n) => {
+    i = (n + entries.length) % entries.length;
+    const e = entries[i];
+    f('kind').textContent = e.kind;
+    f('time').textContent = e.time;
+    e.cells.forEach(([k, v], j) => { f('k' + j).textContent = k; f('v' + j).textContent = v; });
+    const chip = f('chip');
+    chip.textContent = e.chip;
+    chip.className = 'chip chip--' + e.tone;
+    pins.forEach((p) => p.classList.toggle('is-open', Number(p.dataset.pin) === i));
+  };
+  card.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => show(i + Number(b.dataset.step))));
+})();
+
+/* the moments switcher: without script every panel shows in order */
+(() => {
+  const tabs = [...document.querySelectorAll('.tab')];
+  if (!tabs.length) return;
+  const select = (t, focus) => {
+    tabs.forEach((x) => {
+      const on = x === t;
+      x.setAttribute('aria-selected', String(on));
+      x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) t.focus();
+  };
+  tabs.forEach((t, n) => {
+    t.addEventListener('click', () => select(t, false));
+    t.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (d) { e.preventDefault(); select(tabs[(n + d + tabs.length) % tabs.length], true); }
+      if (e.key === 'Home') { e.preventDefault(); select(tabs[0], true); }
+      if (e.key === 'End') { e.preventDefault(); select(tabs[tabs.length - 1], true); }
+    });
+  });
+  select(tabs[0], false);
+})();
+
+/* the demo form: not connected yet, so it says so and never claims success */
+document.querySelectorAll('form[data-endpoint]').forEach((form) => {
+  const help = form.querySelector('[aria-live]');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const bad = [...form.querySelectorAll('input[required]')].filter((el) => !el.checkValidity());
+    form.querySelectorAll('input').forEach((el) => el.toggleAttribute('aria-invalid', bad.includes(el)));
+    if (bad.length) {
+      bad[0].setAttribute('aria-describedby', help.id);
+      help.textContent = bad[0].type === 'email' && bad[0].value ? 'Ese correo parece incompleto. Escríbelo como nombre@ejemplo.com.' : 'Falta completar: nombre, correo y conjunto.';
+      bad[0].focus();
+      return;
+    }
+    if (!form.dataset.endpoint) { help.textContent = 'No se envió nada: este formulario todavía no está conectado.'; return; }
+    fetch(form.dataset.endpoint, { method: 'POST', body: new FormData(form) })
+      .then((r) => { help.textContent = r.ok ? 'Recibimos tu solicitud. Te escribimos a ' + form.email.value.trim() + '.' : 'No se pudo enviar. Intenta de nuevo en un minuto.'; })
+      .catch(() => { help.textContent = 'No se pudo enviar. Intenta de nuevo en un minuto.'; });
+  });
+});
+</script>
+<script>window.hallmarkSlots = (m) => { for (const [k, v] of Object.entries(m)) { const s = document.querySelector(`[data-slot="${k}"]`); if (!s) continue; const im = new Image(); im.src = typeof v === 'string' ? v : v.src; im.alt = (typeof v === 'object' && v.alt) || s.dataset.alt || ''; s.querySelectorAll(':scope > img').forEach((o) => o.remove()); s.prepend(im); } };
+document.querySelectorAll('[data-slot] img').forEach((i) => { if (i.complete && !i.naturalWidth) i.remove(); else i.addEventListener('error', () => i.remove(), { once: true }); });</script>
+</body>
+</html>

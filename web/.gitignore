@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+# Temporary files of the TanStack Router generator
+.tanstack/
+# Generated from ../openapi.json and src/routes by `pnpm gen`; never edited or versioned.
+src/api/generated/
+src/routeTree.gen.ts

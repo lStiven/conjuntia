@@ -57,8 +57,7 @@ Each one needs the author before its milestone starts.
 
 | Milestone | Decision |
 | --- | --- |
-| M5 | How the queue worker runs on a free tier where the instance may be asleep: a separate process, a scheduled call to an endpoint, or both. |
-| M6 | The email provider: the only paid service. |
+| M6 | The email provider: the only paid service. It must accept an idempotency key (the job id), so a retried job never sends the same email twice (decision of 2026-11-22 on the M5 worker). |
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
@@ -103,6 +102,8 @@ When the author resolves any item, record the decision where it belongs; do not 
 | A `just` recipe or a step of the local setup changes | "Running it locally" |
 | An open decision changes the architecture (row-level security, queue worker, hosting) | "Architecture" and its "Why it is built this way" |
 | A server to run the API is added | Replace the note in "Running it locally" with the command and the Swagger URL |
+
+The public page (`landing/`, later the `/` route of `web/`) repeats the milestone status in "Lo que ya funciona", with the date it was measured, and names the milestone that brings each feature. When a milestone is done, update it in the same change as `README.md`.
 
 ## Milestone checklists
 
@@ -169,7 +170,8 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 - [ ] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4)
 - [ ] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
 - [ ] Job queue in a Postgres table, written in the same transaction as the fact
-- [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with Fibonacci backoff (1, 1, 2, 3, 5 minutes); then failed, with its error saved
+- [ ] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
+- [ ] The worker runs from an external cron that calls `POST /internal/jobs/run` every minute, protected by its own secret, with a time budget per call (approved 2026-11-22; details in `shared/CLAUDE.md`, cron provider chosen in M15)
 - [ ] Nothing correct depends on a process being awake
 - [ ] (C) Two workers never take the same job and never wait on each other
 - [ ] Pagination helper for list endpoints
@@ -192,7 +194,7 @@ Needs: M5. Sending to a whole community waits for M8.
 Needs: M5 and M6.
 
 - [ ] H2: invitation by email that expires after 72 hours; activating it sets the password
-- [ ] Refresh tokens, so a session outlives the 15-minute access token
+- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`)
 - [ ] Old `login_attempt` rows deleted through the queue
 
 ### M8 residents: people, units, roles and permissions
@@ -287,11 +289,22 @@ Needs: M8.
 ### M15 Production readiness
 
 - [ ] Hosting on free tiers (see Open decisions); secrets per environment
+- [ ] CORS: an allowlist of the web app's origins in settings, never `*` (development uses the Vite proxy and needs none)
+- [ ] The cron that calls `POST /internal/jobs/run` every minute, and the web app's static hosting
 - [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision)
 - [ ] Logs without tokens, passwords, identity documents or secret votes
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill
 - [ ] Security review of the whole API
+
+### Web app (parallel track)
+
+Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rules in `web/CLAUDE.md` (approved 2026-11-22: same repository, React + Vite + TypeScript PWA, TypeScript 7 with type-aware oxlint, session token in memory and refresh cookie).
+
+- [ ] W0 Foundation: devcontainer with Node and pnpm; `web/` with the stack and the quality gate (`just web-check`, part of `just check` and of CI); generated API client; routes with the community in the URL; MSW and test setup
+- [ ] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
+- [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7
+- Each later screen lands after its backend milestone, never before its contract is approved. The definition of done applies to every screen, with the frontend gate.
 
 ## Later
 
