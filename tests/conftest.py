@@ -9,6 +9,11 @@ test would not isolate them.
 
 from __future__ import annotations
 
+import os
+import resource
+import sys
+import threading
+import traceback
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -43,6 +48,66 @@ from mi_conjunto.shared.api import ManualClock
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
 GRANTS_SQL = Path(__file__).resolve().parents[1] / "scripts" / "app-role-grants.sql"
+
+# The whole suite peaks near 0.6 GiB of address space. A runaway test (a loop that
+# never ends and keeps allocating) must fail with MemoryError and a report, not get
+# the process SIGKILLed by the OOM killer with no summary. Raise it with
+# TEST_MEMORY_LIMIT_MB when a legitimate test needs more (each thread reserves stack and
+# malloc arenas, so a concurrency test with a large fan-out may need it raised).
+TEST_MEMORY_LIMIT_MB = int(os.environ.get("TEST_MEMORY_LIMIT_MB", "2048"))
+# Set aside at start and released on MemoryError, so pytest has room to report it.
+_reserve: list[bytearray] = []
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    _, hard = resource.getrlimit(resource.RLIMIT_AS)
+    limit = TEST_MEMORY_LIMIT_MB * 1024 * 1024
+    if hard != resource.RLIM_INFINITY:
+        limit = min(limit, hard)
+    resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
+    _reserve.append(bytearray(128 * 1024 * 1024))
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Iterator[None]:
+    try:
+        return (yield)
+    except MemoryError as error:
+        _reserve.clear()
+        traceback.clear_frames(error.__traceback__)
+        # A runaway background thread from an earlier test can be the real culprit.
+        message = (
+            f"TEST_MEMORY_LIMIT_MB={TEST_MEMORY_LIMIT_MB} exceeded while running {item.nodeid}; "
+            f"live non-daemon threads: {_live_threads()}"
+        )
+        os.write(2, f"\n{message}\n".encode())  # visible even if the report fails
+        pytest.exit(message, returncode=1)
+
+
+_exit_status: list[int] = []
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    _exit_status.append(exitstatus)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_unconfigure(config: pytest.Config) -> None:
+    # A test that leaves a non-daemon thread blocked would make the interpreter wait for it
+    # forever after the report. Name the threads and leave without waiting.
+    if leaked := _live_threads():
+        sys.stdout.flush()  # os._exit skips the flush; a piped report would be lost
+        sys.stderr.flush()
+        os.write(2, f"\nthreads still running after the tests: {leaked}\n".encode())
+        os._exit(_exit_status[-1] if _exit_status and _exit_status[-1] else 1)
+
+
+def _live_threads() -> list[str]:
+    return [
+        thread.name
+        for thread in threading.enumerate()
+        if thread is not threading.main_thread() and thread.is_alive() and not thread.daemon
+    ]
 
 
 def _alembic_config(connection: Connection) -> Config:

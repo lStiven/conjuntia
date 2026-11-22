@@ -72,24 +72,22 @@ def asgi_load(
     pending: list[Message] = [
         {"type": "http.request", "body": chunk, "more_body": True} for chunk in chunks
     ]
-    if not disconnect:
-        pending.append({"type": "http.request", "body": b"", "more_body": False})
+    end: Message = {"type": "http.request", "body": b"", "more_body": False}
+    if not disconnect and stall is None:
+        pending.append(end)
     sent: list[Message] = []
-    stall_after: list[Message] = []
+    stalled = False
 
     async def receive() -> Message:
+        nonlocal stalled
         if pending:
-            message = pending.pop(0)
-            if not pending and stall is not None:
-                message["more_body"] = True
-                pending.append({"type": "http.request", "body": b"", "more_body": False})
-                stall_after.append(message)
-            return message
-        if stall_after:
-            stall_after.clear()
-            stall[0].set()  # type: ignore[index]
-            await asyncio.get_running_loop().run_in_executor(None, stall[1].wait)  # type: ignore[index]
             return pending.pop(0)
+        if stall is not None and not stalled:
+            stalled = True  # stall exactly once, then end the body
+            reached, release = stall
+            reached.set()
+            await asyncio.get_running_loop().run_in_executor(None, release.wait)
+            return end
         return {"type": "http.disconnect"}
 
     async def send(message: Message) -> None:
@@ -177,5 +175,6 @@ def test_a_stalled_upload_holds_no_lock_and_no_connection(
     finally:
         release.set()
         slow.join(10)
+    assert not slow.is_alive(), "the stalled upload never finished"
     assert result[0][0] == 409  # the stalled one finds the community already loaded
     assert [u["tower"] for u in units(client, admin, a)] == ["B"]
