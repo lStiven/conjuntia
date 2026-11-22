@@ -45,7 +45,10 @@ def load(
 def test_load_then_list_ordered_and_get(client: TestClient, admin: dict[str, str]) -> None:
     a = community(client, admin, "900123456-8")
     status, body = load(client, admin, a, GOOD)
-    assert (status, body) == (201, {"units_created": 3})
+    assert (status, body) == (
+        201,
+        {"units_created": 3, "skipped": [], "total_coefficient": "100.000000"},
+    )
 
     listed = client.get(f"/communities/{a}/units", headers=admin).json()
     assert [(u["tower"], u["number"]) for u in listed] == [("A", "101"), ("A", "102"), ("B", "201")]
@@ -90,17 +93,59 @@ def test_header_errors_share_the_422_body_shape(client: TestClient, admin: dict[
         assert detail["errors"] == [] and detail["truncated"] is False
 
 
-def test_an_already_loaded_community_answers_409_before_reading_the_body(
+def test_reloading_the_same_file_is_200_with_every_row_skipped(
     client: TestClient, admin: dict[str, str]
 ) -> None:
     a = community(client, admin, "900123456-8")
     assert load(client, admin, a, GOOD)[0] == 201
-    assert load(client, admin, a, "not even a csv \xff")[0] == 409
+    before = client.get(f"/communities/{a}/units", headers=admin).json()
+    status, body = load(client, admin, a, GOOD)
+    assert status == 200
+    assert body["units_created"] == 0
+    assert body["skipped"] == [
+        {"line": 2, "tower": "A", "number": "101", "reason": "Already exists"},
+        {"line": 3, "tower": "A", "number": "102", "reason": "Already exists"},
+        {"line": 4, "tower": "B", "number": "201", "reason": "Already exists"},
+    ]
+    assert client.get(f"/communities/{a}/units", headers=admin).json() == before
 
 
-def test_duplicates_win_over_a_wrong_sum(client: TestClient, admin: dict[str, str]) -> None:
+def test_a_later_load_adds_new_units_and_reports_a_changed_coefficient(
+    client: TestClient, admin: dict[str, str]
+) -> None:
     a = community(client, admin, "900123456-8")
-    assert load(client, admin, a, HEADER + "A,1,10\nA,1,10\n")[0] == 409
+    assert load(client, admin, a, HEADER + "A,1,40\nA,2,30\n")[0] == 201
+    status, body = load(client, admin, a, HEADER + "A,2,25\nB,1,20.5\n")
+    assert status == 201
+    assert body == {
+        "units_created": 1,
+        "skipped": [
+            {
+                "line": 2,
+                "tower": "A",
+                "number": "2",
+                "reason": "Already exists with coefficient 30; the file has 25",
+            }
+        ],
+        "total_coefficient": "90.500000",
+    }
+    listed = client.get(f"/communities/{a}/units", headers=admin).json()
+    assert [(u["tower"], u["number"], u["coefficient"]) for u in listed] == [
+        ("A", "1", "40.000000"),
+        ("A", "2", "30.000000"),
+        ("B", "1", "20.500000"),
+    ]
+
+
+def test_duplicates_in_the_file_win_over_a_total_above_100(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    status, body = load(client, admin, a, HEADER + "A,1,60\nA,1,60\n")
+    assert status == 409
+    detail = body["detail"]
+    assert isinstance(detail, dict)
+    assert [e["line"] for e in detail["errors"]] == [3]
 
 
 def test_get_community(client: TestClient, admin: dict[str, str]) -> None:
@@ -111,11 +156,39 @@ def test_get_community(client: TestClient, admin: dict[str, str]) -> None:
     assert client.get(f"/communities/{uuid4()}", headers=admin).status_code == 404
 
 
-def test_a_load_not_adding_to_100_leaves_no_unit(client: TestClient, admin: dict[str, str]) -> None:
+def test_the_total_has_six_decimals_whatever_the_file_wrote(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,30.0000000000\n")
+    assert (status, body["total_coefficient"]) == (201, "80.000000")
+    status, body = load(client, admin, a, HEADER + "A,1,50\n")
+    assert (status, body["total_coefficient"]) == (200, "80.000000")
+    status, body = load(client, admin, a, HEADER + "B,1,30\n")
+    assert status == 409
+    assert body["detail"] == {
+        "message": "The community's coefficients would add up to 110, above 100",
+        "total_coefficient": "110.000000",
+    }
+
+
+def test_a_total_below_100_is_accepted(client: TestClient, admin: dict[str, str]) -> None:
     a = community(client, admin, "900123456-8")
     status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,49.999999\n")
-    assert status == 422
-    assert "not exactly 100" in str(body["detail"])
+    assert status == 201
+    assert body["total_coefficient"] == "99.999999"
+
+
+def test_a_load_above_100_is_409_with_the_total_and_leaves_no_unit(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,50.000001\n")
+    assert status == 409
+    detail = body["detail"]
+    assert isinstance(detail, dict)
+    assert detail["total_coefficient"] == "100.000001"
+    assert "100.000001" in detail["message"]
     assert client.get(f"/communities/{a}/units", headers=admin).json() == []
 
 
@@ -150,12 +223,16 @@ def test_duplicate_rows_are_409_and_leave_nothing(
     assert client.get(f"/communities/{a}/units", headers=admin).json() == []
 
 
-def test_a_second_load_is_409_and_keeps_the_first(
+def test_new_rows_above_the_existing_total_are_409_and_keep_the_first_load(
     client: TestClient, admin: dict[str, str]
 ) -> None:
     a = community(client, admin, "900123456-8")
     assert load(client, admin, a, GOOD)[0] == 201
-    assert load(client, admin, a, HEADER + "Z,9,100\n")[0] == 409
+    status, body = load(client, admin, a, HEADER + "A,101,1\nZ,9,0.000001\n")
+    assert status == 409
+    detail = body["detail"]
+    assert isinstance(detail, dict)
+    assert detail["total_coefficient"] == "100.000001"
     assert len(client.get(f"/communities/{a}/units", headers=admin).json()) == 3
 
 
@@ -165,7 +242,10 @@ def test_the_same_tower_and_number_may_exist_in_two_communities(
     a = community(client, admin, "900123456-8")
     b = community(client, admin, "800197268-4")
     assert load(client, admin, a, GOOD)[0] == 201
-    assert load(client, admin, b, GOOD)[0] == 201
+    status, body = load(client, admin, b, GOOD)
+    # A's units neither skip B's rows nor count towards B's total.
+    assert (status, body["units_created"], body["skipped"]) == (201, 3, [])
+    assert body["total_coefficient"] == "100.000000"
 
 
 def test_content_type_must_be_csv(client: TestClient, admin: dict[str, str]) -> None:

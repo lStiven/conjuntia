@@ -29,8 +29,8 @@ class UnitRepository(Protocol):
         """False when (community, tower, number) already exists; the database decides."""
         ...
 
-    def exists(self, community_id: CommunityId) -> bool:
-        """Whether the community has at least one unit."""
+    def coefficients_by_key(self, community_id: CommunityId) -> dict[tuple[str, str], Decimal]:
+        """Every unit of the community as `(tower, number) -> coefficient`."""
         ...
 
     def coefficients(

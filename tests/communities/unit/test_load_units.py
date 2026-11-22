@@ -15,8 +15,10 @@ from mi_conjunto.communities.application.load_units import (
     DuplicateUnits,
     InvalidUnitsLoad,
     LoadInProgress,
+    LoadReport,
     LoadUnits,
-    UnitsAlreadyLoaded,
+    SkippedRow,
+    TotalAboveLimit,
     stage_units,
 )
 from mi_conjunto.communities.domain.community import CommunityId
@@ -50,8 +52,8 @@ class FakeUnits:
         self.saved.append(unit)
         return True
 
-    def exists(self, community_id: CommunityId) -> bool:
-        return bool(self.saved)
+    def coefficients_by_key(self, community_id: CommunityId) -> dict[tuple[str, str], Decimal]:
+        return {(u.tower, u.number): u.coefficient for u in self.saved}
 
     def coefficients(
         self, community_id: CommunityId, unit_ids: Collection[UnitId]
@@ -65,11 +67,15 @@ class FakeUnits:
         return self.saved
 
 
-def run(lines: Iterable[str], units: FakeUnits | None = None, known: bool = True) -> FakeUnits:
-    units = units or FakeUnits()
+def load(lines: Iterable[str], units: FakeUnits, known: bool = True) -> LoadReport:
     clock = ManualClock(NOW)
     with stage_units(COMMUNITY, lines, clock) as staged:
-        LoadUnits(FakeCommunities(known), units, clock, uuid4)(COMMUNITY, staged)
+        return LoadUnits(FakeCommunities(known), units, clock, uuid4)(COMMUNITY, staged)
+
+
+def run(lines: Iterable[str], units: FakeUnits | None = None, known: bool = True) -> FakeUnits:
+    units = units or FakeUnits()
+    load(lines, units, known)
     return units
 
 
@@ -83,10 +89,60 @@ def test_units_adding_up_to_exactly_100_are_loaded() -> None:
     assert all(u.created_at == NOW and u.community_id == COMMUNITY for u in units.saved)
 
 
-@pytest.mark.parametrize("second", ["49.999999", "50.000001"])
-def test_a_sum_that_is_not_exactly_100_is_rejected(second: str) -> None:
-    with pytest.raises(InvalidUnitsLoad, match="not exactly 100"):
-        run([HEADER, "A,1,50", f"A,2,{second}"])
+def test_a_total_below_100_is_loaded_and_reported() -> None:
+    units = FakeUnits()
+    report = load([HEADER, "A,1,50", "A,2,49.999999"], units)
+    assert report == LoadReport(2, (), Decimal("99.999999"))
+    assert len(units.saved) == 2
+
+
+def test_a_file_above_100_is_rejected_with_the_total_it_would_reach() -> None:
+    units = FakeUnits()
+    with pytest.raises(TotalAboveLimit) as raised:
+        load([HEADER, "A,1,50", "A,2,50.000001"], units)
+    assert raised.value.total == Decimal("100.000001")
+    assert "100.000001" in str(raised.value)
+    assert units.saved == []
+
+
+def test_existing_units_are_skipped_and_reported_and_the_new_ones_created() -> None:
+    units = run([HEADER, "A,1,25", "A,2,25.5"])
+    report = load([HEADER, "A,1,25.000", "B,1,30", "A,2,20"], units)
+    assert report == LoadReport(
+        units_created=1,
+        skipped=(
+            SkippedRow(2, "A", "1", "Already exists"),
+            SkippedRow(4, "A", "2", "Already exists with coefficient 25.5; the file has 20"),
+        ),
+        total_coefficient=Decimal("80.5"),
+    )
+    assert [(u.tower, u.number, u.coefficient) for u in units.saved] == [
+        ("A", "1", Decimal("25")),
+        ("A", "2", Decimal("25.5")),
+        ("B", "1", Decimal("30")),
+    ]
+
+
+def test_a_load_where_every_row_exists_creates_nothing() -> None:
+    units = run([HEADER, "A,1,100"])
+    report = load([HEADER, "A,1,100"], units)
+    assert report == LoadReport(0, (SkippedRow(2, "A", "1", "Already exists"),), Decimal(100))
+
+
+def test_existing_units_count_towards_the_limit_and_nothing_is_inserted() -> None:
+    units = run([HEADER, "A,1,60"])
+    with pytest.raises(TotalAboveLimit) as raised:
+        load([HEADER, "A,1,60", "B,1,20", "B,2,20.5"], units)
+    assert raised.value.total == Decimal("100.5")
+    assert len(units.saved) == 1
+
+
+def test_a_skipped_row_with_a_different_coefficient_does_not_change_the_total() -> None:
+    units = run([HEADER, "A,1,90"])
+    report = load([HEADER, "A,1,10", "B,1,10"], units)
+    assert report.units_created == 1
+    assert report.total_coefficient == Decimal(100)
+    assert units.saved[0].coefficient == Decimal(90)
 
 
 def test_no_rows_is_rejected() -> None:
@@ -116,12 +172,6 @@ def test_invalid_rows_take_precedence_over_duplicates() -> None:
         run([HEADER, "A,1,50", "A,1,25", "A,2,x"])
 
 
-def test_a_community_that_already_has_units_rejects_the_load() -> None:
-    existing = run([HEADER, "A,1,100"])
-    with pytest.raises(UnitsAlreadyLoaded):
-        run([HEADER, "B,1,100"], existing)
-
-
 def test_an_unknown_community_is_not_found() -> None:
     with pytest.raises(CommunityNotFound):
         run([HEADER, "A,1,100"], known=False)
@@ -147,14 +197,11 @@ def test_error_reports_are_capped_and_reading_stops() -> None:
 def test_staging_touches_no_repository_and_precheck_answers_early() -> None:
     with stage_units(COMMUNITY, [HEADER, "A,1,100"], ManualClock(NOW)) as staged:
         assert staged.count == 1
-        assert [d.number for d in staged.drafts()] == ["1"]
+        assert [(r.line, r.draft.number) for r in staged.rows()] == [(2, "1")]
     clock = ManualClock(NOW)
     with pytest.raises(CommunityNotFound):
         LoadUnits(FakeCommunities(known=False), FakeUnits(), clock).precheck(COMMUNITY)
-    existing = run([HEADER, "A,1,100"])
-    with pytest.raises(UnitsAlreadyLoaded):
-        LoadUnits(FakeCommunities(), existing, clock).precheck(COMMUNITY)
-    LoadUnits(FakeCommunities(), FakeUnits(), clock).precheck(COMMUNITY)
+    LoadUnits(FakeCommunities(), run([HEADER, "A,1,100"]), clock).precheck(COMMUNITY)
 
 
 def test_rows_spill_to_disk_beyond_the_memory_threshold(monkeypatch: pytest.MonkeyPatch) -> None:

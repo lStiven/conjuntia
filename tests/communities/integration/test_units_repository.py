@@ -26,7 +26,8 @@ def test_coefficients_are_scoped_to_the_community(session_factory: sessionmaker[
     with session_factory() as session:
         set_community_context(session, a)
         repo = PostgresUnitRepository(session)
-        assert repo.exists(a) and not repo.exists(b)
+        assert repo.coefficients_by_key(a) == {(mine.tower, "1"): Decimal("1.500000")}
+        assert repo.coefficients_by_key(b) == {}
         wanted = [mine.id, foreign.id, UnitId(uuid4())]
         assert unit_coefficients(session, a, wanted) == {mine.id: Decimal("1.500000")}
         assert unit_coefficients(session, a, []) == {}

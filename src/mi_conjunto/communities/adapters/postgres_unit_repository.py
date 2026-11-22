@@ -43,13 +43,13 @@ class PostgresUnitRepository:
         )
         return self._session.execute(statement).scalar_one_or_none() is not None
 
-    def exists(self, community_id: CommunityId) -> bool:
-        return (
-            self._session.execute(
-                select(UnitRow.id).where(UnitRow.community_id == community_id).limit(1)
-            ).first()
-            is not None
+    def coefficients_by_key(self, community_id: CommunityId) -> dict[tuple[str, str], Decimal]:
+        rows = self._session.execute(
+            select(UnitRow.tower, UnitRow.number, UnitRow.coefficient).where(
+                UnitRow.community_id == community_id
+            )
         )
+        return {(tower, number): coefficient for tower, number, coefficient in rows}
 
     def coefficients(
         self, community_id: CommunityId, unit_ids: Collection[UnitId]

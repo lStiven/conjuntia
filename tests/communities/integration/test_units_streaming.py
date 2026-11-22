@@ -111,7 +111,7 @@ def test_a_load_split_across_many_chunks_succeeds(
     data = HEADER + "Á,1,50\r\nB,2,50\n".encode()
     chunks = [data[i : i + 4] for i in range(0, len(data), 4)]
     status, body = asgi_load(client, admin, a, chunks)
-    assert (status, body) == (201, {"units_created": 2})
+    assert (status, body["units_created"]) == (201, 2)
     assert sorted(u["tower"] for u in units(client, admin, a)) == ["B", "Á"]
 
 
@@ -144,7 +144,7 @@ def test_a_disconnect_mid_body_creates_nothing_and_releases_the_lock(
     assert units(client, admin, a) == []
     # Would hang on the community row lock if the aborted transaction were still open.
     status, body = asgi_load(client, admin, a, [HEADER + b"A,1,100\n"])
-    assert (status, body) == (201, {"units_created": 1})
+    assert (status, body["units_created"]) == (201, 1)
 
 
 def test_a_stalled_upload_holds_no_lock_and_no_connection(
@@ -170,11 +170,11 @@ def test_a_stalled_upload_holds_no_lock_and_no_connection(
             )
         # Another load of the same community is not blocked by the stalled one.
         status, body = asgi_load(client, admin, a, [HEADER + b"B,1,100\n"])
-        assert (status, body) == (201, {"units_created": 1})
+        assert (status, body["units_created"]) == (201, 1)
         assert len(units(client, admin, a)) == 1
     finally:
         release.set()
         slow.join(10)
     assert not slow.is_alive(), "the stalled upload never finished"
-    assert result[0][0] == 409  # the stalled one finds the community already loaded
+    assert result[0][0] == 409  # the stalled one would take the total to 200
     assert [u["tower"] for u in units(client, admin, a)] == ["B"]

@@ -9,7 +9,7 @@ from typing import Annotated
 from uuid import UUID
 
 from anyio import from_thread
-from fastapi import APIRouter, HTTPException, Path, Request, status
+from fastapi import APIRouter, HTTPException, Path, Request, Response, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
@@ -21,8 +21,9 @@ from mi_conjunto.communities.application.load_units import (
     CommunityNotFound,
     DuplicateUnits,
     LoadInProgress,
+    LoadReport,
     LoadUnits,
-    UnitsAlreadyLoaded,
+    TotalAboveLimit,
     UnitsLoadRejected,
     stage_units,
 )
@@ -65,8 +66,17 @@ class UnitResponse(BaseModel):
     created_at: datetime
 
 
-class UnitsLoadedResponse(BaseModel):
+class SkippedRowResponse(BaseModel):
+    line: int
+    tower: str
+    number: str
+    reason: str
+
+
+class UnitsLoadReportResponse(BaseModel):
     units_created: int
+    skipped: list[SkippedRowResponse]
+    total_coefficient: Decimal
 
 
 def _community_response(community: Community) -> CommunityResponse:
@@ -130,15 +140,24 @@ def _body_chunks(request: Request) -> Iterator[bytes]:
         yield chunk
 
 
-@router.post("/{community_id}/units", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{community_id}/units",
+    status_code=status.HTTP_201_CREATED,
+    responses={status.HTTP_200_OK: {"description": "Every row already existed"}},
+)
 def load_units(
     request: Request,
+    response: Response,
     _: PlatformAdministratorId,
     community_id: CommunityContext,
     session: DbSession,
     clock: AppClock,
-) -> UnitsLoadedResponse:
-    """Raw `text/csv` body, read as a stream. All or nothing; see the module's CLAUDE.md."""
+) -> UnitsLoadReportResponse:
+    """Raw `text/csv` body, read as a stream. All or nothing; see the module's CLAUDE.md.
+
+    Existing units are skipped and reported; 201 when at least one unit was created,
+    200 when every row already existed.
+    """
     media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media_type != "text/csv":
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send text/csv")
@@ -150,11 +169,16 @@ def load_units(
         load.precheck(id_)
         session.rollback()
         with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
-            created = load(id_, staged)
+            report = load(id_, staged)
     except CommunityNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
-    except (UnitsAlreadyLoaded, LoadInProgress) as error:
+    except LoadInProgress as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except TotalAboveLimit as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={"message": str(error), "total_coefficient": str(error.total)},
+        ) from error
     except UnitsLoadRejected as error:
         code = (
             status.HTTP_409_CONFLICT
@@ -178,7 +202,20 @@ def load_units(
         # Nobody is listening; nothing was locked or written yet.
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="Client disconnected") from error
     session.commit()
-    return UnitsLoadedResponse(units_created=created)
+    if report.units_created == 0:
+        response.status_code = status.HTTP_200_OK
+    return _load_report_response(report)
+
+
+def _load_report_response(report: LoadReport) -> UnitsLoadReportResponse:
+    return UnitsLoadReportResponse(
+        units_created=report.units_created,
+        skipped=[
+            SkippedRowResponse(line=s.line, tower=s.tower, number=s.number, reason=s.reason)
+            for s in report.skipped
+        ],
+        total_coefficient=report.total_coefficient,
+    )
 
 
 @router.get("/{community_id}/units")

@@ -9,7 +9,7 @@ Owns communities, their units and coefficients, the configurable rules and the p
 ## Rules
 
 - Only the platform administrator creates a community and its first administrator.
-- H1: units are loaded from a CSV (tower, number, coefficient). Coefficients must add up to exactly 100 %; otherwise the whole load is rejected.
+- H1: units are loaded from a CSV (tower, number, coefficient). Units that already exist are skipped and reported; a community's coefficients may total less than 100 % but never more.
 - The CSV is read with generators, never loaded whole into memory.
 - Every change to a configurable rule is audited: who, when, previous value and new value (rule 16).
 - Changing a rule does not rewrite the past. This module only answers the current value; the module that owns an event copies the rules when it opens it.
@@ -63,32 +63,32 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 
 ## Units load (H1)
 
-- Body: raw `text/csv` (any other media type gets 415), UTF-8 with an optional BOM, header `tower,number,coefficient`, one unit per row. Coefficients use a dot as decimal separator; `0,5` is rejected as ambiguous. Error messages never echo cell contents.
+- Body: raw `text/csv` (any other media type gets 415), UTF-8 with an optional BOM, header `tower,number,coefficient`, one unit per row. Coefficients use a dot as decimal separator; `0,5` is rejected as ambiguous. Error messages never echo cell contents (the skipped-rows report below is the approved exception: it names tower, number and coefficients).
 - Two phases, so a slow upload holds no connection or lock:
-  1. `stage_units` reads the stream line by line (`adapters/csv_body.decode_lines`), validates every row, and spools valid rows to a temporary file (memory up to 1 MiB, then disk). The database is not touched; the route rolls back the cheap precheck before streaming.
-  2. `LoadUnits` runs one short transaction: `SELECT ... FOR UPDATE` on the community row (a global table, so the lock sees it under RLS) with a 5 s `lock_timeout`, re-checks that the community has no units, inserts the spooled rows. The route commits once.
+  1. `stage_units` reads the stream line by line (`adapters/csv_body.decode_lines`), validates every row, and spools valid rows with their line numbers to a temporary file (memory up to 1 MiB, then disk). The database is not touched; the route rolls back the cheap precheck (community exists) before streaming.
+  2. `LoadUnits` runs one short transaction: `SELECT ... FOR UPDATE` on the community row (a global table, so the lock sees it under RLS) with a 5 s `lock_timeout`, reads the community's units (`coefficients_by_key`), skips the rows whose tower and number already exist, checks the total and inserts the new rows. The route commits once.
+- Any malformed row (format, coefficient, range, the same tower and number twice in the file) rejects the whole file, with its errors listed (at most 20).
+- A row whose tower and number already exist is skipped, never changes the unit, and is reported: `Already exists`, or `Already exists with coefficient X; the file has Y` when they differ (values without trailing zeros).
+- The total is the existing units plus the new rows. Above 100 % nothing is inserted; at or below it, it may stay under 100 %. `total_coefficient` is always given with six decimals, like `unit.coefficient`.
 - All or nothing: any rejection raises before the commit, so a rejected load leaves no unit.
-- Answers: 201 `{units_created}`; 422 for invalid rows, a bad header, no rows, invalid UTF-8, a line over 1,000 characters or coefficients that do not add up to exactly 100; 409 for repeated tower and number, for a community that already has units, and when another load holds the lock; 404 for an unknown community; 400 when the client disconnects mid-body. Row errors come as `{message, errors: [{line, message}], truncated}`, at most 20 errors.
-- `(C)` test: two simultaneous loads into one community: one created, one rejected, and the stored units are exactly one load's set (`tests/communities/integration/test_units_load_concurrency.py`).
-- The section above describes the code as it is today. It changes as follows.
+- Answers:
+  - 201 when at least one unit was created, 200 when every row already existed; body `{units_created, skipped: [{line, tower, number, reason}], total_coefficient}`. The skipped list is complete, never capped (approved 2026-11-22).
+  - 409 `{message, total_coefficient}` when the total would exceed 100 (approved 2026-11-22: a conflict with the community's current state, not a malformed file).
+  - 409 `{message, errors, truncated}` for the same tower and number twice in the file; 409 when another load holds the lock.
+  - 422 `{message, errors, truncated}` for invalid rows, a bad header, no rows, invalid UTF-8 or a line over 1,000 characters.
+  - 404 for an unknown community; 400 when the client disconnects mid-body.
+- `(C)` tests (`tests/communities/integration/test_units_load_concurrency.py`): two simultaneous loads that each fit but together exceed 100 %: one created, one rejected, the stored units are one load's set; the same file loaded twice at once: one creates every unit, the other skips every row.
 
-## Units load and coefficient updates: approved design (2026-11-21, not implemented yet)
+## Coefficient updates: approved design (2026-11-21, not implemented yet)
 
-**Load (`POST /communities/{community_id}/units`), replacing "a community loads its units once":**
-- Any malformed row (format, coefficient, range, the same tower and number twice in the file) still rejects the whole file, with every error listed.
-- A row whose tower and number already exist is skipped and reported: "already exists", or "already exists with coefficient X; the file has Y" when they differ. The load never changes an existing unit.
-- New rows are inserted if the community's total (existing units + new rows) stays at or below 100 %; otherwise nothing is inserted and the report gives the total it would reach.
-- Answer: a report with the units created, the rows skipped (line, tower, number, reason) and the resulting total. 201 when at least one unit was created, 200 when every row already existed.
+Only the coefficient changes; tower and number identify the unit.
 
-**Coefficient updates (new), only the coefficient changes; tower and number identify the unit:**
 - `PATCH /communities/{community_id}/units` with a `text/csv` body in the load's format: overwrites the coefficient of every listed unit and leaves the others untouched. All or nothing: a malformed row or a unit that does not exist rejects the whole file, with every problem listed.
 - `PATCH /communities/{community_id}/units/{unit_id}` with a JSON body `{coefficient}`: one unit; another community's unit answers 404 like a missing one.
 - Both: the community's total after the change must stay at or below 100 %; a unit whose coefficient does not change is reported as unchanged and not audited.
 - Every change is audited and never deleted: unit, previous value, new value, who (`account_id`) and when (UTC). New table in this schema with `community_id`, so the full RLS checklist applies, with a composite foreign key `(community_id, unit_id)` to `unit`.
-
-**Concurrency:** the load and both updates lock the community row (`FOR UPDATE`) before reading the total, so simultaneous operations can never take it above 100 %. `(C)` tests: a load and an update at once; two single-unit updates raising coefficients at once.
-
-**Related open decision (M11):** whether an assembly copies the coefficients when it opens, so a later update does not change its votes.
+- Concurrency: the updates lock the community row (`FOR UPDATE`) before reading the total, like the load, so simultaneous operations can never take it above 100 %. `(C)` tests: a load and an update at once; two single-unit updates raising coefficients at once.
+- Related open decision (M11): whether an assembly copies the coefficients when it opens, so a later update does not change its votes.
 
 ## For other modules (`communities.api`)
 
@@ -116,4 +116,4 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 - Pool reuse: with a pool of size 1, two consecutive transactions for different communities never see each other's context.
 - Meta-test: every table with `community_id` has RLS enabled and forced.
 - A test that the application role is neither superuser nor `BYPASSRLS`.
-- A rejected load leaves no unit created: a malformed row and, after the H1 revision, a total that would exceed 100 %.
+- A rejected load leaves no unit created: a malformed row and a total that would exceed 100 %.

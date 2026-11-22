@@ -4,8 +4,9 @@ Phase 1 (`stage_units`) reads and validates the whole body without touching the
 database, so a slow upload never holds a connection or a lock. Validated rows are
 spooled to a temporary file (memory up to a threshold, then disk).
 
-Phase 2 (`LoadUnits`) is one short transaction: lock the community row, check
-nothing was loaded yet, insert the spooled rows. All or nothing: any rejection
+Phase 2 (`LoadUnits`) is one short transaction: lock the community row, read the
+units it already has, skip the rows that already exist, and insert the others if
+the community's total stays at or below 100 %. All or nothing: any rejection
 raises and the caller rolls back, so a rejected load leaves no unit. The caller
 owns the transaction: nothing here commits.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from decimal import Decimal
 from tempfile import SpooledTemporaryFile
 from types import TracebackType
@@ -27,6 +29,8 @@ from mi_conjunto.communities.domain.unit_csv import UnitDraft, read_units
 from mi_conjunto.shared.api import Clock, DomainError
 
 TOTAL_COEFFICIENT: Final = Decimal(100)
+# Totals are reported with the six decimals of the `unit.coefficient` column.
+COEFFICIENT_SCALE: Final = Decimal("0.000001")
 MAX_REPORTED_ERRORS: Final = 20
 # Validated rows stay in memory up to this many bytes, then spill to disk.
 SPOOL_MEMORY_BYTES: Final = 1_048_576
@@ -34,10 +38,6 @@ SPOOL_MEMORY_BYTES: Final = 1_048_576
 
 class CommunityNotFound(DomainError):
     """No community has this id."""
-
-
-class UnitsAlreadyLoaded(DomainError):
-    """The community already has units; a community's units are loaded once."""
 
 
 class LoadInProgress(DomainError):
@@ -63,11 +63,46 @@ class UnitsLoadRejected(DomainError):
 
 
 class InvalidUnitsLoad(UnitsLoadRejected):
-    """Invalid rows, header, emptiness or coefficients not adding up to 100."""
+    """Invalid rows or no rows at all."""
 
 
 class DuplicateUnits(UnitsLoadRejected):
     """Rows repeating a (tower, number) already seen."""
+
+
+class TotalAboveLimit(DomainError):
+    """The new rows would take the community's coefficients above 100 %."""
+
+    def __init__(self, total: Decimal) -> None:
+        super().__init__(f"The community's coefficients would add up to {_plain(total)}, above 100")
+        self.total = total
+
+
+@dataclass(frozen=True, slots=True)
+class StagedRow:
+    line: int
+    draft: UnitDraft
+
+
+@dataclass(frozen=True, slots=True)
+class SkippedRow:
+    line: int
+    tower: str
+    number: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class LoadReport:
+    units_created: int
+    skipped: tuple[SkippedRow, ...]
+    total_coefficient: Decimal
+
+
+def _plain(value: Decimal) -> str:
+    """`25.000000` and `25` read the same: no trailing zeros, never an exponent."""
+    text = f"{value:f}"
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 class StagedUnits:
@@ -88,11 +123,11 @@ class StagedUnits:
     ) -> None:
         self._spool.close()
 
-    def drafts(self) -> Iterator[UnitDraft]:
+    def rows(self) -> Iterator[StagedRow]:
         self._spool.seek(0)
-        for line in self._spool:
-            tower, number, coefficient = json.loads(line)
-            yield UnitDraft(tower, number, Decimal(coefficient))
+        for entry in self._spool:
+            line, tower, number, coefficient = json.loads(entry)
+            yield StagedRow(line, UnitDraft(tower, number, Decimal(coefficient)))
 
 
 def stage_units(
@@ -105,7 +140,6 @@ def stage_units(
     invalid: list[RowError] = []
     duplicated: list[RowError] = []
     seen: set[tuple[str, str]] = set()  # memory grows with the number of units, not bytes
-    total = Decimal(0)
     count = 0
     truncated = False
     spool = SpooledTemporaryFile(  # noqa: SIM115 - closed by StagedUnits or on rejection
@@ -139,8 +173,8 @@ def stage_units(
                 )
                 continue
             seen.add(key)
-            spool.write(json.dumps([draft.tower, draft.number, str(draft.coefficient)]) + "\n")
-            total += draft.coefficient
+            row = [outcome.line, draft.tower, draft.number, str(draft.coefficient)]
+            spool.write(json.dumps(row) + "\n")
             count += 1
 
         if invalid:
@@ -151,8 +185,6 @@ def stage_units(
             )
         if count == 0:
             raise InvalidUnitsLoad("The file has no unit rows")
-        if total != TOTAL_COEFFICIENT:
-            raise InvalidUnitsLoad(f"The coefficients add up to {total}, not exactly 100")
     except BaseException:
         spool.close()
         raise
@@ -176,24 +208,48 @@ class LoadUnits:
         """Cheap early answer, without a lock; `__call__` repeats it under the lock."""
         if self._communities.get(community_id) is None:
             raise CommunityNotFound("Community not found")
-        if self._units.exists(community_id):
-            raise UnitsAlreadyLoaded("The community already has units")
 
-    def __call__(self, community_id: CommunityId, staged: StagedUnits) -> int:
+    def __call__(self, community_id: CommunityId, staged: StagedUnits) -> LoadReport:
         """Phase 2. Raises `LoadInProgress` if the community lock cannot be had in time."""
+        # The lock serialises every load (and, later, every coefficient update) of this
+        # community, so the total read below cannot change before the commit.
         if not self._communities.lock(community_id):
             raise CommunityNotFound("Community not found")
-        if self._units.exists(community_id):
-            raise UnitsAlreadyLoaded("The community already has units")
-        for draft in staged.drafts():
+        existing = self._units.coefficients_by_key(community_id)
+        total = sum(existing.values(), Decimal(0))
+        skipped: list[SkippedRow] = []
+        for row in staged.rows():
+            key = (row.draft.tower, row.draft.number)
+            if key in existing:
+                skipped.append(_skipped(row, existing[key]))
+            else:
+                total += row.draft.coefficient
+        total = total.quantize(COEFFICIENT_SCALE)  # exact: coefficients have <= 6 decimals
+        if total > TOTAL_COEFFICIENT:
+            raise TotalAboveLimit(total)
+
+        created = 0
+        for row in staged.rows():
+            if (row.draft.tower, row.draft.number) in existing:
+                continue
             unit = Unit(
                 id=UnitId(self._new_id()),
                 community_id=community_id,
-                tower=draft.tower,
-                number=draft.number,
-                coefficient=draft.coefficient,
+                tower=row.draft.tower,
+                number=row.draft.number,
+                coefficient=row.draft.coefficient,
                 created_at=self._clock.now(),
             )
-            if not self._units.add(unit):
+            if not self._units.add(unit):  # impossible under the lock; never skip silently
                 raise DuplicateUnits("Some rows repeat a tower and number")
-        return staged.count
+            created += 1
+        return LoadReport(created, tuple(skipped), total)
+
+
+def _skipped(row: StagedRow, stored: Decimal) -> SkippedRow:
+    reason = "Already exists"
+    if stored != row.draft.coefficient:
+        reason += (
+            f" with coefficient {_plain(stored)}; the file has {_plain(row.draft.coefficient)}"
+        )
+    return SkippedRow(row.line, row.draft.tower, row.draft.number, reason)
