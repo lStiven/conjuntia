@@ -7,7 +7,12 @@ default:
 # Install dependencies (from uv.lock) and enable the pre-push hook
 setup:
     uv sync --locked
+    just web-setup
     git config core.hooksPath .githooks
+
+# Frontend dependencies; the very first install, with no lockfile yet, creates it
+web-setup:
+    if [ -f web/pnpm-lock.yaml ]; then pnpm --dir web install --frozen-lockfile; else pnpm --dir web install; fi
 
 # ruff format + ruff check --fix
 format:
@@ -50,5 +55,25 @@ create-admin email full_name:
 downgrade revision="-1":
     uv run alembic downgrade {{ revision }}
 
-# lint + types + coverage + audit
-check: lint types coverage audit
+# Write the API contract (openapi.json) from the FastAPI app; the web client is generated from it
+openapi:
+    uv run python scripts/export_openapi.py
+
+# Frontend dev server on :5173, with /api proxied to FastAPI on :8000
+web-dev:
+    pnpm --dir web dev
+
+# Prettier + safe oxlint fixes over the frontend
+web-format:
+    pnpm --dir web format
+    pnpm --dir web exec oxlint --fix
+
+# Frontend gate: format check, types, type-aware lint, tests with per-feature coverage, audit
+web-check:
+    pnpm --dir web check
+
+# Backend gate: lint + types + coverage + audit
+api-check: lint types coverage audit
+
+# The full gate (pre-push and CI): backend and frontend
+check: api-check web-check

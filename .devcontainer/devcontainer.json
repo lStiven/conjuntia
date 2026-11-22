@@ -19,14 +19,23 @@
         "PYTHONUNBUFFERED": "1",
         "UV_PYTHON_DOWNLOADS": "never",
         "UV_LINK_MODE": "copy",
-        "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv"
+        "UV_PROJECT_ENVIRONMENT": "/home/vscode/.venv",
+        // Keep pnpm's store out of the repository. It cannot hard-link across the bind mount,
+        // so it copies into web/node_modules (like UV_LINK_MODE=copy) instead of creating a
+        // .pnpm-store with thousands of files at the workspace root.
+        "PNPM_CONFIG_STORE_DIR": "/home/vscode/.local/share/pnpm/store"
     },
     "forwardPorts": [
-        8000
+        8000,
+        5173
     ],
     "portsAttributes": {
         "8000": {
             "label": "FastAPI",
+            "onAutoForward": "notify"
+        },
+        "5173": {
+            "label": "Web (Vite)",
             "onAutoForward": "notify"
         }
     },
@@ -36,7 +45,7 @@
         "-c",
         "[ -f .env ] || cp .env.example .env"
     ],
-    // uv sync --locked + enable the pre-push hook.
+    // uv sync --locked, pnpm install --frozen-lockfile + enable the pre-push hook.
     "postCreateCommand": "just setup",
     "waitFor": "postCreateCommand",
     "customizations": {
@@ -49,7 +58,10 @@
                 "redhat.vscode-yaml",
                 "tamasfe.even-better-toml",
                 "EditorConfig.EditorConfig",
-                "nefrob.vscode-just-syntax"
+                "nefrob.vscode-just-syntax",
+                "oxc.oxc-vscode",
+                "esbenp.prettier-vscode",
+                "vitest.explorer"
             ],
             "settings": {
                 "python.defaultInterpreterPath": "/home/vscode/.venv/bin/python",
@@ -64,6 +76,11 @@
                 ],
                 "ruff.configurationPreference": "filesystemFirst",
                 "terminal.integrated.defaultProfile.linux": "bash",
+                "typescript.tsdk": "web/node_modules/typescript/lib",
+                "[typescript][typescriptreact][json][jsonc][css][html][markdown][yaml]": {
+                    "editor.defaultFormatter": "esbenp.prettier-vscode",
+                    "editor.formatOnSave": true
+                },
                 "[python]": {
                     "editor.defaultFormatter": "charliermarsh.ruff",
                     "editor.formatOnSave": true,

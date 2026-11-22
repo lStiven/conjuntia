@@ -59,10 +59,93 @@ from mi_conjunto.communities.domain.rules import (
 )
 from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
-from mi_conjunto.identity.api import PlatformAdministratorId
-from mi_conjunto.shared.api import AppClock, CommunityContext, DbSession
+from mi_conjunto.identity.api import PLATFORM_ADMINISTRATOR_RESPONSES, PlatformAdministratorId
+from mi_conjunto.shared.api import (
+    AppClock,
+    CommunityContext,
+    DbSession,
+    ErrorResponse,
+    UnprocessableResponse,
+    ValidationIssue,
+)
 
-router = APIRouter(prefix="/communities", tags=["communities"])
+# Every endpoint accepts platform administrators only until M8 (see the module's CLAUDE.md).
+router = APIRouter(
+    prefix="/communities", tags=["communities"], responses=PLATFORM_ADMINISTRATOR_RESPONSES
+)
+
+
+class RowErrorResponse(BaseModel):
+    line: int
+    message: str
+
+
+class UnitsFileRejection(BaseModel):
+    """A units CSV rejected as a whole: at most 20 errors, then `truncated`."""
+
+    message: str
+    errors: list[RowErrorResponse]
+    truncated: bool
+
+
+class TotalAboveLimitRejection(BaseModel):
+    """The community's coefficients would total more than 100 %."""
+
+    message: str
+    total_coefficient: str
+
+
+class UnitsConflictResponse(BaseModel):
+    """409 of the units CSV endpoints: the community lock is held (text), the total would
+    exceed 100 %, or the same tower and number appear twice in the file."""
+
+    detail: str | TotalAboveLimitRejection | UnitsFileRejection
+
+
+class UnitsUnprocessableResponse(BaseModel):
+    """422 of the units CSV endpoints: FastAPI's validation issues or the rejected file."""
+
+    detail: list[ValidationIssue] | UnitsFileRejection
+
+
+class CoefficientConflictResponse(BaseModel):
+    """409 of a single unit's update: the community lock is held, or the total would exceed
+    100 %."""
+
+    detail: str | TotalAboveLimitRejection
+
+
+def _error(description: str, model: type[BaseModel] = ErrorResponse) -> dict[str, object]:
+    return {"model": model, "description": description}
+
+
+_Responses = dict[int | str, dict[str, object]]
+
+_NOT_FOUND: _Responses = {status.HTTP_404_NOT_FOUND: _error("Community not found")}
+_UNIT_NOT_FOUND: _Responses = {
+    status.HTTP_404_NOT_FOUND: _error("Community not found, or unit not found in it")
+}
+_UNPROCESSABLE: _Responses = {
+    status.HTTP_422_UNPROCESSABLE_CONTENT: _error("Invalid input", UnprocessableResponse)
+}
+# The units CSV is read as a raw stream (never a typed parameter, so it is never loaded whole
+# into memory); this declares it in the contract so the generated client takes the file.
+_UNITS_CSV_BODY: dict[str, object] = {
+    "requestBody": {
+        "required": True,
+        "description": "Header `tower,number,coefficient`, one unit per row (UTF-8).",
+        "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
+_UNITS_CSV_ERRORS: _Responses = {
+    **_NOT_FOUND,
+    status.HTTP_400_BAD_REQUEST: _error("The client disconnected mid-body"),
+    status.HTTP_409_CONFLICT: _error("Conflict with the community's state", UnitsConflictResponse),
+    status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: _error("The body is not text/csv in UTF-8"),
+    status.HTTP_422_UNPROCESSABLE_CONTENT: _error(
+        "Invalid file or input", UnitsUnprocessableResponse
+    ),
+}
 
 
 class RegisterCommunityRequest(BaseModel):
@@ -141,7 +224,14 @@ def _require_community(session: Session, community_id: UUID) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
 
 
-@router.post("", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_409_CONFLICT: _error("The NIT is already registered"),
+        **_UNPROCESSABLE,
+    },
+)
 def register_community(
     body: RegisterCommunityRequest,
     _: PlatformAdministratorId,
@@ -163,7 +253,7 @@ def register_community(
     return _community_response(community)
 
 
-@router.get("/{community_id}")
+@router.get("/{community_id}", responses=_NOT_FOUND)
 def get_community(
     community_id: Annotated[UUID, Path()],
     _: PlatformAdministratorId,
@@ -187,16 +277,26 @@ def _body_chunks(request: Request) -> Iterator[bytes]:
 
 
 def _require_csv(request: Request) -> None:
-    media_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
-    if media_type != "text/csv":
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send text/csv")
+    """`text/csv`, with no charset or `charset=utf-8` (approved 2026-11-22): a body announced
+    in another charset (Excel on Windows exports windows-1252) is rejected before it is read,
+    instead of failing later as invalid UTF-8 or loading a pure-ASCII file by luck."""
+    media_type, *parameters = request.headers.get("content-type", "").split(";")
+    charsets = [
+        value.strip().strip('"').lower()
+        for name, _, value in (parameter.partition("=") for parameter in parameters)
+        if name.strip().lower() == "charset"
+    ]
+    if media_type.strip().lower() != "text/csv" or any(c != "utf-8" for c in charsets):
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send text/csv in UTF-8")
 
 
 def _total_above_limit(error: TotalAboveLimit) -> HTTPException:
-    return HTTPException(
-        status.HTTP_409_CONFLICT,
-        detail={"message": str(error), "total_coefficient": str(error.total)},
-    )
+    rejection = TotalAboveLimitRejection(message=str(error), total_coefficient=str(error.total))
+    return HTTPException(status.HTTP_409_CONFLICT, detail=rejection.model_dump())
+
+
+def _rejected_file(message: str, errors: list[RowErrorResponse], truncated: bool) -> object:
+    return UnitsFileRejection(message=message, errors=errors, truncated=truncated).model_dump()
 
 
 @contextmanager
@@ -216,18 +316,14 @@ def _units_csv_errors() -> Iterator[None]:
             if isinstance(error, DuplicateUnits)
             else status.HTTP_422_UNPROCESSABLE_CONTENT
         )
+        errors = [RowErrorResponse(line=e.line, message=e.message) for e in error.errors]
         raise HTTPException(
-            code,
-            detail={
-                "message": error.message,
-                "errors": [{"line": e.line, "message": e.message} for e in error.errors],
-                "truncated": error.truncated,
-            },
+            code, detail=_rejected_file(error.message, errors, error.truncated)
         ) from error
     except InvalidUnitsFile as error:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={"message": str(error), "errors": [], "truncated": False},
+            detail=_rejected_file(str(error), [], truncated=False),
         ) from error
     except ClientDisconnect as error:
         # Nobody is listening; nothing was locked or written yet.
@@ -237,7 +333,14 @@ def _units_csv_errors() -> Iterator[None]:
 @router.post(
     "/{community_id}/units",
     status_code=status.HTTP_201_CREATED,
-    responses={status.HTTP_200_OK: {"description": "Every row already existed"}},
+    responses={
+        status.HTTP_200_OK: {
+            "model": UnitsLoadReportResponse,
+            "description": "Every row already existed",
+        },
+        **_UNITS_CSV_ERRORS,
+    },
+    openapi_extra=_UNITS_CSV_BODY,
 )
 def load_units(
     request: Request,
@@ -279,7 +382,7 @@ def _load_report_response(report: LoadReport) -> UnitsLoadReportResponse:
     )
 
 
-@router.patch("/{community_id}/units")
+@router.patch("/{community_id}/units", responses=_UNITS_CSV_ERRORS, openapi_extra=_UNITS_CSV_BODY)
 def update_coefficients(
     request: Request,
     account_id: PlatformAdministratorId,
@@ -317,7 +420,16 @@ def _update_report_response(report: CoefficientsUpdateReport) -> CoefficientsUpd
     )
 
 
-@router.patch("/{community_id}/units/{unit_id}")
+@router.patch(
+    "/{community_id}/units/{unit_id}",
+    responses={
+        **_UNIT_NOT_FOUND,
+        status.HTTP_409_CONFLICT: _error(
+            "Conflict with the community's state", CoefficientConflictResponse
+        ),
+        **_UNPROCESSABLE,
+    },
+)
 def update_unit_coefficient(
     unit_id: UUID,
     body: CoefficientRequest,
@@ -358,7 +470,7 @@ def update_unit_coefficient(
     )
 
 
-@router.get("/{community_id}/units")
+@router.get("/{community_id}/units", responses=_NOT_FOUND)
 def list_units(
     _: PlatformAdministratorId,
     community_id: CommunityContext,
@@ -369,7 +481,7 @@ def list_units(
     return [_unit_response(unit) for unit in units]
 
 
-@router.get("/{community_id}/units/{unit_id}")
+@router.get("/{community_id}/units/{unit_id}", responses=_UNIT_NOT_FOUND)
 def get_unit(
     unit_id: UUID,
     _: PlatformAdministratorId,
@@ -450,7 +562,7 @@ def _rules_response(rules: CommunityRules) -> RulesResponse:
     return RulesResponse(**{name.value: rules.value(name) for name in RuleName})
 
 
-@router.get("/{community_id}/rules")
+@router.get("/{community_id}/rules", responses=_NOT_FOUND)
 def get_rules(
     _: PlatformAdministratorId,
     community_id: CommunityContext,
@@ -461,7 +573,14 @@ def get_rules(
     return _rules_response(PostgresRulesRepository(session).get(CommunityId(community_id)))
 
 
-@router.patch("/{community_id}/rules")
+@router.patch(
+    "/{community_id}/rules",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_409_CONFLICT: _error("Another change to these rules holds the lock"),
+        **_UNPROCESSABLE,
+    },
+)
 def change_rules(
     body: RulesChangeRequest,
     account_id: PlatformAdministratorId,
@@ -488,7 +607,7 @@ def change_rules(
     return RulesChangeResponse(rules=_rules_response(report.rules), changed=list(report.changed))
 
 
-@router.get("/{community_id}/rules/changes")
+@router.get("/{community_id}/rules/changes", responses=_NOT_FOUND)
 def list_rule_changes(
     _: PlatformAdministratorId,
     community_id: CommunityContext,

@@ -10,9 +10,17 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - If something has a business rule, it does not belong here. This module is not a junk drawer.
 - **Clock:** in production the `Clock` port returns the real time in UTC; in tests, a time the test moves forward.
 - **Internal events:** the publisher does not know who reacts. A reaction that must be consistent right now runs in the same transaction as the fact; one that can take a while goes through the queue.
-- **Queue:** a Postgres table read with `FOR UPDATE SKIP LOCKED`. At most 5 attempts with Fibonacci backoff (1, 1, 2, 3 and 5 minutes); after that the job stays as failed with its error saved.
+- **Queue:** a Postgres table read with `FOR UPDATE SKIP LOCKED`. Each job has a `run_after` instant (from `Clock`); the worker only takes jobs whose `run_after` has passed.
+- **Retries (approved 2026-11-22, supersedes the Fibonacci backoff):** at most 5 attempts with capped exponential backoff: base 1 minute, factor 2, cap 30 minutes, jitter ±20 % (about 1, 2, 4 and 8 minutes between attempts). A `Retry-After` from the provider is respected instead of the formula. A permanent error (e.g. an invalid address) fails the job at once, without retries. After the last attempt the job stays as failed with its error saved.
+- **How the worker runs (approved 2026-11-22):** an external cron calls `POST /internal/jobs/run` every minute. The endpoint is protected by its own secret (`SecretStr` setting, constant-time comparison; never the users' JWT), processes jobs one per short transaction for at most about 20 seconds, and answers only counts (`processed`, `failed`, `remaining`), never job contents. Overlapping calls are safe: `SKIP LOCKED` never gives the same job to two of them, and a job being processed stays locked until it commits or rolls back. Each external call has its own timeout, so an attempt never hangs. The cron provider is chosen with the hosting (M15); a permanent worker process may run the same function later.
+- An attempt that succeeded at the provider but died before the commit is retried, so external effects carry the job id as an idempotency key.
 - Pending work is saved in the same transaction as the fact that caused it.
 - The instance may be asleep: nothing correct depends on a process being awake. Jobs live in the database.
+
+## Error answers (`shared.api`)
+
+- `ErrorResponse` (`{detail: str}`) is the body of every `HTTPException` with a text detail; `UnprocessableResponse` is a 422 that is either FastAPI's list of `ValidationIssue`s or a domain rule's text. Routes name them in `responses=`; a structured `detail` gets its own model in the owning module, and the route builds the detail from that model so the contract cannot drift.
+- `install_validation_errors(app)` (called by `main.py`) answers every request validation error with only `loc`, `msg` and `type` per issue: FastAPI's default echoes the rejected `input`, so a login body without its email would send the password back.
 
 ## Community context (`shared.api.CommunityContext`)
 

@@ -13,11 +13,11 @@ from mi_conjunto.identity.adapters.postgres import (
     PostgresLoginAttempts,
     PostgresPlatformAdministrators,
 )
-from mi_conjunto.identity.adapters.web import CurrentAccount, Services
+from mi_conjunto.identity.adapters.web import AUTHENTICATED_RESPONSES, CurrentAccount, Services
 from mi_conjunto.identity.application.authenticate import IsPlatformAdministrator
 from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
 from mi_conjunto.identity.domain.access_token import AccessToken
-from mi_conjunto.shared.api import AppClock, DbSession
+from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse
 
 router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -40,7 +40,26 @@ class AccountResponse(BaseModel):
     is_platform_administrator: bool
 
 
-@router.post("/token")
+@router.post(
+    "/token",
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "model": ErrorResponse,
+            "description": "Wrong email or password",
+            "headers": {"WWW-Authenticate": {"schema": {"type": "string"}}},
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "model": ErrorResponse,
+            "description": "Too many failed attempts",
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds to wait before trying again",
+                    "schema": {"type": "integer"},
+                }
+            },
+        },
+    },
+)
 def login(
     body: LoginRequest, request: Request, session: DbSession, services: Services, clock: AppClock
 ) -> TokenResponse:
@@ -75,7 +94,7 @@ def login(
             )
 
 
-@router.get("/me")
+@router.get("/me", responses=AUTHENTICATED_RESPONSES)
 def me(account: CurrentAccount, session: DbSession, clock: AppClock) -> AccountResponse:
     is_administrator = IsPlatformAdministrator(PostgresPlatformAdministrators(session), clock)
     return AccountResponse(

@@ -6,7 +6,14 @@ from mi_conjunto.shared.adapters.community_context import (
     install_community_context,
 )
 from mi_conjunto.shared.adapters.naming import NAMING_CONVENTION
-from mi_conjunto.shared.adapters.web import AppClock, DbSession
+from mi_conjunto.shared.adapters.web import (
+    AppClock,
+    DbSession,
+    ErrorResponse,
+    UnprocessableResponse,
+    ValidationIssue,
+    install_validation_errors,
+)
 from mi_conjunto.shared.domain.clock import Clock
 from mi_conjunto.shared.domain.errors import DomainError
 
@@ -17,7 +24,11 @@ __all__ = [
     "CommunityContext",
     "DbSession",
     "DomainError",
+    "ErrorResponse",
     "ManualClock",
     "SystemClock",
+    "UnprocessableResponse",
+    "ValidationIssue",
     "install_community_context",
+    "install_validation_errors",
 ]

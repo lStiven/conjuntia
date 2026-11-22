@@ -28,3 +28,5 @@ htmlcov/
 
 # Local state of the Hallmark design skill: pre-flight cache and build log
 .hallmark/
+# Frontend: pnpm's content-addressable store lands at the repository root inside the dev container
+.pnpm-store/

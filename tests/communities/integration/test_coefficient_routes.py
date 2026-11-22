@@ -170,6 +170,23 @@ def test_csv_needs_text_csv_and_an_existing_community(
     assert patch_csv(client, admin, uuid4(), HEADER + "A,1,1\n")[0] == 404
 
 
+def test_csv_in_another_charset_is_415_and_changes_nothing(
+    client: TestClient,
+    admin: dict[str, str],
+    loaded: UUID,
+    session_factory: sessionmaker[Session],
+) -> None:
+    response = client.patch(
+        f"/communities/{loaded}/units",
+        content=(HEADER + "A,1,30\n").encode("cp1252"),
+        headers={**admin, "Content-Type": "text/csv; charset=windows-1252"},
+    )
+    assert response.status_code == 415
+    assert response.json() == {"detail": "Send text/csv in UTF-8"}
+    assert coefficients(client, admin, loaded)["A1"] == "40.000000"
+    assert audit(session_factory, loaded) == []
+
+
 def test_csv_only_reaches_units_of_its_own_community(
     client: TestClient, admin: dict[str, str], loaded: UUID
 ) -> None:
