@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M6, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M7, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check` for the final gate; report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-11-22)
+## Where we are (last documented: 2026-11-23)
 
 | Milestone | Status |
 | --- | --- |
@@ -38,8 +38,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M3 communities: register a community | Done |
 | M4 communities: units, coefficients and configuration | Done |
 | M5 shared: internal events and job queue | Done |
-| **M6 notifications: port, email and delivery log** | **Next** (in progress on `m6-notifications`) |
-| M7 identity: invitations and sessions | Pending |
+| M6 notifications: port, email and delivery log | Done |
+| **M7 identity: invitations and sessions** | **Next** |
 | M8 residents: people, units, roles and permissions | Pending |
 | M9 account_status: outstanding items | Pending |
 | M10 gatehouse | Pending |
@@ -176,20 +176,20 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 - [x] (C) Two workers never take the same job and never wait on each other
 - [x] Pagination helper for list endpoints (approved 2026-11-22: cursor/keyset, `?limit=&cursor=`, `{items, next_cursor}`)
 
-### M6 notifications: port, email and delivery log (next)
+### M6 notifications: port, email and delivery log (done)
 
 Needs: M5. Sending to a whole community waits for M8.
 
-- [ ] One notification port; whoever asks knows neither the channel nor the provider — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md` — _email adapter and simulated email provider in the working tree (branch `m6-notifications`); the WhatsApp message text postponed by the author (2026-11-22) until the project document's rule is provided_
-- [ ] Sending only through the queue; after 5 attempts the job stays failed as an anomaly — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Per-provider per-second limit; a notice of meeting is sent in unit order — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Delivery log in DynamoDB with a 90-day TTL, queried without scans — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2 — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) A notice to 3,000 people without exceeding the email per-second limit — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) A job that fails 5 times stays failed and is not retried — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [x] One notification port; whoever asks knows neither the channel nor the provider
+- [x] Email adapter; simulated providers that misbehave as described in the module's `CLAUDE.md` (the WhatsApp message text moved to "Later" by the author, 2026-11-23)
+- [x] Sending only through the queue; after 5 attempts the job stays failed as an anomaly
+- [x] Per-provider per-second limit; a notice of meeting is sent in unit order
+- [x] Delivery log in DynamoDB with a 90-day TTL, queried without scans
+- [x] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2
+- [x] (C) A notice to 3,000 people without exceeding the email per-second limit
+- [x] (C) A job that fails 5 times stays failed and is not retried
 
-### M7 identity: invitations and sessions
+### M7 identity: invitations and sessions (next)
 
 Needs: M5 and M6.
 
@@ -308,6 +308,7 @@ Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rule
 
 ## Later
 
+- WhatsApp message text for notifications (moved from M6 by the author, 2026-11-23): waits for the project document's rule
 - Accounting service adapter for `account_status` (phase 8 of the project document)
 - Telegram and push channels; SMS as an optional channel paid for by the community
 - Fixed-block mode for reservations, if a community needs it
