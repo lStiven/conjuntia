@@ -52,6 +52,10 @@ migration message:
 create-admin email full_name:
     uv run python scripts/create_platform_admin.py "{{ email }}" "{{ full_name }}"
 
+# Create the notifications delivery log table in DynamoDB Local (once per fresh container)
+delivery-log-table:
+    uv run python scripts/create_delivery_log_table.py
+
 downgrade revision="-1":
     uv run alembic downgrade {{ revision }}
 

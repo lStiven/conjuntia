@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Final, Self
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
@@ -148,3 +148,20 @@ class JobRunnerSettings(BaseSettings):
                 'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         return self
+
+
+class NotificationSettings(BaseSettings):
+    """The email provider's per-second limit and where the delivery log lives (DynamoDB).
+
+    The AWS credentials are read here, not by boto3 from the process environment, so the
+    repository's env file works too. DynamoDB Local accepts any value.
+    """
+
+    model_config = COMMON
+
+    email_per_second: int = Field(default=10, ge=1)
+    dynamodb_endpoint_url: str | None = None  # DynamoDB Local in development and tests
+    aws_region: str = "us-east-1"
+    aws_access_key_id: SecretStr | None = None
+    aws_secret_access_key: SecretStr | None = None
+    delivery_log_table: str = Field(default="mi_conjunto_delivery_log", min_length=3)

@@ -10,7 +10,7 @@ Owns the notification port, the channel adapters and the delivery log.
 - A single notification port with one adapter per channel: email, WhatsApp, Telegram and push. SMS will be an optional channel paid for by the community.
 - Whoever asks for a notification knows neither the channel nor the provider.
 - No notification is sent inside the request. The pending job is saved in the same transaction as the fact, and a worker from the `shared` queue sends it.
-- At most 5 attempts with Fibonacci backoff (1, 1, 2, 3 and 5 minutes). After that it is not sent again: it stays as failed, with the error saved as an anomaly for review.
+- Retries follow the queue's approved policy in `shared/CLAUDE.md` (at most 5 attempts, capped exponential backoff; approved 2026-11-22, supersedes Fibonacci). After the last attempt it is not sent again: it stays as failed, with the error saved as an anomaly for review.
 - Nobody receives the same notification twice, even if sending is interrupted and resumed.
 - Sending respects each provider's per-second limit. A notice of meeting is sent in unit order.
 - Email is the only exception to zero cost: there is no daily cap.
@@ -25,19 +25,44 @@ Owns the notification port, the channel adapters and the delivery log.
 | WhatsApp | Goes down for a few hours a month. Does not confirm who read the message |
 | Push | Limits sends per second and repeats deliveries |
 
+## Decisions (approved 2026-11-22)
+
+- **Email provider:** simulated now, real later. The port and everything around it are built against `SimulatedEmailProvider`; the real adapter is chosen before production (it must accept the job id as an idempotency key, ROADMAP).
+- **Recipient:** until M8 brings people and units, a notification is addressed to an identity account; the address comes from `identity.api.active_account_email` when the job runs (a missing or disabled account is rejected for good and logged).
+- **One job per recipient and channel** in the `shared` queue (kind `notifications.send_email`). Recipients are queued 1 µs apart in the order given, so a notice of meeting goes out in unit order; a repeated recipient is queued once.
+- **The text is stored once per notification** (`notification` table), in the same transaction as the jobs; each job's payload carries only `notification_id` and `account_id`. A job whose notification does not exist in its community fails for good without sending.
+- **Recipients come from the server:** until M8 brings membership, nothing checks that an account belongs to the community, so a caller of `notify` passes only account ids it derived itself, never ids taken from a request.
+- **Per-second limit:** a send slot reserved in PostgreSQL (`send_slot`, one row per provider) with a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`, in a short transaction of its own (never holding the lock while the provider is called). Slots use 90 % of the provider's limit, so a send that arrives a little late does not trip the provider's own count. A slot at most 2 seconds away is waited for inside the job; a later one gives the job back with `RetryJobLater` (it costs an attempt). The limit is `EMAIL_PER_SECOND` (default 10).
+- **Approved values:** subject of one line up to 200 characters, body up to 10,000, `EMAIL_PER_SECOND` 10 by default, at most 2 seconds of waiting for a slot inside a job.
+- **Never twice:** the job id travels to the provider as its idempotency key, then the delivery log is written (same key, so a rewrite is harmless), then the job commits. An attempt that died after sending runs again and the provider ignores the repeated key.
+- **The delivery log is mandatory:** a failed write to it fails the attempt even after the provider accepted, so the log is always complete; the retry does not send again (same key). Trade-off accepted: while DynamoDB is down the sends stall and their jobs may end failed although the email arrived.
+- **Delivery log client:** boto3 (with `types-boto3[dynamodb]`), each call with its own timeouts (`database.DYNAMODB_CONFIG`). The table is created with `just delivery-log-table` in development; production's comes with the hosting (M15).
+
 ## Delivery log
 
-It lives in DynamoDB: what was sent to whom, through which channel and with what result. It deletes itself after 90 days (TTL).
+It lives in DynamoDB: what was sent to whom, through which channel and with what result (`sent` or `rejected`). It deletes itself after 90 days (TTL attribute `expires_at`). An item never holds the address or the text. A transient failure is not logged: the job retries it, and a job that fails 5 times stays failed in `shared.job` as the anomaly.
 
 | Question | Partition key | Sort key |
 | --- | --- | --- |
-| Who received a notice of meeting and who did not | `COMMUNITY#12#EVENT#88` | `UNIT#301#PERSON#55#EMAIL` |
-| Which notifications a person received (index) | `PERSON#55` | timestamp |
+| Who received a notification and who did not | `COMMUNITY#<c>#NOTIFICATION#<n>` | `ACCOUNT#<a>#EMAIL` |
+| Which notifications an account received (index `by_recipient`) | `ACCOUNT#<a>` | `<at ISO>#<job id>` |
 
-No question is answered by scanning the whole table.
+Until M8 the keys name the notification and the account; M8 replaces them with the event, unit and person of the original design (`COMMUNITY#12#EVENT#88` / `UNIT#301#PERSON#55#EMAIL`, index `PERSON#55`). No question is answered by scanning the whole table. DynamoDB has no row-level security, so `received_by(community_id, account_id)` always filters by community: there is no cross-community read of the log without an approved decision (M8).
+
+- The subject is one line (no line break of any kind `str.splitlines` knows) and neither text has control characters other than line breaks and tabs in the body, nor lone surrogates: they are rejected as `InvalidMessage` before any SQL (PostgreSQL's jsonb would reject a NUL with an error that quotes the text).
+
+## Tables (schema `notifications`)
+
+- `send_slot`: `provider` (primary key), `next_at`. Global like the provider's own limit, so it carries no `community_id` and no RLS. The job worker role has no privilege on it.
+- `notification`: `id`, `community_id`, `subject`, `body`, `created_at`. `UNIQUE (community_id, id)` for future composite foreign keys; lengths checked by the database too. `ENABLE`+`FORCE` RLS with the approved policy. Append-only: the application role has no `UPDATE` or `DELETE` (revoked by its migration and by `scripts/app-role-grants.sql`). No foreign key to `communities.community`, like `shared.job`. Its text is kept until the retention decision of M10/M11 (ROADMAP, "Retention and audit"; deferred by the author 2026-11-22); until then a deletion request (Ley 1581) is handled by hand by the owner role.
+
+## For other modules (`notifications.api`)
+
+- `notify(session, clock, community_id=, recipients=, subject=, body=)`: queue the notification in the caller's transaction (the session is inside that community); returns the notification id. Raises `InvalidMessage` (subject of one line up to 200 characters, body up to 10,000, at least one recipient).
+- `SEND_EMAIL`, `SendEmailHandler`: the job kind and its handler, for the composition root.
 
 ## Tests (C)
 
-- Interrupted notice: sending fails halfway and resumes; everyone gets 1 notification, nobody gets 2.
-- A notice to 3,000 people without exceeding the email per-second limit.
-- A job that fails 5 times stays as failed with its error and is not retried again.
+- Interrupted notice: sending fails halfway and resumes; everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py`, two workers at once, attempts that die after sending).
+- A notice to 3,000 people without exceeding the email per-second limit (`test_send_slots_concurrency.py`: 3,000 slots reserved by 8 workers at once, all distinct and one interval apart; the provider at its own limit accepts every send even when each arrives up to 100 ms late, which is what the 90 % share buys).
+- A job that fails 5 times stays as failed with its error and is not retried again (`test_notice_concurrency.py`).
