@@ -18,6 +18,7 @@ from mi_conjunto.notifications.adapters.simulated_email import SimulatedEmailPro
 from mi_conjunto.notifications.api import InvalidMessage, notify
 from mi_conjunto.notifications.application.send_email import NO_ACTIVE_ACCOUNT
 from mi_conjunto.notifications.domain.notification import DeliveryResult
+from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 from mi_conjunto.shared.application.run_jobs import RunJobs
@@ -62,7 +63,7 @@ def test_each_recipient_gets_the_email_once_in_order_and_it_is_logged(
     assert {email.subject for email in sent} == {"Convocatoria"}
     # The rate limit spaced them; the clock only moved by the waits.
     assert [email.accepted_at for email in sent] == [
-        sent[0].accepted_at + n * timedelta(milliseconds=100) for n in range(3)
+        sent[0].accepted_at + n * SendRate(10).interval for n in range(3)
     ]
     assert {job["status"] for job in jobs_of(session_factory, COMMUNITY)} == {"done"}
     log = delivery_log.of_notification(COMMUNITY, notification)

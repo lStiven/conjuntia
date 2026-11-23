@@ -82,15 +82,9 @@ class Unreachable:
     "payload",
     [
         {},
-        {"notification_id": "x", "account_id": "y", "subject": "s", "body": "b"},
-        {"notification_id": str(uuid4()), "account_id": str(uuid4()), "subject": "", "body": "b"},
-        {
-            "notification_id": str(uuid4()),
-            "account_id": str(uuid4()),
-            "subject": "s",
-            "body": "b",
-            "extra": 1,
-        },
+        {"notification_id": "x", "account_id": "y"},
+        {"notification_id": str(uuid4())},
+        {"notification_id": str(uuid4()), "account_id": str(uuid4()), "subject": "s"},
     ],
 )
 def test_a_malformed_payload_fails_for_good(payload: dict[str, object]) -> None:

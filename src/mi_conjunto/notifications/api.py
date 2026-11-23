@@ -12,6 +12,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from mi_conjunto.notifications.adapters.jobs import SEND_EMAIL, SendEmailHandler, SharedEmailQueue
+from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.application.notify import Notify
 from mi_conjunto.notifications.domain.notification import InvalidMessage, Message
 from mi_conjunto.shared.api import Clock
@@ -27,7 +28,7 @@ def notify(
     body: str,
 ) -> UUID:
     """Queue one send per recipient, in the order given; returns the notification id."""
-    return Notify(SharedEmailQueue(session), clock)(
+    return Notify(PostgresNotifications(session), SharedEmailQueue(session), clock)(
         community_id, recipients, Message(subject, body)
     )
 

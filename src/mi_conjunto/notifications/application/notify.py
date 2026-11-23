@@ -1,8 +1,10 @@
-"""Ask for a notification: one queued job per recipient, saved in the caller's transaction.
+"""Ask for a notification: its text once, then one queued job per recipient, all in the
+caller's transaction.
 
 Nothing is sent inside the request. One job per recipient and channel (approved 2026-11-22):
 each send is retried on its own, its job id is the provider's idempotency key, and an
-interrupted notice resumes where it stopped.
+interrupted notice resumes where it stopped. The text is stored once per notification
+(approved 2026-11-22), never copied into each job.
 """
 
 from __future__ import annotations
@@ -26,7 +28,14 @@ class EmailJob:
     community_id: UUID
     notification_id: UUID
     account_id: UUID
-    message: Message
+
+
+class NotificationStore(Protocol):
+    def save(
+        self, community_id: UUID, notification_id: UUID, message: Message, now: datetime
+    ) -> None:
+        """Keep the text in the caller's transaction, inside the community."""
+        ...
 
 
 class EmailQueue(Protocol):
@@ -36,7 +45,14 @@ class EmailQueue(Protocol):
 
 
 class Notify:
-    def __init__(self, queue: EmailQueue, clock: Clock, new_id: Callable[[], UUID] = uuid4) -> None:
+    def __init__(
+        self,
+        store: NotificationStore,
+        queue: EmailQueue,
+        clock: Clock,
+        new_id: Callable[[], UUID] = uuid4,
+    ) -> None:
+        self._store = store
         self._queue = queue
         self._clock = clock
         self._new_id = new_id
@@ -48,9 +64,10 @@ class Notify:
             raise InvalidMessage("A notification needs at least one recipient")
         notification_id = self._new_id()
         now = self._clock.now()
+        self._store.save(community_id, notification_id, message, now)
         for position, account_id in enumerate(unique):
             self._queue.enqueue(
-                EmailJob(community_id, notification_id, account_id, message),
+                EmailJob(community_id, notification_id, account_id),
                 now=now,
                 run_after=now + position * ORDER_STEP,
             )

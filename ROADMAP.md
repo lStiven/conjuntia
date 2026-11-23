@@ -71,7 +71,7 @@ These are review items, **not changes to the accepted scope or milestone order**
 - **Business rules vs configurable policies (M4, M8, M13):** distinguish product invariants, applicable legal requirements and per-community settings before hardcoding limits or eligibility.
 - **Tenant isolation (M4 onward):** strategy **approved** (PostgreSQL RLS with `FORCE`, separate owner and application roles, explicit repository filters as a second layer; see `communities/CLAUDE.md`). Still to be proven by tests as it lands: cross-community foreign-key/resource access, unscoped queries, denial responses and pool reuse. Cross-community reads are deferred to M8.
 - **Atomicity and external delivery (M5, M6, M10):** PostgreSQL-to-DynamoDB projection and email delivery require idempotency and recovery. Evaluate which 'exactly once' claims can be guaranteed by the application versus an external provider.
-- **Retention and audit (M10, M11):** reconcile immutable audit history with deletion/privacy requirements before choosing data lifecycle behavior.
+- **Retention and audit (M10, M11):** reconcile immutable audit history with deletion/privacy requirements before choosing data lifecycle behavior. Includes the append-only text of `notifications.notification` (M6), kept until this is decided (author, 2026-11-22).
 - **API contract/consumer readiness (each new module):** define permissions, response/errors, retry semantics and OpenAPI examples before integrating a UI. No frontend implementation is implied by this roadmap.
 - **Sync database / ASGI execution (next API additions):** follow the established synchronous route pattern; check blocking behavior if introducing `async def` endpoints.
 - **Voting eligibility and coefficient snapshots (M11):** validate legal and product-specific eligibility/cutoff rules. The coefficient-copying decision remains explicitly open above.
@@ -98,7 +98,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 | A milestone is done | Badges, "What it will do", "What works today", "Roadmap", "Quality" |
 | A rule marked (C) gets its concurrency test | Its row in "Each rule, held by the database" |
 | An endpoint is added, changed or removed | "What works today" |
-| A dependency or tool enters or leaves the stack | "Stack", the technology badges (two rows of three; DynamoDB gets one when M6 or M10 starts using it) and, if it applies, "Running it locally" |
+| A dependency or tool enters or leaves the stack | "Stack", the technology badges (three on the first row, four on the second since DynamoDB joined with M6, approved 2026-11-22; the author approved landing the DynamoDB stack changes inside the M6 pull request) and, if it applies, "Running it locally" |
 | A `just` recipe or a step of the local setup changes | "Running it locally" |
 | An open decision changes the architecture (row-level security, queue worker, hosting) | "Architecture" and its "Why it is built this way" |
 | A server to run the API is added | Replace the note in "Running it locally" with the command and the Swagger URL |
@@ -181,7 +181,7 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 Needs: M5. Sending to a whole community waits for M8.
 
 - [ ] One notification port; whoever asks knows neither the channel nor the provider — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md` — _email adapter and simulated email provider in the working tree (branch `m6-notifications`); the WhatsApp message text is pending the author_
+- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md` — _email adapter and simulated email provider in the working tree (branch `m6-notifications`); the WhatsApp message text postponed by the author (2026-11-22) until the project document's rule is provided_
 - [ ] Sending only through the queue; after 5 attempts the job stays failed as an anomaly — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
 - [ ] Per-provider per-second limit; a notice of meeting is sent in unit order — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
 - [ ] Delivery log in DynamoDB with a 90-day TTL, queried without scans — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_

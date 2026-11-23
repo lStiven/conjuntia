@@ -1,5 +1,9 @@
 """Send one queued email: the work of one job, run by the `shared` worker.
 
+A failed write to the delivery log fails the attempt even after the provider accepted
+(approved 2026-11-22: the log is mandatory, so it is always complete); the retry is harmless
+because the provider ignores the repeated key.
+
 Order of effects, so that an interrupted attempt never makes anyone receive it twice: the
 provider gets the job id as its idempotency key (approved 2026-11-22), then the delivery log
 is written (same key, so a rewrite is harmless), then the job commits. An attempt that died
@@ -18,6 +22,7 @@ from mi_conjunto.notifications.domain.notification import (
     Channel,
     Delivery,
     DeliveryResult,
+    Message,
     ProviderRejected,
     ProviderThrottled,
 )
@@ -25,6 +30,11 @@ from mi_conjunto.notifications.domain.send_rate import Postpone, SendRate, befor
 from mi_conjunto.shared.api import Clock, PermanentJobError, RetryJobLater
 
 NO_ACTIVE_ACCOUNT = "The recipient has no active account."
+NO_NOTIFICATION = "The job names a notification that does not exist in its community."
+
+
+class NotificationTexts(Protocol):
+    def message_of(self, community_id: UUID, notification_id: UUID) -> Message | None: ...
 
 
 class RecipientDirectory(Protocol):
@@ -59,6 +69,7 @@ class SendEmail:
     def __init__(
         self,
         *,
+        texts: NotificationTexts,
         directory: RecipientDirectory,
         provider: EmailProvider,
         rate: SendRate,
@@ -67,6 +78,7 @@ class SendEmail:
         clock: Clock,
         pause: Callable[[timedelta], None],
     ) -> None:
+        self._texts = texts
         self._directory = directory
         self._provider = provider
         self._rate = rate
@@ -76,6 +88,9 @@ class SendEmail:
         self._pause = pause
 
     def __call__(self, job_id: UUID, email: EmailJob) -> None:
+        message = self._texts.message_of(email.community_id, email.notification_id)
+        if message is None:
+            raise PermanentJobError(NO_NOTIFICATION)
         address = self._directory.email_of(email.account_id)
         if address is None:
             self._record(job_id, email, DeliveryResult.REJECTED)
@@ -89,8 +104,8 @@ class SendEmail:
             self._provider.send(
                 idempotency_key=job_id,
                 to=address,
-                subject=email.message.subject,
-                body=email.message.body,
+                subject=message.subject,
+                body=message.body,
             )
         except ProviderRejected as error:
             self._record(job_id, email, DeliveryResult.REJECTED)

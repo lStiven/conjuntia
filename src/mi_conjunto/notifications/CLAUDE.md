@@ -30,8 +30,12 @@ Owns the notification port, the channel adapters and the delivery log.
 - **Email provider:** simulated now, real later. The port and everything around it are built against `SimulatedEmailProvider`; the real adapter is chosen before production (it must accept the job id as an idempotency key, ROADMAP).
 - **Recipient:** until M8 brings people and units, a notification is addressed to an identity account; the address comes from `identity.api.active_account_email` when the job runs (a missing or disabled account is rejected for good and logged).
 - **One job per recipient and channel** in the `shared` queue (kind `notifications.send_email`). Recipients are queued 1 µs apart in the order given, so a notice of meeting goes out in unit order; a repeated recipient is queued once.
-- **Per-second limit:** a send slot reserved in PostgreSQL (`send_slot`, one row per provider) with a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`, in a short transaction of its own (never holding the lock while the provider is called). A slot at most 2 seconds away is waited for inside the job; a later one gives the job back with `RetryJobLater` (it costs an attempt). The limit is `EMAIL_PER_SECOND` (default 10).
+- **The text is stored once per notification** (`notification` table), in the same transaction as the jobs; each job's payload carries only `notification_id` and `account_id`. A job whose notification does not exist in its community fails for good without sending.
+- **Recipients come from the server:** until M8 brings membership, nothing checks that an account belongs to the community, so a caller of `notify` passes only account ids it derived itself, never ids taken from a request.
+- **Per-second limit:** a send slot reserved in PostgreSQL (`send_slot`, one row per provider) with a single `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`, in a short transaction of its own (never holding the lock while the provider is called). Slots use 90 % of the provider's limit, so a send that arrives a little late does not trip the provider's own count. A slot at most 2 seconds away is waited for inside the job; a later one gives the job back with `RetryJobLater` (it costs an attempt). The limit is `EMAIL_PER_SECOND` (default 10).
+- **Approved values:** subject of one line up to 200 characters, body up to 10,000, `EMAIL_PER_SECOND` 10 by default, at most 2 seconds of waiting for a slot inside a job.
 - **Never twice:** the job id travels to the provider as its idempotency key, then the delivery log is written (same key, so a rewrite is harmless), then the job commits. An attempt that died after sending runs again and the provider ignores the repeated key.
+- **The delivery log is mandatory:** a failed write to it fails the attempt even after the provider accepted, so the log is always complete; the retry does not send again (same key). Trade-off accepted: while DynamoDB is down the sends stall and their jobs may end failed although the email arrived.
 - **Delivery log client:** boto3 (with `types-boto3[dynamodb]`), each call with its own timeouts (`database.DYNAMODB_CONFIG`). The table is created with `just delivery-log-table` in development; production's comes with the hosting (M15).
 
 ## Delivery log
@@ -50,6 +54,7 @@ Until M8 the keys name the notification and the account; M8 replaces them with t
 ## Tables (schema `notifications`)
 
 - `send_slot`: `provider` (primary key), `next_at`. Global like the provider's own limit, so it carries no `community_id` and no RLS. The job worker role has no privilege on it.
+- `notification`: `id`, `community_id`, `subject`, `body`, `created_at`. `UNIQUE (community_id, id)` for future composite foreign keys; lengths checked by the database too. `ENABLE`+`FORCE` RLS with the approved policy. Append-only: the application role has no `UPDATE` or `DELETE` (revoked by its migration and by `scripts/app-role-grants.sql`). No foreign key to `communities.community`, like `shared.job`. Its text is kept until the retention decision of M10/M11 (ROADMAP, "Retention and audit"; deferred by the author 2026-11-22); until then a deletion request (Ley 1581) is handled by hand by the owner role.
 
 ## For other modules (`notifications.api`)
 
@@ -59,5 +64,5 @@ Until M8 the keys name the notification and the account; M8 replaces them with t
 ## Tests (C)
 
 - Interrupted notice: sending fails halfway and resumes; everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py`, two workers at once, attempts that die after sending).
-- A notice to 3,000 people without exceeding the email per-second limit (`test_send_slots_concurrency.py`: 3,000 slots reserved by 8 workers at once, all distinct and one interval apart).
+- A notice to 3,000 people without exceeding the email per-second limit (`test_send_slots_concurrency.py`: 3,000 slots reserved by 8 workers at once, all distinct and one interval apart; the provider at its own limit accepts every send even when each arrives up to 100 ms late, which is what the 90 % share buys).
 - A job that fails 5 times stays as failed with its error and is not retried again (`test_notice_concurrency.py`).

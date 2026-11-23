@@ -86,9 +86,12 @@ def test_throttled_keeps_its_delay() -> None:
     assert ProviderThrottled(timedelta(seconds=3)).after == timedelta(seconds=3)
 
 
-def test_slots_are_one_over_the_limit_apart() -> None:
-    assert SendRate(10).interval == timedelta(milliseconds=100)
-    assert SendRate(1).interval == timedelta(seconds=1)
+def test_slots_use_90_percent_of_the_providers_limit() -> None:
+    assert SendRate(10).interval == timedelta(microseconds=111_111)  # 9 per second
+    assert SendRate(1).interval == timedelta(microseconds=1_111_111)
+    for limit in (1, 3, 7, 10, 50):
+        # Any `limit + 1` consecutive slots span more than a second, with room for jitter.
+        assert SendRate(limit).interval * limit >= timedelta(seconds=1, milliseconds=100)
     with pytest.raises(ValueError):
         SendRate(0)
 

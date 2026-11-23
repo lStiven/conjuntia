@@ -9,7 +9,11 @@ from uuid import UUID, uuid4
 import pytest
 
 from mi_conjunto.notifications.application.notify import ORDER_STEP, EmailJob, Notify
-from mi_conjunto.notifications.application.send_email import NO_ACTIVE_ACCOUNT, SendEmail
+from mi_conjunto.notifications.application.send_email import (
+    NO_ACTIVE_ACCOUNT,
+    NO_NOTIFICATION,
+    SendEmail,
+)
 from mi_conjunto.notifications.domain.notification import (
     Delivery,
     DeliveryResult,
@@ -28,6 +32,19 @@ MESSAGE = Message("Convocatoria", "Asamblea el sábado.")
 
 
 @dataclass
+class FakeStore:
+    saved: dict[tuple[UUID, UUID], Message] = field(default_factory=dict)
+
+    def save(
+        self, community_id: UUID, notification_id: UUID, message: Message, now: datetime
+    ) -> None:
+        self.saved[(community_id, notification_id)] = message
+
+    def message_of(self, community_id: UUID, notification_id: UUID) -> Message | None:
+        return self.saved.get((community_id, notification_id))
+
+
+@dataclass
 class FakeQueue:
     jobs: list[tuple[EmailJob, datetime, datetime]] = field(default_factory=list)
 
@@ -37,9 +54,11 @@ class FakeQueue:
 
 
 def test_notify_queues_one_job_per_recipient_in_the_order_given() -> None:
-    queue = FakeQueue()
+    store, queue = FakeStore(), FakeQueue()
     recipients = [uuid4() for _ in range(3)]
-    notification_id = Notify(queue, ManualClock(NOW))(COMMUNITY, recipients, MESSAGE)
+    notification_id = Notify(store, queue, ManualClock(NOW))(COMMUNITY, recipients, MESSAGE)
+
+    assert store.saved == {(COMMUNITY, notification_id): MESSAGE}  # the text, once
 
     assert [job.account_id for job, _, _ in queue.jobs] == recipients
     assert [run_after for _, _, run_after in queue.jobs] == [
@@ -55,13 +74,15 @@ def test_notify_queues_one_job_per_recipient_in_the_order_given() -> None:
 def test_notify_never_queues_the_same_recipient_twice() -> None:
     queue = FakeQueue()
     a, b = uuid4(), uuid4()
-    Notify(queue, ManualClock(NOW))(COMMUNITY, [a, b, a], MESSAGE)
+    Notify(FakeStore(), queue, ManualClock(NOW))(COMMUNITY, [a, b, a], MESSAGE)
     assert [job.account_id for job, _, _ in queue.jobs] == [a, b]
 
 
 def test_notify_needs_a_recipient() -> None:
+    store = FakeStore()
     with pytest.raises(InvalidMessage):
-        Notify(FakeQueue(), ManualClock(NOW))(COMMUNITY, [], MESSAGE)
+        Notify(store, FakeQueue(), ManualClock(NOW))(COMMUNITY, [], MESSAGE)
+    assert store.saved == {}
 
 
 @dataclass
@@ -102,7 +123,8 @@ class Directory:
 
 ACCOUNT = uuid4()
 JOB = uuid4()
-EMAIL_JOB = EmailJob(COMMUNITY, uuid4(), ACCOUNT, MESSAGE)
+EMAIL_JOB = EmailJob(COMMUNITY, uuid4(), ACCOUNT)
+TEXTS = FakeStore({(COMMUNITY, EMAIL_JOB.notification_id): MESSAGE})
 
 
 def make_send(
@@ -112,8 +134,10 @@ def make_send(
     slots: FakeSlots | None = None,
     pauses: list[timedelta] | None = None,
     addresses: dict[UUID, str] | None = None,
+    texts: FakeStore = TEXTS,
 ) -> SendEmail:
     return SendEmail(
+        texts=texts,
         directory=Directory({ACCOUNT: "ana@example.com"} if addresses is None else addresses),
         provider=provider,
         rate=SendRate(10),
@@ -184,3 +208,21 @@ def test_a_provider_down_is_a_transient_failure_and_logs_nothing() -> None:
     with pytest.raises(ProviderUnavailable):
         make_send(FakeProvider(ProviderUnavailable()), log)(JOB, EMAIL_JOB)
     assert log.deliveries == []
+
+
+def test_a_job_whose_notification_is_missing_fails_for_good_without_sending() -> None:
+    provider, log = FakeProvider(), FakeLog()
+    with pytest.raises(PermanentJobError, match=NO_NOTIFICATION):
+        make_send(provider, log, texts=FakeStore())(JOB, EMAIL_JOB)
+    assert provider.sent == [] and log.deliveries == []
+
+
+def test_the_provider_gets_the_stored_text() -> None:
+    sent: list[tuple[str, str]] = []
+
+    class Recording(FakeProvider):
+        def send(self, *, idempotency_key: UUID, to: str, subject: str, body: str) -> None:
+            sent.append((subject, body))
+
+    make_send(Recording(), FakeLog())(JOB, EMAIL_JOB)
+    assert sent == [(MESSAGE.subject, MESSAGE.body)]

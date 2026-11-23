@@ -1,7 +1,7 @@
 """Notifications on the `shared` queue: how a send becomes a job and how a job sends.
 
-One job per recipient and channel (approved 2026-11-22). The payload carries the message text,
-which lives in `shared.job` (the job worker role never reads `payload`).
+One job per recipient and channel (approved 2026-11-22). The payload carries only the
+notification and account ids; the text is stored once in `notifications.notification`.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
 from mi_conjunto.identity.api import active_account_email
+from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.application.notify import EmailJob
 from mi_conjunto.notifications.application.send_email import (
     DeliveryLog,
@@ -22,7 +23,6 @@ from mi_conjunto.notifications.application.send_email import (
     SendEmail,
     SendSlots,
 )
-from mi_conjunto.notifications.domain.notification import InvalidMessage, Message
 from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.shared.api import Clock, Job, PermanentJobError, enqueue_job
 
@@ -35,8 +35,6 @@ class _EmailPayload(BaseModel):
 
     notification_id: UUID
     account_id: UUID
-    subject: str
-    body: str
 
 
 class SharedEmailQueue:
@@ -49,8 +47,6 @@ class SharedEmailQueue:
         payload = _EmailPayload(
             notification_id=job.notification_id,
             account_id=job.account_id,
-            subject=job.message.subject,
-            body=job.message.body,
         )
         return enqueue_job(
             self._session,
@@ -93,10 +89,10 @@ class SendEmailHandler:
     def __call__(self, session: Session, job: Job) -> None:
         try:
             payload = _EmailPayload.model_validate(job.payload)
-            message = Message(payload.subject, payload.body)
-        except (ValidationError, InvalidMessage) as error:
+        except ValidationError as error:
             raise PermanentJobError(MALFORMED) from error
         send = SendEmail(
+            texts=PostgresNotifications(session),
             directory=_SessionDirectory(session),
             provider=self._provider,
             rate=self._rate,
@@ -107,5 +103,5 @@ class SendEmailHandler:
         )
         send(
             job.id,
-            EmailJob(job.community_id, payload.notification_id, payload.account_id, message),
+            EmailJob(job.community_id, payload.notification_id, payload.account_id),
         )

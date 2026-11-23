@@ -55,5 +55,9 @@ BEGIN
     IF to_regclass('communities.rule_change') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON communities.rule_change FROM %I', app_role);
     END IF;
+    IF to_regclass('notifications.notification') IS NOT NULL THEN
+        EXECUTE format(
+            'REVOKE UPDATE, DELETE ON notifications.notification FROM %I', app_role);
+    END IF;
 END
 $grants$;
