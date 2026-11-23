@@ -39,6 +39,7 @@ from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
     PostgresPlatformAdministrators,
 )
+from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.application.authenticate import GrantPlatformAdministrator
 from mi_conjunto.identity.application.open_account import OpenAccount, OpenAccountCommand
@@ -190,6 +191,9 @@ CHEAP_ARGON2 = argon2.PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 TEST_JWT_SECRET = "test-only-secret-that-is-long-enough-for-hs256"
 PASSWORD = "correct horse battery staple"
 START = datetime(2026, 3, 1, 15, tzinfo=UTC)
+WEB_ORIGIN = "https://app.example.test"
+# The cookie is always Secure: TestClient talks to https://testserver, so it travels back.
+TEST_COOKIE = RefreshCookie(path="/identity", allowed_origin=WEB_ORIGIN)
 
 
 @pytest.fixture
@@ -204,10 +208,12 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
     app.state.clock = clock
     app.state.events = EventBus()
     app.state.identity = IdentityServices(
-        hasher=Argon2PasswordHasher(CHEAP_ARGON2), tokens=JwtAccessTokens(TEST_JWT_SECRET)
+        hasher=Argon2PasswordHasher(CHEAP_ARGON2),
+        tokens=JwtAccessTokens(TEST_JWT_SECRET),
+        cookie=TEST_COOKIE,
     )
     # Not entered as a context manager: the real lifespan and its settings never run.
-    return TestClient(app)
+    return TestClient(app, base_url="https://testserver")
 
 
 @pytest.fixture

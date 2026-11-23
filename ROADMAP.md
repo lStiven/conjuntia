@@ -167,7 +167,7 @@ Needs: M3.
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
-- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7
+- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7 (decided 2026-11-23: no global jobs in the queue; work without a community is a maintenance task of the job runner, see `shared/CLAUDE.md`)
 - [x] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
 - [x] Job queue in a Postgres table, written in the same transaction as the fact
 - [x] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
@@ -194,8 +194,8 @@ Needs: M5. Sending to a whole community waits for M8.
 Needs: M5 and M6.
 
 - [ ] H2: invitation by email that expires after 72 hours; activating it sets the password
-- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`)
-- [ ] Old `login_attempt` rows deleted through the queue
+- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`) — _implemented in the working tree (branch `m7-sessions`); awaiting merge and green CI before it is checked_
+- [ ] Old `login_attempt` rows (older than 30 days) deleted by a global maintenance task of the job runner, not through the queue (approved 2026-11-23); the same task deletes refresh-token families ended more than 30 days ago
 
 ### M8 residents: people, units, roles and permissions
 

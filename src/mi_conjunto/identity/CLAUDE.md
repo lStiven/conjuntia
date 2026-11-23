@@ -19,6 +19,7 @@ Owns accounts, login and sessions.
 | `account` | `id`, `email`, `full_name`, `password_hash`, `created_at`, `disabled_at` | `email` unique and stored in lower case (`INSERT ... ON CONFLICT`) |
 | `platform_administrator` | `account_id`, `valid_from`, `valid_until` | Partial unique index: one open grant per account. Revoked by closing `valid_until`, never deleted |
 | `login_attempt` | `email`, `ip`, `attempted_at` | Failed logins only; indexed by `(email, attempted_at)` and `(ip, attempted_at)` |
+| `refresh_token` | `id`, `family_id`, `account_id`, `token_hash`, `issued_at`, `expires_at`, `family_expires_at`, `rotated_at`, `revoked_at` | Only the SHA-256 of the token (32 bytes, unique). One family per login, indexed; the first token's `id` equals `family_id` and is the session's lock. A token ends rotated, revoked or expired; a family is deleted 30 days after its 30-day limit (see "Failed logins"). Global like the account (no `community_id`) |
 
 ## Decisions
 
@@ -30,6 +31,29 @@ Owns accounts, login and sessions.
 - The platform administrator is a global role, so it lives here and not in `residents` (whose permissions are per community). It is checked on every request, never carried in the token.
 - The first administrator is created with `just create-admin <email> "<name>"`.
 - (2026-11-22) Browser sessions: the access token is kept in memory by the web app; the refresh token (M7) is an `httpOnly`, `Secure`, `SameSite` cookie set by the backend, rotated on every use, with CSRF protection on the refresh endpoint. No token is ever stored in browser storage.
+
+### Sessions (approved 2026-11-23)
+
+- `POST /identity/token` answers the access token and sets the refresh cookie `mc_refresh`: `httpOnly`, always `Secure` (no setting turns it off), `SameSite=Strict`, path `REFRESH_COOKIE_PATH` (default `/api/identity`, what the browser sees behind the web app's proxy). The refresh token is 256 random bits; only its SHA-256 is stored, and it never appears in a body.
+- Each login opens a family. `POST /identity/refresh` rotates the token (a new one replaces it) and answers a new access token. A session ends after 7 days without use or 30 days after the login, whichever comes first.
+- A rotated token still refreshes for 30 seconds (two tabs at once each get their own token); used later (even after its own 7 idle days, while the family's 30 days last), it is taken as stolen and the whole family is revoked (committed before answering 401). A disabled account's family is revoked on its next refresh.
+- `POST /identity/logout` revokes the family and removes the cookie; without a valid cookie it still answers 204.
+- CSRF: refresh and logout require `X-Requested-With: mi-conjunto` and an `Origin` equal to `WEB_BASE_URL`; otherwise 403 and nothing changes. `WEB_BASE_URL` is required: the app refuses to start without it, and a wrong value refuses every refresh (fails closed).
+- Concurrency: the first token of a family has the family's id, and every change of a session (refresh, revocation, logout) first locks that one row (`FOR UPDATE`) and only then reads the token. So a stolen token and its owner refreshing at the same instant run one after the other, the revocation reaches every token, and there is a single lock per session, so no deadlock. (C) test: `tests/identity/integration/test_sessions_concurrency.py`.
+
+### Invitations (approved 2026-11-23, H2)
+
+- An invitation is to a community: the route lives under `/communities/{community_id}/...` and, until M8, only a platform administrator sends it.
+- The invited account is created at once, without a password; login refuses it with the usual 401 until it is activated. Inviting an email that already has an active account answers 409 and sends nothing. Inviting again an email with a pending invitation closes the old one (its link stops working) and sends a new one valid for 72 hours.
+- The link carries a token that is the invitation id signed with HMAC and its own secret (`INVITATION_SECRET`): it is computed when the email is sent and never stored; expiry and single use come from the invitation's row. Link: `{WEB_BASE_URL}/activar#t=<token>` (after `#`, so it never reaches server logs or `Referer`).
+- identity cannot import `notifications` (lower level), so issuing an invitation publishes an internal event that `notifications` reacts to in the same transaction; its email job asks `identity.api` for the signed link when it sends.
+- Email: subject "Te invitaron a Mi Conjunto"; the body names the community, carries the link and says it expires in 72 hours and can be ignored if unexpected.
+- Activating sets the password and answers like a login (access token and refresh cookie).
+
+### Failed logins (approved 2026-11-23)
+
+- `login_attempt` rows older than 30 days are deleted by a global maintenance task of the job runner (see `shared/CLAUDE.md`), not through the queue.
+- The same task deletes the refresh-token families whose `family_expires_at` passed more than 30 days ago (approved 2026-11-23: an explicit exception to keeping history, so the table does not grow without end while a month of trace remains).
 
 ## For other modules (`identity.api`)
 
