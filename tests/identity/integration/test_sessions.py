@@ -5,19 +5,27 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable
 from datetime import timedelta
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.conftest import WEB_ORIGIN
 
+from mi_conjunto.identity.adapters.refresh_tokens import PostgresRefreshTokens
 from mi_conjunto.identity.adapters.session_cookie import COOKIE_NAME, CSRF_HEADER, CSRF_VALUE
 from mi_conjunto.identity.adapters.tables import AccountRow, RefreshTokenRow
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.identity.domain.login_policy import MAX_FAILURES_PER_EMAIL
-from mi_conjunto.identity.domain.session import IDLE_LIFETIME, MAX_LIFETIME, REUSE_GRACE
+from mi_conjunto.identity.domain.session import (
+    IDLE_LIFETIME,
+    MAX_LIFETIME,
+    REUSE_GRACE,
+    RefreshRecord,
+)
 from mi_conjunto.shared.api import ManualClock
 
 PASSWORD = "correct horse battery staple"
@@ -216,7 +224,8 @@ def test_a_rejected_login_opens_no_session(
     password: str | None,
 ) -> None:
     open_account()
-    if password is None:  # blocked by the rate limit: 429
+    blocked = password is None
+    if blocked:  # blocked by the rate limit: 429
         for _ in range(MAX_FAILURES_PER_EMAIL):
             client.post(
                 "/identity/token", json={"email": "ana@example.com", "password": "wrong password!!"}
@@ -225,7 +234,7 @@ def test_a_rejected_login_opens_no_session(
     response = client.post(
         "/identity/token", json={"email": "ana@example.com", "password": password}
     )
-    assert response.status_code in (401, 429)
+    assert response.status_code == (429 if blocked else 401)
     assert COOKIE_NAME not in response.headers.get("set-cookie", "")
     with session_factory() as session:
         assert session.scalars(select(RefreshTokenRow)).all() == []
@@ -240,9 +249,10 @@ def test_the_first_token_of_a_session_is_its_lock(
     login(client)
     refresh(client)
     with session_factory() as session:
-        rows = session.scalars(select(RefreshTokenRow).order_by(RefreshTokenRow.issued_at)).all()
-    assert rows[0].id == rows[0].family_id == rows[1].family_id
-    assert rows[1].id != rows[1].family_id
+        rows = session.scalars(select(RefreshTokenRow)).all()
+    assert len(rows) == 2
+    assert len({row.family_id for row in rows}) == 1  # one session
+    assert [row.id == row.family_id for row in rows].count(True) == 1  # exactly one first token
 
 
 def test_logout_ends_the_session_and_removes_the_cookie(
@@ -259,3 +269,32 @@ def test_logout_ends_the_session_and_removes_the_cookie(
 
 def test_logout_without_a_session_still_answers_204(client: TestClient) -> None:
     assert client.post("/identity/logout", headers=SAME_SITE).status_code == 204
+
+
+def test_postgres_refuses_a_token_whose_family_has_no_first_token(
+    open_account: Callable[..., AccountId],
+    session_factory: sessionmaker[Session],
+    clock: ManualClock,
+) -> None:
+    """The session's lock is its first token (id == family_id); the database holds that, so
+    no future caller can write a family the lock would not serialize."""
+    account = open_account()
+    now = clock.now()
+    orphan = RefreshRecord(uuid4(), uuid4(), account, now, now + IDLE_LIFETIME, now + MAX_LIFETIME)
+    with session_factory() as session, pytest.raises(IntegrityError, match="family"):
+        PostgresRefreshTokens(session).add(orphan, b"\x01" * 32)
+
+
+def test_a_forged_cookie_is_no_session_and_changes_nothing(
+    client: TestClient,
+    open_account: Callable[..., AccountId],
+    session_factory: sessionmaker[Session],
+) -> None:
+    open_account()
+    login(client)
+    response = refresh(client, "forged-" + "x" * 40)
+    assert response.status_code == 401
+    assert response.json() == {"detail": "No valid session"}
+    with session_factory() as session:
+        rows = session.scalars(select(RefreshTokenRow)).all()
+    assert len(rows) == 1 and rows[0].rotated_at is None and rows[0].revoked_at is None

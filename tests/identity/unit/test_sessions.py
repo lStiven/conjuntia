@@ -225,3 +225,12 @@ def test_a_rotated_token_replayed_after_its_own_expiry_still_revokes_the_family(
 
 def test_after_the_family_ends_nothing_is_revoked_or_rotated() -> None:
     assert on_refresh(record(rotated_at=NOW), NOW + MAX_LIFETIME) == Reject()
+
+
+def test_a_rotated_token_past_its_own_expiry_still_refreshes_within_the_grace() -> None:
+    """Approved 2026-11-23 (option b): the 30-second grace is checked before the token's own
+    7-day expiry, so a second tab right after a last-second rotation is not logged out."""
+    expires_at = NOW + IDLE_LIFETIME
+    rotated = record(expires_at=expires_at, rotated_at=expires_at - timedelta(seconds=1))
+    later = expires_at + timedelta(seconds=5)
+    assert on_refresh(rotated, later) == Rotate(later + IDLE_LIFETIME)

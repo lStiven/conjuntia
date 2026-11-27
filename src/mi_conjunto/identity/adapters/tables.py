@@ -86,9 +86,9 @@ class LoginAttemptRow(Base):
 class RefreshTokenRow(Base):
     """One refresh token of a session (approved 2026-11-23). Only its SHA-256 hash is stored.
 
-    Global like the account: no `community_id`. Never deleted: a token ends rotated, revoked
-    or expired. Tokens of one login share `family_id`, which is also the id of the first one: that
-    row is the lock of the whole session."""
+    Global like the account: no `community_id`. A token ends rotated, revoked or expired; a
+    family is deleted 30 days after its 30-day limit (identity/CLAUDE.md). Tokens of one login
+    share `family_id`, which is also the id of the first one: that row is the session's lock."""
 
     __tablename__ = "refresh_token"
     __table_args__ = (
@@ -100,7 +100,11 @@ class RefreshTokenRow(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    family_id: Mapped[UUID]
+    # Every token points at its family's first token (whose id is the family's): the database,
+    # not only the code, guarantees the row every change of the session locks.
+    family_id: Mapped[UUID] = mapped_column(
+        ForeignKey("identity.refresh_token.id", name="fk_refresh_token_family_id_refresh_token")
+    )
     account_id: Mapped[UUID] = mapped_column(ForeignKey(AccountRow.id))
     token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
     issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

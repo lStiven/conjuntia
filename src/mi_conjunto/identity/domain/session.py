@@ -60,10 +60,12 @@ class RevokeFamily:
 def on_refresh(record: RefreshRecord, now: datetime) -> Rotate | Reject | RevokeFamily:
     if record.revoked_at is not None or now >= record.family_expires_at:
         return Reject()
-    # Before the token's own idle expiry: a rotated token replayed after it expired is still a
-    # stolen one, and the family it was taken from may be alive in someone else's hands.
-    if record.rotated_at is not None and now - record.rotated_at > REUSE_GRACE:
-        return RevokeFamily()
-    if now >= record.expires_at:
+    # A rotated token is judged by its rotation before its own idle expiry (approved
+    # 2026-11-23): within the grace it still refreshes, even just past that expiry (a second
+    # tab); after the grace it is a stolen one, expired or not, and the family is revoked.
+    if record.rotated_at is not None:
+        if now - record.rotated_at > REUSE_GRACE:
+            return RevokeFamily()
+    elif now >= record.expires_at:
         return Reject()
     return Rotate(min(now + IDLE_LIFETIME, record.family_expires_at))
