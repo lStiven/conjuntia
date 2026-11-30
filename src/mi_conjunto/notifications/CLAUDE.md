@@ -60,6 +60,7 @@ Until M8 the keys name the notification and the account; M8 replaces them with t
 
 - `notify(session, clock, community_id=, recipients=, subject=, body=)`: queue the notification in the caller's transaction (the session is inside that community); returns the notification id. Raises `InvalidMessage` (subject of one line up to 200 characters, body up to 10,000, at least one recipient).
 - `SEND_EMAIL`, `SendEmailHandler`: the job kind and its handler, for the composition root.
+- `SendInvitationHandler`: the handler of identity's global `INVITATION_EMAIL` job (approved 2026-11-30, M7). The address does not belong to an account yet, so it is not a notification: no `notification` row and no recipient account. It reads the address and the link from `identity.api.InvitationDirectory` at send time, sends with the job id as the idempotency key and a fixed Spanish text, under the same send slots and per-second limit as every email. It writes one delivery log item per attempt under `INVITATION#<id>` / `EMAIL#<job id>` (result only, never the address, name or link; no `recipient` attribute, so `by_recipient` never lists it). A replaced, used or expired invitation sends nothing: the item is `rejected` and the job fails for good.
 
 ## Tests (C)
 

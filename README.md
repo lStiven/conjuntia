@@ -2,9 +2,9 @@
 
 # Mi Conjunto
 
-### The day-to-day running of a Colombian residential community, without the WhatsApp chaos.
+### One platform to run a Colombian residential community: residents, gate, assemblies, reservations and requests, without the WhatsApp chaos.
 
-<a href="#the-problem"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=18&duration=2800&pause=900&color=0EA5E9&center=true&vCenter=true&width=600&lines=One+vote+per+unit%2C+weighted+by+coefficient.;One+entry+per+QR%2C+even+at+two+gates+at+once.;One+approved+reservation+per+time+slot." alt="One vote per unit, weighted by coefficient. One entry per QR, even at two gates at once. One approved reservation per time slot."/></a>
+<a href="#the-problem"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=18&duration=2800&pause=900&color=0EA5E9&center=true&vCenter=true&width=650&lines=Residents%2C+units+and+roles+in+one+place.;One+entry+per+QR%2C+even+at+two+gates+at+once.;One+approved+reservation+per+time+slot.;Assemblies+with+one+vote+per+unit%2C+weighted+by+coefficient." alt="Residents, units and roles in one place. One entry per QR, even at two gates at once. One approved reservation per time slot. Assemblies with one vote per unit, weighted by coefficient."/></a>
 
 <br/>
 
@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-560-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-624-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-6_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-7_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -41,32 +41,57 @@
 ## The problem
 
 A *conjunto residencial* runs on a WhatsApp group, a paper notebook at the
-gatehouse and an annual assembly counted by hand. That works until it matters:
-a vote where each unit weighs its **coefficient**, a quorum someone disputes, a
-parking lottery whose list changed after the cutoff, two families who booked the
-same common area for the same Saturday.
+gatehouse, a spreadsheet of who owns what and who owes what, and an annual
+assembly counted by hand. The administrator is the glue between all of them,
+and the residents never quite know where to ask for something or whether it was
+done.
 
-Mi Conjunto takes those moments and turns each rule into something the system
-**guarantees**, not something someone has to remember. Every community lives
-behind its own path, every request checks membership and permission again, and
-every rule that could break under two simultaneous requests is held by the
-database, not by an `if`.
+That works until it matters: a visitor who must be let in (once) at 11 p.m., a
+package nobody remembers receiving, two families who booked the same common area
+for the same Saturday, a repair request that got lost in the group chat, a vote
+where each unit weighs its **coefficient**, a parking lottery whose list changed
+after the cutoff.
 
-## What it will do
+## What Mi Conjunto is
 
-| Module | Its job | Status |
-| :--- | :--- | :--- |
-| **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login · ⏳ invitations, refresh tokens |
-| **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
-| **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
-| **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
-| **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
-| **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ⏳ |
-| **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
-| **reservations** | Common areas, time slots and administrator approval | ⏳ |
-| **service_requests** | Requests from residents, their states and history | ⏳ |
-| **notifications** | One port for every channel; email and the delivery log | 🔜 Port, email and delivery log (M6) |
-| **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
+Mi Conjunto is the **administration platform of a residential community**. It is
+not a voting app: assemblies are one of its areas, next to everything else the
+administrator and the residents do every week.
+
+- **For the administrator**: one place to register the community, its units and
+  coefficients, who lives in each unit, who is in good standing, which requests
+  are open and what happened at the gate.
+- **For owners and tenants**: invite household members, issue visitor passes,
+  book a common area, send a request, receive notices, and take part in
+  assemblies and lotteries.
+- **For the gatehouse**: validate an entry and register a package in seconds,
+  with a log nobody can edit.
+- **For the platform**: many communities on the same system, each walled off
+  from the others.
+
+Each rule becomes something the system **guarantees**, not something someone
+has to remember. Every community lives behind its own path, every request checks
+membership and permission again, and every rule that could break under two
+simultaneous requests is held by the database, not by an `if`.
+
+## What it covers
+
+Eleven modules grouped by what they are for. Votes and the lottery are two of
+the five product areas, not the whole product.
+
+| Area | Module | Its job | Status |
+| :--- | :--- | :--- | :--- |
+| **Foundation** | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login · ⏳ invitations, refresh tokens |
+| | **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
+| | **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
+| | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
+| | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email and delivery log · ⏳ WhatsApp text |
+| | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
+| **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
+| **Community life** | **reservations** | Common areas, time slots and administrator approval | ⏳ |
+| | **service_requests** | Requests from residents, their states and history | ⏳ |
+| **Decisions** | **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ⏳ |
+| | **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
 
 <sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
 
@@ -153,6 +178,8 @@ makes it hold, and a test that fires the requests concurrently.
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
+| An interrupted notice reaches everyone once and nobody twice; a job that fails 5 times stays failed | Job id as the provider's idempotency key; one job per recipient; attempt limit in the queue | ✅ with its concurrency tests |
+| A notice to 3,000 people never exceeds the email per-second limit | A send slot reserved in PostgreSQL with `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` | ✅ with its concurrency test |
 | The lottery runs exactly once | Unique run per lottery, verifiable seed | ⏳ |
 
 ## What works today
@@ -243,6 +270,28 @@ makes it hold, and a test that fires the requests concurrently.
 
 </details>
 
+<details>
+<summary><b>📣 Notifications</b> · <code>notifications</code></summary>
+<br/>
+
+- **One notification port**: whoever asks knows neither the channel nor the
+  provider. Nothing is sent inside the request; one job per recipient is saved
+  in the same transaction as the fact, and a worker sends it.
+- **Email** through a simulated provider that limits sends per second and
+  sometimes accepts a send without delivering it. The real provider is chosen
+  before production (M15).
+- **Never twice**: the job id travels to the provider as its idempotency key, so
+  a send interrupted and resumed does not repeat. After 5 attempts a job stays
+  failed as an anomaly.
+- **Per-second limit** held in PostgreSQL, and a notice of meeting goes out in
+  unit order.
+- **Delivery log in DynamoDB** with a 90-day TTL, read by key and never by scan;
+  it holds neither the address nor the text.
+- Until residents arrive (M8), a notification is addressed to an account.
+  The WhatsApp message text is postponed until its rule is provided.
+
+</details>
+
 ## Stack
 
 | Layer | Technology |
@@ -311,7 +360,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 560, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 624, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -319,7 +368,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 22 November 2026.</sub>
+<sub>Figures measured on 30 November 2026.</sub>
 
 ## Roadmap
 
@@ -331,8 +380,9 @@ disabled to make something pass.
 | M3 communities: register a community | ✅ Done |
 | M4 communities: units, coefficients and configuration | ✅ Done |
 | M5 shared: internal events and job queue | ✅ Done |
-| **M6 notifications: port, email and delivery log** | 🔜 **Next** |
-| M7–M9 Invitations, residents, account status | ⏳ |
+| M6 notifications: port, email and delivery log | ✅ Done |
+| **M7 identity: invitations and sessions** | 🔜 **Next** |
+| M8–M9 Residents, account status | ⏳ |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 

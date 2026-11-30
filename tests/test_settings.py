@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mi_conjunto.settings import AuthSettings, DatabaseSettings, JobRunnerSettings
+from mi_conjunto.settings import (
+    AuthSettings,
+    DatabaseSettings,
+    InvitationSettings,
+    JobRunnerSettings,
+)
 
 VARIABLES = (
     "DATABASE_URL",
@@ -219,3 +224,40 @@ def test_job_runner_settings_hide_the_secret(monkeypatch: pytest.MonkeyPatch) ->
     settings = JobRunnerSettings(_env_file=None)
     assert settings.job_runner_secret.get_secret_value() == secret
     assert secret not in repr(settings)
+
+
+def test_invitation_settings_need_a_long_secret_and_an_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("INVITATION_SECRET", raising=False)
+    monkeypatch.setenv("WEB_BASE_URL", "https://app.example.com")
+    with pytest.raises(ValidationError, match="INVITATION_SECRET needs at least 32 characters"):
+        InvitationSettings(_env_file=None)
+
+    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
+    monkeypatch.delenv("WEB_BASE_URL")
+    with pytest.raises(ValidationError, match="WEB_BASE_URL is the web app's address"):
+        InvitationSettings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "url", ["app.example.com", "ftp://app.example.com", "https://", "https://a.com/some/path"]
+)
+def test_the_web_address_is_an_http_origin_without_a_path(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
+    monkeypatch.setenv("WEB_BASE_URL", url)
+    with pytest.raises(ValidationError, match="WEB_BASE_URL"):
+        InvitationSettings(_env_file=None)
+
+
+@pytest.mark.parametrize("url", ["https://app.example.com", "http://localhost:5173/"])
+def test_a_well_formed_invitation_configuration_loads_and_hides_its_secret(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
+    monkeypatch.setenv("WEB_BASE_URL", url)
+    settings = InvitationSettings(_env_file=None)
+    assert settings.web_base_url == url
+    assert "s" * 40 not in repr(settings)

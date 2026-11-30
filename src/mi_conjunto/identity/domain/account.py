@@ -44,6 +44,20 @@ class Email:
         return self.value
 
 
+def normalize_full_name(full_name: str) -> str:
+    """Whitespace collapsed; the same rule the account applies to the name it stores."""
+    return " ".join(full_name.split())
+
+
+def check_full_name(name: str) -> None:
+    """A stored name: required, whitespace already collapsed, at most 200 characters."""
+    if not name or name != normalize_full_name(name) or len(name) > FULL_NAME_MAX_LENGTH:
+        raise InvalidAccount(
+            f"The full name is required, without extra whitespace and at most "
+            f"{FULL_NAME_MAX_LENGTH} characters"
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class Account:
     id: AccountId
@@ -54,12 +68,7 @@ class Account:
     disabled_at: datetime | None = None
 
     def __post_init__(self) -> None:
-        name = self.full_name
-        if not name or name != " ".join(name.split()) or len(name) > FULL_NAME_MAX_LENGTH:
-            raise InvalidAccount(
-                f"The full name is required, without extra whitespace and at most "
-                f"{FULL_NAME_MAX_LENGTH} characters"
-            )
+        check_full_name(self.full_name)
         if not self.password_hash:
             raise InvalidAccount("An account always has a password hash")
         for instant in (self.created_at, self.disabled_at):
@@ -73,7 +82,7 @@ class Account:
         return cls(
             id=id,
             email=email,
-            full_name=" ".join(full_name.split()),
+            full_name=normalize_full_name(full_name),
             password_hash=password_hash,
             created_at=now,
         )

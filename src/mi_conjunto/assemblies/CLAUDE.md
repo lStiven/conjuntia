@@ -29,6 +29,8 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 ## Quorum, attendance and results
 
 - Without quorum no vote is opened (rule 12). It is measured at the start, with the coefficients of the units present. If someone leaves afterwards, the assembly goes on.
+- Quorum rule (approved 2026-11-30, Ley 675 de 2001 art. 45 read in the text of sentence C-738 de 2002): more than half of the community's coefficients, not of its units and not only of those in good standing. The base is the real sum of the coefficients loaded, not the number 100; inside the tolerance the two are practically equal. Units with outstanding items that attend count towards quorum (they are present; rule 8 only affects the vote).
+- An assembly opens only if the total of the community's coefficients is within 100 % plus or minus the community's coefficient tolerance (see `communities/CLAUDE.md`) and the administrator confirms that every unit is loaded, with the count of units shown. Outside the tolerance it is blocked with an explanation: the regulation has a mismatch and the legal way to fix it is an assembly decision on the coefficients (art. 28, qualified majority), outside the app.
 - A unit counts once towards quorum, even if both of its owners arrive.
 - Attendance is never edited: who attended, when they arrived, which unit they represent and whether they voted on each question (rule 11).
 - Live quorum and results: periodic polling from the client, no permanent connections. Updated in under 2 seconds.
@@ -61,4 +63,6 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 
 ## Open question
 
+- Rule 8 (2026-11-30, the author took the suggestion to make it per community): Ministerio de Vivienda wrote in a 2010 concept (link not kept) that Ley 675 does not require being in good standing to vote and the community's regulation may require it. The restriction should reflect each community's regulation. Still undecided: whether it can be switched off per community, and its default. Do not implement until the author answers.
+- Unverified with a lawyer: whether owners in arrears count towards quorum (art. 37 and its parágrafo 2 were not read in full); second-call meetings (art. 41: reportedly a third working day later, any plural number of owners, never for qualified-majority decisions, art. 46); and sentence C-522 de 2002, which conditioned art. 37 parágrafo 2 so that the vote by coefficient would apply only to economic decisions in housing, which may contradict rule 7 for other questions.
 - The project document says a lottery "is convened just like an assembly", but `lottery` cannot import from `assemblies`. Where the shared notice lives is still undecided.

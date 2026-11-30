@@ -1,7 +1,9 @@
 """Incremental, read-only verification for Claude Code sessions.
 
 SessionStart records the initial source fingerprint and checks environment readiness.
-Stop validates modified Python files and relevant tests, without rewriting source.
+Stop validates the Python files this session modified and the relevant tests, without
+rewriting source. A file changed by someone else (another session, an editor, a
+formatter) is not this session's work: it is not verified here.
 A successful partial check never replaces the final `just check` requirement.
 """
 
@@ -16,7 +18,7 @@ import sys
 import tempfile
 from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 PACKAGE = ROOT / "src" / "mi_conjunto"
@@ -55,6 +57,29 @@ MAX_BLOCKS = 3
 STEP_TIMEOUT = 300
 TAIL_LINES = 60
 
+# Tools that write a file the model names, and the shell commands that may change
+# source without naming it. Those commands make the session's own changes
+# impossible to list from the transcript, so every difference is checked.
+EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
+SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+SHELL_MAY_CHANGE_SOURCE = re.compile(
+    r"\bjust\s+(?:migration|format)\b"
+    r"|\balembic\s+revision\b"
+    r"|\buv\s+(?:add|remove|sync|lock)\b"
+    r"|\bruff\s+(?:format\b(?![^\n]*--(?:check|diff))|check\b[^\n]*--fix)"
+    r"|\b(?:sed|perl)\b[^\n]*\s-i\b"
+    r"|\bgit\s+(?:checkout|restore|apply|stash|merge|pull|rebase|cherry-pick)\b",
+    re.IGNORECASE,
+)
+
+
+class Activity(NamedTuple):
+    """What the session did since the last verified Stop."""
+
+    touched: frozenset[str]
+    shell_may_change_source: bool
+    total_lines: int
+
 
 def state_file(event: dict[str, Any]) -> Path:
     session = re.sub(
@@ -78,6 +103,7 @@ def save(
     path: Path,
     files: dict[str, str],
     blocks: int = 0,
+    offset: int = 0,
 ) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -88,6 +114,7 @@ def save(
             {
                 "files": files,
                 "blocks": blocks,
+                "offset": offset,
             }
         ),
         encoding="utf-8",
@@ -107,6 +134,74 @@ def fingerprint() -> dict[str, str]:
         for path in paths
         if path.is_file() and "__pycache__" not in path.parts
     }
+
+
+def relative_to_root(raw: str) -> str | None:
+    """Return the project-relative POSIX path of a file the model wrote, if inside ROOT."""
+    try:
+        resolved = Path(raw).expanduser().resolve()
+        return resolved.relative_to(ROOT.resolve()).as_posix()
+    except (OSError, ValueError):
+        return None
+
+
+def session_activity(event: dict[str, Any], offset: int) -> Activity | None:
+    """List the files this session wrote since transcript line `offset`.
+
+    Returns None when the transcript is not available, so the caller falls back to
+    checking every difference instead of silently skipping the verification.
+    """
+    raw = event.get("transcript_path")
+
+    if not isinstance(raw, str) or not raw:
+        return None
+
+    try:
+        lines = Path(raw).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+
+    # A shorter transcript than the saved offset means it was rewritten: start over.
+    start_at = offset if 0 <= offset <= len(lines) else 0
+
+    touched: set[str] = set()
+    shell = False
+
+    for line in lines[start_at:]:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+
+        message = entry.get("message") if isinstance(entry, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+
+        if not isinstance(content, list):
+            continue
+
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+
+            name = block.get("name")
+            arguments = block.get("input")
+
+            if not isinstance(arguments, dict):
+                continue
+
+            if name in EDIT_TOOLS:
+                target = arguments.get("file_path") or arguments.get("notebook_path")
+                relative = relative_to_root(target) if isinstance(target, str) else None
+
+                if relative is not None:
+                    touched.add(relative)
+
+            elif name in SHELL_TOOLS and SHELL_MAY_CHANGE_SOURCE.search(
+                str(arguments.get("command") or "")
+            ):
+                shell = True
+
+    return Activity(frozenset(touched), shell, len(lines))
 
 
 def module_of(path: str) -> str | None:
@@ -192,8 +287,14 @@ def coverage_threshold() -> int:
 
 def verify(
     changed: Iterable[str],
+    filter_mypy: bool = False,
 ) -> tuple[list[str], list[str], list[str]]:
-    """Return blocking failures, non-blocking coverage warnings, and checks run."""
+    """Return blocking failures, non-blocking warnings, and checks run.
+
+    With `filter_mypy`, `changed` is the session's own work: mypy checks the whole
+    tree, so errors reported only in files outside `changed` belong to someone else
+    and are reported as warnings, not as failures.
+    """
 
     paths = sorted(set(changed))
 
@@ -246,13 +347,24 @@ def verify(
         code, output = run(command)
 
         if code != 0:
-            failures.append(
-                failure(
-                    "mypy --strict",
-                    command,
-                    output,
+            lines = output.splitlines()
+            has_errors = any(": error:" in line for line in lines)
+            own_errors = any(line.split(":", 1)[0] in paths for line in lines)
+
+            if filter_mypy and has_errors and not own_errors:
+                warnings.append(
+                    "mypy --strict reports errors only in files this session did not "
+                    "change (not blocking here, but `just check` will fail)"
                 )
-            )
+
+            else:
+                failures.append(
+                    failure(
+                        "mypy --strict",
+                        command,
+                        output,
+                    )
+                )
 
         checks.append("mypy")
 
@@ -420,16 +532,33 @@ def stop(event: dict[str, Any]) -> int:
         save(path, fingerprint())
         return 0
 
+    saved_offset = state.get("offset", 0)
+    offset = saved_offset if isinstance(saved_offset, int) and saved_offset >= 0 else 0
+
     current = fingerprint()
 
     changed = {
         path for path in before.keys() | current.keys() if before.get(path) != current.get(path)
     }
 
-    if not changed:
+    # Only what this session wrote is its own work. Without a readable transcript, or
+    # after a shell command that may rewrite source, every difference is checked.
+    activity = session_activity(event, offset)
+    attributed = activity is not None and not activity.shell_may_change_source
+    total = activity.total_lines if activity is not None else offset
+
+    if attributed and activity is not None:
+        changed &= activity.touched
+
+        if not changed:
+            # Whatever differs was changed by someone else: nothing to verify here.
+            save(path, current, offset=total)
+            return 0
+
+    elif not changed:
         return 0
 
-    failures, warnings, checks = verify(changed)
+    failures, warnings, checks = verify(changed, filter_mypy=attributed)
 
     # Blocking verification failures.
     if failures:
@@ -440,6 +569,7 @@ def stop(event: dict[str, Any]) -> int:
                 path,
                 before,
                 blocks=MAX_BLOCKS,
+                offset=offset,
             )
 
             print(
@@ -461,6 +591,7 @@ def stop(event: dict[str, Any]) -> int:
             path,
             before,
             blocks=attempts,
+            offset=offset,
         )
 
         print(
@@ -478,9 +609,9 @@ def stop(event: dict[str, Any]) -> int:
 
         return 0
 
-    # Coverage warnings must not mark the task as complete.
+    # Warnings must not mark the task as complete.
     if warnings:
-        save(path, before)
+        save(path, before, offset=offset)
 
         print(
             json.dumps(
@@ -488,8 +619,7 @@ def stop(event: dict[str, Any]) -> int:
                     "systemMessage": (
                         f"Incremental checks passed "
                         f"({', '.join(checks)}), "
-                        "but coverage is below threshold "
-                        "or unverified: " + "; ".join(warnings) + ". Work is NOT done; "
+                        "but with warnings: " + "; ".join(warnings) + ". Work is NOT done; "
                         "`just check` remains mandatory."
                     )
                 }
@@ -499,7 +629,7 @@ def stop(event: dict[str, Any]) -> int:
         return 0
 
     # Advance the fingerprint only after successful verification.
-    save(path, current)
+    save(path, current, offset=total)
 
     print(
         json.dumps(

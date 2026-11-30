@@ -15,7 +15,7 @@ from mi_conjunto.identity.application.authenticate import (
     IsPlatformAdministrator,
     NotAuthenticated,
 )
-from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
+from mi_conjunto.identity.application.login import LoggedIn, Login, LoginRejected, LoginRejection
 from mi_conjunto.identity.application.open_account import (
     EmailAlreadyRegistered,
     OpenAccount,
@@ -178,7 +178,9 @@ def test_a_weak_password_opens_nothing(
 
 def test_login_with_the_right_password_gives_a_token(ana: Account, login: Login) -> None:
     outcome = login("ANA@example.com", PASSWORD, IP)
-    assert outcome == AccessToken(f"token-for:{ana.id}", NOW + timedelta(minutes=15))
+    assert outcome == LoggedIn(
+        ana.id, AccessToken(f"token-for:{ana.id}", NOW + timedelta(minutes=15))
+    )
 
 
 @pytest.mark.usefixtures("ana")
@@ -227,7 +229,7 @@ def test_the_block_lifts_when_the_window_passes(login: Login, clock: ManualClock
     for _ in range(MAX_FAILURES_PER_EMAIL):
         login("ana@example.com", "wrong password!", IP)
     clock.advance(WINDOW + timedelta(seconds=1))
-    assert isinstance(login("ana@example.com", PASSWORD, IP), AccessToken)
+    assert isinstance(login("ana@example.com", PASSWORD, IP), LoggedIn)
 
 
 def test_an_old_hash_is_upgraded_on_login(

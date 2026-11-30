@@ -50,7 +50,7 @@ class JobRow(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
-    community_id: Mapped[UUID]
+    community_id: Mapped[UUID | None]  # NULL: a global job, visible only outside a community
     kind: Mapped[str] = mapped_column(String(KIND_MAX_LENGTH))
     payload: Mapped[dict[str, object]] = mapped_column(JSONB)
     status: Mapped[str] = mapped_column(String(10))

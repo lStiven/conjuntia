@@ -59,5 +59,9 @@ BEGIN
         EXECUTE format(
             'REVOKE UPDATE, DELETE ON notifications.notification FROM %I', app_role);
     END IF;
+    -- An invitation is closed with used_at or superseded_at, never deleted (UPDATE stays).
+    IF to_regclass('identity.invitation') IS NOT NULL THEN
+        EXECUTE format('REVOKE DELETE ON identity.invitation FROM %I', app_role);
+    END IF;
 END
 $grants$;

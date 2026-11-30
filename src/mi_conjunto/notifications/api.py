@@ -4,6 +4,8 @@
   in the caller's transaction (the session is inside that community). The caller knows neither
   the channel nor the provider. Raises `InvalidMessage` (a `DomainError`).
 - `SEND_EMAIL`, `SendEmailHandler`: the job kind and its handler, for the composition root.
+- `SendInvitationHandler`: the handler of identity's global `INVITATION_EMAIL` job, which
+  emails an invitation's link.
 """
 
 from collections.abc import Sequence
@@ -11,7 +13,12 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from mi_conjunto.notifications.adapters.jobs import SEND_EMAIL, SendEmailHandler, SharedEmailQueue
+from mi_conjunto.notifications.adapters.jobs import (
+    SEND_EMAIL,
+    SendEmailHandler,
+    SendInvitationHandler,
+    SharedEmailQueue,
+)
 from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.application.notify import Notify
 from mi_conjunto.notifications.domain.notification import InvalidMessage, Message
@@ -33,4 +40,4 @@ def notify(
     )
 
 
-__all__ = ["SEND_EMAIL", "InvalidMessage", "SendEmailHandler", "notify"]
+__all__ = ["SEND_EMAIL", "InvalidMessage", "SendEmailHandler", "SendInvitationHandler", "notify"]

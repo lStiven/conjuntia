@@ -36,7 +36,7 @@ class Job:
     attempt that succeeded at a provider but died before committing runs again."""
 
     id: UUID
-    community_id: UUID
+    community_id: UUID | None  # None: a global job, run outside any community
     kind: str
     payload: Mapping[str, object]
     attempt: int
@@ -57,7 +57,7 @@ class JobHandler(Protocol):
 def enqueue_job(
     session: Session,
     *,
-    community_id: UUID,
+    community_id: UUID | None,
     kind: str,
     payload: Mapping[str, JsonValue],
     now: datetime,
@@ -66,7 +66,8 @@ def enqueue_job(
     """Save a job in the caller's transaction; it runs once `run_after` (default: now) passes.
 
     The session must already be inside `community_id` (route dependency or worker): row-level
-    security would reject the row anyway, but this says why.
+    security would reject the row anyway, but this says why. `community_id=None` saves a global
+    job (approved 2026-11-30), which needs a session outside any community and runs outside one.
     """
     if session.info.get(INFO_KEY) != community_id:
         raise ValueError("Enqueue a job from a session inside the job's community.")
@@ -151,10 +152,13 @@ class PostgresJobExecutor:
 
     def execute(self, job: ClaimedJob, now: datetime) -> Execution:
         with self._sessions() as session, session.begin():
-            set_community_context(session, job.community_id)
+            if job.community_id is not None:
+                set_community_context(session, job.community_id)
             row = session.execute(
                 select(JobRow.kind, JobRow.payload, JobRow.status, JobRow.attempts)
-                .where(JobRow.id == job.id, JobRow.community_id == job.community_id)
+                .where(
+                    JobRow.id == job.id, JobRow.community_id.is_not_distinct_from(job.community_id)
+                )
                 .with_for_update(skip_locked=True)
             ).one_or_none()
             if row is None or row.status != JobStatus.PENDING or row.attempts != job.attempt:
@@ -168,7 +172,9 @@ class PostgresJobExecutor:
             )
             session.execute(
                 update(JobRow)
-                .where(JobRow.id == job.id, JobRow.community_id == job.community_id)
+                .where(
+                    JobRow.id == job.id, JobRow.community_id.is_not_distinct_from(job.community_id)
+                )
                 .values(status=JobStatus.DONE, finished_at=now, last_error=None)
             )
         return Execution.DONE

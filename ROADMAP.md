@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M6, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M7, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -38,8 +38,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M3 communities: register a community | Done |
 | M4 communities: units, coefficients and configuration | Done |
 | M5 shared: internal events and job queue | Done |
-| **M6 notifications: port, email and delivery log** | **Next** (in progress on `m6-notifications`) |
-| M7 identity: invitations and sessions | Pending |
+| M6 notifications: port, email and delivery log | Done (the WhatsApp message text waits for the author) |
+| **M7 identity: invitations and sessions** | **Next** |
 | M8 residents: people, units, roles and permissions | Pending |
 | M9 account_status: outstanding items | Pending |
 | M10 gatehouse | Pending |
@@ -61,6 +61,10 @@ Each one needs the author before its milestone starts.
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
+| M7 / W | Whether the web app shows a consolidated total of a person's coefficients when they own several units (informational only; votes stay one per unit). The multi-unit view itself (cards per unit, unit selector, one vote row per unit) was approved 2026-11-30. |
+| M11 | Rule 8 per community (2026-11-30): whether the vote restriction for units with outstanding items can be switched off per community, and its default. The law does not require being in good standing to vote; the regulation may. |
+| M11 | Lawyer review (2026-11-30): owners in arrears and quorum, second-call meetings (art. 41) and sentence C-522 de 2002 on voting by coefficient (rule 7). Nothing legal in `assemblies/CLAUDE.md` is confirmed until then. |
+| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Still undecided: how long an announcement stays visible; whether publishing can also send email through the existing `notify`; whether the administrator sees only aggregate read counts or who read it; how long inbox rows are kept (see "Retention and audit"); the WhatsApp text is still pending. Needs M8 for the permission and to resolve the audience. |
 | M12 | Where the notice of meeting that assemblies and lotteries share lives: `lottery` cannot import from `assemblies`. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
@@ -87,7 +91,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 - Confirmed functional assumptions are traceable to the project document or a recorded approved module decision.
 - Migrations are reversible and compatible with the previous version of the code; `tests/test_migrations.py` passes.
 - The module's `CLAUDE.md` describes its tables and decisions, and this file is ticked.
-- `README.md` tells the truth about the milestone: the module's status in "What it will do", its bullets in "What works today", its rows in "Each rule, held by the database", the "Roadmap" table, the milestone and test-count badges, and the figures in "Quality" with the date they were measured. Nothing planned is described as working.
+- `README.md` tells the truth about the milestone: the module's status in "What it covers", its bullets in "What works today", its rows in "Each rule, held by the database", the "Roadmap" table, the milestone and test-count badges, and the figures in "Quality" with the date they were measured. Nothing planned is described as working.
 
 ## README.md synchronization
 
@@ -95,7 +99,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 
 | When… | Update in `README.md` |
 | --- | --- |
-| A milestone is done | Badges, "What it will do", "What works today", "Roadmap", "Quality" |
+| A milestone is done | Badges, "What it covers", "What works today", "Roadmap", "Quality" |
 | A rule marked (C) gets its concurrency test | Its row in "Each rule, held by the database" |
 | An endpoint is added, changed or removed | "What works today" |
 | A dependency or tool enters or leaves the stack | "Stack", the technology badges (three on the first row, four on the second since DynamoDB joined with M6, approved 2026-11-22; the author approved landing the DynamoDB stack changes inside the M6 pull request) and, if it applies, "Running it locally" |
@@ -158,6 +162,7 @@ Needs: M3.
 - [x] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
 - [x] `communities.api`: the coefficients of a list of units
 - [x] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
+- [ ] Coefficient tolerance (approved 2026-11-30, design in `communities/CLAUDE.md`): a configurable per-community rule, default 0.05 %, audited; the units load and the coefficient updates accept a total up to 100 % plus the tolerance; six decimals stay. Needs a new rule column, its `CHECK`, a reversible migration and the `(C)` tests of the loads and updates at the new cap
 - [ ] Per-community feature switches behind a port — _postponed by the author (2026-11-22) until the project document names the features_
 - [x] Reading endpoints: a community and its units
 - [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
@@ -176,18 +181,19 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 - [x] (C) Two workers never take the same job and never wait on each other
 - [x] Pagination helper for list endpoints (approved 2026-11-22: cursor/keyset, `?limit=&cursor=`, `{items, next_cursor}`)
 
-### M6 notifications: port, email and delivery log (next)
+### M6 notifications: port, email and delivery log (done)
 
 Needs: M5. Sending to a whole community waits for M8.
 
-- [ ] One notification port; whoever asks knows neither the channel nor the provider — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Email adapter and the WhatsApp message text; simulated providers that misbehave as described in the module's `CLAUDE.md` — _email adapter and simulated email provider in the working tree (branch `m6-notifications`); the WhatsApp message text postponed by the author (2026-11-22) until the project document's rule is provided_
-- [ ] Sending only through the queue; after 5 attempts the job stays failed as an anomaly — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Per-provider per-second limit; a notice of meeting is sent in unit order — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] Delivery log in DynamoDB with a 90-day TTL, queried without scans — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2 — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) A notice to 3,000 people without exceeding the email per-second limit — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
-- [ ] (C) A job that fails 5 times stays failed and is not retried — _implemented in the working tree (branch `m6-notifications`); awaiting merge and green CI before it is checked_
+- [x] One notification port; whoever asks knows neither the channel nor the provider
+- [x] Email adapter and simulated email provider that misbehaves as described in the module's `CLAUDE.md`
+- [ ] The WhatsApp message text — postponed by the author (2026-11-22) until the project document's rule is provided; it does not block M7
+- [x] Sending only through the queue; after 5 attempts the job stays failed as an anomaly
+- [x] Per-provider per-second limit; a notice of meeting is sent in unit order
+- [x] Delivery log in DynamoDB with a 90-day TTL, queried without scans
+- [x] (C) Interrupted notice: everyone gets 1 notification, nobody gets 2
+- [x] (C) A notice to 3,000 people without exceeding the email per-second limit
+- [x] (C) A job that fails 5 times stays failed and is not retried
 
 ### M7 identity: invitations and sessions
 
@@ -247,7 +253,7 @@ Needs: M6, M8 and M9.
 
 - [ ] Notice of meeting with the minimum days of notice; email plus the WhatsApp message; nobody gets it twice
 - [ ] Rules in force copied into the assembly when it opens (rule 16)
-- [ ] An assembly opens only if the community's coefficients total exactly 100 % (decision of 2026-11-21: during loading the total may be lower, never higher)
+- [ ] An assembly opens only if the community's coefficients total 100 % plus or minus the community's coefficient tolerance, and the administrator confirms every unit is loaded (decision of 2026-11-30, supersedes "exactly 100 %" of 2026-11-21); the quorum is more than half of the coefficients, measured against the real sum loaded (Ley 675 art. 45)
 - [ ] Attendance, never edited; quorum measured at the start, with each unit counted once (rule 12)
 - [ ] Proxies: granted and revoked until the assembly opens; limit per person with `SELECT ... FOR UPDATE`; voided on `OwnerRemoved`
 - [ ] Questions with a simple or qualified majority (70 %); open or secret ballot

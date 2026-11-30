@@ -13,17 +13,19 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
+from mi_conjunto.identity.adapters.invitation_tokens import InvitationTokens
 from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
     PostgresPlatformAdministrators,
 )
+from mi_conjunto.identity.adapters.refresh_codec import RandomRefreshTokenCodec
 from mi_conjunto.identity.application.authenticate import (
     Authenticate,
     IsPlatformAdministrator,
     NotAuthenticated,
 )
-from mi_conjunto.identity.application.ports import AccessTokens, PasswordHasher
+from mi_conjunto.identity.application.ports import AccessTokens, PasswordHasher, RefreshTokenCodec
 from mi_conjunto.identity.domain.account import Account, AccountId
 from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse
 
@@ -34,10 +36,23 @@ class IdentityServices:
 
     hasher: PasswordHasher
     tokens: AccessTokens
+    invitation_tokens: InvitationTokens
+    refresh_codec: RefreshTokenCodec
+    # Where the web app lives: the only origin allowed to renew a session (CSRF), and the
+    # base of the activation link.
+    web_base_url: str
 
     @classmethod
-    def build(cls, jwt_secret: str) -> IdentityServices:
-        return cls(hasher=Argon2PasswordHasher(), tokens=JwtAccessTokens(jwt_secret))
+    def build(
+        cls, *, jwt_secret: str, invitation_secret: str, web_base_url: str
+    ) -> IdentityServices:
+        return cls(
+            hasher=Argon2PasswordHasher(),
+            tokens=JwtAccessTokens(jwt_secret),
+            invitation_tokens=InvitationTokens.from_secret(invitation_secret),
+            refresh_codec=RandomRefreshTokenCodec(),
+            web_base_url=web_base_url,
+        )
 
 
 def identity_services(request: Request) -> IdentityServices:

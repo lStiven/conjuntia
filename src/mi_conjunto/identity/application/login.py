@@ -19,7 +19,7 @@ from mi_conjunto.identity.application.ports import (
     PasswordHasher,
 )
 from mi_conjunto.identity.domain.access_token import AccessToken
-from mi_conjunto.identity.domain.account import Email
+from mi_conjunto.identity.domain.account import AccountId, Email
 from mi_conjunto.identity.domain.login_policy import WINDOW
 from mi_conjunto.shared.api import Clock
 
@@ -33,6 +33,12 @@ class LoginRejection(StrEnum):
 class LoginRejected:
     reason: LoginRejection
     retry_after: timedelta | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LoggedIn:
+    account_id: AccountId
+    token: AccessToken
 
 
 class Login:
@@ -50,7 +56,7 @@ class Login:
         self._attempts = attempts
         self._clock = clock
 
-    def __call__(self, email: str, password: str, ip: str) -> AccessToken | LoginRejected:
+    def __call__(self, email: str, password: str, ip: str) -> LoggedIn | LoginRejected:
         now = self._clock.now()
         address = Email.parse(email)
 
@@ -65,4 +71,4 @@ class Login:
 
         if self._hasher.needs_rehash(account.password_hash):
             self._accounts.update_password_hash(account.id, self._hasher.hash(password))
-        return self._tokens.issue(account.id, now)
+        return LoggedIn(account.id, self._tokens.issue(account.id, now))

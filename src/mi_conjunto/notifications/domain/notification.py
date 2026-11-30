@@ -87,6 +87,25 @@ class Delivery:
         return self.at + DELIVERY_LOG_RETENTION
 
 
+@dataclass(frozen=True, slots=True)
+class InvitationDelivery:
+    """The delivery log's line for an invitation email: no community, no account (the person
+    has none yet), and never the address, the name or the link."""
+
+    invitation_id: UUID
+    result: DeliveryResult
+    at: datetime
+    job_id: UUID
+
+    def __post_init__(self) -> None:
+        if self.at.tzinfo is None:
+            raise ValueError("A delivery time is timezone-aware")
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.at + DELIVERY_LOG_RETENTION
+
+
 class ProviderRejected(Exception):
     """The provider refused for good (e.g. an invalid address): retrying cannot help.
 

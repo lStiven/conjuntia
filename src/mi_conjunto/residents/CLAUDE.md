@@ -41,6 +41,12 @@ This module publishes the `OwnerRemoved` event and does not know who reacts.
 | Reservations and parking spot | They stay: they belong to the unit |
 | Unit without an owner | Managed by the administrator; nobody new is registered and the unit does not vote |
 
+## A person with several units
+
+- (2026-11-30) A person has one account and one `person_unit` row per unit and kind; each unit keeps its own coefficient, a person has none.
+- (2026-11-30) Web view (option C): the home shows one card per unit (role, coefficient, standing); sections that act on one unit (reservations, passes, requests) use a unit selector; the vote screen lists one row per unit with its coefficient and its own vote button. Votes are never merged across units.
+- **Open:** whether to show a consolidated total of the person's coefficients (informational only, never used to vote). Not decided; do not build it until the author approves.
+
 ## Tests (C)
 
 - A unit never ends up with 3 owners (H2).

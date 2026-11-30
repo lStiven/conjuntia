@@ -8,7 +8,8 @@ from uuid import uuid4
 import argon2
 import jwt
 import pytest
-from sqlalchemy import update
+from sqlalchemy import text, update
+from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
@@ -164,3 +165,19 @@ def test_platform_administrator_grants_have_a_validity_period(
         administrators = PostgresPlatformAdministrators(session)
         assert administrators.is_active(ana.id, revoked_at - timedelta(seconds=1))
         assert not administrators.is_active(ana.id, revoked_at)
+
+
+def test_the_application_role_cannot_delete_an_invitation(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Invitations are closed with used_at or superseded_at, never deleted."""
+    with session_factory.begin() as session:
+        session.execute(
+            text(
+                "INSERT INTO identity.invitation (id, email, full_name, created_at, expires_at) "
+                "VALUES (gen_random_uuid(), 'bea@example.com', 'Bea Ruiz', now(), "
+                "now() + interval '72 hours')"
+            )
+        )
+    with session_factory() as session, pytest.raises(ProgrammingError, match="permission denied"):
+        session.execute(text("DELETE FROM identity.invitation"))
