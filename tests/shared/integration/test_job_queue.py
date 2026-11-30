@@ -39,7 +39,7 @@ def probe_rows(
 
 
 def writes_probe(session: Session, job: Job) -> None:
-    write_probe(session, job.id, job.community_id)
+    write_probe(session, job.id, job.community_id or A)
 
 
 # --- Enqueueing: same transaction as the fact, inside the community ---

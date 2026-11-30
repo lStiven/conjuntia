@@ -24,6 +24,7 @@ file creates and cleans up.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from uuid import uuid4
 
@@ -32,11 +33,21 @@ from sqlalchemy import Connection, Engine, text
 
 # pg_get_expr output of the approved expression, whitespace removed.
 CANONICAL = "(community_id=(NULLIF(current_setting('app.community_id'::text,true),''::text))::uuid)"
+# The one approved exception (2026-11-30, M7): `shared.job` also holds global jobs, whose
+# community_id is NULL, so its policy is `IS NOT DISTINCT FROM` the context.
+GLOBAL_AWARE = (
+    "(NOT(community_idISDISTINCTFROM(NULLIF(current_setting('app.community_id'::text,true),"
+    "''::text))::uuid))"
+)
+EXCEPTIONS = {"shared.job": GLOBAL_AWARE}
 SCRATCH_PREFIX = "rls_meta_"
 
 _NORMALIZED = "regexp_replace(pg_get_expr({column}, p.polrelid), '\\s', '', 'g')"
 _QUAL = _NORMALIZED.format(column="p.polqual")
 _CHECK = _NORMALIZED.format(column="p.polwithcheck")
+
+# The expression a table must carry: the approved one, or its approved exception.
+_EXPECTED = "COALESCE(CAST(:exceptions AS jsonb) ->> (n.nspname || '.' || c.relname), :canonical)"
 
 DETECTOR_SQL = text(
     f"""
@@ -56,15 +67,15 @@ DETECTOR_SQL = text(
               AND EXISTS (
                   SELECT 1 FROM pg_policy p
                   WHERE p.polrelid = c.oid AND p.polpermissive AND p.polcmd = '*'
-                    AND {_QUAL} = :canonical AND {_CHECK} = :canonical
+                    AND {_QUAL} = {_EXPECTED} AND {_CHECK} = {_EXPECTED}
               )
           )
           OR EXISTS (
               SELECT 1 FROM pg_policy p
               WHERE p.polrelid = c.oid AND p.polpermissive
                 AND (
-                    (p.polcmd IN ('r', 'w', 'd', '*') AND {_QUAL} IS DISTINCT FROM :canonical)
-                    OR (p.polcmd IN ('a', 'w', '*') AND {_CHECK} IS DISTINCT FROM :canonical)
+                    (p.polcmd IN ('r', 'w', 'd', '*') AND {_QUAL} IS DISTINCT FROM {_EXPECTED})
+                    OR (p.polcmd IN ('a', 'w', '*') AND {_CHECK} IS DISTINCT FROM {_EXPECTED})
                 )
           )
       )
@@ -104,7 +115,10 @@ POLICY = (
 def unprotected_tables(connection: Connection, schemas: list[str]) -> list[str]:
     """Tables in `schemas` with a `community_id` column but incomplete RLS protection."""
     return list(
-        connection.execute(DETECTOR_SQL, {"schemas": schemas, "canonical": CANONICAL}).scalars()
+        connection.execute(
+            DETECTOR_SQL,
+            {"schemas": schemas, "canonical": CANONICAL, "exceptions": json.dumps(EXCEPTIONS)},
+        ).scalars()
     )
 
 

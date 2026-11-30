@@ -2,14 +2,14 @@
 
 Owns accounts, login and sessions.
 
-- **Answers to others:** who the user of this request is.
+- **Answers to others:** who the user of this request is; an invitation's address and link (to email it).
 - **May import from:** `shared`.
 
 ## Rules
 
 - A person has a single account, even if they own several units or belong to several communities.
 - The JWT carries no community, roles or permissions: those are validated on every request (`residents` module, M8). It lasts 15 minutes.
-- The invitation to activate an account arrives by email and expires after 72 hours (H2, M7).
+- The invitation to activate an account arrives by email, expires after 72 hours and works once (H2, M7). Activating it sets the password and opens the account.
 - A minor has no account (H3): they do not exist in this module.
 
 ## Tables (schema `identity`)
@@ -18,8 +18,9 @@ Owns accounts, login and sessions.
 | --- | --- | --- |
 | `account` | `id`, `email`, `full_name`, `password_hash`, `created_at`, `disabled_at` | `email` unique and stored in lower case (`INSERT ... ON CONFLICT`) |
 | `platform_administrator` | `account_id`, `valid_from`, `valid_until` | Partial unique index: one open grant per account. Revoked by closing `valid_until`, never deleted |
-| `login_attempt` | `email`, `ip`, `attempted_at` | Failed logins only; indexed by `(email, attempted_at)` and `(ip, attempted_at)` |
-| `refresh_token` | `id`, `family_id`, `account_id`, `token_hash`, `issued_at`, `expires_at`, `family_expires_at`, `rotated_at`, `revoked_at` | Only the SHA-256 of the token (32 bytes, unique). One family per login, indexed; the first token's `id` equals `family_id` and is the session's lock, held by a foreign key `family_id -> refresh_token(id)` (a token whose family has no first token cannot be written). A token ends rotated, revoked or expired; a family is deleted 30 days after its 30-day limit (see "Failed logins"). Global like the account (no `community_id`) |
+| `login_attempt` | `email`, `ip`, `attempted_at` | Failed logins only; indexed by `(email, attempted_at)` and `(ip, attempted_at)`. Rows older than 24 hours are deleted by a recurring global job |
+| `invitation` | `id`, `email`, `full_name`, `created_at`, `expires_at`, `used_at`, `superseded_at` | Partial unique index on `email` where `used_at` and `superseded_at` are both null: one open invitation per address. `used_at` and `superseded_at` never both set. Never deleted. Holds no token |
+| `refresh_token` | `id`, `family_id`, `account_id`, `token_hash`, `issued_at`, `expires_at`, `family_expires_at`, `rotated_at`, `revoked_at` | Only the SHA-256 of the token (32 bytes, unique). One family per login, indexed; the first token's `id` equals `family_id` and is the session's lock, held by a foreign key `family_id -> refresh_token(id)` (a token whose family has no first token cannot be written). A token ends rotated, revoked or expired; a family is deleted 30 days after its 30-day limit (pending, see "Invitations"). Global like the account (no `community_id`) |
 
 ## Decisions
 
@@ -41,23 +42,23 @@ Owns accounts, login and sessions.
 - CSRF: refresh and logout require `X-Requested-With: mi-conjunto` and an `Origin` equal to `WEB_BASE_URL`; otherwise 403 and nothing changes. `WEB_BASE_URL` is required: the app refuses to start without it, and a wrong value refuses every refresh (fails closed).
 - Concurrency: the first token of a family has the family's id, and every change of a session (refresh, revocation, logout) first locks that one row (`FOR UPDATE`) and only then reads the token. So a stolen token and its owner refreshing at the same instant run one after the other, the revocation reaches every token, and there is a single lock per session, so no deadlock. (C) test: `tests/identity/integration/test_sessions_concurrency.py`.
 
-### Invitations (approved 2026-11-23, H2)
+### Invitations (approved 2026-11-30, M7; replaces the 2026-11-23 design)
 
-- An invitation is to a community: the route lives under `/communities/{community_id}/...` and, until M8, only a platform administrator sends it.
-- The invited account is created at once, without a password; login refuses it with the usual 401 until it is activated. Inviting an email that already has an active account answers 409 and sends nothing. Inviting again an email with a pending invitation closes the old one (its link stops working) and sends a new one valid for 72 hours.
-- The link carries a token that is the invitation id signed with HMAC and its own secret (`INVITATION_SECRET`): it is computed when the email is sent and never stored; expiry and single use come from the invitation's row. Link: `{WEB_BASE_URL}/activar#t=<token>` (after `#`, so it never reaches server logs or `Referer`).
-- identity cannot import `notifications` (lower level), so issuing an invitation publishes an internal event that `notifications` reacts to in the same transaction; its email job asks `identity.api` for the signed link when it sends.
-- Email: subject "Te invitaron a Mi Conjunto"; the body names the community, carries the link and says it expires in 72 hours and can be ignored if unexpected.
-- Activating sets the password and answers like a login (access token and refresh cookie).
+- **Who invites:** platform administrators only, until M8 brings community roles. `POST /identity/invitations` (`{email, full_name}`): `201`, `409` if the address already has an account (explicit: the caller is an authenticated administrator), `422`.
+- **The token is stateless:** `<invitation id as 32 hex>.<HMAC-SHA256 of the id under INVITATION_SECRET>`. Nothing secret rests in the database or in the job queue, which never deletes finished jobs. It needs `INVITATION_SECRET` (at least 32 characters, different from `JWT_SECRET` and `JOB_RUNNER_SECRET`; the app refuses to start otherwise). Rotating the key invalidates the open invitations. The link is `WEB_BASE_URL + /activate#token=<token>` (`WEB_BASE_URL` is `SessionSettings.web_base_url`): the token is in the URL fragment, which a browser never sends to a server, so it stays out of access logs and `Referer`.
+- **One open invitation per address (C):** a new invitation retires the open one (`superseded_at`) in the same transaction, under a transaction-level advisory lock on the address plus the partial unique index. Replaced, used, expired and unknown invitations all answer the same `404` on activation, so a token holder learns nothing.
+- **Activation (C):** `POST /identity/invitations/activate` (`{token, password}`): `201`, `404`, `409` (the address got an account meanwhile; the invitation is then not consumed), `422` (password policy; the invitation stays usable). The invitation is consumed with a conditional `UPDATE ... RETURNING` (the single winner of simultaneous activations) in the same transaction that opens the account. The account's name is the invited one. It does not log the person in.
+- **(C) tests:** `tests/identity/integration/test_invitation_concurrency.py` (simultaneous activations of one invitation have a single winner; simultaneous invitations to one address leave exactly one open).
+- **The email:** `Invite` saves the invitation and queues a global job (`INVITATION_EMAIL`, payload `{invitation_id}` only) in the same transaction. `identity` cannot import `notifications`, so main registers `notifications.api.SendInvitationHandler` for that kind; it asks `identity.api.InvitationDirectory` for the address and link at send time, so a replaced, used or expired invitation sends nothing and the job fails for good.
+- **Clean-up of `login_attempt` (replaces the 2026-11-23 maintenance task and its 30 days):** a global job (`PURGE_LOGIN_ATTEMPTS`) deletes attempts older than 24 hours (the rate limit looks back 15 minutes). Each run queues its successor an hour later, in the same transaction, so a failed run rolls both back. The migration queues the first run, and the job runner keeps the chain alive (approved 2026-11-30): `main.py` lists `PURGE_LOGIN_ATTEMPTS` as recurring, so each call of `POST /internal/jobs/run`, after running the due jobs, queues a new run when none is pending (`shared` `ensure_pending`). A run that failed 5 times stays failed as the anomaly to look at, and a new chain starts within two minutes.
 
-### Failed logins (approved 2026-11-23)
-
-- `login_attempt` rows older than 30 days are deleted by a global maintenance task of the job runner (see `shared/CLAUDE.md`), not through the queue.
-- The same task deletes the refresh-token families whose `family_expires_at` passed more than 30 days ago (approved 2026-11-23: an explicit exception to keeping history, so the table does not grow without end while a month of trace remains).
+- Pending from the 2026-11-23 design: the refresh-token families whose `family_expires_at` passed more than 30 days ago are to be deleted (an approved exception to keeping history, so the table does not grow without end). Not implemented yet; the mechanism follows the global-jobs decision above (`shared/CLAUDE.md`).
 
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
 - `active_account_email(session, account_id)`: the address of an account that exists and is not disabled, or `None`. Used by `notifications` to send to an account (approved 2026-11-22: until M8 a notification's recipient is an account).
+- `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job kind of an invitation's email and what a handler needs to write it (address, name, link, deadline). Used by `notifications` and wired in `main.py`.
+- `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`: the recurring clean-up job and its handler, for the composition root.
 - `AUTHENTICATED_RESPONSES`, `PLATFORM_ADMINISTRATOR_RESPONSES`: those 401 and 403 answers for a router's or route's `responses=`, so the contract declares them (`tests/test_openapi_contract.py` fails when a route that uses the dependency does not).

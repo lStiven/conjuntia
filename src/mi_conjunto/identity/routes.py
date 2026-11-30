@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
-from pydantic import BaseModel, EmailStr, SecretStr
+from pydantic import BaseModel, EmailStr, Field, SecretStr
 
+from mi_conjunto.identity.adapters.jobs import SharedInvitationEmailQueue
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
+    PostgresInvitations,
     PostgresLoginAttempts,
     PostgresPlatformAdministrators,
 )
@@ -19,16 +22,30 @@ from mi_conjunto.identity.adapters.session_cookie import (
     CSRF_RESPONSES,
     SameSiteOnly,
 )
-from mi_conjunto.identity.adapters.web import AUTHENTICATED_RESPONSES, CurrentAccount, Services
+from mi_conjunto.identity.adapters.web import (
+    AUTHENTICATED_RESPONSES,
+    PLATFORM_ADMINISTRATOR_RESPONSES,
+    CurrentAccount,
+    PlatformAdministratorId,
+    Services,
+)
+from mi_conjunto.identity.application.activate import ActivateCommand, ActivateInvitation
 from mi_conjunto.identity.application.authenticate import IsPlatformAdministrator
+from mi_conjunto.identity.application.invite import Invite, InviteCommand
 from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
+from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.application.sessions import (
     EndSession,
     RefreshSession,
     Session,
     StartSession,
 )
-from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse
+from mi_conjunto.identity.domain.account import FULL_NAME_MAX_LENGTH, InvalidAccount
+from mi_conjunto.identity.domain.invitation import InvalidInvitation
+from mi_conjunto.identity.domain.password import PASSWORD_MAX_LENGTH, WeakPassword
+from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
+
+INVITATION_TOKEN_MAX_LENGTH = 128
 
 router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -42,6 +59,29 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
+
+
+class InviteRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=FULL_NAME_MAX_LENGTH)
+
+
+class InvitationResponse(BaseModel):
+    id: UUID
+    email: str
+    expires_at: datetime
+
+
+class ActivateRequest(BaseModel):
+    # Bounded before anything is read: a token is 76 characters, a password at most 128.
+    token: SecretStr = Field(max_length=INVITATION_TOKEN_MAX_LENGTH)
+    password: SecretStr = Field(max_length=PASSWORD_MAX_LENGTH)
+
+
+class ActivatedAccountResponse(BaseModel):
+    id: UUID
+    email: str
+    full_name: str
 
 
 class AccountResponse(BaseModel):
@@ -198,4 +238,87 @@ def _session_ended(services: Services) -> HTTPException:
         status.HTTP_401_UNAUTHORIZED,
         detail=_NO_SESSION,
         headers={"Set-Cookie": services.cookie.clearing_header()},
+    )
+
+
+@router.post(
+    "/invitations",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **PLATFORM_ADMINISTRATOR_RESPONSES,
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "That email already has an account",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": UnprocessableResponse,
+            "description": "Invalid email or name",
+        },
+    },
+)
+def invite(
+    body: InviteRequest,
+    _administrator: PlatformAdministratorId,
+    session: DbSession,
+    clock: AppClock,
+) -> InvitationResponse:
+    """Invite a person by email. The invitation is valid for 72 hours and replaces any open
+    one for the same address; the email goes out through the job queue."""
+    use_case = Invite(
+        PostgresAccountRepository(session),
+        PostgresInvitations(session),
+        SharedInvitationEmailQueue(session),
+        clock,
+    )
+    try:
+        invitation = use_case(InviteCommand(email=body.email, full_name=body.full_name))
+    except EmailAlreadyRegistered as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except InvalidAccount as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    session.commit()
+    return InvitationResponse(
+        id=invitation.id, email=str(invitation.email), expires_at=invitation.expires_at
+    )
+
+
+@router.post(
+    "/invitations/activate",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "The invitation does not exist, was used or replaced, or has expired",
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "That email already has an account",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "model": UnprocessableResponse,
+            "description": "The password does not meet the policy",
+        },
+    },
+)
+def activate_invitation(
+    body: ActivateRequest, session: DbSession, services: Services, clock: AppClock
+) -> ActivatedAccountResponse:
+    """Open the account by choosing a password. An invitation works once."""
+    try:
+        invitation_id = services.invitation_tokens.read(body.token.get_secret_value())
+        account = ActivateInvitation(
+            PostgresInvitations(session),
+            PostgresAccountRepository(session),
+            services.hasher,
+            clock,
+        )(ActivateCommand(invitation_id, body.password.get_secret_value()))
+    except InvalidInvitation as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invitation not found") from error
+    except EmailAlreadyRegistered as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except WeakPassword as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    session.commit()
+    return ActivatedAccountResponse(
+        id=account.id, email=str(account.email), full_name=account.full_name
     )

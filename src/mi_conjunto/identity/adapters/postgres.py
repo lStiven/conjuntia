@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from mi_conjunto.identity.adapters.tables import (
     AccountRow,
+    InvitationRow,
     LoginAttemptRow,
     PlatformAdministratorRow,
 )
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
+from mi_conjunto.identity.domain.invitation import Invitation, InvitationId
 from mi_conjunto.identity.domain.login_policy import RecentFailures
 
 
@@ -72,6 +74,76 @@ class PostgresLoginAttempts:
     def record_failure(self, email: Email, ip: str, at: datetime) -> None:
         self._session.add(LoginAttemptRow(email=str(email), ip=ip, attempted_at=at))
         self._session.flush()
+
+    def delete_before(self, instant: datetime) -> int:
+        result = self._session.execute(
+            delete(LoginAttemptRow).where(LoginAttemptRow.attempted_at < instant)
+        )
+        return result.rowcount  # type: ignore[attr-defined,no-any-return]  # CursorResult of a DML
+
+
+class PostgresInvitations:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def replace_open(self, invitation: Invitation, at: datetime) -> None:
+        email = str(invitation.email)
+        # Invitations to one address take turns, so the retire-then-insert below never races
+        # with another one (the partial unique index would also refuse a second open one).
+        self._session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))
+        self._session.execute(
+            update(InvitationRow)
+            .where(
+                InvitationRow.email == email,
+                InvitationRow.used_at.is_(None),
+                InvitationRow.superseded_at.is_(None),
+            )
+            .values(superseded_at=at)
+        )
+        self._session.add(
+            InvitationRow(
+                id=invitation.id,
+                email=email,
+                full_name=invitation.full_name,
+                created_at=invitation.created_at,
+                expires_at=invitation.expires_at,
+            )
+        )
+        self._session.flush()
+
+    def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
+        row = self._session.execute(
+            update(InvitationRow)
+            .where(*_open(invitation_id, at))
+            .values(used_at=at)
+            .returning(InvitationRow)
+        ).scalar_one_or_none()
+        return None if row is None else _to_invitation(row)
+
+    def get_open(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
+        row = self._session.scalars(
+            select(InvitationRow).where(*_open(invitation_id, at))
+        ).one_or_none()
+        return None if row is None else _to_invitation(row)
+
+
+def _open(invitation_id: InvitationId, at: datetime) -> tuple[ColumnElement[bool], ...]:
+    return (
+        InvitationRow.id == invitation_id,
+        InvitationRow.used_at.is_(None),
+        InvitationRow.superseded_at.is_(None),
+        InvitationRow.expires_at > at,
+    )
+
+
+def _to_invitation(row: InvitationRow) -> Invitation:
+    return Invitation(
+        id=InvitationId(row.id),
+        email=Email(row.email),
+        full_name=row.full_name,
+        created_at=row.created_at.astimezone(UTC),
+        expires_at=row.expires_at.astimezone(UTC),
+    )
 
 
 class PostgresPlatformAdministrators:

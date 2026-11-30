@@ -61,7 +61,6 @@ The Mi Conjunto web application: residents, community administration and the gat
 ## The public page (approved 2026-11-22)
 
 - Mi Conjunto is one responsive website. Its public home page (the landing: what the product does, "Ingresar" for people who already belong to a community, the demo request for prospective clients) lives in this project at `/`; the signed-in part lives under `/c/$communityId/...`.
-- Until `web/` has code, `landing/` at the repository root holds that page as static HTML and CSS: the reviewed design reference (copy, tokens, structure). When `web/` starts, the page is ported to the `/` route under the rules of this file (no inline scripts, texts in one place, tests), and `landing/` is deleted in the same change.
 - The page never describes planned behavior as working: its milestone table ("Lo que ya funciona") follows `ROADMAP.md`, and every feature that has not landed says which milestone brings it.
 - The demo form has no endpoint in `openapi.json` yet; it says that nothing was sent and never shows a success state until an approved contract exists.
 

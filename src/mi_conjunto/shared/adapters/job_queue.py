@@ -21,7 +21,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from pydantic import JsonValue
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Engine, func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.shared.adapters.community_context import INFO_KEY, set_community_context
@@ -36,7 +36,7 @@ class Job:
     attempt that succeeded at a provider but died before committing runs again."""
 
     id: UUID
-    community_id: UUID
+    community_id: UUID | None  # None: a global job, run outside any community
     kind: str
     payload: Mapping[str, object]
     attempt: int
@@ -57,7 +57,7 @@ class JobHandler(Protocol):
 def enqueue_job(
     session: Session,
     *,
-    community_id: UUID,
+    community_id: UUID | None,
     kind: str,
     payload: Mapping[str, JsonValue],
     now: datetime,
@@ -66,7 +66,8 @@ def enqueue_job(
     """Save a job in the caller's transaction; it runs once `run_after` (default: now) passes.
 
     The session must already be inside `community_id` (route dependency or worker): row-level
-    security would reject the row anyway, but this says why.
+    security would reject the row anyway, but this says why. `community_id=None` saves a global
+    job (approved 2026-11-30), which needs a session outside any community and runs outside one.
     """
     if session.info.get(INFO_KEY) != community_id:
         raise ValueError("Enqueue a job from a session inside the job's community.")
@@ -85,6 +86,35 @@ def enqueue_job(
     )
     session.flush()
     return job_id
+
+
+def ensure_pending(session: Session, *, kind: str, now: datetime) -> bool:
+    """Queue a global job of `kind`, due now, unless one is already pending; `True` if queued.
+
+    It keeps a recurring global job (one whose handler queues its successor) alive: if the chain
+    broke (a run failed for good, or code without that handler ran meanwhile), the next call of
+    the runner restarts it. Calls take turns on a transaction-level advisory lock per kind, so
+    simultaneous calls never start two chains. A run in progress keeps its job pending until it
+    commits together with its successor, so there is always one pending job while a chain lives.
+    """
+    if session.info.get(INFO_KEY) is not None:
+        raise ValueError("A global job is ensured from a session outside any community.")
+    session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"shared.recurring:{kind}", 0)))
+    )
+    pending = session.execute(
+        select(JobRow.id)
+        .where(
+            JobRow.kind == kind,
+            JobRow.status == JobStatus.PENDING,
+            JobRow.community_id.is_(None),
+        )
+        .limit(1)
+    ).first()
+    if pending is not None:
+        return False
+    enqueue_job(session, community_id=None, kind=kind, payload={}, now=now)
+    return True
 
 
 _CLAIM = text(
@@ -151,10 +181,13 @@ class PostgresJobExecutor:
 
     def execute(self, job: ClaimedJob, now: datetime) -> Execution:
         with self._sessions() as session, session.begin():
-            set_community_context(session, job.community_id)
+            if job.community_id is not None:
+                set_community_context(session, job.community_id)
             row = session.execute(
                 select(JobRow.kind, JobRow.payload, JobRow.status, JobRow.attempts)
-                .where(JobRow.id == job.id, JobRow.community_id == job.community_id)
+                .where(
+                    JobRow.id == job.id, JobRow.community_id.is_not_distinct_from(job.community_id)
+                )
                 .with_for_update(skip_locked=True)
             ).one_or_none()
             if row is None or row.status != JobStatus.PENDING or row.attempts != job.attempt:
@@ -168,7 +201,9 @@ class PostgresJobExecutor:
             )
             session.execute(
                 update(JobRow)
-                .where(JobRow.id == job.id, JobRow.community_id == job.community_id)
+                .where(
+                    JobRow.id == job.id, JobRow.community_id.is_not_distinct_from(job.community_id)
+                )
                 .values(status=JobStatus.DONE, finished_at=now, last_error=None)
             )
         return Execution.DONE

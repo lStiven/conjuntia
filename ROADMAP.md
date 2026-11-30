@@ -61,6 +61,10 @@ Each one needs the author before its milestone starts.
 | M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
 | M8 | Where the permission cache shared by every instance lives on a free tier. |
 | M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
+| M7 / W | Whether the web app shows a consolidated total of a person's coefficients when they own several units (informational only; votes stay one per unit). The multi-unit view itself (cards per unit, unit selector, one vote row per unit) was approved 2026-11-30. |
+| M11 | Rule 8 per community (2026-11-30): whether the vote restriction for units with outstanding items can be switched off per community, and its default. The law does not require being in good standing to vote; the regulation may. |
+| M11 | Lawyer review (2026-11-30): owners in arrears and quorum, second-call meetings (art. 41) and sentence C-522 de 2002 on voting by coefficient (rule 7). Nothing legal in `assemblies/CLAUDE.md` is confirmed until then. |
+| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Still undecided: how long an announcement stays visible; whether publishing can also send email through the existing `notify`; whether the administrator sees only aggregate read counts or who read it; how long inbox rows are kept (see "Retention and audit"); the WhatsApp text is still pending. Needs M8 for the permission and to resolve the audience. |
 | M12 | Where the notice of meeting that assemblies and lotteries share lives: `lottery` cannot import from `assemblies`. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
@@ -87,7 +91,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 - Confirmed functional assumptions are traceable to the project document or a recorded approved module decision.
 - Migrations are reversible and compatible with the previous version of the code; `tests/test_migrations.py` passes.
 - The module's `CLAUDE.md` describes its tables and decisions, and this file is ticked.
-- `README.md` tells the truth about the milestone: the module's status in "What it will do", its bullets in "What works today", its rows in "Each rule, held by the database", the "Roadmap" table, the milestone and test-count badges, and the figures in "Quality" with the date they were measured. Nothing planned is described as working.
+- `README.md` tells the truth about the milestone: the module's status in "What it covers", its bullets in "What works today", its rows in "Each rule, held by the database", the "Roadmap" table, the milestone and test-count badges, and the figures in "Quality" with the date they were measured. Nothing planned is described as working.
 
 ## README.md synchronization
 
@@ -95,7 +99,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 
 | When… | Update in `README.md` |
 | --- | --- |
-| A milestone is done | Badges, "What it will do", "What works today", "Roadmap", "Quality" |
+| A milestone is done | Badges, "What it covers", "What works today", "Roadmap", "Quality" |
 | A rule marked (C) gets its concurrency test | Its row in "Each rule, held by the database" |
 | An endpoint is added, changed or removed | "What works today" |
 | A dependency or tool enters or leaves the stack | "Stack", the technology badges (three on the first row, four on the second since DynamoDB joined with M6, approved 2026-11-22; the author approved landing the DynamoDB stack changes inside the M6 pull request) and, if it applies, "Running it locally" |
@@ -103,7 +107,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 | An open decision changes the architecture (row-level security, queue worker, hosting) | "Architecture" and its "Why it is built this way" |
 | A server to run the API is added | Replace the note in "Running it locally" with the command and the Swagger URL |
 
-The public page (`landing/`, later the `/` route of `web/`) repeats the milestone status in "Lo que ya funciona", with the date it was measured, and names the milestone that brings each feature. When a milestone is done, update it in the same change as `README.md`.
+The public page (the `/` route of `web/`) repeats the milestone status in "Lo que ya funciona", with the date it was measured, and names the milestone that brings each feature. When a milestone is done, update it in the same change as `README.md`.
 
 ## Milestone checklists
 
@@ -158,6 +162,7 @@ Needs: M3.
 - [x] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
 - [x] `communities.api`: the coefficients of a list of units
 - [x] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
+- [ ] Coefficient tolerance (approved 2026-11-30, design in `communities/CLAUDE.md`): a configurable per-community rule, default 0.05 %, audited; the units load and the coefficient updates accept a total up to 100 % plus the tolerance; six decimals stay. Needs a new rule column, its `CHECK`, a reversible migration and the `(C)` tests of the loads and updates at the new cap
 - [ ] Per-community feature switches behind a port — _postponed by the author (2026-11-22) until the project document names the features_
 - [x] Reading endpoints: a community and its units
 - [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
@@ -167,7 +172,7 @@ Needs: M3.
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
-- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7 (decided 2026-11-23: no global jobs in the queue; work without a community is a maintenance task of the job runner, see `shared/CLAUDE.md`)
+- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) came with their first use in M7 (approved 2026-11-30, see `shared/CLAUDE.md`; it supersedes the 2026-11-23 idea of a maintenance task of the job runner)
 - [x] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
 - [x] Job queue in a Postgres table, written in the same transaction as the fact
 - [x] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
@@ -193,9 +198,10 @@ Needs: M5. Sending to a whole community waits for M8.
 
 Needs: M5 and M6.
 
-- [ ] H2: invitation by email that expires after 72 hours; activating it sets the password
-- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`) — _implemented in the working tree (branch `m7-sessions`); awaiting merge and green CI before it is checked_
-- [ ] Old `login_attempt` rows (older than 30 days) deleted by a global maintenance task of the job runner, not through the queue (approved 2026-11-23); the same task deletes refresh-token families ended more than 30 days ago
+- [ ] H2: invitation by email that expires after 72 hours; activating it sets the password (design approved 2026-11-30, in `identity/CLAUDE.md`) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
+- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`) — _merged in PR #6; checked with the rest of M7_
+- [ ] Old `login_attempt` rows (older than 24 hours) deleted through the queue by a recurring global job (approved 2026-11-30, supersedes the maintenance task of 2026-11-23) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
+- [ ] Refresh-token families ended more than 30 days ago deleted (approved 2026-11-23); not implemented, its mechanism follows the global-jobs decision
 
 ### M8 residents: people, units, roles and permissions
 
@@ -247,7 +253,7 @@ Needs: M6, M8 and M9.
 
 - [ ] Notice of meeting with the minimum days of notice; email plus the WhatsApp message; nobody gets it twice
 - [ ] Rules in force copied into the assembly when it opens (rule 16)
-- [ ] An assembly opens only if the community's coefficients total exactly 100 % (decision of 2026-11-21: during loading the total may be lower, never higher)
+- [ ] An assembly opens only if the community's coefficients total 100 % plus or minus the community's coefficient tolerance, and the administrator confirms every unit is loaded (decision of 2026-11-30, supersedes "exactly 100 %" of 2026-11-21); the quorum is more than half of the coefficients, measured against the real sum loaded (Ley 675 art. 45)
 - [ ] Attendance, never edited; quorum measured at the start, with each unit counted once (rule 12)
 - [ ] Proxies: granted and revoked until the assembly opens; limit per person with `SELECT ... FOR UPDATE`; voided on `OwnerRemoved`
 - [ ] Questions with a simple or qualified majority (70 %); open or secret ballot

@@ -112,3 +112,32 @@ class RefreshTokenRow(Base):
     family_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InvitationRow(Base):
+    """An invitation to open an account. The token that opens it is derived, never stored."""
+
+    __tablename__ = "invitation"
+    __table_args__ = (
+        CheckConstraint("email = lower(btrim(email))", name="email_normalized"),
+        CheckConstraint("full_name = btrim(full_name) AND full_name <> ''", name="name_not_blank"),
+        CheckConstraint("expires_at > created_at", name="valid_period"),
+        CheckConstraint(
+            "NOT (used_at IS NOT NULL AND superseded_at IS NOT NULL)", name="used_xor_superseded"
+        ),
+        # One open invitation per address; a new one retires the previous one (superseded_at).
+        Index(
+            "uq_invitation_open_email",
+            "email",
+            unique=True,
+            postgresql_where=text("used_at IS NULL AND superseded_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
+    full_name: Mapped[str] = mapped_column(String(FULL_NAME_MAX_LENGTH))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

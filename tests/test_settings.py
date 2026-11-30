@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from mi_conjunto.settings import (
     AuthSettings,
     DatabaseSettings,
+    InvitationSettings,
     JobRunnerSettings,
     SessionSettings,
 )
@@ -251,3 +252,16 @@ def test_session_settings_read_the_origin_and_default_the_cookie_path(
     settings = SessionSettings(_env_file=None)
     assert settings.web_base_url == "https://app.example"
     assert settings.refresh_cookie_path == "/api/identity"
+
+
+def test_invitation_settings_need_a_long_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INVITATION_SECRET", raising=False)
+    with pytest.raises(ValidationError, match="INVITATION_SECRET needs at least 32 characters"):
+        InvitationSettings(_env_file=None)
+
+
+def test_a_long_invitation_secret_loads_and_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
+    settings = InvitationSettings(_env_file=None)
+    assert settings.invitation_secret.get_secret_value() == "s" * 40
+    assert "s" * 40 not in repr(settings)

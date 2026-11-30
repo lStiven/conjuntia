@@ -34,6 +34,7 @@ from mi_conjunto.database import (
     make_session_factory,
 )
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
+from mi_conjunto.identity.adapters.invitation_tokens import InvitationTokens
 from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
@@ -175,9 +176,7 @@ def worker_engine(owner_engine: Engine, test_database_url: URL) -> Iterator[Engi
     engine.dispose()
 
 
-@pytest.fixture
-def session_factory(engine: Engine, owner_engine: Engine) -> Iterator[sessionmaker[Session]]:
-    yield make_session_factory(engine)
+def _truncate_everything(owner_engine: Engine) -> None:
     tables = ", ".join(
         f'"{table.schema}"."{table.name}"'
         for metadata in METADATA
@@ -187,8 +186,18 @@ def session_factory(engine: Engine, owner_engine: Engine) -> Iterator[sessionmak
         connection.execute(text(f"TRUNCATE {tables} CASCADE"))
 
 
+@pytest.fixture
+def session_factory(engine: Engine, owner_engine: Engine) -> Iterator[sessionmaker[Session]]:
+    # Also before the test: a migration seeds the first login-attempt clean-up job (M7), and a
+    # test of the migrations leaves it behind.
+    _truncate_everything(owner_engine)
+    yield make_session_factory(engine)
+    _truncate_everything(owner_engine)
+
+
 CHEAP_ARGON2 = argon2.PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 TEST_JWT_SECRET = "test-only-secret-that-is-long-enough-for-hs256"
+INVITATION_TOKENS = InvitationTokens.from_secret("test-only-invitation-key-long-enough-xx")
 PASSWORD = "correct horse battery staple"
 START = datetime(2026, 3, 1, 15, tzinfo=UTC)
 WEB_ORIGIN = "https://app.example.test"
@@ -211,6 +220,8 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
         hasher=Argon2PasswordHasher(CHEAP_ARGON2),
         tokens=JwtAccessTokens(TEST_JWT_SECRET),
         cookie=TEST_COOKIE,
+        invitation_tokens=INVITATION_TOKENS,
+        web_base_url=WEB_ORIGIN,
     )
     # Not entered as a context manager: the real lifespan and its settings never run.
     return TestClient(app, base_url="https://testserver")

@@ -7,6 +7,7 @@ from typing import Protocol
 
 from mi_conjunto.identity.domain.access_token import AccessToken
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
+from mi_conjunto.identity.domain.invitation import Invitation, InvitationId
 from mi_conjunto.identity.domain.login_policy import RecentFailures
 
 
@@ -53,3 +54,31 @@ class PlatformAdministrators(Protocol):
         ...
 
     def is_active(self, account_id: AccountId, at: datetime) -> bool: ...
+
+
+class LoginAttemptsPurge(Protocol):
+    def delete_before(self, instant: datetime) -> int:
+        """Delete the failed attempts older than `instant`; returns how many."""
+        ...
+
+
+class Invitations(Protocol):
+    def replace_open(self, invitation: Invitation, at: datetime) -> None:
+        """Save `invitation` and retire any still-open one for the same email, atomically:
+        concurrent invitations to one address leave exactly one open."""
+        ...
+
+    def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
+        """Mark the invitation used if it is open (not used, not replaced, not expired) and
+        return it; `None` otherwise. The database decides, so two simultaneous uses of one
+        invitation have a single winner."""
+        ...
+
+    def get_open(self, invitation_id: InvitationId, at: datetime) -> Invitation | None: ...
+
+
+class InvitationEmailQueue(Protocol):
+    def enqueue(self, invitation_id: InvitationId, now: datetime) -> None:
+        """Queue the email in the caller's transaction, so it exists only if the invitation
+        does."""
+        ...
