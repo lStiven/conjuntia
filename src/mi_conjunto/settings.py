@@ -20,6 +20,7 @@ DRIVER: Final = "postgresql+psycopg"
 POSTGRES_PORT: Final = 5432
 JWT_SECRET_MIN_LENGTH: Final = 32
 JOB_RUNNER_SECRET_MIN_LENGTH: Final = 32
+INVITATION_SECRET_MIN_LENGTH: Final = 32
 
 COMMON = SettingsConfigDict(
     env_file=ENV_FILE,
@@ -163,6 +164,25 @@ class SessionSettings(BaseSettings):
 
     web_base_url: str = Field(pattern=r"^https?://[^/\s]+$")
     refresh_cookie_path: str = Field(default="/api/identity", pattern=r"^/\S*$")
+
+
+class InvitationSettings(BaseSettings):
+    """The key that signs an invitation's link (M7). Required: a default would sign every link
+    with a key everyone knows. The link's base is `SessionSettings.web_base_url`."""
+
+    model_config = COMMON
+
+    # Rotating it invalidates the open invitations.
+    invitation_secret: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def _is_long_enough(self) -> Self:
+        if len(self.invitation_secret.get_secret_value()) < INVITATION_SECRET_MIN_LENGTH:
+            raise ValueError(
+                f"INVITATION_SECRET needs at least {INVITATION_SECRET_MIN_LENGTH} characters. "
+                'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self
 
 
 class NotificationSettings(BaseSettings):

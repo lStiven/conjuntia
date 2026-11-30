@@ -13,6 +13,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
+from mi_conjunto.identity.adapters.invitation_tokens import InvitationTokens
 from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
@@ -36,10 +37,21 @@ class IdentityServices:
     hasher: PasswordHasher
     tokens: AccessTokens
     cookie: RefreshCookie
+    invitation_tokens: InvitationTokens
+    # Base of the activation link in an invitation email.
+    web_base_url: str
 
     @classmethod
-    def build(cls, jwt_secret: str, cookie: RefreshCookie) -> IdentityServices:
-        return cls(hasher=Argon2PasswordHasher(), tokens=JwtAccessTokens(jwt_secret), cookie=cookie)
+    def build(
+        cls, *, jwt_secret: str, cookie: RefreshCookie, invitation_secret: str, web_base_url: str
+    ) -> IdentityServices:
+        return cls(
+            hasher=Argon2PasswordHasher(),
+            tokens=JwtAccessTokens(jwt_secret),
+            cookie=cookie,
+            invitation_tokens=InvitationTokens.from_secret(invitation_secret),
+            web_base_url=web_base_url,
+        )
 
 
 def identity_services(request: Request) -> IdentityServices:

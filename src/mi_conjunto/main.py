@@ -28,12 +28,18 @@ from mi_conjunto.database import (
 from mi_conjunto.gatehouse.routes import router as gatehouse
 from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
+from mi_conjunto.identity.api import (
+    INVITATION_EMAIL,
+    PURGE_LOGIN_ATTEMPTS,
+    InvitationDirectory,
+    PurgeLoginAttemptsHandler,
+)
 from mi_conjunto.identity.routes import router as identity
 from mi_conjunto.lottery.routes import router as lottery
 from mi_conjunto.notifications.adapters.dynamodb_delivery_log import DynamoDbDeliveryLog
 from mi_conjunto.notifications.adapters.postgres_send_slots import PostgresSendSlots
 from mi_conjunto.notifications.adapters.simulated_email import SimulatedEmailProvider
-from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler
+from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler, SendInvitationHandler
 from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
@@ -41,6 +47,7 @@ from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
     AuthSettings,
+    InvitationSettings,
     JobRunnerSettings,
     NotificationSettings,
     SessionSettings,
@@ -69,21 +76,35 @@ def _pause(delay: timedelta) -> None:
 
 
 def job_handlers(
-    sessions: sessionmaker[Session], clock: Clock, settings: NotificationSettings
+    sessions: sessionmaker[Session],
+    clock: Clock,
+    settings: NotificationSettings,
+    identity_services: IdentityServices,
 ) -> Mapping[str, JobHandler]:
     """Each kind of job and the handler that runs it; modules export their handlers from api.py.
 
     Email goes to the simulated provider until a real one is chosen (approved 2026-11-22)."""
     email = SimulatedEmailProvider(per_second=settings.email_per_second, now=clock.now)
+    rate = SendRate(settings.email_per_second)
+    slots = PostgresSendSlots(sessions)
+    log = DynamoDbDeliveryLog(create_dynamodb_client(settings), settings.delivery_log_table)
     return {
         SEND_EMAIL: SendEmailHandler(
+            provider=email, rate=rate, slots=slots, log=log, clock=clock, pause=_pause
+        ),
+        # Identity decides when an invitation exists; notifications writes and sends its email.
+        INVITATION_EMAIL: SendInvitationHandler(
+            directory=InvitationDirectory(
+                identity_services.invitation_tokens, identity_services.web_base_url
+            ),
             provider=email,
-            rate=SendRate(settings.email_per_second),
-            slots=PostgresSendSlots(sessions),
-            log=DynamoDbDeliveryLog(create_dynamodb_client(settings), settings.delivery_log_table),
+            rate=rate,
+            slots=slots,
+            log=log,
             clock=clock,
             pause=_pause,
         ),
+        PURGE_LOGIN_ATTEMPTS: PurgeLoginAttemptsHandler(clock),
     }
 
 
@@ -106,9 +127,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     auth = AuthSettings()
     jobs = JobRunnerSettings()
     notification_settings = NotificationSettings()
+    invitations = InvitationSettings()
     if jobs.job_runner_secret.get_secret_value() == auth.jwt_secret.get_secret_value():
         # Whoever runs the cron would hold the key that signs every account's tokens.
         raise ValueError("JOB_RUNNER_SECRET must differ from JWT_SECRET.")
+    invitation_key = invitations.invitation_secret.get_secret_value()
+    if invitation_key in {
+        auth.jwt_secret.get_secret_value(),
+        jobs.job_runner_secret.get_secret_value(),
+    }:
+        # One key must not unlock another's purpose: a leaked invitation key would sign tokens.
+        raise ValueError("INVITATION_SECRET must differ from JWT_SECRET and JOB_RUNNER_SECRET.")
     engine = create_app_db_engine()
     worker_engine = create_worker_db_engine()
     sessions = make_session_factory(engine)
@@ -123,12 +152,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         path=session_settings.refresh_cookie_path,
         allowed_origin=session_settings.web_base_url,
     )
-    app.state.identity = IdentityServices.build(auth.jwt_secret.get_secret_value(), cookie)
+    identity_services = IdentityServices.build(
+        jwt_secret=auth.jwt_secret.get_secret_value(),
+        cookie=cookie,
+        invitation_secret=invitation_key,
+        web_base_url=session_settings.web_base_url,
+    )
+    app.state.identity = identity_services
     app.state.jobs = JobRunner.build(
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,
         sessions=sessions,
-        handlers=job_handlers(sessions, clock, notification_settings),
+        handlers=job_handlers(sessions, clock, notification_settings, identity_services),
         clock=clock,
     )
     try:

@@ -48,7 +48,7 @@ class ClaimedJob:
     """A job a worker took, before it runs. `attempt` counts this one (1 for the first)."""
 
     id: UUID
-    community_id: UUID
+    community_id: UUID | None  # None: a global job (no community)
     attempt: int
 
 

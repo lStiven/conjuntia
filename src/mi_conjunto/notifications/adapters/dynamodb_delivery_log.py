@@ -21,7 +21,12 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Final
 from uuid import UUID
 
-from mi_conjunto.notifications.domain.notification import Channel, Delivery, DeliveryResult
+from mi_conjunto.notifications.domain.notification import (
+    Channel,
+    Delivery,
+    DeliveryResult,
+    InvitationDelivery,
+)
 
 if TYPE_CHECKING:
     from types_boto3_dynamodb.client import DynamoDBClient
@@ -44,8 +49,49 @@ class DynamoDbDeliveryLog:
         self._client = client
         self._table = table
 
+    @property
+    def table(self) -> str:
+        return self._table
+
     def record(self, delivery: Delivery) -> None:
         self._client.put_item(TableName=self._table, Item=_to_item(delivery))
+
+    def record_invitation(self, delivery: InvitationDelivery) -> None:
+        """One item per invitation email, under its own key. It has no `recipient` attribute,
+        so the index `by_recipient` (a sparse one) never lists it."""
+        self._client.put_item(
+            TableName=self._table,
+            Item={
+                "pk": {"S": f"INVITATION#{delivery.invitation_id}"},
+                "sk": {"S": f"EMAIL#{delivery.job_id}"},
+                "invitation_id": {"S": str(delivery.invitation_id)},
+                "channel": {"S": Channel.EMAIL.value},
+                "result": {"S": delivery.result.value},
+                "at": {"S": delivery.at.isoformat()},
+                "job_id": {"S": str(delivery.job_id)},
+                TTL_ATTRIBUTE: {"N": str(int(delivery.expires_at.timestamp()))},
+            },
+        )
+
+    def of_invitation(self, invitation_id: UUID) -> list[InvitationDelivery]:
+        """Every email attempt recorded for one invitation (a resend is another invitation)."""
+        items: list[InvitationDelivery] = []
+        paginator = self._client.get_paginator("query")
+        for page in paginator.paginate(
+            TableName=self._table,
+            KeyConditionExpression="pk = :pk",
+            ExpressionAttributeValues={":pk": {"S": f"INVITATION#{invitation_id}"}},
+        ):
+            for item in page.get("Items", []):
+                items.append(
+                    InvitationDelivery(
+                        invitation_id=UUID(item["invitation_id"]["S"]),
+                        result=DeliveryResult(item["result"]["S"]),
+                        at=datetime.fromisoformat(item["at"]["S"]),
+                        job_id=UUID(item["job_id"]["S"]),
+                    )
+                )
+        return items
 
     def of_notification(self, community_id: UUID, notification_id: UUID) -> list[Delivery]:
         """Every delivery of one notification, by recipient and channel."""
