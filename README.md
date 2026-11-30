@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-560-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-624-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-6_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-7_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -65,7 +65,7 @@ database, not by an `if`.
 | **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
 | **reservations** | Common areas, time slots and administrator approval | ⏳ |
 | **service_requests** | Requests from residents, their states and history | ⏳ |
-| **notifications** | One port for every channel; email and the delivery log | 🔜 Port, email and delivery log (M6) |
+| **notifications** | One port for every channel; email and the delivery log | ✅ Port, email through the queue, per-second limit and delivery log · ⏳ WhatsApp, Telegram, push; a real email provider (M15) |
 | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
 
 <sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
@@ -153,6 +153,8 @@ makes it hold, and a test that fires the requests concurrently.
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
+| An interrupted notice reaches everyone exactly once | One job per recipient; the job id is the provider's idempotency key | ✅ with its concurrency test |
+| A notice to 3,000 people never exceeds the email per-second limit | Send slots reserved with one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` per provider, at 90 % of its limit | ✅ with its concurrency test |
 | The lottery runs exactly once | Unique run per lottery, verifiable seed | ⏳ |
 
 ## What works today
@@ -204,6 +206,29 @@ makes it hold, and a test that fires the requests concurrently.
   /communities/{id}/rules`, every change audited (`GET .../rules/changes`).
 - Until community roles arrive (M8), these endpoints accept platform
   administrators only.
+
+</details>
+
+<details>
+<summary><b>✉️ Notifications</b> · <code>notifications</code></summary>
+<br/>
+
+- **One port for every channel**: whoever asks for a notification gives the
+  recipients and the message, never the channel or the provider. Today the
+  channel is email, sent through a simulated provider that misbehaves like a
+  real one (it throttles and sometimes loses mail); the real provider is chosen
+  before production.
+- **Nothing is sent inside the request**: the text is stored once and one job
+  per recipient is queued in the same transaction, in the order given, so a
+  notice of meeting goes out in unit order.
+- **Nobody gets it twice**: the job id is the provider's idempotency key, so an
+  attempt that died after sending never sends again. After 5 attempts a job
+  stays failed with its error, for review.
+- **The provider's per-second limit holds across workers**, with slots reserved
+  in PostgreSQL at 90 % of the limit.
+- **Delivery log in DynamoDB**: who received what, through which channel and
+  with what result, with no address or text, queried by key (never a scan) and
+  deleted after 90 days.
 
 </details>
 
@@ -311,7 +336,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 560, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 624, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -319,7 +344,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 22 November 2026.</sub>
+<sub>Figures measured on 23 November 2026.</sub>
 
 ## Roadmap
 
@@ -331,8 +356,9 @@ disabled to make something pass.
 | M3 communities: register a community | ✅ Done |
 | M4 communities: units, coefficients and configuration | ✅ Done |
 | M5 shared: internal events and job queue | ✅ Done |
-| **M6 notifications: port, email and delivery log** | 🔜 **Next** |
-| M7–M9 Invitations, residents, account status | ⏳ |
+| M6 notifications: port, email and delivery log | ✅ Done |
+| **M7 identity: invitations and sessions** | 🔜 **Next** |
+| M8–M9 Residents, account status | ⏳ |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 

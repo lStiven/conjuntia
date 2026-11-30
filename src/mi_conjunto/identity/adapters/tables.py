@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    LargeBinary,
     MetaData,
     String,
     text,
@@ -80,3 +81,34 @@ class LoginAttemptRow(Base):
     email: Mapped[str] = mapped_column(String(EMAIL_MAX_LENGTH))
     ip: Mapped[str] = mapped_column(String(IP_MAX_LENGTH))
     attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class RefreshTokenRow(Base):
+    """One refresh token of a session (approved 2026-11-23). Only its SHA-256 hash is stored.
+
+    Global like the account: no `community_id`. A token ends rotated, revoked or expired; a
+    family is deleted 30 days after its 30-day limit (identity/CLAUDE.md). Tokens of one login
+    share `family_id`, which is also the id of the first one: that row is the session's lock."""
+
+    __tablename__ = "refresh_token"
+    __table_args__ = (
+        Index("ix_refresh_token_family_id", "family_id"),
+        CheckConstraint("octet_length(token_hash) = 32", name="token_hash_is_sha256"),
+        CheckConstraint(
+            "issued_at < expires_at AND expires_at <= family_expires_at", name="valid_period"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    # Every token points at its family's first token (whose id is the family's): the database,
+    # not only the code, guarantees the row every change of the session locks.
+    family_id: Mapped[UUID] = mapped_column(
+        ForeignKey("identity.refresh_token.id", name="fk_refresh_token_family_id_refresh_token")
+    )
+    account_id: Mapped[UUID] = mapped_column(ForeignKey(AccountRow.id))
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    family_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

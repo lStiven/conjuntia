@@ -18,6 +18,7 @@ from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
     PostgresPlatformAdministrators,
 )
+from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.application.authenticate import (
     Authenticate,
     IsPlatformAdministrator,
@@ -34,10 +35,11 @@ class IdentityServices:
 
     hasher: PasswordHasher
     tokens: AccessTokens
+    cookie: RefreshCookie
 
     @classmethod
-    def build(cls, jwt_secret: str) -> IdentityServices:
-        return cls(hasher=Argon2PasswordHasher(), tokens=JwtAccessTokens(jwt_secret))
+    def build(cls, jwt_secret: str, cookie: RefreshCookie) -> IdentityServices:
+        return cls(hasher=Argon2PasswordHasher(), tokens=JwtAccessTokens(jwt_secret), cookie=cookie)
 
 
 def identity_services(request: Request) -> IdentityServices:

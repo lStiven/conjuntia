@@ -26,6 +26,7 @@ from mi_conjunto.database import (
     make_session_factory,
 )
 from mi_conjunto.gatehouse.routes import router as gatehouse
+from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.routes import router as identity
 from mi_conjunto.lottery.routes import router as lottery
@@ -38,7 +39,12 @@ from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.service_requests.routes import router as service_requests
-from mi_conjunto.settings import AuthSettings, JobRunnerSettings, NotificationSettings
+from mi_conjunto.settings import (
+    AuthSettings,
+    JobRunnerSettings,
+    NotificationSettings,
+    SessionSettings,
+)
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
 from mi_conjunto.shared.api import Clock, JobHandler, SystemClock, install_validation_errors
@@ -112,7 +118,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = sessions
     app.state.clock = clock
     app.state.events = events
-    app.state.identity = IdentityServices.build(auth.jwt_secret.get_secret_value())
+    session_settings = SessionSettings()
+    cookie = RefreshCookie(
+        path=session_settings.refresh_cookie_path,
+        allowed_origin=session_settings.web_base_url,
+    )
+    app.state.identity = IdentityServices.build(auth.jwt_secret.get_secret_value(), cookie)
     app.state.jobs = JobRunner.build(
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,

@@ -150,6 +150,21 @@ class JobRunnerSettings(BaseSettings):
         return self
 
 
+class SessionSettings(BaseSettings):
+    """The refresh cookie and the web app's origin (approved 2026-11-23).
+
+    `WEB_BASE_URL` is the only origin allowed to refresh or close a session (CSRF check) and the
+    base of the links sent by email. It has no default (approved 2026-11-23): the app refuses
+    to start without it, so a forgotten value never reaches a user. The cookie path is the one
+    the browser sees, behind the web app's `/api` proxy. The cookie is always `Secure`.
+    """
+
+    model_config = COMMON
+
+    web_base_url: str = Field(pattern=r"^https?://[^/\s]+$")
+    refresh_cookie_path: str = Field(default="/api/identity", pattern=r"^/\S*$")
+
+
 class NotificationSettings(BaseSettings):
     """The email provider's per-second limit and where the delivery log lives (DynamoDB).
 

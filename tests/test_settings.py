@@ -6,7 +6,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mi_conjunto.settings import AuthSettings, DatabaseSettings, JobRunnerSettings
+from mi_conjunto.settings import (
+    AuthSettings,
+    DatabaseSettings,
+    JobRunnerSettings,
+    SessionSettings,
+)
 
 VARIABLES = (
     "DATABASE_URL",
@@ -21,6 +26,8 @@ VARIABLES = (
     "WORKER_POSTGRES_USER",
     "WORKER_POSTGRES_PASSWORD",
     "JOB_RUNNER_SECRET",
+    "WEB_BASE_URL",
+    "REFRESH_COOKIE_PATH",
 )
 PASSWORD = "p@ss:word"
 
@@ -219,3 +226,28 @@ def test_job_runner_settings_hide_the_secret(monkeypatch: pytest.MonkeyPatch) ->
     settings = JobRunnerSettings(_env_file=None)
     assert settings.job_runner_secret.get_secret_value() == secret
     assert secret not in repr(settings)
+
+
+def test_session_settings_refuse_to_load_without_the_web_origin() -> None:
+    with pytest.raises(ValidationError, match="web_base_url"):
+        SessionSettings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "origin", ["localhost:5173", "https://app.example/", "https://app.example/path", "ftp://x.y"]
+)
+def test_the_web_origin_is_a_scheme_and_a_host_only(
+    monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    monkeypatch.setenv("WEB_BASE_URL", origin)
+    with pytest.raises(ValidationError):
+        SessionSettings(_env_file=None)
+
+
+def test_session_settings_read_the_origin_and_default_the_cookie_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WEB_BASE_URL", "https://app.example")
+    settings = SessionSettings(_env_file=None)
+    assert settings.web_base_url == "https://app.example"
+    assert settings.refresh_cookie_path == "/api/identity"
