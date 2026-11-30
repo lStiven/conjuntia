@@ -103,7 +103,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 | An open decision changes the architecture (row-level security, queue worker, hosting) | "Architecture" and its "Why it is built this way" |
 | A server to run the API is added | Replace the note in "Running it locally" with the command and the Swagger URL |
 
-The public page (`landing/`, later the `/` route of `web/`) repeats the milestone status in "Lo que ya funciona", with the date it was measured, and names the milestone that brings each feature. When a milestone is done, update it in the same change as `README.md`.
+The public page (the `/` route of `web/`) repeats the milestone status in "Lo que ya funciona", with the date it was measured, and names the milestone that brings each feature. When a milestone is done, update it in the same change as `README.md`.
 
 ## Milestone checklists
 

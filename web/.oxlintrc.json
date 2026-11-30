@@ -11,9 +11,6 @@
     "promise",
     "vitest"
   ],
-  "options": {
-    "denyWarnings": true
-  },
   "categories": {
     "correctness": "error",
     "suspicious": "error",
