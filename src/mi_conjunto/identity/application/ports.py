@@ -62,6 +62,13 @@ class LoginAttemptsPurge(Protocol):
         ...
 
 
+class RefreshTokensPurge(Protocol):
+    def delete_families_expired_before(self, instant: datetime) -> int:
+        """Delete every token of the sessions whose 30-day limit passed before `instant`;
+        returns how many tokens."""
+        ...
+
+
 class Invitations(Protocol):
     def replace_open(self, invitation: Invitation, at: datetime) -> None:
         """Save `invitation` and retire any still-open one for the same email, atomically:

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
 
 from mi_conjunto.identity.adapters.web import IdentityServices
-from mi_conjunto.identity.api import PURGE_LOGIN_ATTEMPTS
+from mi_conjunto.identity.api import PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS
 from mi_conjunto.main import app, create_app, health
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
@@ -45,7 +45,7 @@ def test_the_lifespan_builds_what_the_routes_need(monkeypatch: pytest.MonkeyPatc
         assert isinstance(application.state.jobs, JobRunner)
         assert application.state.jobs.secret.get_secret_value() == JOB_SECRET
         # The login-attempt clean-up chain is kept alive by every call of the runner.
-        assert PURGE_LOGIN_ATTEMPTS in application.state.jobs.recurring
+        assert {PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS} <= set(application.state.jobs.recurring)
 
 
 def test_the_app_refuses_to_start_without_a_job_runner_secret(

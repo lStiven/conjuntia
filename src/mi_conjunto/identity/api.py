@@ -5,7 +5,8 @@
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job that asks for an
   invitation's email, and what a handler needs to write it (the address and the link).
-- `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`: the recurring clean-up job and its handler.
+- `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`, `PURGE_REFRESH_TOKENS`,
+  `PurgeRefreshTokensHandler`: the recurring clean-up jobs and their handlers.
 - `AUTHENTICATED_RESPONSES`, `PLATFORM_ADMINISTRATOR_RESPONSES`: those answers for a
   router's or route's `responses=`, so the OpenAPI contract declares them.
 """
@@ -18,7 +19,9 @@ from mi_conjunto.identity.adapters.invitation_directory import (
 from mi_conjunto.identity.adapters.jobs import (
     INVITATION_EMAIL,
     PURGE_LOGIN_ATTEMPTS,
+    PURGE_REFRESH_TOKENS,
     PurgeLoginAttemptsHandler,
+    PurgeRefreshTokensHandler,
 )
 from mi_conjunto.identity.adapters.web import (
     AUTHENTICATED_RESPONSES,
@@ -33,11 +36,13 @@ __all__ = [
     "INVITATION_EMAIL",
     "PLATFORM_ADMINISTRATOR_RESPONSES",
     "PURGE_LOGIN_ATTEMPTS",
+    "PURGE_REFRESH_TOKENS",
     "AccountId",
     "CurrentAccountId",
     "InvitationDirectory",
     "PendingInvitation",
     "PlatformAdministratorId",
     "PurgeLoginAttemptsHandler",
+    "PurgeRefreshTokensHandler",
     "active_account_email",
 ]

@@ -31,8 +31,10 @@ from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.api import (
     INVITATION_EMAIL,
     PURGE_LOGIN_ATTEMPTS,
+    PURGE_REFRESH_TOKENS,
     InvitationDirectory,
     PurgeLoginAttemptsHandler,
+    PurgeRefreshTokensHandler,
 )
 from mi_conjunto.identity.routes import router as identity
 from mi_conjunto.lottery.routes import router as lottery
@@ -105,6 +107,7 @@ def job_handlers(
             pause=_pause,
         ),
         PURGE_LOGIN_ATTEMPTS: PurgeLoginAttemptsHandler(clock),
+        PURGE_REFRESH_TOKENS: PurgeRefreshTokensHandler(clock),
     }
 
 
@@ -166,7 +169,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         handlers=job_handlers(sessions, clock, notification_settings, identity_services),
         clock=clock,
         # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
-        recurring=(PURGE_LOGIN_ATTEMPTS,),
+        recurring=(PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS),
     )
     try:
         yield

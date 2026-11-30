@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from mi_conjunto.identity.adapters.tables import RefreshTokenRow
@@ -71,8 +71,10 @@ class PostgresRefreshTokens:
             select(RefreshTokenRow)
             .where(RefreshTokenRow.token_hash == token_hash)
             .execution_options(populate_existing=True)
-        ).one()
-        return _to_record(row)
+        ).one_or_none()
+        # None: the clean-up of ended sessions deleted the family while this waited for its
+        # lock, so the token is as unknown as one that never existed.
+        return None if row is None else _to_record(row)
 
     def mark_rotated(self, token_id: UUID, at: datetime) -> None:
         self._session.execute(
@@ -87,6 +89,19 @@ class PostgresRefreshTokens:
             .where(RefreshTokenRow.family_id == family_id, RefreshTokenRow.revoked_at.is_(None))
             .values(revoked_at=at)
         )
+
+    def delete_families_expired_before(self, instant: datetime) -> int:
+        """One statement deletes a whole family, so the foreign key to its first token (checked
+        when the statement ends) never blocks it. A family past its 30-day limit cannot rotate
+        into a new row; `lock` treats a family deleted under it as an unknown token."""
+        first = select(RefreshTokenRow.id).where(
+            RefreshTokenRow.id == RefreshTokenRow.family_id,
+            RefreshTokenRow.family_expires_at < instant,
+        )
+        result = self._session.execute(
+            delete(RefreshTokenRow).where(RefreshTokenRow.family_id.in_(first))
+        )
+        return result.rowcount  # type: ignore[attr-defined,no-any-return]  # CursorResult of a DML
 
 
 def _utc(instant: datetime | None) -> datetime | None:
