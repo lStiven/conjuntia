@@ -1,0 +1,195 @@
+.appearance {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    box-shadow 0.2s var(--ease),
+    transform 0.2s var(--ease);
+
+  &:hover {
+    box-shadow: var(--shadow);
+    transform: translateY(-1px);
+  }
+
+  & svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+/* The switch shows the moon by day and the sun by night, from the tokens' own condition. */
+.appearance .sun {
+  display: none;
+}
+:root[data-theme="dark"] .appearance {
+  & .sun {
+    display: block;
+  }
+  & .moon {
+    display: none;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .appearance {
+    & .sun {
+      display: block;
+    }
+    & .moon {
+      display: none;
+    }
+  }
+}
+
+/* Anchored to its button through the popover's implicit anchor: no positioning script. */
+.appearance-menu {
+  margin: 0;
+  inset: auto;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin-block-start: 0.5rem;
+  min-width: 19rem;
+  max-width: calc(100vw - 16px);
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-hover);
+
+  &:popover-open {
+    animation: appearance-pop 0.28s var(--ease);
+  }
+}
+
+@keyframes appearance-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+.appearance-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.appearance-label {
+  padding: 0;
+  margin: 0.8rem 0.6rem 0.4rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+
+  .appearance-group:first-child > & {
+    margin-top: 0.3rem;
+  }
+}
+
+.segmented {
+  display: flex;
+  margin: 0 0.35rem;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 99px;
+  background: var(--line-soft);
+  border: 1px solid var(--line);
+
+  & .segment {
+    flex: 1;
+    text-align: center;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 580;
+    padding: 0.4rem 0.6rem;
+    border-radius: 99px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+
+    &:hover {
+      color: var(--ink);
+    }
+    &:has(:checked) {
+      background: var(--ink);
+      color: var(--bg);
+    }
+  }
+}
+
+.palettes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  padding: 0 0.25rem;
+}
+
+.palette {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease);
+
+  &:hover {
+    background: var(--line-soft);
+  }
+  & i {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border-radius: 99px;
+    background: var(--swatch);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  &:has(:checked) {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent);
+  }
+}
+
+/* Native radios carry the choice (arrow keys, "1 of 3"); the label is what is drawn. */
+.segment,
+.palette {
+  position: relative;
+
+  & input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
