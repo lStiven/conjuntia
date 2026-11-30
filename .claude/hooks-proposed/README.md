@@ -1,17 +1,10 @@
-# Frontend hooks (proposed)
+# Pending hook change (proposed)
 
-Claude cannot write to `.claude/hooks/` or `.claude/settings.json`, so these are proposals for the author to review and install. Delete this folder once they are installed.
+Claude cannot write to `.claude/hooks/` (guard.py), so this is a proposal for the author to review and apply. The scoped verification hooks (`verify.py`, `verify_web.py`, `format_web.py`, `.githooks/pre-push`) are already installed. Delete this folder once the change below is applied or declined.
 
-## 1. Copy the scripts
+## Protect the frontend lockfile in `guard.py`
 
-```sh
-cp .claude/hooks-proposed/format_web.py .claude/hooks-proposed/verify_web.py .claude/hooks/
-```
-
-- `format_web.py` (after each Edit/Write): Prettier and safe oxlint fixes on the edited file under `web/`, then oxlint without type information on it. The counterpart of `format_python.py`. Skips generated files and does nothing until `web/node_modules` exists.
-- `verify_web.py` (session start and end of each turn): when `web/` or `openapi.json` changed, runs `pnpm typecheck` (which regenerates the client and the route tree), `pnpm lint` (type-aware) and `vitest related` on the changed files (all tests when a config, the contract or `web/tests` changed). Its own state file, so it never overwrites `verify.py`'s. Per-feature coverage stays in `just web-check`.
-
-## 2. Protect the frontend lockfile in `guard.py`
+`.claude/settings.json` already denies Edit and Write on `web/pnpm-lock.yaml`; this closes the shell side and keeps the frontend on pnpm.
 
 In `protected_path`, after the `uv.lock` check:
 
@@ -26,7 +19,7 @@ In `PROTECTED_SHELL_PATH`, after `r"uv\.lock\b|"`:
     r"pnpm-lock\.yaml\b|"
 ```
 
-In `BLOCKED_COMMANDS`, next to the `pip install` entry, so the frontend only uses pnpm:
+In `BLOCKED_COMMANDS`, next to the `pip install` entry:
 
 ```text
     (
@@ -36,30 +29,3 @@ In `BLOCKED_COMMANDS`, next to the `pip install` entry, so the frontend only use
 ```
 
 `pnpm install` and `pnpm add` still work: they rewrite the lockfile themselves and the command does not name it.
-
-## 3. Register them in `.claude/settings.json`
-
-Add to `permissions.deny`:
-
-```json
-"Edit(web/pnpm-lock.yaml)",
-"Write(web/pnpm-lock.yaml)"
-```
-
-Add one entry to each of these arrays inside `hooks`, next to the Python ones:
-
-```json
-"SessionStart": [
-  { "hooks": [ { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify_web.py\" start", "timeout": 30 } ] }
-],
-"PostToolUse": [
-  { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_web.py\"", "timeout": 120 } ] }
-],
-"Stop": [
-  { "hooks": [ { "type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify_web.py\" stop", "timeout": 900, "statusMessage": "Verifying changed frontend files (typecheck, oxlint, vitest)..." } ] }
-]
-```
-
-## 4. Mention them in the root `CLAUDE.md`
-
-In "Hooks", add: "`format_web.py` and `verify_web.py` do the same for `web/` (Prettier and oxlint after each edit; typecheck, type-aware lint and related tests at the end of each turn)."

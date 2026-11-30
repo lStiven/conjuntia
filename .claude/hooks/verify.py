@@ -1,10 +1,11 @@
-"""Incremental, read-only verification for Claude Code sessions.
+"""Incremental, read-only verification of the backend for Claude Code sessions.
 
 SessionStart records the initial source fingerprint and checks environment readiness.
 Stop validates the Python files this session modified and the relevant tests, without
 rewriting source. A file changed by someone else (another session, an editor, a
-formatter) is not this session's work: it is not verified here.
-A successful partial check never replaces the final `just check` requirement.
+formatter, a branch switch) is not this session's work: it is not verified here.
+A session that only touched web/ never runs backend checks; verify_web.py covers it.
+A successful partial check never replaces the final gate (`just check-changed`).
 """
 
 from __future__ import annotations
@@ -57,20 +58,39 @@ MAX_BLOCKS = 3
 STEP_TIMEOUT = 300
 TAIL_LINES = 60
 
-# Tools that write a file the model names, and the shell commands that may change
-# source without naming it. Those commands make the session's own changes
-# impossible to list from the transcript, so every difference is checked.
 EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
-SHELL_MAY_CHANGE_SOURCE = re.compile(
+
+# Shell commands that write backend source themselves, so the files they touch cannot be
+# listed from the transcript: after one, every backend difference is checked.
+# Git commands (checkout, switch, stash, merge, pull, rebase...) are NOT here on purpose:
+# they bring code that is already committed or that belongs to someone else, and they do
+# not make this session the author of every difference in a shared checkout. The final
+# gate before a push still covers everything that differs from master.
+SHELL_WRITES_BACKEND = re.compile(
     r"\bjust\s+(?:migration|format)\b"
     r"|\balembic\s+revision\b"
     r"|\buv\s+(?:add|remove|sync|lock)\b"
-    r"|\bruff\s+(?:format\b(?![^\n]*--(?:check|diff))|check\b[^\n]*--fix)"
-    r"|\b(?:sed|perl)\b[^\n]*\s-i\b"
-    r"|\bgit\s+(?:checkout|restore|apply|stash|merge|pull|rebase|cherry-pick)\b",
+    r"|\bruff\s+(?:format\b(?![^\n]*--(?:check|diff))|check\b[^\n]*--fix)",
     re.IGNORECASE,
 )
+# In-place editors count only when they may reach the backend: a command that names
+# web/ paths and no backend path is the frontend's business.
+SHELL_EDITS_IN_PLACE = re.compile(r"\b(?:sed|perl)\b[^\n]*\s-i\b", re.IGNORECASE)
+BACKEND_PATH = re.compile(
+    r"(?:^|[\s'\"=]|\./)(?:src|tests|migrations|scripts|\.claude/hooks)/"
+    r"|\b(?:pyproject\.toml|uv\.lock|alembic\.ini)\b"
+)
+WEB_PATH = re.compile(r"(?:^|[\s'\"=/])web/")
+
+
+def shell_may_change_backend(command: str) -> bool:
+    if SHELL_WRITES_BACKEND.search(command):
+        return True
+    if SHELL_EDITS_IN_PLACE.search(command):
+        only_web = WEB_PATH.search(command) is not None and BACKEND_PATH.search(command) is None
+        return not only_web
+    return False
 
 
 class Activity(NamedTuple):
@@ -196,7 +216,7 @@ def session_activity(event: dict[str, Any], offset: int) -> Activity | None:
                 if relative is not None:
                     touched.add(relative)
 
-            elif name in SHELL_TOOLS and SHELL_MAY_CHANGE_SOURCE.search(
+            elif name in SHELL_TOOLS and shell_may_change_backend(
                 str(arguments.get("command") or "")
             ):
                 shell = True
@@ -354,7 +374,7 @@ def verify(
             if filter_mypy and has_errors and not own_errors:
                 warnings.append(
                     "mypy --strict reports errors only in files this session did not "
-                    "change (not blocking here, but `just check` will fail)"
+                    "change (not blocking here, but the final gate will fail)"
                 )
 
             else:
@@ -542,7 +562,7 @@ def stop(event: dict[str, Any]) -> int:
     }
 
     # Only what this session wrote is its own work. Without a readable transcript, or
-    # after a shell command that may rewrite source, every difference is checked.
+    # after a shell command that may rewrite backend source, every difference is checked.
     activity = session_activity(event, offset)
     attributed = activity is not None and not activity.shell_may_change_source
     total = activity.total_lines if activity is not None else offset
@@ -579,7 +599,8 @@ def stop(event: dict[str, Any]) -> int:
                             "Automatic verification still FAILS "
                             "after 3 retries. "
                             "Do not mark the work complete; "
-                            "run `just check` and resolve the errors. " + " ".join(failures)[:500]
+                            "run `just api-check` and resolve the errors. "
+                            + " ".join(failures)[:500]
                         )
                     }
                 )
@@ -620,7 +641,7 @@ def stop(event: dict[str, Any]) -> int:
                         f"Incremental checks passed "
                         f"({', '.join(checks)}), "
                         "but with warnings: " + "; ".join(warnings) + ". Work is NOT done; "
-                        "`just check` remains mandatory."
+                        "`just check-changed` remains mandatory."
                     )
                 }
             )
@@ -638,7 +659,7 @@ def stop(event: dict[str, Any]) -> int:
                     f"Incremental checks passed for "
                     f"{len(changed)} changed file(s): "
                     f"{', '.join(checks) or 'no checks required'}. "
-                    "Final `just check` and CI are still "
+                    "Final `just check-changed` and CI are still "
                     "required before completion."
                 )
             }

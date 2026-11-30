@@ -4,7 +4,8 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 ## Commands
 
-- `just check`: the full gate (lint, `mypy --strict src`, per-module coverage ≥ 90 %, pip-audit). The pre-push hook and CI run the same recipe.
+- `just check`: the full gate, backend (`just api-check`: lint, `mypy --strict src`, per-module coverage ≥ 90 %, pip-audit) and frontend (`just web-check`). CI runs both on every pull request.
+- `just check-changed`: the gate for what the branch changed against master. Only `web/` runs `web-check`, only backend runs `api-check`, `openapi.json` or both areas run both, documentation alone runs nothing. The pre-push hook runs this recipe.
 - `just test` or `just test <module>`; a single test: `uv run pytest -W error::DeprecationWarning tests/<module>/unit/test_x.py::test_name`.
 - `just types`, `just lint`, `just format`, `just coverage [module]`, `just audit`.
 - `just migration "<message>"` autogenerates a migration; `just migrate` applies it. Downgrades are run by the author.
@@ -23,7 +24,9 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 - `guard.py` (before each tool call) blocks hook bypasses, force pushes, `reset --hard`, `rm -rf`, `pip install`, downgrades, `DROP DATABASE/SCHEMA` and shell access to `.env*`. It also protects `uv.lock`, `.git/`, `.githooks/`, `.claude/hooks/` and `.claude/settings*.json` from agent writes. When it blocks something, ask the author; do not work around it.
 - `format_python.py` (after each edit) applies ruff's safe fixes and formatting to the edited Python file, so re-read a file it rewrote before editing it again.
-- `verify.py` records the source state when a session starts and, at the end of each turn, runs ruff, mypy, the affected tests and per-module coverage on what changed. It is a partial check and never replaces `just check`.
+- `verify.py` records the source state when a session starts and, at the end of each turn, runs ruff, mypy, the affected tests and per-module coverage on the backend files this session changed. `verify_web.py` does the same for `web/` (typecheck, type-aware lint, related tests). Each one checks only its own area and only this session's work: a session that touched only `web/` never runs backend tests, and the reverse. Changes left by another session or a branch switch are not attributed. They are partial checks and never replace `just check-changed`.
+- The hooks attribute work through the Edit and Write tools. Edit files with those tools, not with scripts or heredocs, so the right checks run.
+- Sessions sharing one checkout share its branch, its files and the `_test` database: two test runs at once wipe each other's data. Run parallel sessions in separate worktrees, and never run integration tests in two of them at the same time.
 
 ## Where the rules live
 
@@ -76,6 +79,6 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 ## Finishing a change
 
 - After a feature slice or bug fix, have the `code-reviewer` subagent review it, and also `security-reviewer` when it touches a community-scoped table, a migration, auth, permissions, settings, uploads or logging. Fix blocking findings; take `question` findings to the author.
-- Run `just check` before declaring a change done and report its real output. Never claim green if a check was skipped, and never use `--no-verify` or disable a check to get it passing.
+- Run `just check-changed` before declaring a change done and report its real output. It runs the gate of each area the branch touched, never the one it did not touch. Never claim green if a check was skipped, and never use `--no-verify` or disable a check to get it passing.
 - When you add a table, an `api.py` export or an approved decision, update the owning module's `CLAUDE.md` with rules and decisions only, not progress or status.
 - Tick `ROADMAP.md` and update `README.md` (following the synchronization table in `ROADMAP.md`) only after the merge with green CI. Never describe planned behavior as implemented.

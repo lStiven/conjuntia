@@ -56,4 +56,4 @@ All of these, in the same change:
 
 ## When the slice is done
 
-Follow "Finishing a change" in the root `CLAUDE.md`: reviewers, `just check`, and the module `CLAUDE.md` updated with new tables, `api.py` exports and approved decisions.
+Follow "Finishing a change" in the root `CLAUDE.md`: reviewers, `just check-changed` (only the gates of the areas the slice touched), and the module `CLAUDE.md` updated with new tables, `api.py` exports and approved decisions.
