@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check` for the final gate; report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-11-22)
+## Where we are (last documented: 2026-11-23)
 
 | Milestone | Status |
 | --- | --- |
@@ -38,7 +38,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M3 communities: register a community | Done |
 | M4 communities: units, coefficients and configuration | Done |
 | M5 shared: internal events and job queue | Done |
-| M6 notifications: port, email and delivery log | Done (the WhatsApp message text waits for the author) |
+| M6 notifications: port, email and delivery log | Done |
 | **M7 identity: invitations and sessions** | **Next** |
 | M8 residents: people, units, roles and permissions | Pending |
 | M9 account_status: outstanding items | Pending |
@@ -172,7 +172,7 @@ Needs: M3.
 
 Needs: M1. Notifications, invitations, the gate log and the minutes depend on it.
 
-- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) wait for their first use in M7
+- [x] Jobs tied to a community carry its `community_id`, and the worker sets the community context inside each job's transaction (tenant isolation decision, M4). Claiming across communities (approved 2026-11-22): a job worker role with `BYPASSRLS` whose only privileges are a few columns of `shared.job`; the job runs as the application role inside its community. Global jobs (no community) came with their first use in M7 (approved 2026-11-30, see `shared/CLAUDE.md`; it supersedes the 2026-11-23 idea of a maintenance task of the job runner)
 - [x] Internal events: the publisher does not know who reacts; reactions that must be consistent run in the same transaction
 - [x] Job queue in a Postgres table, written in the same transaction as the fact
 - [x] Worker with `FOR UPDATE SKIP LOCKED`; at most 5 attempts with capped exponential backoff (base 1 minute, factor 2, cap 30 minutes, jitter ±20 %), `Retry-After` respected, permanent errors not retried; then failed, with its error saved (approved 2026-11-22, supersedes Fibonacci)
@@ -186,8 +186,7 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 Needs: M5. Sending to a whole community waits for M8.
 
 - [x] One notification port; whoever asks knows neither the channel nor the provider
-- [x] Email adapter and simulated email provider that misbehaves as described in the module's `CLAUDE.md`
-- [ ] The WhatsApp message text — postponed by the author (2026-11-22) until the project document's rule is provided; it does not block M7
+- [x] Email adapter; simulated providers that misbehave as described in the module's `CLAUDE.md` (the WhatsApp message text moved to "Later" by the author, 2026-11-23)
 - [x] Sending only through the queue; after 5 attempts the job stays failed as an anomaly
 - [x] Per-provider per-second limit; a notice of meeting is sent in unit order
 - [x] Delivery log in DynamoDB with a 90-day TTL, queried without scans
@@ -195,13 +194,14 @@ Needs: M5. Sending to a whole community waits for M8.
 - [x] (C) A notice to 3,000 people without exceeding the email per-second limit
 - [x] (C) A job that fails 5 times stays failed and is not retried
 
-### M7 identity: invitations and sessions
+### M7 identity: invitations and sessions (next)
 
 Needs: M5 and M6.
 
-- [ ] H2: invitation by email that expires after 72 hours; activating it sets the password
-- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`)
-- [ ] Old `login_attempt` rows deleted through the queue
+- [ ] H2: invitation by email that expires after 72 hours; activating it sets the password (design approved 2026-11-30, in `identity/CLAUDE.md`) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
+- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`) — _merged in PR #6; checked with the rest of M7_
+- [ ] Old `login_attempt` rows (older than 24 hours) deleted through the queue by a recurring global job (approved 2026-11-30, supersedes the maintenance task of 2026-11-23) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
+- [ ] Refresh-token families ended more than 30 days ago deleted (approved 2026-11-23); not implemented, its mechanism follows the global-jobs decision
 
 ### M8 residents: people, units, roles and permissions
 
@@ -314,6 +314,7 @@ Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rule
 
 ## Later
 
+- WhatsApp message text for notifications (moved from M6 by the author, 2026-11-23): waits for the project document's rule
 - Accounting service adapter for `account_status` (phase 8 of the project document)
 - Telegram and push channels; SMS as an optional channel paid for by the community
 - Fixed-block mode for reservations, if a community needs it

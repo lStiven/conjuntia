@@ -1,161 +1,163 @@
-"""Use cases of a browser session: start it, renew it, end it.
+"""Use cases of sessions: open one at login, refresh it with its cookie, close it at logout.
 
-The access token lasts 15 minutes; the refresh token (a cookie the browser never reads) renews
-it, and is replaced by a new one on every use. `RefreshSession` returns its rejection instead of
-raising: revoking a copied token's family must be committed before answering 401.
+The refresh token itself is an opaque random secret; only its hash is stored, so reading the
+table never gives a usable token. Refreshing returns a rejection instead of raising one,
+because revoking a family must be committed before answering 401 (like a failed login).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from enum import StrEnum
+from typing import Protocol
 from uuid import UUID, uuid4
 
-from mi_conjunto.identity.application.ports import (
-    AccessTokens,
-    AccountRepository,
-    RefreshTokenCodec,
-    RefreshTokens,
-)
+from mi_conjunto.identity.application.ports import AccessTokens, AccountRepository
 from mi_conjunto.identity.domain.access_token import AccessToken
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.identity.domain.refresh_token import SessionId, expiry, is_replay_within_grace
+from mi_conjunto.identity.domain.session import (
+    RefreshRecord,
+    Reject,
+    RevokeFamily,
+    Rotate,
+    first_expiry,
+    on_refresh,
+)
 from mi_conjunto.shared.api import Clock
 
 
+class RefreshTokenStore(Protocol):
+    def add(self, record: RefreshRecord, token_hash: bytes) -> None: ...
+
+    def lock(self, token_hash: bytes) -> RefreshRecord | None:
+        """The token with this hash, read after locking its family's first token (`FOR
+        UPDATE`, held until the transaction ends): every change of one session takes that one
+        lock first, so they run one after the other and never deadlock."""
+        ...
+
+    def mark_rotated(self, token_id: UUID, at: datetime) -> None:
+        """Keeps the first rotation time: the grace period counts from it."""
+        ...
+
+    def revoke_family(self, family_id: UUID, at: datetime) -> None: ...
+
+
+class SecretTokens(Protocol):
+    def new(self) -> str:
+        """A fresh random token, safe to put in a cookie."""
+        ...
+
+    def digest(self, token: str) -> bytes: ...
+
+
 @dataclass(frozen=True, slots=True)
-class IssuedRefreshToken:
-    value: str
-    expires_at: datetime
+class Session:
+    account_id: AccountId
+    access: AccessToken
+    refresh: str = field(repr=False)
+    refresh_expires_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class SessionRejected:
+    """Unknown, expired or revoked token, or an account that can no longer log in."""
 
 
 class StartSession:
     def __init__(
         self,
-        refresh: RefreshTokens,
-        codec: RefreshTokenCodec,
+        store: RefreshTokenStore,
+        secrets: SecretTokens,
+        tokens: AccessTokens,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
-        self._refresh = refresh
-        self._codec = codec
+        self._store = store
+        self._secrets = secrets
+        self._tokens = tokens
         self._clock = clock
         self._new_id = new_id
 
-    def __call__(self, account_id: AccountId) -> IssuedRefreshToken:
+    def __call__(self, account_id: AccountId) -> Session:
         now = self._clock.now()
-        return _issue(
-            self._refresh,
-            self._codec,
-            token_id=self._new_id(),
-            family_id=SessionId(self._new_id()),
-            account_id=account_id,
-            family_started_at=now,
-            now=now,
-        )
-
-
-def _issue(
-    refresh: RefreshTokens,
-    codec: RefreshTokenCodec,
-    *,
-    token_id: UUID,
-    family_id: SessionId,
-    account_id: AccountId,
-    family_started_at: datetime,
-    now: datetime,
-) -> IssuedRefreshToken:
-    token = codec.generate()
-    expires_at = expiry(now, family_started_at)
-    refresh.add(
-        token_id=token_id,
-        family_id=family_id,
-        account_id=account_id,
-        digest=codec.digest(token),
-        family_started_at=family_started_at,
-        issued_at=now,
-        expires_at=expires_at,
-    )
-    return IssuedRefreshToken(token, expires_at)
-
-
-class RefreshRejection(StrEnum):
-    INVALID = "invalid"
-
-
-@dataclass(frozen=True, slots=True)
-class RefreshRejected:
-    reason: RefreshRejection = RefreshRejection.INVALID
-
-
-@dataclass(frozen=True, slots=True)
-class Renewed:
-    access: AccessToken
-    refresh: IssuedRefreshToken
+        expires_at, family_expires_at = first_expiry(now)
+        # The first token's id is the family's: that row is the lock every change of the
+        # session takes first (see `RefreshTokenStore.lock`).
+        family_id = self._new_id()
+        record = RefreshRecord(family_id, family_id, account_id, now, expires_at, family_expires_at)
+        return _hand_out(self._store, self._secrets, self._tokens, record, now)
 
 
 class RefreshSession:
     def __init__(
         self,
+        store: RefreshTokenStore,
+        secrets: SecretTokens,
+        tokens: AccessTokens,
         accounts: AccountRepository,
-        access: AccessTokens,
-        refresh: RefreshTokens,
-        codec: RefreshTokenCodec,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
+        self._store = store
+        self._secrets = secrets
+        self._tokens = tokens
         self._accounts = accounts
-        self._access = access
-        self._refresh = refresh
-        self._codec = codec
         self._clock = clock
         self._new_id = new_id
 
-    def __call__(self, token: str) -> Renewed | RefreshRejected:
+    def __call__(self, refresh_token: str) -> Session | SessionRejected:
         now = self._clock.now()
-        stored = self._refresh.find(self._codec.digest(token))
-        if stored is None or stored.revoked_at is not None:
-            return RefreshRejected()
-        if stored.used_at is not None:
-            # A token that was already replaced: a copy, even if its own 7 days have passed
-            # since (the session lives on through its successors). Two tabs refreshing at the
-            # same moment are told to retry with the new cookie; anything later kills the
-            # session.
-            if not is_replay_within_grace(stored, now):
-                self._refresh.revoke_family(stored.family_id, now)
-            return RefreshRejected()
-        if stored.expires_at <= now:
-            return RefreshRejected()
-        account = self._accounts.get(AccountId(stored.account_id))
+        record = self._store.lock(self._secrets.digest(refresh_token))
+        if record is None:
+            return SessionRejected()
+        match on_refresh(record, now):
+            case Reject():
+                return SessionRejected()
+            case RevokeFamily():
+                self._store.revoke_family(record.family_id, now)
+                return SessionRejected()
+            case Rotate(expires_at=expires_at):
+                pass
+        account = self._accounts.get(record.account_id)
         if account is None or not account.is_active:
-            self._refresh.revoke_family(stored.family_id, now)
-            return RefreshRejected()
-        self._refresh.lock_family(stored.family_id)
-        if not self._refresh.mark_used(stored.id, now):
-            return RefreshRejected()  # a simultaneous request replaced it first
-        issued = _issue(
-            self._refresh,
-            self._codec,
-            token_id=self._new_id(),
-            family_id=stored.family_id,
-            account_id=account.id,
-            family_started_at=stored.family_started_at,
-            now=now,
+            self._store.revoke_family(record.family_id, now)
+            return SessionRejected()
+        self._store.mark_rotated(record.id, now)
+        successor = RefreshRecord(
+            self._new_id(),
+            record.family_id,
+            record.account_id,
+            now,
+            expires_at,
+            record.family_expires_at,
         )
-        return Renewed(self._access.issue(account.id, now), issued)
+        return _hand_out(self._store, self._secrets, self._tokens, successor, now)
 
 
 class EndSession:
-    """Log out: the token's whole family stops working. Unknown tokens are ignored."""
+    """Logout: the whole family stops working, whichever of its tokens is presented."""
 
-    def __init__(self, refresh: RefreshTokens, codec: RefreshTokenCodec, clock: Clock) -> None:
-        self._refresh = refresh
-        self._codec = codec
+    def __init__(self, store: RefreshTokenStore, secrets: SecretTokens, clock: Clock) -> None:
+        self._store = store
+        self._secrets = secrets
         self._clock = clock
 
-    def __call__(self, token: str) -> None:
-        stored = self._refresh.find(self._codec.digest(token))
-        if stored is not None:
-            self._refresh.revoke_family(stored.family_id, self._clock.now())
+    def __call__(self, refresh_token: str) -> None:
+        record = self._store.lock(self._secrets.digest(refresh_token))
+        if record is not None and record.revoked_at is None:
+            self._store.revoke_family(record.family_id, self._clock.now())
+
+
+def _hand_out(
+    store: RefreshTokenStore,
+    secrets: SecretTokens,
+    tokens: AccessTokens,
+    record: RefreshRecord,
+    now: datetime,
+) -> Session:
+    refresh = secrets.new()
+    store.add(record, secrets.digest(refresh))
+    return Session(
+        record.account_id, tokens.issue(record.account_id, now), refresh, record.expires_at
+    )

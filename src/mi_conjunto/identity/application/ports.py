@@ -4,13 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Protocol
-from uuid import UUID
 
 from mi_conjunto.identity.domain.access_token import AccessToken
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
 from mi_conjunto.identity.domain.invitation import Invitation, InvitationId
 from mi_conjunto.identity.domain.login_policy import RecentFailures
-from mi_conjunto.identity.domain.refresh_token import SessionId, StoredRefreshToken
 
 
 class AccountRepository(Protocol):
@@ -83,43 +81,4 @@ class InvitationEmailQueue(Protocol):
     def enqueue(self, invitation_id: InvitationId, now: datetime) -> None:
         """Queue the email in the caller's transaction, so it exists only if the invitation
         does."""
-        ...
-
-
-class RefreshTokens(Protocol):
-    def add(
-        self,
-        *,
-        token_id: UUID,
-        family_id: SessionId,
-        account_id: AccountId,
-        digest: str,
-        family_started_at: datetime,
-        issued_at: datetime,
-        expires_at: datetime,
-    ) -> None: ...
-
-    def find(self, digest: str) -> StoredRefreshToken | None: ...
-
-    def lock_family(self, family_id: SessionId) -> None:
-        """Wait for any other request renewing or revoking this session, and keep others out
-        until the transaction ends: a renewal and a revocation of one session take turns, so a
-        revocation never misses the token a renewal is issuing."""
-        ...
-
-    def mark_used(self, token_id: UUID, at: datetime) -> bool:
-        """Replace the token: `True` for the single caller that finds it unused and not
-        revoked; `False` for anyone else, however simultaneous."""
-        ...
-
-    def revoke_family(self, family_id: SessionId, at: datetime) -> None: ...
-
-
-class RefreshTokenCodec(Protocol):
-    def generate(self) -> str:
-        """A new unguessable token."""
-        ...
-
-    def digest(self, token: str) -> str:
-        """What is stored instead of the token."""
         ...

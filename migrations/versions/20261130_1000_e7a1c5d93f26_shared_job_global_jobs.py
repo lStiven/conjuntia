@@ -1,7 +1,7 @@
 """shared.job: allow global jobs (no community)
 
 Revision ID: e7a1c5d93f26
-Revises: 5347a3767bdf
+Revises: c7cdc21e364a
 Create Date: 2026-11-30 10:00:00.000000
 
 Approved 2026-11-30 (M7): a job with no community (an invitation email, the clean-up of
@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "e7a1c5d93f26"
-down_revision: str | Sequence[str] | None = "5347a3767bdf"
+down_revision: str | Sequence[str] | None = "c7cdc21e364a"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

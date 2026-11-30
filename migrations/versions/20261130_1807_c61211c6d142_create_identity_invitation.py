@@ -1,11 +1,11 @@
-"""create identity.invitation and identity.refresh_token; start the login-attempt clean-up
+"""create identity.invitation; start the login-attempt clean-up
 
-M7. `invitation` holds no token: it is derived from the id with a secret key. `refresh_token`
-holds only the SHA-256 of each token. The clean-up of `identity.login_attempt` is a global job
-that queues its own successor every hour; this migration queues the first one, due in an hour
-(not at once): a copy of the previous code that still serves the cron during the deploy cannot run
-a global job, and would fail it for good, so the chain would never start (a global job has
-no community, so the owner role can write it under the policy of 20261130_1000).
+M7. `invitation` holds no token: it is derived from the id with a secret key. The clean-up
+of `identity.login_attempt` is a global job that queues its own successor every hour; this
+migration queues the first one, due in an hour (not at once): a copy of the previous code
+that still serves the cron during the deploy cannot run a global job, and would fail it for
+good, so the chain would never start (a global job has no community, so the owner role can
+write it under the policy of 20261130_1000).
 
 Revision ID: c61211c6d142
 Revises: e7a1c5d93f26
@@ -59,34 +59,6 @@ def upgrade() -> None:
         schema="identity",
         postgresql_where=sa.text("used_at IS NULL AND superseded_at IS NULL"),
     )
-    op.create_table(
-        "refresh_token",
-        sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("family_id", sa.Uuid(), nullable=False),
-        sa.Column("account_id", sa.Uuid(), nullable=False),
-        sa.Column("digest", sa.String(length=64), nullable=False),
-        sa.Column("family_started_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("issued_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
-        sa.CheckConstraint("expires_at > issued_at", name=op.f("ck_refresh_token_valid_period")),
-        sa.ForeignKeyConstraint(
-            ["account_id"],
-            ["identity.account.id"],
-            name=op.f("fk_refresh_token_account_id_account"),
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_refresh_token")),
-        sa.UniqueConstraint("digest", name=op.f("uq_refresh_token_digest")),
-        schema="identity",
-    )
-    op.create_index(
-        "ix_refresh_token_family_id",
-        "refresh_token",
-        ["family_id"],
-        unique=False,
-        schema="identity",
-    )
     # An invitation is closed with used_at or superseded_at, never deleted. No role name is known
     # here, so revoke from every grantee except the table's owner (scripts/app-role-grants.sql
     # repeats it, so running that again does not restore it).
@@ -125,8 +97,6 @@ def downgrade() -> None:
     op.execute(
         "DELETE FROM shared.job WHERE kind = 'identity.purge_login_attempts' AND status = 'pending'"
     )
-    op.drop_index("ix_refresh_token_family_id", table_name="refresh_token", schema="identity")
-    op.drop_table("refresh_token", schema="identity")
     op.drop_index(
         "uq_invitation_open_email",
         table_name="invitation",

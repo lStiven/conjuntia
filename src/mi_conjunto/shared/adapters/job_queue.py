@@ -21,7 +21,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from pydantic import JsonValue
-from sqlalchemy import Engine, select, text, update
+from sqlalchemy import Engine, func, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.shared.adapters.community_context import INFO_KEY, set_community_context
@@ -86,6 +86,35 @@ def enqueue_job(
     )
     session.flush()
     return job_id
+
+
+def ensure_pending(session: Session, *, kind: str, now: datetime) -> bool:
+    """Queue a global job of `kind`, due now, unless one is already pending; `True` if queued.
+
+    It keeps a recurring global job (one whose handler queues its successor) alive: if the chain
+    broke (a run failed for good, or code without that handler ran meanwhile), the next call of
+    the runner restarts it. Calls take turns on a transaction-level advisory lock per kind, so
+    simultaneous calls never start two chains. A run in progress keeps its job pending until it
+    commits together with its successor, so there is always one pending job while a chain lives.
+    """
+    if session.info.get(INFO_KEY) is not None:
+        raise ValueError("A global job is ensured from a session outside any community.")
+    session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"shared.recurring:{kind}", 0)))
+    )
+    pending = session.execute(
+        select(JobRow.id)
+        .where(
+            JobRow.kind == kind,
+            JobRow.status == JobStatus.PENDING,
+            JobRow.community_id.is_(None),
+        )
+        .limit(1)
+    ).first()
+    if pending is not None:
+        return False
+    enqueue_job(session, community_id=None, kind=kind, payload={}, now=now)
+    return True
 
 
 _CLAIM = text(

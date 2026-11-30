@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Final, Self
-from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -152,29 +151,36 @@ class JobRunnerSettings(BaseSettings):
         return self
 
 
-class InvitationSettings(BaseSettings):
-    """What the invitation link needs (M7). Both are required: a default would send links that
-    point at the wrong place, or sign them with a key everyone knows."""
+class SessionSettings(BaseSettings):
+    """The refresh cookie and the web app's origin (approved 2026-11-23).
+
+    `WEB_BASE_URL` is the only origin allowed to refresh or close a session (CSRF check) and the
+    base of the links sent by email. It has no default (approved 2026-11-23): the app refuses
+    to start without it, so a forgotten value never reaches a user. The cookie path is the one
+    the browser sees, behind the web app's `/api` proxy. The cookie is always `Secure`.
+    """
 
     model_config = COMMON
 
-    # Signs the token in an invitation's link. Rotating it invalidates the open invitations.
+    web_base_url: str = Field(pattern=r"^https?://[^/\s]+$")
+    refresh_cookie_path: str = Field(default="/api/identity", pattern=r"^/\S*$")
+
+
+class InvitationSettings(BaseSettings):
+    """The key that signs an invitation's link (M7). Required: a default would sign every link
+    with a key everyone knows. The link's base is `SessionSettings.web_base_url`."""
+
+    model_config = COMMON
+
+    # Rotating it invalidates the open invitations.
     invitation_secret: SecretStr = SecretStr("")
-    # Where the web app lives, without a path: the activation link is built on it, and it is
-    # the only origin allowed to renew a session with the refresh cookie.
-    web_base_url: str = ""
 
     @model_validator(mode="after")
-    def _is_well_formed(self) -> Self:
+    def _is_long_enough(self) -> Self:
         if len(self.invitation_secret.get_secret_value()) < INVITATION_SECRET_MIN_LENGTH:
             raise ValueError(
                 f"INVITATION_SECRET needs at least {INVITATION_SECRET_MIN_LENGTH} characters. "
                 'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
-            )
-        parts = urlsplit(self.web_base_url)
-        if parts.scheme not in {"http", "https"} or not parts.netloc or parts.path.strip("/"):
-            raise ValueError(
-                "WEB_BASE_URL is the web app's address without a path, e.g. https://app.example.com"
             )
         return self
 

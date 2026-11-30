@@ -33,6 +33,7 @@
           "identity"
         ],
         "summary": "Login",
+        "description": "Answers the access token and sets the refresh cookie (`httpOnly`, never in the body).",
         "operationId": "login_identity_token_post",
         "requestBody": {
           "content": {
@@ -146,17 +147,49 @@
         ]
       }
     },
-    "/identity/token/refresh": {
+    "/identity/refresh": {
       "post": {
         "tags": [
           "identity"
         ],
-        "summary": "Refresh Token",
-        "description": "Renew the access token with the refresh cookie, which is replaced by a new one.",
-        "operationId": "refresh_token_identity_token_refresh_post",
+        "summary": "Refresh",
+        "description": "Rotates the refresh cookie and answers a new access token.",
+        "operationId": "refresh_identity_refresh_post",
         "parameters": [
           {
-            "name": "refresh_token",
+            "name": "origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "x-requested-with",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          },
+          {
+            "name": "mc_refresh",
             "in": "cookie",
             "required": false,
             "schema": {
@@ -168,7 +201,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Refresh Token"
+              "title": "Mc Refresh"
             }
           }
         ],
@@ -184,7 +217,7 @@
             }
           },
           "403": {
-            "description": "Origin not allowed",
+            "description": "Cross-site request refused: missing header or foreign origin",
             "content": {
               "application/json": {
                 "schema": {
@@ -194,7 +227,7 @@
             }
           },
           "401": {
-            "description": "No valid session: log in again",
+            "description": "No valid session: missing, expired or revoked refresh cookie",
             "content": {
               "application/json": {
                 "schema": {
@@ -222,11 +255,43 @@
           "identity"
         ],
         "summary": "Logout",
-        "description": "End the session: its refresh tokens stop working and the cookie is cleared.",
+        "description": "Ends the whole session (every token of its family) and removes the cookie. Without a\nvalid cookie it still answers 204: there is nothing left to close.",
         "operationId": "logout_identity_logout_post",
         "parameters": [
           {
-            "name": "refresh_token",
+            "name": "origin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origin"
+            }
+          },
+          {
+            "name": "x-requested-with",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          },
+          {
+            "name": "mc_refresh",
             "in": "cookie",
             "required": false,
             "schema": {
@@ -238,7 +303,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Refresh Token"
+              "title": "Mc Refresh"
             }
           }
         ],
@@ -247,7 +312,7 @@
             "description": "Successful Response"
           },
           "403": {
-            "description": "Origin not allowed",
+            "description": "Cross-site request refused: missing header or foreign origin",
             "content": {
               "application/json": {
                 "schema": {
@@ -1459,12 +1524,14 @@
         "properties": {
           "token": {
             "type": "string",
+            "maxLength": 128,
             "format": "password",
             "title": "Token",
             "writeOnly": true
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
             "format": "password",
             "title": "Password",
             "writeOnly": true

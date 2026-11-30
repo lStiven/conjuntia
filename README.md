@@ -85,7 +85,7 @@ the five product areas, not the whole product.
 | | **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
 | | **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
 | | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
-| | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email and delivery log · ⏳ WhatsApp text |
+| | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email through the queue, per-second limit and delivery log · ⏳ WhatsApp, Telegram, push; a real email provider (M15) |
 | | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
 | **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
 | **Community life** | **reservations** | Common areas, time slots and administrator approval | ⏳ |
@@ -179,7 +179,7 @@ makes it hold, and a test that fires the requests concurrently.
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
 | An interrupted notice reaches everyone once and nobody twice; a job that fails 5 times stays failed | Job id as the provider's idempotency key; one job per recipient; attempt limit in the queue | ✅ with its concurrency tests |
-| A notice to 3,000 people never exceeds the email per-second limit | A send slot reserved in PostgreSQL with `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` | ✅ with its concurrency test |
+| A notice to 3,000 people never exceeds the email per-second limit | Send slots reserved with one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` per provider, at 90 % of its limit | ✅ with its concurrency test |
 | The lottery runs exactly once | Unique run per lottery, verifiable seed | ⏳ |
 
 ## What works today
@@ -231,6 +231,29 @@ makes it hold, and a test that fires the requests concurrently.
   /communities/{id}/rules`, every change audited (`GET .../rules/changes`).
 - Until community roles arrive (M8), these endpoints accept platform
   administrators only.
+
+</details>
+
+<details>
+<summary><b>✉️ Notifications</b> · <code>notifications</code></summary>
+<br/>
+
+- **One port for every channel**: whoever asks for a notification gives the
+  recipients and the message, never the channel or the provider. Today the
+  channel is email, sent through a simulated provider that misbehaves like a
+  real one (it throttles and sometimes loses mail); the real provider is chosen
+  before production.
+- **Nothing is sent inside the request**: the text is stored once and one job
+  per recipient is queued in the same transaction, in the order given, so a
+  notice of meeting goes out in unit order.
+- **Nobody gets it twice**: the job id is the provider's idempotency key, so an
+  attempt that died after sending never sends again. After 5 attempts a job
+  stays failed with its error, for review.
+- **The provider's per-second limit holds across workers**, with slots reserved
+  in PostgreSQL at 90 % of the limit.
+- **Delivery log in DynamoDB**: who received what, through which channel and
+  with what result, with no address or text, queried by key (never a scan) and
+  deleted after 90 days.
 
 </details>
 

@@ -14,6 +14,7 @@ from mi_conjunto.notifications.application.send_invitation import (
     InvitationEmail,
     SendInvitation,
     invitation_message,
+    local_deadline,
 )
 from mi_conjunto.notifications.domain.notification import (
     DeliveryResult,
@@ -94,7 +95,27 @@ def test_the_message_is_in_spanish_and_carries_the_link_and_the_deadline() -> No
     assert message.subject == SUBJECT
     assert "Hola Bea Ruiz" in message.body
     assert EMAIL.activation_url in message.body
-    assert "2026-03-04 15:00 UTC" in message.body
+    # 15:00 UTC is 10:00 in Colombia (UTC-5).
+    assert "vence el 4 de marzo de 2026 a las 10:00 (hora de Colombia)" in message.body
+
+
+@pytest.mark.parametrize(
+    ("instant", "written"),
+    [
+        # 01:00 UTC is still the evening before in Colombia.
+        (datetime(2026, 3, 5, 1, tzinfo=UTC), "4 de marzo de 2026 a las 20:00 (hora de Colombia)"),
+        (
+            datetime(2026, 12, 31, 23, 59, tzinfo=UTC),
+            "31 de diciembre de 2026 a las 18:59 (hora de Colombia)",
+        ),
+        (
+            datetime(2027, 1, 1, 4, 59, tzinfo=UTC),
+            "31 de diciembre de 2026 a las 23:59 (hora de Colombia)",
+        ),
+    ],
+)
+def test_a_deadline_is_written_in_colombian_time(instant: datetime, written: str) -> None:
+    assert local_deadline(instant) == written
 
 
 def test_it_sends_with_the_job_id_as_the_idempotency_key_and_logs_it() -> None:

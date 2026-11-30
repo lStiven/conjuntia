@@ -26,6 +26,7 @@ from mi_conjunto.database import (
     make_session_factory,
 )
 from mi_conjunto.gatehouse.routes import router as gatehouse
+from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.api import (
     INVITATION_EMAIL,
@@ -49,6 +50,7 @@ from mi_conjunto.settings import (
     InvitationSettings,
     JobRunnerSettings,
     NotificationSettings,
+    SessionSettings,
 )
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
@@ -145,10 +147,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = sessions
     app.state.clock = clock
     app.state.events = events
+    session_settings = SessionSettings()
+    cookie = RefreshCookie(
+        path=session_settings.refresh_cookie_path,
+        allowed_origin=session_settings.web_base_url,
+    )
     identity_services = IdentityServices.build(
         jwt_secret=auth.jwt_secret.get_secret_value(),
+        cookie=cookie,
         invitation_secret=invitation_key,
-        web_base_url=invitations.web_base_url,
+        web_base_url=session_settings.web_base_url,
     )
     app.state.identity = identity_services
     app.state.jobs = JobRunner.build(
@@ -157,6 +165,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         sessions=sessions,
         handlers=job_handlers(sessions, clock, notification_settings, identity_services),
         clock=clock,
+        # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
+        recurring=(PURGE_LOGIN_ATTEMPTS,),
     )
     try:
         yield

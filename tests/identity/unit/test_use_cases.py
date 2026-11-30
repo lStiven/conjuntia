@@ -15,12 +15,13 @@ from mi_conjunto.identity.application.authenticate import (
     IsPlatformAdministrator,
     NotAuthenticated,
 )
-from mi_conjunto.identity.application.login import LoggedIn, Login, LoginRejected, LoginRejection
+from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
 from mi_conjunto.identity.application.open_account import (
     EmailAlreadyRegistered,
     OpenAccount,
     OpenAccountCommand,
 )
+from mi_conjunto.identity.application.sessions import Session
 from mi_conjunto.identity.domain.access_token import AccessToken, InvalidToken
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
 from mi_conjunto.identity.domain.login_policy import (
@@ -149,7 +150,11 @@ def ana(accounts: FakeAccounts, hasher: FakeHasher, clock: ManualClock) -> Accou
 def login(
     accounts: FakeAccounts, hasher: FakeHasher, attempts: FakeAttempts, clock: ManualClock
 ) -> Login:
-    return Login(accounts, hasher, FakeTokens(), attempts, clock)
+    def start_session(account_id: AccountId) -> Session:
+        access = FakeTokens().issue(account_id, clock.now())
+        return Session(account_id, access, f"refresh-for:{account_id}", clock.now())
+
+    return Login(accounts, hasher, start_session, attempts, clock)
 
 
 def test_open_account_hashes_the_password(ana: Account) -> None:
@@ -178,9 +183,9 @@ def test_a_weak_password_opens_nothing(
 
 def test_login_with_the_right_password_gives_a_token(ana: Account, login: Login) -> None:
     outcome = login("ANA@example.com", PASSWORD, IP)
-    assert outcome == LoggedIn(
-        ana.id, AccessToken(f"token-for:{ana.id}", NOW + timedelta(minutes=15))
-    )
+    assert isinstance(outcome, Session)
+    assert outcome.account_id == ana.id
+    assert outcome.access == AccessToken(f"token-for:{ana.id}", NOW + timedelta(minutes=15))
 
 
 @pytest.mark.usefixtures("ana")
@@ -229,7 +234,7 @@ def test_the_block_lifts_when_the_window_passes(login: Login, clock: ManualClock
     for _ in range(MAX_FAILURES_PER_EMAIL):
         login("ana@example.com", "wrong password!", IP)
     clock.advance(WINDOW + timedelta(seconds=1))
-    assert isinstance(login("ana@example.com", PASSWORD, IP), LoggedIn)
+    assert isinstance(login("ana@example.com", PASSWORD, IP), Session)
 
 
 def test_an_old_hash_is_upgraded_on_login(

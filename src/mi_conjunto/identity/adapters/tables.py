@@ -13,9 +13,9 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    LargeBinary,
     MetaData,
     String,
-    Uuid,
     text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -83,6 +83,37 @@ class LoginAttemptRow(Base):
     attempted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class RefreshTokenRow(Base):
+    """One refresh token of a session (approved 2026-11-23). Only its SHA-256 hash is stored.
+
+    Global like the account: no `community_id`. A token ends rotated, revoked or expired; a
+    family is deleted 30 days after its 30-day limit (identity/CLAUDE.md). Tokens of one login
+    share `family_id`, which is also the id of the first one: that row is the session's lock."""
+
+    __tablename__ = "refresh_token"
+    __table_args__ = (
+        Index("ix_refresh_token_family_id", "family_id"),
+        CheckConstraint("octet_length(token_hash) = 32", name="token_hash_is_sha256"),
+        CheckConstraint(
+            "issued_at < expires_at AND expires_at <= family_expires_at", name="valid_period"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    # Every token points at its family's first token (whose id is the family's): the database,
+    # not only the code, guarantees the row every change of the session locks.
+    family_id: Mapped[UUID] = mapped_column(
+        ForeignKey("identity.refresh_token.id", name="fk_refresh_token_family_id_refresh_token")
+    )
+    account_id: Mapped[UUID] = mapped_column(ForeignKey(AccountRow.id))
+    token_hash: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    family_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class InvitationRow(Base):
     """An invitation to open an account. The token that opens it is derived, never stored."""
 
@@ -110,24 +141,3 @@ class InvitationRow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-
-class RefreshTokenRow(Base):
-    """A refresh token of a browser session. Only its SHA-256 is stored; replaced and revoked
-    tokens stay as history, which is also how a copied token is recognised."""
-
-    __tablename__ = "refresh_token"
-    __table_args__ = (
-        CheckConstraint("expires_at > issued_at", name="valid_period"),
-        Index("ix_refresh_token_family_id", "family_id"),
-    )
-
-    id: Mapped[UUID] = mapped_column(primary_key=True)
-    family_id: Mapped[UUID] = mapped_column(Uuid)
-    account_id: Mapped[UUID] = mapped_column(ForeignKey(AccountRow.id))
-    digest: Mapped[str] = mapped_column(String(64), unique=True)
-    family_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

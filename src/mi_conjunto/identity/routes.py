@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
@@ -16,7 +15,12 @@ from mi_conjunto.identity.adapters.postgres import (
     PostgresInvitations,
     PostgresLoginAttempts,
     PostgresPlatformAdministrators,
-    PostgresRefreshTokens,
+)
+from mi_conjunto.identity.adapters.refresh_tokens import PostgresRefreshTokens, RandomSecretTokens
+from mi_conjunto.identity.adapters.session_cookie import (
+    COOKIE_NAME,
+    CSRF_RESPONSES,
+    SameSiteOnly,
 )
 from mi_conjunto.identity.adapters.web import (
     AUTHENTICATED_RESPONSES,
@@ -28,27 +32,20 @@ from mi_conjunto.identity.adapters.web import (
 from mi_conjunto.identity.application.activate import ActivateCommand, ActivateInvitation
 from mi_conjunto.identity.application.authenticate import IsPlatformAdministrator
 from mi_conjunto.identity.application.invite import Invite, InviteCommand
-from mi_conjunto.identity.application.login import LoggedIn, Login, LoginRejected, LoginRejection
+from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
 from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.application.sessions import (
     EndSession,
-    IssuedRefreshToken,
-    RefreshRejected,
     RefreshSession,
-    Renewed,
+    Session,
     StartSession,
 )
-from mi_conjunto.identity.domain.access_token import AccessToken
 from mi_conjunto.identity.domain.account import FULL_NAME_MAX_LENGTH, InvalidAccount
 from mi_conjunto.identity.domain.invitation import InvalidInvitation
-from mi_conjunto.identity.domain.password import WeakPassword
-from mi_conjunto.identity.domain.refresh_token import TOKEN_LIFETIME
-from mi_conjunto.shared.api import (
-    AppClock,
-    DbSession,
-    ErrorResponse,
-    UnprocessableResponse,
-)
+from mi_conjunto.identity.domain.password import PASSWORD_MAX_LENGTH, WeakPassword
+from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
+
+INVITATION_TOKEN_MAX_LENGTH = 128
 
 router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -64,11 +61,6 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
-REFRESH_COOKIE = "refresh_token"
-# The cookie is only sent to identity's own endpoints, never to the rest of the API.
-REFRESH_COOKIE_PATH = "/identity"
-
-
 class InviteRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=FULL_NAME_MAX_LENGTH)
@@ -81,8 +73,9 @@ class InvitationResponse(BaseModel):
 
 
 class ActivateRequest(BaseModel):
-    token: SecretStr
-    password: SecretStr
+    # Bounded before anything is read: a token is 76 characters, a password at most 128.
+    token: SecretStr = Field(max_length=INVITATION_TOKEN_MAX_LENGTH)
+    password: SecretStr = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
 class ActivatedAccountResponse(BaseModel):
@@ -126,28 +119,25 @@ def login(
     services: Services,
     clock: AppClock,
 ) -> TokenResponse:
+    """Answers the access token and sets the refresh cookie (`httpOnly`, never in the body)."""
     ip = request.client.host if request.client else "unknown"
+    start = StartSession(
+        PostgresRefreshTokens(session), RandomSecretTokens(), services.tokens, clock
+    )
     use_case = Login(
         PostgresAccountRepository(session),
         services.hasher,
-        services.tokens,
+        start,
         PostgresLoginAttempts(session),
         clock,
     )
     outcome = use_case(body.email, body.password.get_secret_value(), ip)
-    refresh: IssuedRefreshToken | None = None
-    if isinstance(outcome, LoggedIn):
-        refresh = StartSession(PostgresRefreshTokens(session), services.refresh_codec, clock)(
-            outcome.account_id
-        )
     # Committed before answering, so a failed attempt counts even when the answer is 401.
     session.commit()
 
     match outcome:
-        case LoggedIn(token=AccessToken(value=token, expires_at=expires_at)):
-            assert refresh is not None  # set above for every successful login
-            _set_refresh_cookie(response, refresh)
-            return TokenResponse(access_token=token, expires_in=_seconds(expires_at, clock.now()))
+        case Session() as opened:
+            return _answer(opened, response, services, clock)
         case LoginRejected(reason=LoginRejection.TOO_MANY_ATTEMPTS, retry_after=retry_after):
             wait = int(retry_after.total_seconds()) if retry_after else 0
             raise HTTPException(
@@ -174,101 +164,80 @@ def me(account: CurrentAccount, session: DbSession, clock: AppClock) -> AccountR
     )
 
 
-def _seconds(until: datetime, now: datetime) -> int:
-    return int((until - now).total_seconds())
-
-
-def _set_refresh_cookie(response: Response, token: IssuedRefreshToken) -> None:
-    """`HttpOnly` so scripts never read it, `Secure`, and `SameSite=Strict` so another site's
-    request never carries it (approved 2026-11-22)."""
-    response.set_cookie(
-        REFRESH_COOKIE,
-        token.value,
-        max_age=int(TOKEN_LIFETIME.total_seconds()),
-        path=REFRESH_COOKIE_PATH,
-        secure=True,
-        httponly=True,
-        samesite="strict",
-    )
-
-
-def _require_web_origin(request: Request, services: Services) -> None:
-    """CSRF protection of the cookie endpoints: on top of `SameSite=Strict`, the request must
-    say it comes from the web app's own origin. Browsers always send `Origin` on a POST."""
-    allowed = urlsplit(services.web_base_url)
-    # As a browser writes it: lower-case scheme and host, the port only when it is not default.
-    port = allowed.port if allowed.port not in (None, 80, 443) else None
-    origin = f"{allowed.scheme.lower()}://{(allowed.hostname or '').lower()}"
-    if port is not None:
-        origin += f":{port}"
-    if request.headers.get("origin") != origin:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Origin not allowed")
-
-
-_ORIGIN_RESPONSE: dict[int | str, dict[str, object]] = {
-    status.HTTP_403_FORBIDDEN: {"model": ErrorResponse, "description": "Origin not allowed"},
-}
+_NO_SESSION = "No valid session"
 
 
 @router.post(
-    "/token/refresh",
+    "/refresh",
+    dependencies=[SameSiteOnly],
     responses={
-        **_ORIGIN_RESPONSE,
+        **CSRF_RESPONSES,
         status.HTTP_401_UNAUTHORIZED: {
             "model": ErrorResponse,
-            "description": "No valid session: log in again",
+            "description": "No valid session: missing, expired or revoked refresh cookie",
         },
     },
 )
-def refresh_token(
-    request: Request,
+def refresh(
     response: Response,
     session: DbSession,
     services: Services,
     clock: AppClock,
-    token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+    refresh_token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
 ) -> TokenResponse:
-    """Renew the access token with the refresh cookie, which is replaced by a new one."""
-    _require_web_origin(request, services)
-    outcome: Renewed | RefreshRejected = RefreshRejected()
-    if token:
-        outcome = RefreshSession(
-            PostgresAccountRepository(session),
-            services.tokens,
-            PostgresRefreshTokens(session),
-            services.refresh_codec,
-            clock,
-        )(token)
-    # Committed before answering: a copied token's revoked family must stay revoked.
+    """Rotates the refresh cookie and answers a new access token."""
+    if not refresh_token:
+        raise _session_ended(services)
+    use_case = RefreshSession(
+        PostgresRefreshTokens(session),
+        RandomSecretTokens(),
+        services.tokens,
+        PostgresAccountRepository(session),
+        clock,
+    )
+    outcome = use_case(refresh_token)
+    # Committed before answering: a revoked family stays revoked even when the answer is 401.
     session.commit()
-    match outcome:
-        case Renewed(access=AccessToken(value=value, expires_at=expires_at), refresh=issued):
-            _set_refresh_cookie(response, issued)
-            return TokenResponse(access_token=value, expires_in=_seconds(expires_at, clock.now()))
-        case RefreshRejected():
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+    if not isinstance(outcome, Session):
+        raise _session_ended(services)
+    return _answer(outcome, response, services, clock)
 
 
 @router.post(
     "/logout",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses=_ORIGIN_RESPONSE,
+    dependencies=[SameSiteOnly],
+    responses=CSRF_RESPONSES,
 )
 def logout(
-    request: Request,
     response: Response,
     session: DbSession,
     services: Services,
     clock: AppClock,
-    token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None,
+    refresh_token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None,
 ) -> None:
-    """End the session: its refresh tokens stop working and the cookie is cleared."""
-    _require_web_origin(request, services)
-    if token:
-        EndSession(PostgresRefreshTokens(session), services.refresh_codec, clock)(token)
+    """Ends the whole session (every token of its family) and removes the cookie. Without a
+    valid cookie it still answers 204: there is nothing left to close."""
+    if refresh_token:
+        EndSession(PostgresRefreshTokens(session), RandomSecretTokens(), clock)(refresh_token)
         session.commit()
-    response.delete_cookie(
-        REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=True, httponly=True, samesite="strict"
+    response.headers["set-cookie"] = services.cookie.clearing_header()
+
+
+def _answer(
+    opened: Session, response: Response, services: Services, clock: AppClock
+) -> TokenResponse:
+    now = clock.now()
+    services.cookie.set(response, opened.refresh, opened.refresh_expires_at, now)
+    seconds = int((opened.access.expires_at - now).total_seconds())
+    return TokenResponse(access_token=opened.access.value, expires_in=seconds)
+
+
+def _session_ended(services: Services) -> HTTPException:
+    return HTTPException(
+        status.HTTP_401_UNAUTHORIZED,
+        detail=_NO_SESSION,
+        headers={"Set-Cookie": services.cookie.clearing_header()},
     )
 
 

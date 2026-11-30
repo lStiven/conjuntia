@@ -11,6 +11,7 @@ from mi_conjunto.settings import (
     DatabaseSettings,
     InvitationSettings,
     JobRunnerSettings,
+    SessionSettings,
 )
 
 VARIABLES = (
@@ -26,6 +27,8 @@ VARIABLES = (
     "WORKER_POSTGRES_USER",
     "WORKER_POSTGRES_PASSWORD",
     "JOB_RUNNER_SECRET",
+    "WEB_BASE_URL",
+    "REFRESH_COOKIE_PATH",
 )
 PASSWORD = "p@ss:word"
 
@@ -226,38 +229,39 @@ def test_job_runner_settings_hide_the_secret(monkeypatch: pytest.MonkeyPatch) ->
     assert secret not in repr(settings)
 
 
-def test_invitation_settings_need_a_long_secret_and_an_origin(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("INVITATION_SECRET", raising=False)
-    monkeypatch.setenv("WEB_BASE_URL", "https://app.example.com")
-    with pytest.raises(ValidationError, match="INVITATION_SECRET needs at least 32 characters"):
-        InvitationSettings(_env_file=None)
-
-    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
-    monkeypatch.delenv("WEB_BASE_URL")
-    with pytest.raises(ValidationError, match="WEB_BASE_URL is the web app's address"):
-        InvitationSettings(_env_file=None)
+def test_session_settings_refuse_to_load_without_the_web_origin() -> None:
+    with pytest.raises(ValidationError, match="web_base_url"):
+        SessionSettings(_env_file=None)
 
 
 @pytest.mark.parametrize(
-    "url", ["app.example.com", "ftp://app.example.com", "https://", "https://a.com/some/path"]
+    "origin", ["localhost:5173", "https://app.example/", "https://app.example/path", "ftp://x.y"]
 )
-def test_the_web_address_is_an_http_origin_without_a_path(
-    monkeypatch: pytest.MonkeyPatch, url: str
+def test_the_web_origin_is_a_scheme_and_a_host_only(
+    monkeypatch: pytest.MonkeyPatch, origin: str
 ) -> None:
-    monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
-    monkeypatch.setenv("WEB_BASE_URL", url)
-    with pytest.raises(ValidationError, match="WEB_BASE_URL"):
+    monkeypatch.setenv("WEB_BASE_URL", origin)
+    with pytest.raises(ValidationError):
+        SessionSettings(_env_file=None)
+
+
+def test_session_settings_read_the_origin_and_default_the_cookie_path(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WEB_BASE_URL", "https://app.example")
+    settings = SessionSettings(_env_file=None)
+    assert settings.web_base_url == "https://app.example"
+    assert settings.refresh_cookie_path == "/api/identity"
+
+
+def test_invitation_settings_need_a_long_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("INVITATION_SECRET", raising=False)
+    with pytest.raises(ValidationError, match="INVITATION_SECRET needs at least 32 characters"):
         InvitationSettings(_env_file=None)
 
 
-@pytest.mark.parametrize("url", ["https://app.example.com", "http://localhost:5173/"])
-def test_a_well_formed_invitation_configuration_loads_and_hides_its_secret(
-    monkeypatch: pytest.MonkeyPatch, url: str
-) -> None:
+def test_a_long_invitation_secret_loads_and_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("INVITATION_SECRET", "s" * 40)
-    monkeypatch.setenv("WEB_BASE_URL", url)
     settings = InvitationSettings(_env_file=None)
-    assert settings.web_base_url == url
+    assert settings.invitation_secret.get_secret_value() == "s" * 40
     assert "s" * 40 not in repr(settings)

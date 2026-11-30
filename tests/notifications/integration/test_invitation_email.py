@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
-from tests.conftest import INVITATION_TOKENS, WEB_BASE_URL
+from tests.conftest import INVITATION_TOKENS, WEB_ORIGIN
 
 from mi_conjunto.identity.api import INVITATION_EMAIL, AccountId, InvitationDirectory
 from mi_conjunto.identity.domain.invitation import InvitationId
@@ -53,7 +53,7 @@ def make_handler(
     clock: ManualClock,
 ) -> SendInvitationHandler:
     return SendInvitationHandler(
-        directory=InvitationDirectory(INVITATION_TOKENS, WEB_BASE_URL),
+        directory=InvitationDirectory(INVITATION_TOKENS, WEB_ORIGIN),
         provider=provider,
         rate=SendRate(1000),
         slots=slots,
@@ -107,7 +107,7 @@ def test_the_invited_person_receives_the_link_once_and_it_is_logged(
     assert email.to == "bea@example.com"
     assert email.subject == SUBJECT
     token = INVITATION_TOKENS.issue(uuid_of(invitation_id))
-    assert f"{WEB_BASE_URL}/activate#token={token}" in email.body
+    assert f"{WEB_ORIGIN}/activate#token={token}" in email.body
     assert "Bea Ruiz" in email.body
     [delivery] = delivery_log.of_invitation(uuid_of(invitation_id))
     assert delivery.result is DeliveryResult.SENT
