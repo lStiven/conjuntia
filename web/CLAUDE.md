@@ -11,7 +11,7 @@ The Mi Conjunto web application: residents, community administration and the gat
 
 ## Commands
 
-- `just web-check`: the frontend gate (format check, lint, types, tests with per-feature coverage, audit). `just check` runs it together with the backend's.
+- `just web-check`: the frontend gate (format check, lint, types, tests with per-feature coverage, audit). A change only under `web/` needs only this gate; `just check-changed` picks it, and adds the backend's when `openapi.json` or backend files changed.
 - `just web-dev`: Vite dev server on port 5173; `/api` is proxied to the FastAPI server on 8000, so development needs no CORS.
 - `just openapi`: refresh `openapi.json` after an endpoint changes; a backend test fails if it is stale. The client is regenerated from it by `pnpm gen:api` and never edited by hand.
 
@@ -53,6 +53,18 @@ The Mi Conjunto web application: residents, community administration and the gat
 - The community comes from the URL (`/c/$communityId/...`), like the API path. Every query key includes the community id, so data of one community is never shown under another. A 404 from the API is shown as "not found", with no hint that the resource exists elsewhere.
 - No `dangerouslySetInnerHTML`, no inline scripts or `eval`, so a strict Content Security Policy can be enforced.
 - Permissions are re-checked by the backend on every request; hiding a button is a convenience, not a control.
+
+## Design system (approved 2026-11-30)
+
+- The approved dashboard mockup is the visual base. Screens are built only as their backend endpoints exist; the mockup is a sketch, not a contract.
+- Tokens (color, shadow, radius, motion) live in `src/styles/`. Four palettes (Señal, Petróleo, Grafito, Violeta) change only neutrals and the accent; state colors (ok, warn, bad) never change. Each palette has day and night values; the user picks day, night or system.
+- The user's appearance (theme and palette) is stored on the device (`localStorage`, every access wrapped in `try`/`catch`, falling back to system theme and Señal). It is a preference, never a token or account data. `public/appearance-boot.js`, a classic script in `<head>`, applies it before the first paint so it never flashes; it repeats the keys and values of `src/components/appearance/appearance.ts`, and a test fails if they disagree.
+- Exclusive choices (theme, palette, and any "one of N") are native radios in a `fieldset` with a `legend`, styled through their label; never toggle buttons.
+- Typeface: Archivo variable (width and weight axes) from `@fontsource-variable/archivo`, served by the app itself (no Google Fonts, so the CSP stays strict). The build carries its three subsets, but each has a `unicode-range`, so a Spanish page downloads only the Latin one (about 90 KB).
+- Coefficients shown to a resident are rounded to two decimals, half up (`"4.345000"` shows `4,35 %`, `"4.344999"` shows `4,34 %`); administrators see the full six. The backend sends a percentage string with six decimals. This is presentation only: the backend's rules and values do not change, and the rounding is done on the decimal string, never through a JavaScript `number`.
+- Sections whose milestone has not landed appear dimmed as "Próximo" in development only (`import.meta.env.DEV`); production never shows them.
+- States are never told by color alone: each pill has its own shape (circle ok, triangle warn, octagon bad, square info).
+- A card's hover lift is slow and fluid (0.7 s) and animates only `transform` and `opacity` (its stronger shadow fades in on a pseudo-element). Small controls (buttons, toggles) react fast (0.2 s) and may fade color or shadow. `prefers-reduced-motion` turns all motion off.
 
 ## Accessibility
 

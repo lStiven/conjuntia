@@ -47,7 +47,10 @@
     "react/no-array-index-key": "error",
     "react/no-unstable-nested-components": "error",
     "import/no-cycle": "error",
-    "import/no-unassigned-import": ["error", { "allow": ["@testing-library/jest-dom/vitest"] }],
+    "import/no-unassigned-import": [
+      "error",
+      { "allow": ["@testing-library/jest-dom/vitest", "**/*.css"] }
+    ],
     "promise/catch-or-return": "error",
     "vitest/no-focused-tests": "error",
     "no-eval": "error",

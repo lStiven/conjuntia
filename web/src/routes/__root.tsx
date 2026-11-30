@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
+import { AppearanceControls } from "../components/appearance/AppearanceControls";
 
 export interface RouterContext {
   queryClient: QueryClient;
@@ -13,8 +14,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 function RootLayout() {
   return (
     <>
-      <header>
+      <header className="app-top">
         <p>Mi Conjunto</p>
+        <AppearanceControls />
       </header>
       <main>
         <Outlet />

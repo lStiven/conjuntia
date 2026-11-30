@@ -4,6 +4,20 @@ import { afterAll, afterEach, beforeAll } from "vitest";
 import { setAccessToken } from "../src/auth/session";
 import { server } from "./server";
 
+// jsdom has no popover API: it hides every [popover] and never opens one. This shim toggles
+// the target of a [popovertarget] button on click, as a browser does, so tests can open menus.
+const POPOVER_OPEN = "data-test-popover-open";
+const popoverStyle = document.createElement("style");
+popoverStyle.textContent = `[popover][${POPOVER_OPEN}] { display: block; }`;
+document.head.append(popoverStyle);
+document.addEventListener("click", (event) => {
+  const invoker = event.target instanceof Element ? event.target.closest("[popovertarget]") : null;
+  const targetId = invoker?.getAttribute("popovertarget");
+  if (targetId !== undefined && targetId !== null) {
+    document.getElementById(targetId)?.toggleAttribute(POPOVER_OPEN);
+  }
+});
+
 beforeAll(() => {
   // A request without a handler fails the test instead of reaching the network.
   server.listen({ onUnhandledFrame: "error" });
