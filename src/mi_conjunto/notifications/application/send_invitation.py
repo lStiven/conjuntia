@@ -11,8 +11,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Final, Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from mi_conjunto.notifications.application.send_email import EmailProvider, SendSlots
 from mi_conjunto.notifications.domain.notification import (
@@ -46,8 +47,36 @@ class InvitationDeliveryLog(Protocol):
     def record_invitation(self, delivery: InvitationDelivery) -> None: ...
 
 
+# The residents are in Colombia (no daylight saving). Until a community has its own time zone,
+# every deadline a person reads is written in this one (approved 2026-11-30).
+LOCAL_ZONE: Final = ZoneInfo("America/Bogota")
+_MONTHS: Final = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
+def local_deadline(instant: datetime) -> str:
+    """`4 de marzo de 2026 a las 10:00 (hora de Colombia)`, independent of the server's locale."""
+    local = instant.astimezone(LOCAL_ZONE)
+    return (
+        f"{local.day} de {_MONTHS[local.month - 1]} de {local.year} "
+        f"a las {local:%H:%M} (hora de Colombia)"
+    )
+
+
 def invitation_message(email: InvitationEmail) -> Message:
-    expires = email.expires_at.strftime("%Y-%m-%d %H:%M UTC")
+    expires = local_deadline(email.expires_at)
     return Message(
         SUBJECT,
         f"Hola {email.full_name},\n\n"

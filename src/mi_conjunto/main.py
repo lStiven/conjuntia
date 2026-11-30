@@ -165,6 +165,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         sessions=sessions,
         handlers=job_handlers(sessions, clock, notification_settings, identity_services),
         clock=clock,
+        # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
+        recurring=(PURGE_LOGIN_ATTEMPTS,),
     )
     try:
         yield
