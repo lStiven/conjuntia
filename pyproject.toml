@@ -26,6 +26,7 @@ dev = [
     "pytest-cov",
     "ruff",
     "types-boto3[dynamodb]>=1.44.9",
+    "uvicorn>=0.55.0",
 ]
 
 [build-system]

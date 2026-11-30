@@ -63,6 +63,12 @@ downgrade revision="-1":
 openapi:
     uv run python scripts/export_openapi.py
 
+# API dev server on :8000 (interactive docs at /docs), restarting on every source change.
+# Needs the database in .env migrated (just migrate). Queued jobs run only when the internal
+# jobs endpoint is called, as the external cron does in production.
+api-dev:
+    uv run uvicorn mi_conjunto.main:app --reload --reload-dir src --host 127.0.0.1 --port 8000
+
 # Frontend dev server on :5173, with /api proxied to FastAPI on :8000
 web-dev:
     pnpm --dir web dev

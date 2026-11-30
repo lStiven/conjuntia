@@ -8,6 +8,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - `just check-changed`: the gate for what the branch changed against master. Only `web/` runs `web-check`, only backend runs `api-check`, `openapi.json` or both areas run both, documentation alone runs nothing. The pre-push hook runs this recipe.
 - `just test` or `just test <module>`; a single test: `uv run pytest -W error::DeprecationWarning tests/<module>/unit/test_x.py::test_name`.
 - `just types`, `just lint`, `just format`, `just coverage [module]`, `just audit`.
+- `just api-dev` serves the API on :8000 with `uvicorn` (dev dependency, reloads on changes); `just web-dev` serves the web app on :5173 and proxies `/api` to it.
 - `just migration "<message>"` autogenerates a migration; `just migrate` applies it. Downgrades are run by the author.
 - Integration tests need the dev container's Postgres. They recreate `<POSTGRES_DB>_test` on every run.
 - Dependencies change only through `uv` (`uv add`, `uv sync`); `uv.lock` is never edited by hand.

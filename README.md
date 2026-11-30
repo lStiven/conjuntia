@@ -345,15 +345,18 @@ just migrate
 just delivery-log-table
 just create-admin you@example.com "Your Name"
 
-# 4. Run the tests and every check:
+# 4. Run the API and the web app, each in its own terminal:
+just api-dev   # http://localhost:8000, interactive docs at /docs
+just web-dev   # http://localhost:5173, /api is proxied to the API
+
+# 5. Run the tests and every check:
 just test
 just check
 ```
 
-> [!IMPORTANT]
-> There is no recipe to serve the API yet: the project does not include an
-> ASGI server such as `uvicorn`. Until it does, the endpoints are exercised
-> through the tests, which use FastAPI's `TestClient` against a real Postgres.
+`just api-dev` serves the API with `uvicorn` and restarts it on every change under
+`src/`. Queued jobs (emails, clean-ups) run only when the internal jobs endpoint is
+called, as the external cron does in production.
 
 The tests recreate a `<POSTGRES_DB>_test` database and migrate it on every run,
 so they never touch your development data. The API and the integration tests connect as
