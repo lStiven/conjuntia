@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { defineConfig, mergeConfig } from "vitest/config";
 import viteConfig from "./vite.config.ts";
 
@@ -6,9 +6,14 @@ const MINIMUM = { statements: 90, branches: 90, functions: 90, lines: 90 } as co
 
 // Coverage is measured per feature (and per shared folder), never as a global average,
 // so a well-tested feature cannot hide another one that has no tests.
-const features = readdirSync(new URL("src/features", import.meta.url), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => `src/features/${entry.name}/**`);
+// Git does not keep empty folders, so a checkout has no `src/features` until the first feature
+// lands: no features means no per-feature thresholds yet, not a failure.
+const featuresDirectory = new URL("src/features", import.meta.url);
+const features = existsSync(featuresDirectory)
+  ? readdirSync(featuresDirectory, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => `src/features/${entry.name}/**`)
+  : [];
 const units = [
   ...features,
   "src/api/*.{ts,tsx}",
