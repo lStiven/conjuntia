@@ -90,3 +90,14 @@ def test_the_app_refuses_to_start_when_the_invitation_secret_is_another_ones(
     monkeypatch.setenv("WEB_BASE_URL", "https://app.example.com")
     with pytest.raises(ValueError, match="INVITATION_SECRET must differ"), TestClient(create_app()):
         pass
+
+
+def test_the_app_refuses_to_start_when_the_invitation_secret_is_the_jwt_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("JWT_SECRET", INVITATION_SECRET)
+    monkeypatch.setenv("JOB_RUNNER_SECRET", JOB_SECRET)
+    monkeypatch.setenv("INVITATION_SECRET", INVITATION_SECRET)
+    monkeypatch.setenv("WEB_BASE_URL", "https://app.example.com")
+    with pytest.raises(ValueError, match="INVITATION_SECRET must differ"), TestClient(create_app()):
+        pass

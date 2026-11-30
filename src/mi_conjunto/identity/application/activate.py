@@ -46,6 +46,10 @@ class ActivateInvitation:
         invitation = self._invitations.consume(command.invitation_id, now)
         if invitation is None:
             raise InvalidInvitation("This invitation is not valid")
+        if self._accounts.get_by_email(invitation.email) is not None:
+            # Before the costly hash: this answer is repeatable (nothing is consumed), so it
+            # must not be an unauthenticated way to spend argon2's time and memory.
+            raise EmailAlreadyRegistered(f"{invitation.email} already has an account")
         account = Account.open(
             id=AccountId(self._new_id()),
             email=invitation.email,
@@ -54,5 +58,6 @@ class ActivateInvitation:
             now=now,
         )
         if not self._accounts.add(account):
+            # Lost a race with another way of opening the account: nothing is consumed.
             raise EmailAlreadyRegistered(f"{account.email} already has an account")
         return account

@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from sqlalchemy import text
@@ -249,3 +250,10 @@ def test_an_address_that_got_an_account_after_the_invitation_is_409_and_stays_un
     with session_factory() as session:
         used = session.execute(text("SELECT used_at FROM identity.invitation")).scalar_one()
     assert used is None  # the invitation was not consumed by the failed attempt
+
+
+@pytest.mark.parametrize(("token", "password"), [("a" * 129, NEW_PASSWORD), ("a" * 76, "p" * 129)])
+def test_an_oversized_activation_is_refused_before_it_is_read(
+    client: TestClient, token: str, password: str
+) -> None:
+    assert activate(client, token, password).status_code == 422

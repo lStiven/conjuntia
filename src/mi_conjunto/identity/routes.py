@@ -42,8 +42,10 @@ from mi_conjunto.identity.application.sessions import (
 )
 from mi_conjunto.identity.domain.account import FULL_NAME_MAX_LENGTH, InvalidAccount
 from mi_conjunto.identity.domain.invitation import InvalidInvitation
-from mi_conjunto.identity.domain.password import WeakPassword
+from mi_conjunto.identity.domain.password import PASSWORD_MAX_LENGTH, WeakPassword
 from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
+
+INVITATION_TOKEN_MAX_LENGTH = 128
 
 router = APIRouter(prefix="/identity", tags=["identity"])
 
@@ -71,8 +73,9 @@ class InvitationResponse(BaseModel):
 
 
 class ActivateRequest(BaseModel):
-    token: SecretStr
-    password: SecretStr
+    # Bounded before anything is read: a token is 76 characters, a password at most 128.
+    token: SecretStr = Field(max_length=INVITATION_TOKEN_MAX_LENGTH)
+    password: SecretStr = Field(max_length=PASSWORD_MAX_LENGTH)
 
 
 class ActivatedAccountResponse(BaseModel):

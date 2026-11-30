@@ -243,6 +243,33 @@ def test_an_address_that_got_an_account_meanwhile_is_refused(
         activate(ActivateCommand(invitation.id, PASSWORD))
 
 
+def test_an_address_with_an_account_is_refused_before_the_costly_hash(
+    invite: Invite,
+    accounts: FakeAccounts,
+    invitations: FakeInvitations,
+    clock: ManualClock,
+) -> None:
+    class ForbiddenHasher(FakeHasher):
+        def hash(self, password: str) -> str:
+            raise AssertionError("argon2 must not run for an address that has an account")
+
+    invitation = invite(InviteCommand("bea@example.com", "Bea Ruiz"))
+    accounts.add(
+        Account.open(
+            id=AccountId(uuid4()),
+            email=invitation.email,
+            full_name="Bea Ruiz",
+            password_hash="x",
+            now=NOW,
+        )
+    )
+
+    with pytest.raises(EmailAlreadyRegistered):
+        ActivateInvitation(invitations, accounts, ForbiddenHasher(), clock)(
+            ActivateCommand(invitation.id, PASSWORD)
+        )
+
+
 # --- The token in the link ---
 
 KEY = "unit-test-key-for-the-invitation-token"

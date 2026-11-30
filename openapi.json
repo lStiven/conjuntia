@@ -1524,12 +1524,14 @@
         "properties": {
           "token": {
             "type": "string",
+            "maxLength": 128,
             "format": "password",
             "title": "Token",
             "writeOnly": true
           },
           "password": {
             "type": "string",
+            "maxLength": 128,
             "format": "password",
             "title": "Password",
             "writeOnly": true
