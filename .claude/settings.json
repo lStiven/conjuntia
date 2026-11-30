@@ -11,7 +11,9 @@
       "Write(.env.local)",
       "Write(.env.production)",
       "Edit(uv.lock)",
-      "Write(uv.lock)"
+      "Write(uv.lock)",
+      "Edit(web/pnpm-lock.yaml)",
+      "Write(web/pnpm-lock.yaml)"
     ]
   },
   "hooks": {
@@ -22,6 +24,15 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify.py\" start",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify_web.py\" start",
+            "timeout": 30
           }
         ]
       }
@@ -46,6 +57,11 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_python.py\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_web.py\"",
+            "timeout": 120
           }
         ]
       }
@@ -57,7 +73,13 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify.py\" stop",
             "timeout": 900,
-            "statusMessage": "Verifying changed files (ruff, mypy, tests, coverage)..."
+            "statusMessage": "Verifying changed backend files (ruff, mypy, tests, coverage)..."
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/verify_web.py\" stop",
+            "timeout": 900,
+            "statusMessage": "Verifying changed frontend files (typecheck, oxlint, vitest)..."
           }
         ]
       }

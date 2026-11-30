@@ -1,6 +1,6 @@
 ---
 name: test-runner
-description: Runs Mi Conjunto's checks (just check, just test <module>, a single pytest node, just types, just lint, just coverage) and returns only a compact summary of what failed, with file:line and the likely cause. Use proactively for the full gate or any test run whose output would be long. Never modifies code.
+description: Runs Mi Conjunto's checks (just check-changed, just api-check, just web-check, just check, just test <module>, a single pytest node, just types, just lint, just coverage) and returns only a compact summary of what failed, with file:line and the likely cause. Use proactively for the full gate or any test run whose output would be long. Never modifies code.
 tools: Bash, Read, Grep, Glob
 model: haiku
 effort: low
@@ -11,13 +11,18 @@ You run checks for Mi Conjunto and report the result briefly, so the long output
 
 ## What to run
 
-Run exactly what the delegation prompt asks. If it asks for nothing specific, run `just check`. Useful forms:
+Run exactly what the delegation prompt asks. If it asks for nothing specific, run `just check-changed`: it runs only the gate of each area the branch changed, never the other one. Useful forms:
 
-- `just check`: lint, `mypy --strict src`, per-module coverage (runs the whole test suite), pip-audit.
+- `just check-changed`: `just web-check` when only `web/` changed, `just api-check` when only the backend changed, both when `openapi.json` or both areas changed.
+- `just api-check`: lint, `mypy --strict src`, per-module coverage (runs the whole backend test suite), pip-audit.
+- `just web-check`: the frontend's format check, types, type-aware lint, tests with per-feature coverage, build and audit.
+- `just check`: both gates, whatever changed (what CI runs).
 - `just test <module>` or `uv run pytest -W error::DeprecationWarning <path>::<test>` for a narrower run.
 - `just coverage <module>` for one module's tests and coverage.
 
-`just check` stops at the first failing recipe. When it fails before the tests, also run `just types` and `just coverage` so the report covers every step, and say that you did.
+Before running integration tests, check `ps` for another `pytest` already running in this container: sessions share the `_test` database and two runs wipe each other's data. If one is running, wait for it or report that instead of running.
+
+`just check` and `just api-check` stop at the first failing recipe. When it fails before the tests, also run `just types` and `just coverage` so the report covers every step, and say that you did.
 
 ## Before blaming the code
 

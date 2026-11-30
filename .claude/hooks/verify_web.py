@@ -3,9 +3,10 @@
 
 The frontend counterpart of verify.py, with its own state file so the two never
 overwrite each other. SessionStart records the initial fingerprint of web/ and the API
-contract and checks the frontend is installed. Stop runs, only when those changed:
-type check (which regenerates the API client and route tree), type-aware lint and the
-tests related to the changed files. A passing partial check never replaces `just check`.
+contract and checks the frontend is installed. Stop runs, only when this session changed
+those files: type check (which regenerates the API client and route tree), type-aware
+lint and the tests related to the changed files. A session that only touched the backend
+never runs frontend checks. A passing partial check never replaces `just check-changed`.
 """
 
 from __future__ import annotations
@@ -19,17 +20,18 @@ import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 WEB = ROOT / "web"
 
-WATCHED_DIRS = ("web/src", "web/tests")
-WATCHED_SUFFIXES = frozenset({".ts", ".tsx", ".css", ".json"})
+WATCHED_DIRS = ("web/src", "web/tests", "web/public")
+WATCHED_SUFFIXES = frozenset({".ts", ".tsx", ".js", ".css", ".json", ".html"})
 WATCHED_FILES = (
     "openapi.json",
     "web/package.json",
     "web/pnpm-lock.yaml",
+    "web/pnpm-workspace.yaml",
     "web/index.html",
     "web/vite.config.ts",
     "web/vitest.config.ts",
@@ -51,6 +53,36 @@ MAX_BLOCKS = 3
 STEP_TIMEOUT = 600
 TAIL_LINES = 60
 
+EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
+SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
+
+# Shell commands that write frontend files themselves (formatters, fixers, the package
+# manager, the contract export): after one, every frontend difference is checked.
+# Git commands are not here, for the same reason as in verify.py.
+SHELL_WRITES_WEB = re.compile(
+    r"\bjust\s+(?:web-format|openapi)\b"
+    r"|\bpnpm\b[^\n]*\b(?:add|remove|install|update|format)\b"
+    r"|\bprettier\b[^\n]*--write\b"
+    r"|\boxlint\b[^\n]*--fix\b",
+    re.IGNORECASE,
+)
+SHELL_EDITS_IN_PLACE = re.compile(r"\b(?:sed|perl)\b[^\n]*\s-i\b", re.IGNORECASE)
+WEB_PATH = re.compile(r"(?:^|[\s'\"=/])web/|\bopenapi\.json\b")
+
+
+def shell_may_change_web(command: str) -> bool:
+    if SHELL_WRITES_WEB.search(command):
+        return True
+    return bool(SHELL_EDITS_IN_PLACE.search(command) and WEB_PATH.search(command))
+
+
+class Activity(NamedTuple):
+    """What the session did since the last verified Stop."""
+
+    touched: frozenset[str]
+    shell_may_change_source: bool
+    total_lines: int
+
 
 def state_file(event: dict[str, Any]) -> Path:
     session = re.sub(r"[^A-Za-z0-9_-]", "_", str(event.get("session_id") or "default"))
@@ -65,10 +97,12 @@ def load(path: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
-def save(path: Path, files: dict[str, str], blocks: int = 0) -> None:
+def save(path: Path, files: dict[str, str], blocks: int = 0, offset: int = 0) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps({"files": files, "blocks": blocks}), encoding="utf-8")
+    temporary.write_text(
+        json.dumps({"files": files, "blocks": blocks, "offset": offset}), encoding="utf-8"
+    )
     temporary.replace(path)
 
 
@@ -87,6 +121,52 @@ def fingerprint() -> dict[str, str]:
             continue
         result[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
     return result
+
+
+def relative_to_root(raw: str) -> str | None:
+    try:
+        return Path(raw).expanduser().resolve().relative_to(ROOT.resolve()).as_posix()
+    except (OSError, ValueError):
+        return None
+
+
+def session_activity(event: dict[str, Any], offset: int) -> Activity | None:
+    """List the files this session wrote since transcript line `offset` (None: unknown)."""
+    raw = event.get("transcript_path")
+    if not isinstance(raw, str) or not raw:
+        return None
+    try:
+        lines = Path(raw).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+
+    start_at = offset if 0 <= offset <= len(lines) else 0
+    touched: set[str] = set()
+    shell = False
+    for line in lines[start_at:]:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("message") if isinstance(entry, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "tool_use":
+                continue
+            name = block.get("name")
+            arguments = block.get("input")
+            if not isinstance(arguments, dict):
+                continue
+            if name in EDIT_TOOLS:
+                target = arguments.get("file_path") or arguments.get("notebook_path")
+                relative = relative_to_root(target) if isinstance(target, str) else None
+                if relative is not None:
+                    touched.add(relative)
+            elif name in SHELL_TOOLS and shell_may_change_web(str(arguments.get("command") or "")):
+                shell = True
+    return Activity(frozenset(touched), shell, len(lines))
 
 
 def run(command: Sequence[str]) -> tuple[int, str]:
@@ -164,9 +244,22 @@ def stop(event: dict[str, Any]) -> int:
         save(path, fingerprint())
         return 0
 
+    saved_offset = state.get("offset", 0)
+    offset = saved_offset if isinstance(saved_offset, int) and saved_offset >= 0 else 0
+
     current = fingerprint()
     changed = {p for p in before.keys() | current.keys() if before.get(p) != current.get(p)}
-    if not changed:
+
+    # Only what this session wrote is its own work, as in verify.py.
+    activity = session_activity(event, offset)
+    attributed = activity is not None and not activity.shell_may_change_source
+    total = activity.total_lines if activity is not None else offset
+    if attributed and activity is not None:
+        changed &= activity.touched
+        if not changed:
+            save(path, current, offset=total)
+            return 0
+    elif not changed:
         return 0
 
     if not (WEB / "node_modules").is_dir():
@@ -187,7 +280,7 @@ def stop(event: dict[str, Any]) -> int:
     if failures:
         attempts = int(state.get("blocks", 0)) + 1
         if attempts > MAX_BLOCKS:
-            save(path, before, blocks=MAX_BLOCKS)
+            save(path, before, blocks=MAX_BLOCKS, offset=offset)
             print(
                 json.dumps(
                     {
@@ -200,7 +293,7 @@ def stop(event: dict[str, Any]) -> int:
                 )
             )
             return 0
-        save(path, before, blocks=attempts)
+        save(path, before, blocks=attempts, offset=offset)
         print(
             json.dumps(
                 {
@@ -214,14 +307,14 @@ def stop(event: dict[str, Any]) -> int:
         )
         return 0
 
-    save(path, current)
+    save(path, current, offset=total)
     print(
         json.dumps(
             {
                 "systemMessage": (
                     f"Frontend checks passed for {len(changed)} changed file(s): "
-                    f"{', '.join(checks)}. Per-feature coverage, `just check` and CI are "
-                    "still required before completion."
+                    f"{', '.join(checks)}. Per-feature coverage, `just check-changed` and CI "
+                    "are still required before completion."
                 )
             }
         )

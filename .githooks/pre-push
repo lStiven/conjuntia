@@ -1,3 +1,5 @@
 #!/usr/bin/env sh
-# Blocks the push if `just check` fails. Enabled by `just setup`.
-exec just check
+# Blocks the push if the gate for what this branch changed fails (web/ -> web-check,
+# backend -> api-check, contract or both -> both). CI still runs both gates on every PR.
+# Enabled by `just setup`.
+exec just check-changed
