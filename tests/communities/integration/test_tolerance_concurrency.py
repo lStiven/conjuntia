@@ -6,18 +6,20 @@ loads and updates read the tolerance under that same lock. Each case is built so
 operations are valid alone and invalid together: the load or update would reach 100.4 under
 a tolerance of 0.5, and the lowering to 0.1 is fine for the units as they were.
 
-Each competitor waits after reading the units until the other has read them too. Without
-the community lock both would read the old state and both would commit, so the test fails;
-with it the second one is blocked, the wait times out, and the first commits before the
-second reads.
+Each competitor waits after reading **every input of its decision** until the other has done
+the same: the load and the update after reading the units and then the tolerance (which they
+read last), the lowering after reading the units. Without the community lock both decide
+from the old state and both commit, so the test fails whatever the timing; with it the
+second one is blocked, the wait times out, and the first commits before the second reads.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from decimal import Decimal
-from threading import Barrier
+from threading import Barrier, BrokenBarrierError
 from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -39,17 +41,38 @@ from mi_conjunto.communities.application.load_units import (
 )
 from mi_conjunto.communities.application.update_coefficients import UpdateUnitCoefficient
 from mi_conjunto.communities.domain.community import CommunityId
-from mi_conjunto.communities.domain.rules import RuleName
+from mi_conjunto.communities.domain.rules import CommunityRules, RuleName
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
-from .test_coefficient_update_concurrency import OverlappingReads, community_with
+from .test_coefficient_update_concurrency import (
+    READ_OVERLAP_SECONDS,
+    OverlappingReads,
+    community_with,
+)
 from .test_unit_isolation import NOW
 from .test_units_load_concurrency import HEADER, stored_units
 
 ACCOUNT = UUID("00000000-0000-4000-8000-0000000000aa")
 
 Operation = Callable[[Session, Barrier], object]
+
+
+class PausedAfterToleranceRead(PostgresRulesRepository):
+    """The load and the update read the tolerance last, after the units: holding them here
+    until the lowering has read the units too means both decide from the old state, with
+    every input read. Without that, the lowering could commit before the load reads the
+    tolerance, and the load would be rejected with no lock involved."""
+
+    def __init__(self, session: Session, read: Barrier) -> None:
+        super().__init__(session)
+        self._read = read
+
+    def get(self, community_id: CommunityId) -> CommunityRules:
+        rules = super().get(community_id)
+        with suppress(BrokenBarrierError):  # broken when the lock holds the other one back
+            self._read.wait(timeout=READ_OVERLAP_SECONDS)
+        return rules
 
 
 def set_tolerance(
@@ -125,8 +148,8 @@ def test_a_load_and_a_lowering_of_the_tolerance_never_leave_a_total_above_the_ca
         def load(session: Session, read: Barrier) -> object:
             return LoadUnits(
                 PostgresCommunityRepository(session),
-                OverlappingReads(session, read),
-                PostgresRulesRepository(session),
+                PostgresUnitRepository(session),
+                PausedAfterToleranceRead(session, read),
                 clock,
             )(community_id, staged)
 
@@ -151,8 +174,8 @@ def test_a_coefficient_update_and_a_lowering_of_the_tolerance_never_leave_a_tota
     def update(session: Session, read: Barrier) -> object:
         return UpdateUnitCoefficient(
             PostgresCommunityRepository(session),
-            OverlappingReads(session, read),
-            PostgresRulesRepository(session),
+            PostgresUnitRepository(session),
+            PausedAfterToleranceRead(session, read),
             PostgresCoefficientChangeRepository(session),
             ManualClock(NOW),
             uuid4,

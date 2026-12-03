@@ -179,7 +179,7 @@ makes it hold, and a test that fires the requests concurrently.
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | One open invitation per address; simultaneous activations of one invitation have a single winner | Partial unique index plus an advisory lock on the address; a conditional `UPDATE ... RETURNING` | ✅ with its concurrency tests |
-| A stolen refresh token and its owner refreshing at once end with the session revoked | One lock per session (`FOR UPDATE` on the family's first token) before any token is read | ✅ with its concurrency test |
+| A rotated refresh token reused after its 30-second grace ends the whole session, even while its owner refreshes at that instant; within the grace, two refreshes of one token get two distinct tokens | One lock per session (`FOR UPDATE` on the family's first token) before any token is read | ✅ with its concurrency test |
 | Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
 | An interrupted notice reaches everyone once and nobody twice; a job that fails 5 times stays failed | Job id as the provider's idempotency key; one job per recipient; attempt limit in the queue | ✅ with its concurrency tests |
 | A notice to 3,000 people never exceeds the email per-second limit | Send slots reserved with one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` per provider, at 90 % of its limit | ✅ with its concurrency test |
