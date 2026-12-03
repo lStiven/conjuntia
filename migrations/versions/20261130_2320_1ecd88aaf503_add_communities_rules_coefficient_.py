@@ -17,6 +17,11 @@ the downgrade refuses to run while audit rows of the tolerance exist, and nothin
 operator decides what to do with that history first. The tolerance values themselves go with
 the column.
 
+It also refuses while any community's coefficients total more than 100 % (author, 2026-12-03,
+after a review finding): the previous code caps the total at 100 %, and a load that used the
+default tolerance leaves no audit record. Run it with the code that knows the tolerance
+stopped, so nothing writes between the check and the downgrade.
+
 The check runs as the owner role. `rule_change` has forced row-level security and the
 downgrade sets no community, so a non-superuser owner would count 0 rows; the constraint
 that is recreated afterwards then fails on any row that remains and the downgrade aborts as a
@@ -71,6 +76,27 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The previous code caps a community's coefficients at exactly 100 %, and a load may have
+    # used the default tolerance without leaving any audit record. Back on that code, a write
+    # that leaves the total above 100 % would be rejected until someone corrects coefficients,
+    # so the operator reconciles them first (the coefficients come from the community's
+    # regulation: the downgrade never adjusts them).
+    above_cap = (
+        op.get_bind()
+        .execute(
+            sa.text(
+                f"SELECT count(*) FROM (SELECT 1 FROM {SCHEMA}.unit GROUP BY community_id "
+                "HAVING sum(coefficient) > 100) AS above"
+            )
+        )
+        .scalar_one()
+    )
+    if above_cap:
+        raise RuntimeError(
+            f"Cannot downgrade: {above_cap} community(ies) have coefficients that total more "
+            "than 100 %, which the previous version rejects on every write. Correct them "
+            "first; the downgrade never adjusts coefficients."
+        )
     audited = (
         op.get_bind()
         .execute(
