@@ -6,7 +6,8 @@ spooled to a temporary file (memory up to a threshold, then disk).
 
 Phase 2 (`LoadUnits`) is one short transaction: lock the community row, read the
 units it already has, skip the rows that already exist, and insert the others if
-the community's total stays at or below 100 %. All or nothing: any rejection
+the community's total stays at or below 100 % plus its coefficient tolerance (a
+rule, default 0.05 %). All or nothing: any rejection
 raises and the caller rolls back, so a rejected load leaves no unit. The caller
 owns the transaction: nothing here commits.
 """
@@ -22,7 +23,11 @@ from types import TracebackType
 from typing import IO, Final, Self
 from uuid import UUID, uuid4
 
-from mi_conjunto.communities.application.ports import CommunityRepository, UnitRepository
+from mi_conjunto.communities.application.ports import (
+    CommunityRepository,
+    RulesRepository,
+    UnitRepository,
+)
 from mi_conjunto.communities.domain.community import CommunityId
 from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import UnitDraft, read_units
@@ -71,11 +76,14 @@ class DuplicateUnits(UnitsLoadRejected):
 
 
 class TotalAboveLimit(DomainError):
-    """The new rows would take the community's coefficients above 100 %."""
+    """The change would take the community's coefficients above 100 % plus its tolerance."""
 
-    def __init__(self, total: Decimal) -> None:
-        super().__init__(f"The community's coefficients would add up to {_plain(total)}, above 100")
+    def __init__(self, total: Decimal, limit: Decimal = TOTAL_COEFFICIENT) -> None:
+        super().__init__(
+            f"The community's coefficients would add up to {_plain(total)}, above {_plain(limit)}"
+        )
         self.total = total
+        self.limit = limit
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,16 +199,23 @@ def stage_units(
     return StagedUnits(spool, count)
 
 
+def coefficient_limit(tolerance: Decimal) -> Decimal:
+    """The most a community's coefficients may total: 100 % plus its tolerance."""
+    return TOTAL_COEFFICIENT + tolerance
+
+
 class LoadUnits:
     def __init__(
         self,
         communities: CommunityRepository,
         units: UnitRepository,
+        rules: RulesRepository,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._communities = communities
         self._units = units
+        self._rules = rules
         self._clock = clock
         self._new_id = new_id
 
@@ -225,8 +240,10 @@ class LoadUnits:
             else:
                 total += row.draft.coefficient
         total = total.quantize(COEFFICIENT_SCALE)  # exact: coefficients have <= 6 decimals
-        if total > TOTAL_COEFFICIENT:
-            raise TotalAboveLimit(total)
+        # Read under the community lock, which every change of the tolerance takes too.
+        limit = coefficient_limit(self._rules.get(community_id).coefficient_tolerance)
+        if total > limit:
+            raise TotalAboveLimit(total, limit)
 
         created = 0
         for row in staged.rows():

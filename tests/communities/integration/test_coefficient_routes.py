@@ -129,10 +129,10 @@ def test_csv_with_unknown_units_is_422_with_lines_and_changes_nothing(
 def test_csv_above_100_is_409_with_the_total_and_changes_nothing(
     client: TestClient, admin: dict[str, str], loaded: UUID, session_factory: sessionmaker[Session]
 ) -> None:
-    status, body = patch_csv(client, admin, loaded, HEADER + "A,1,50.000001\n")
+    status, body = patch_csv(client, admin, loaded, HEADER + "A,1,50.050001\n")
 
     assert status == 409
-    assert body["detail"]["total_coefficient"] == "100.000001"
+    assert body["detail"]["total_coefficient"] == "100.050001"
     assert coefficients(client, admin, loaded)["A1"] == "40.000000"
     assert audit(session_factory, loaded) == []
 
@@ -242,12 +242,41 @@ def test_one_unit_above_100_is_409_and_changes_nothing(
 ) -> None:
     a1 = units(client, admin, loaded)["A1"]
 
-    status, body = patch_one(client, admin, loaded, a1["id"], {"coefficient": "50.000001"})
+    status, body = patch_one(client, admin, loaded, a1["id"], {"coefficient": "50.050001"})
 
     assert status == 409
-    assert body["detail"]["total_coefficient"] == "100.000001"
+    assert body["detail"]["total_coefficient"] == "100.050001"
+    assert "above 100.05" in body["detail"]["message"]
     assert units(client, admin, loaded)["A1"] == a1
     assert audit(session_factory, loaded) == []
+
+
+def test_one_unit_may_reach_100_plus_the_tolerance_and_a_zero_tolerance_forbids_it(
+    client: TestClient, admin: dict[str, str], loaded: UUID
+) -> None:
+    a1 = units(client, admin, loaded)["A1"]
+    status, body = patch_one(client, admin, loaded, a1["id"], {"coefficient": "50.05"})
+    assert (status, body["total_coefficient"]) == (200, "100.050000")
+
+    zero = client.patch(
+        f"/communities/{loaded}/rules", json={"coefficient_tolerance": "0"}, headers=admin
+    )
+    assert zero.status_code == 409  # the total already exceeds 100: lowering is refused
+    assert patch_one(client, admin, loaded, a1["id"], {"coefficient": "50.01"})[0] == 200
+    assert (
+        client.patch(
+            f"/communities/{loaded}/rules", json={"coefficient_tolerance": "0"}, headers=admin
+        ).status_code
+        == 409
+    )
+    assert patch_one(client, admin, loaded, a1["id"], {"coefficient": "50"})[0] == 200
+    zero_now = client.patch(
+        f"/communities/{loaded}/rules", json={"coefficient_tolerance": "0"}, headers=admin
+    )
+    assert zero_now.status_code == 200
+    status, body = patch_one(client, admin, loaded, a1["id"], {"coefficient": "50.000001"})
+    assert status == 409
+    assert body["detail"]["message"].endswith("above 100")
 
 
 @pytest.mark.parametrize(
