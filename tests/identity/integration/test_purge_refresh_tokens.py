@@ -181,14 +181,20 @@ def test_a_refresh_waiting_for_a_family_the_clean_up_deletes_finds_no_token(
     with session_factory() as purge, ThreadPoolExecutor(max_workers=1) as pool:
         PostgresRefreshTokens(purge).delete_families_expired_before(clock.now())  # not committed
         waiting = pool.submit(lock)
-        with owner_engine.connect() as watcher:
+        blocked = 0
+        # AUTOCOMMIT: inside one transaction PostgreSQL freezes `pg_stat_activity` at its first
+        # read, so the loop would keep seeing the instant before `lock` started waiting.
+        with owner_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as watcher:
             for _ in range(200):  # until `lock` is blocked on the purge's row lock
                 blocked = watcher.execute(
-                    text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                    )
                 ).scalar_one()
                 if blocked:
                     break
                 time.sleep(0.05)
+        purge.commit()  # always, so a failed assertion below cannot leave `lock` waiting forever
         assert blocked == 1
-        purge.commit()
         assert waiting.result(timeout=10) is None
