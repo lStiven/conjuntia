@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-624-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-762-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-7_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-8_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -33,8 +33,9 @@
 
 > [!NOTE]
 > **A backend under construction**, built in the open as practice and interview
-> preparation. Milestones M0 to M3 are done: the foundation, persistence,
-> accounts and login, and registering a community. Everything else in this file
+> preparation. Milestones M0 to M7 are done: the foundation, persistence,
+> accounts, login and sessions, invitations, communities with their units and
+> rules, the job queue and email notifications. Everything else in this file
 > is marked as planned. Mi Conjunto **handles no money** and is designed to run
 > on free tiers, with one exception: sending email.
 
@@ -81,7 +82,7 @@ the five product areas, not the whole product.
 
 | Area | Module | Its job | Status |
 | :--- | :--- | :--- | :--- |
-| **Foundation** | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login · ⏳ invitations, refresh tokens |
+| **Foundation** | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login, refresh-token sessions, invitations by email |
 | | **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
 | | **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
 | | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
@@ -177,6 +178,8 @@ makes it hold, and a test that fires the requests concurrently.
 | One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
 | At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
+| One open invitation per address; simultaneous activations of one invitation have a single winner | Partial unique index plus an advisory lock on the address; a conditional `UPDATE ... RETURNING` | ✅ with its concurrency tests |
+| A stolen refresh token and its owner refreshing at once end with the session revoked | One lock per session (`FOR UPDATE` on the family's first token) before any token is read | ✅ with its concurrency test |
 | Two workers never take the same job, and never wait on each other | `FOR UPDATE SKIP LOCKED` | ✅ with its concurrency tests |
 | An interrupted notice reaches everyone once and nobody twice; a job that fails 5 times stays failed | Job id as the provider's idempotency key; one job per recipient; attempt limit in the queue | ✅ with its concurrency tests |
 | A notice to 3,000 people never exceeds the email per-second limit | Send slots reserved with one `INSERT ... ON CONFLICT DO UPDATE ... RETURNING` per provider, at 90 % of its limit | ✅ with its concurrency test |
@@ -199,6 +202,20 @@ makes it hold, and a test that fires the requests concurrently.
   window, then `429` with `Retry-After`. A wrong password, an unknown email and
   a disabled account all get the same `401`, and an unknown email still costs an
   argon2 check, so login does not reveal who has an account.
+- **Sessions that outlive the token**: login also sets a refresh cookie
+  (`httpOnly`, `Secure`, `SameSite=Strict`), and **`POST /identity/refresh`**
+  rotates it and answers a new access token. A session ends after 7 days without
+  use or 30 days after login. Only the token's SHA-256 is stored. A rotated
+  token that is used again after its 30-second grace is taken as stolen and the
+  whole session is revoked. Refresh and **`POST /identity/logout`** require a
+  custom header and the web app's `Origin` (CSRF).
+- **Invitations by email**: **`POST /identity/invitations`** (platform
+  administrators only until M8) queues the email in the same transaction;
+  the link carries a stateless, HMAC-signed token in the URL fragment, valid for
+  72 hours and usable once. **`POST /identity/invitations/activate`** sets the
+  password and opens the account. A new invitation retires the open one for that
+  address, and replaced, used, expired and unknown invitations all answer the
+  same `404`.
 - **Every request reads the account**, so a disabled account stops working at
   once, even with a token that has not expired.
 - **Platform administrators** with a validity period, created with
@@ -287,6 +304,9 @@ makes it hold, and a test that fires the requests concurrently.
   At most 5 attempts with capped exponential backoff and jitter, `Retry-After`
   respected, permanent errors not retried; a job whose process died reappears
   when its 5-minute lease ends.
+- **Recurring global jobs**: jobs with no community clean up old login attempts
+  (hourly) and ended sessions (daily). Each run queues its successor in the same
+  transaction, and the job runner restarts a chain that was lost.
 - **Cursor pagination** for list endpoints (`?limit=&cursor=`, `{items,
   next_cursor}`), with no page-number jumps and no total count.
 - **`GET /health`** answers without touching any database.
@@ -386,7 +406,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 624, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 762, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -407,8 +427,9 @@ disabled to make something pass.
 | M4 communities: units, coefficients and configuration | ✅ Done |
 | M5 shared: internal events and job queue | ✅ Done |
 | M6 notifications: port, email and delivery log | ✅ Done |
-| **M7 identity: invitations and sessions** | 🔜 **Next** |
-| M8–M9 Residents, account status | ⏳ |
+| M7 identity: invitations and sessions | ✅ Done |
+| **M8 residents: people, units, roles and permissions** | 🔜 **Next** |
+| M9 account_status: outstanding items | ⏳ |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
