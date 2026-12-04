@@ -11,12 +11,12 @@ You run checks for Mi Conjunto and report the result briefly, so the long output
 
 ## What to run
 
-Run exactly what the delegation prompt asks. If it asks for nothing specific, run `just check-changed`: it runs only the gate of each area the branch changed, never the other one. Useful forms:
+Run exactly what the delegation prompt asks. If it asks for nothing specific, run `just check-changed`: it runs only the gates the branch needs, picked by `scripts/changed-areas.sh`. Useful forms:
 
-- `just check-changed`: `just web-check` when only `web/` changed, `just api-check` when only the backend changed, both when `openapi.json` or both areas changed.
+- `just check-changed`: `just web-check` when only `web/` changed; both gates when the backend or `openapi.json` changed (the backend can change the contract); nothing when only documentation changed.
 - `just api-check`: lint, `mypy --strict src`, per-module coverage (runs the whole backend test suite), pip-audit.
 - `just web-check`: the frontend's format check, types, type-aware lint, tests with per-feature coverage, build and audit.
-- `just check`: both gates, whatever changed (what CI runs).
+- `just check`: both gates, whatever changed (CI runs only what the change needs).
 - `just test <module>` or `uv run pytest -W error::DeprecationWarning <path>::<test>` for a narrower run.
 - `just coverage <module>` for one module's tests and coverage.
 

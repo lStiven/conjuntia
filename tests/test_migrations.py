@@ -1,6 +1,7 @@
 """Migrations go down and up again, and the models match what they create."""
 
 from collections.abc import Callable
+from decimal import Decimal
 from uuid import uuid4
 
 import pytest
@@ -111,6 +112,44 @@ def test_downgrading_the_tolerance_refuses_while_its_audit_exists_and_deletes_no
         ).scalar_one()
         transaction.rollback()  # leave no community or audit row behind
     assert (audited, has_column) == (1, 1)
+
+
+def test_downgrading_the_tolerance_refuses_while_a_community_totals_more_than_100(
+    owner_engine: Engine, alembic_config: Callable[[Connection], Config]
+) -> None:
+    """A load may use the default tolerance without any audit record; the previous code caps
+    the total at 100 %, so the downgrade leaves that to the operator and adjusts nothing."""
+    community_id = uuid4()
+    with owner_engine.connect() as connection, connection.begin() as transaction:
+        connection.execute(
+            text(
+                "INSERT INTO communities.community (id, name, nit, city, address, created_at) "
+                "VALUES (:id, 'Torres', '900123456-8', 'Bogotá', 'Calle 1', now())"
+            ),
+            {"id": community_id},
+        )
+        for number, coefficient in (("1", "60.000000"), ("2", "40.030000")):  # total 100.03
+            connection.execute(
+                text(
+                    "INSERT INTO communities.unit (id, community_id, tower, number, "
+                    "coefficient, created_at) VALUES (:id, :community, 'A', :number, "
+                    ":coefficient, now())"
+                ),
+                {
+                    "id": uuid4(),
+                    "community": community_id,
+                    "number": number,
+                    "coefficient": coefficient,
+                },
+            )
+        with pytest.raises(RuntimeError, match="Cannot downgrade: 1 community"):
+            command.downgrade(alembic_config(connection), TOLERANCE_PARENT)
+        stored = connection.execute(
+            text("SELECT sum(coefficient) FROM communities.unit WHERE community_id = :id"),
+            {"id": community_id},
+        ).scalar_one()
+        transaction.rollback()  # leave no community or unit behind
+    assert stored == Decimal("100.030000")  # nothing was adjusted
 
 
 def test_downgrading_the_tolerance_without_audit_goes_back_and_forward(

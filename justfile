@@ -85,28 +85,19 @@ web-check:
 # Backend gate: lint + types + coverage + audit
 api-check: lint types coverage audit
 
-# The full gate: backend and frontend. CI runs both, always, as separate jobs
+# The full gate: backend and frontend, whatever changed (CI runs only the areas the change needs)
 check: api-check web-check
 
-# The gate for what this branch changed against master (pre-push): web/ runs web-check,
-# the backend runs api-check, openapi.json (the contract) or anything else runs both.
-# Documentation alone (*.md outside web/) runs nothing.
+# The gate for what this branch changed against master (pre-push). scripts/changed-areas.sh
+# decides, and CI uses the same script: only web/ runs web-check; backend files (or anything
+# unknown) run api-check and web-check, because the backend can change the contract the web app
+# is generated from; openapi.json runs both. Documentation alone runs nothing.
 check-changed base="origin/master":
     #!/usr/bin/env bash
     set -euo pipefail
     fork=$(git merge-base HEAD "{{ base }}")
-    files=$( { git diff --name-only "$fork"; git ls-files --others --exclude-standard; } | sort -u)
-    web=false; api=false
-    while IFS= read -r file; do
-        case "$file" in
-            "") ;;
-            openapi.json) web=true; api=true ;;
-            web/*) web=true ;;
-            *.md) ;;
-            *) api=true ;;
-        esac
-    done <<< "$files"
-    if ! $web && ! $api; then echo "check-changed: only documentation changed, nothing to check"; exit 0; fi
+    eval "$(scripts/changed-areas.sh "$fork")"
+    if ! $web && ! $api; then echo "check-changed: no code changed, nothing to check"; exit 0; fi
     $api && echo "check-changed: backend changed -> just api-check" && just api-check
-    $web && echo "check-changed: web/ changed -> just web-check" && just web-check
+    $web && echo "check-changed: web/ or the contract changed -> just web-check" && just web-check
     echo "check-changed: passed (api: $api, web: $web)"
