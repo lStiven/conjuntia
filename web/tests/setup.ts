@@ -18,6 +18,10 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// jsdom does not implement scrolling and prints "Not implemented" on every navigation the router
+// restores the scroll for. Nothing here depends on the scroll position.
+window.scrollTo = () => undefined;
+
 beforeAll(() => {
   // A request without a handler fails the test instead of reaching the network.
   server.listen({ onUnhandledFrame: "error" });

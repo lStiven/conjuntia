@@ -1,30 +1,23 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
-import { AppearanceControls } from "../components/appearance/AppearanceControls";
+import { SiteHeader } from "../components/site-header/SiteHeader";
 
 export interface RouterContext {
   queryClient: QueryClient;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({
-  component: RootLayout,
+  component: Outlet,
   notFoundComponent: NotFound,
 });
 
-function RootLayout() {
+function NotFound() {
   return (
     <>
-      <header className="app-top">
-        <p>Mi Conjunto</p>
-        <AppearanceControls />
-      </header>
+      <SiteHeader showSignIn />
       <main>
-        <Outlet />
+        <h1>No encontrado</h1>
       </main>
     </>
   );
-}
-
-function NotFound() {
-  return <h1>No encontrado</h1>;
 }

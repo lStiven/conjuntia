@@ -64,11 +64,22 @@ The Mi Conjunto web application: residents, community administration and the gat
 - Coefficients shown to a resident are rounded to two decimals, half up (`"4.345000"` shows `4,35 %`, `"4.344999"` shows `4,34 %`); administrators see the full six. The backend sends a percentage string with six decimals. This is presentation only: the backend's rules and values do not change, and the rounding is done on the decimal string, never through a JavaScript `number`.
 - Sections whose milestone has not landed appear dimmed as "Próximo" in development only (`import.meta.env.DEV`); production never shows them.
 - States are never told by color alone: each pill has its own shape (circle ok, triangle warn, octagon bad, square info).
+- Public page motion (approved 2026-12-04): CSS only, no animation library. One sequence on load (the hero) plus animations driven by the scroll (`animation-timeline: view()` and `scroll(root)`). Everything is inside `@media (prefers-reduced-motion: no-preference)`, and the scroll-driven ones also inside `@supports (animation-timeline: view())`. A browser without scroll timelines, or with reduced motion, shows everything visible and still. Only `transform`, `opacity` and the hour numerals' fill move.
+- A feature that does not exist yet may be illustrated on the public page (example data, labelled as an illustration) only with the milestone that brings it next to it, drawn with a hollow square: "not built yet" is not one of the four state shapes. It is never described as working.
+- Shared pieces live in `src/styles/ui.css` (buttons, fields, cards, notices, state tags), `src/components/shapes.tsx` (the state shapes) and `src/components/site-header/`. Pages compose them; they carry no business logic.
 - A card's hover lift is slow and fluid (0.7 s) and animates only `transform` and `opacity` (its stronger shadow fades in on a pseudo-element). Small controls (buttons, toggles) react fast (0.2 s) and may fade color or shadow. `prefers-reduced-motion` turns all motion off.
 
 ## Accessibility
 
 - WCAG 2.2 AA: semantic HTML first, every control labelled, keyboard reachable, visible focus, sufficient contrast. The gatehouse screens work one-handed on a phone.
+
+## Sign-in and session (approved 2026-12-04)
+
+- Routes: `/` the public page, `/ingresar` sign-in, `/inicio` the signed-in start. `/inicio` is a placeholder until M8 brings the community screens: it greets the person from `GET /identity/me` and ends the session. It is guarded by `restoreSession` (`src/auth/restore.ts`): a reload loses the in-memory token, so the refresh cookie gets a new one, and any failure means no session (fail closed). Simultaneous callers share one refresh, because the refresh token rotates. `/ingresar` sends a signed-in person to `/inicio`.
+- Refresh and logout send `X-Requested-With: mi-conjunto` (`CSRF_HEADERS`); the browser adds `Origin`. Never remove either: the backend answers 403 without them.
+- The login never says which part was wrong: one text for the 401 (wrong password, unknown email and disabled account look the same). A 429 shows the wait from `Retry-After` in whole minutes and keeps the button disabled until it ends; with no readable `Retry-After` it gives no number and does not block. A network failure says the server could not be reached. The backend's English `detail` is never shown; messages are Spanish and live in `features/identity/texts.ts`.
+- A 401 is not the end of a session: the refresh cookie may still be good. `/inicio` tries `restoreSession()` once and only says "Tu sesión terminó" when that fails too; saying it earlier would leave the next person on the device signed in. "Cerrar sesión" is reachable whenever the account failed to load. A new login clears the query cache, so nothing of a previous session is shown to the next, and the login mutation keeps no password in memory (`gcTime: 0`).
+- Not done yet: renewing the 15-minute access token for every request (a request that answers 401 must refresh once and retry, in `apiFetch`); today only `/inicio` does it. It lands before the first screen that is open for long. The invitation link (`/activate#token=...`, emailed by the backend) has no screen yet, so the public page says that step has no screen, and the sign-in page tells invited people to create their password first.
 
 ## The public page (approved 2026-11-22)
 

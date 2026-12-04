@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import "@fontsource-variable/archivo/wdth.css";
 import "./styles/tokens.css";
 import "./styles/base.css";
+import "./styles/ui.css";
 import { createQueryClient } from "./api/queryClient";
 import { loadAppearance } from "./components/appearance/appearance";
 import { createAppRouter } from "./router";
