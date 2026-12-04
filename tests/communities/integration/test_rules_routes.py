@@ -5,14 +5,17 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
+from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
 from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.tables import CommunityRulesRow
 from mi_conjunto.communities.api import CommunityId, LotteryFrequency, community_rules
@@ -31,6 +34,14 @@ def patch_lock_timeout(ms: int) -> Iterator[None]:
         yield
 
 
+@contextmanager
+def patch_community_lock_timeout(ms: int) -> Iterator[None]:
+    """Same for the community row lock of loads, coefficient updates and tolerance changes."""
+    with pytest.MonkeyPatch.context() as monkey:
+        monkey.setattr(PostgresCommunityRepository.__init__, "__defaults__", (ms,))
+        yield
+
+
 DEFAULTS = {
     "unit_with_outstanding_items_may_vote": False,
     "max_proxies_per_person": 2,
@@ -39,6 +50,7 @@ DEFAULTS = {
     "tenant_may_enter_lottery": False,
     "max_people_per_tenant": 4,
     "lottery_frequency": "yearly",
+    "coefficient_tolerance": "0.050",
 }
 
 
@@ -100,6 +112,110 @@ def test_a_change_is_stored_reported_and_audited(
     assert {c["changed_at"] for c in audit} == {clock.now().isoformat().replace("+00:00", "Z")}
 
 
+def test_the_tolerance_is_a_string_stored_and_audited_with_three_decimals(
+    client: TestClient, admin: dict[str, str], admin_id: AccountId
+) -> None:
+    a = community(client, admin, "900123456-8")
+    status, answer = patch(client, admin, a, {"coefficient_tolerance": "0.1"})
+    assert status == 200
+    assert answer == {
+        "rules": {**DEFAULTS, "coefficient_tolerance": "0.100"},
+        "changed": ["coefficient_tolerance"],
+    }
+    assert get_rules(client, admin, a) == (200, {**DEFAULTS, "coefficient_tolerance": "0.100"})
+    audit = changes(client, admin, a)
+    assert [(c["rule"], c["previous_value"], c["new_value"]) for c in audit] == [
+        ("coefficient_tolerance", "0.050", "0.100")
+    ]
+    assert {c["changed_by"] for c in audit} == {str(admin_id)}
+    # The same value written differently is no change.
+    assert patch(client, admin, a, {"coefficient_tolerance": "0.10"})[1]["changed"] == []
+    assert len(changes(client, admin, a)) == 1
+
+
+@pytest.mark.parametrize("value", ["0", "0.000", "1", "1.000", "0.001", "0.05"])
+def test_the_edges_of_the_tolerance_range_are_accepted(
+    client: TestClient, admin: dict[str, str], value: str
+) -> None:
+    a = community(client, admin, "900123456-8")
+    assert patch(client, admin, a, {"coefficient_tolerance": value})[0] == 200
+
+
+def test_other_modules_read_the_tolerance_through_the_api(
+    client: TestClient, admin: dict[str, str], session_factory: sessionmaker[Session]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    assert patch(client, admin, a, {"coefficient_tolerance": "0.5"})[0] == 200
+    with session_factory() as session:
+        set_community_context(session, a)
+        rules = community_rules(session, CommunityId(a))
+    assert rules.coefficient_tolerance == Decimal("0.5")
+
+
+def test_lowering_the_tolerance_below_the_loaded_total_is_409_and_changes_nothing(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    loaded = client.post(
+        f"/communities/{a}/units",
+        content="tower,number,coefficient\nA,1,50\nA,2,50.04\n",
+        headers={**admin, "Content-Type": "text/csv"},
+    )
+    assert loaded.status_code == 201  # 100.04, within the default 0.05
+    status, answer = patch(client, admin, a, {"coefficient_tolerance": "0.03"})
+    assert status == 409
+    assert answer == {
+        "detail": "The community's coefficients add up to 100.040000, above 100.030: "
+        "correct the coefficients before lowering the tolerance"
+    }
+    assert get_rules(client, admin, a) == (200, DEFAULTS)
+    assert changes(client, admin, a) == []
+    # Down to exactly the total is fine, and so is any raise.
+    assert patch(client, admin, a, {"coefficient_tolerance": "0.04"})[0] == 200
+    assert patch(client, admin, a, {"coefficient_tolerance": "1"})[0] == 200
+
+
+def test_a_tolerance_change_while_the_units_are_locked_answers_409(
+    client: TestClient, admin: dict[str, str], session_factory: sessionmaker[Session]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    # With the rules row stored: the first insert of the row would wait on the community row
+    # through its foreign key (a limit that predates the tolerance).
+    assert patch(client, admin, a, {"min_notice_days": 16})[0] == 200
+    with session_factory() as holder:
+        set_community_context(holder, a)
+        assert PostgresCommunityRepository(holder).lock(CommunityId(a))
+        with patch_community_lock_timeout(50):
+            status, answer = patch(client, admin, a, {"coefficient_tolerance": "0.5"})
+        # Every audited change takes the community row first, so any rule waits for the load
+        # too. It answers 409 once the wait ends, never a 500.
+        with patch_community_lock_timeout(50):
+            other_status, other_answer = patch(client, admin, a, {"min_notice_days": 20})
+    assert status == 409
+    assert "in progress" in answer["detail"]
+    assert other_status == 409
+    assert "in progress" in other_answer["detail"]
+    rules = get_rules(client, admin, a)[1]
+    assert rules["coefficient_tolerance"] == "0.050"
+    assert rules["min_notice_days"] == 16  # nothing was changed or audited
+    assert len(changes(client, admin, a)) == 1
+    # Once the load ends, the same changes go through.
+    assert patch(client, admin, a, {"coefficient_tolerance": "0.5"})[0] == 200
+    assert patch(client, admin, a, {"min_notice_days": 20})[0] == 200
+
+
+def test_the_database_rejects_a_tolerance_out_of_range(
+    client: TestClient, admin: dict[str, str], session_factory: sessionmaker[Session]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    assert patch(client, admin, a, {"min_notice_days": 16})[0] == 200  # stores the row
+    for bad in ("1.001", "-0.001"):
+        with session_factory() as session, pytest.raises(IntegrityError):
+            set_community_context(session, a)
+            session.execute(update(CommunityRulesRow).values(coefficient_tolerance=Decimal(bad)))
+            session.flush()
+
+
 def test_later_changes_audit_the_value_in_force_newest_first(
     client: TestClient, admin: dict[str, str], clock: ManualClock
 ) -> None:
@@ -138,14 +254,17 @@ def test_a_change_while_another_holds_the_rules_answers_409(
     client: TestClient, admin: dict[str, str], session_factory: sessionmaker[Session]
 ) -> None:
     a = community(client, admin, "900123456-8")
+    # With the rules row stored, so the wait is for its `FOR UPDATE` and not, earlier, for the
+    # community row that a first change's insert of the row holds (`KEY SHARE`).
+    assert patch(client, admin, a, {"min_notice_days": 16})[0] == 200
     with session_factory() as holder:
         set_community_context(holder, a)
         PostgresRulesRepository(holder).lock(CommunityId(a))
         with patch_lock_timeout(50):
             answer = patch(client, admin, a, {"min_notice_days": 20})
     assert answer == (409, {"detail": "Another change to this community's rules is in progress"})
-    assert get_rules(client, admin, a) == (200, DEFAULTS)
-    assert changes(client, admin, a) == []
+    assert get_rules(client, admin, a)[1]["min_notice_days"] == 16
+    assert len(changes(client, admin, a)) == 1
 
 
 @pytest.mark.parametrize(
@@ -183,6 +302,21 @@ def test_domain_rejections_name_the_rule_and_its_range(
         {"tenant_may_enter_lottery": None},
         {"unknown_rule": 1},
         {"max_proxies_per_person": 3, "max_people_per_tenant": 5},
+        {"coefficient_tolerance": 0.05},
+        {"coefficient_tolerance": 1},
+        {"coefficient_tolerance": None},
+        {"coefficient_tolerance": "1.001"},
+        {"coefficient_tolerance": "2"},
+        {"coefficient_tolerance": "-0.1"},
+        {"coefficient_tolerance": "0,05"},
+        {"coefficient_tolerance": "0.0501"},
+        {"coefficient_tolerance": "abc"},
+        {"coefficient_tolerance": "NaN"},
+        {"coefficient_tolerance": "1e-1"},
+        # Arabic-Indic digits: ASCII only, like every coefficient in the API
+        {"coefficient_tolerance": f"{chr(0x660)}.{chr(0x661)}"},
+        {"coefficient_tolerance": ""},
+        {"coefficient_tolerance": "0" * 21},
     ],
 )
 def test_invalid_changes_answer_422_and_change_nothing(

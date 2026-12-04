@@ -201,7 +201,7 @@ def test_the_total_has_six_decimals_whatever_the_file_wrote(
     status, body = load(client, admin, a, HEADER + "B,1,30\n")
     assert status == 409
     assert body["detail"] == {
-        "message": "The community's coefficients would add up to 110, above 100",
+        "message": "The community's coefficients would add up to 110, above 100.05",
         "total_coefficient": "110.000000",
     }
 
@@ -213,17 +213,51 @@ def test_a_total_below_100_is_accepted(client: TestClient, admin: dict[str, str]
     assert body["total_coefficient"] == "99.999999"
 
 
-def test_a_load_above_100_is_409_with_the_total_and_leaves_no_unit(
+def test_a_load_above_100_plus_the_tolerance_is_409_with_the_total_and_leaves_no_unit(
     client: TestClient, admin: dict[str, str]
 ) -> None:
     a = community(client, admin, "900123456-8")
-    status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,50.000001\n")
+    status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,50.050001\n")
     assert status == 409
     detail = body["detail"]
     assert isinstance(detail, dict)
-    assert detail["total_coefficient"] == "100.000001"
-    assert "100.000001" in detail["message"]
+    assert detail["total_coefficient"] == "100.050001"
+    assert "100.050001" in detail["message"] and "above 100.05" in detail["message"]
     assert client.get(f"/communities/{a}/units", headers=admin).json() == []
+
+
+def test_a_load_may_reach_100_plus_the_default_tolerance(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    status, body = load(client, admin, a, HEADER + "A,1,50\nA,2,50.05\n")
+    assert (status, body["total_coefficient"]) == (201, "100.050000")
+
+
+def patch_rules(
+    client: TestClient, headers: dict[str, str], community_id: UUID, body: dict[str, object]
+) -> int:
+    return client.patch(
+        f"/communities/{community_id}/rules", json=body, headers=headers
+    ).status_code
+
+
+def test_the_community_tolerance_moves_the_cap_of_its_loads_only(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+    b = community(client, admin, "800197268-4")
+    assert patch_rules(client, admin, a, {"coefficient_tolerance": "0"}) == 200
+    assert patch_rules(client, admin, b, {"coefficient_tolerance": "1"}) == 200
+    over = HEADER + "A,1,50\nA,2,50.5\n"
+    status, body = load(client, admin, a, over)
+    detail = body["detail"]
+    assert isinstance(detail, dict)
+    assert (status, detail["message"]) == (
+        409,
+        "The community's coefficients would add up to 100.5, above 100",
+    )
+    assert load(client, admin, b, over)[0] == 201
 
 
 def test_invalid_rows_are_422_with_lines_and_leave_nothing(
@@ -262,11 +296,11 @@ def test_new_rows_above_the_existing_total_are_409_and_keep_the_first_load(
 ) -> None:
     a = community(client, admin, "900123456-8")
     assert load(client, admin, a, GOOD)[0] == 201
-    status, body = load(client, admin, a, HEADER + "A,101,1\nZ,9,0.000001\n")
+    status, body = load(client, admin, a, HEADER + "A,101,1\nZ,9,0.050001\n")
     assert status == 409
     detail = body["detail"]
     assert isinstance(detail, dict)
-    assert detail["total_coefficient"] == "100.000001"
+    assert detail["total_coefficient"] == "100.050001"
     assert len(client.get(f"/communities/{a}/units", headers=admin).json()) == 3
 
 

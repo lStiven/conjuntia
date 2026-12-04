@@ -1376,7 +1376,7 @@
             }
           },
           "409": {
-            "description": "Another change to these rules holds the lock",
+            "description": "Another change to these rules or to the community's units holds the lock, or the new coefficient tolerance is below the units' current total",
             "content": {
               "application/json": {
                 "schema": {
@@ -1881,7 +1881,8 @@
           "temporary_pass_days",
           "tenant_may_enter_lottery",
           "max_people_per_tenant",
-          "lottery_frequency"
+          "lottery_frequency",
+          "coefficient_tolerance"
         ],
         "title": "RuleName",
         "description": "Each name is also the field of `CommunityRules`, the column and the API key."
@@ -1963,6 +1964,18 @@
                 "type": "null"
               }
             ]
+          },
+          "coefficient_tolerance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coefficient Tolerance"
           }
         },
         "additionalProperties": false,
@@ -2018,6 +2031,10 @@
           },
           "lottery_frequency": {
             "$ref": "#/components/schemas/LotteryFrequency"
+          },
+          "coefficient_tolerance": {
+            "type": "string",
+            "title": "Coefficient Tolerance"
           }
         },
         "type": "object",
@@ -2028,7 +2045,8 @@
           "temporary_pass_days",
           "tenant_may_enter_lottery",
           "max_people_per_tenant",
-          "lottery_frequency"
+          "lottery_frequency",
+          "coefficient_tolerance"
         ],
         "title": "RulesResponse"
       },

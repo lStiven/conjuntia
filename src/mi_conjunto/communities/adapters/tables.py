@@ -32,7 +32,14 @@ from mi_conjunto.communities.domain.community import (
     CITY_MAX_LENGTH,
     NAME_MAX_LENGTH,
 )
-from mi_conjunto.communities.domain.rules import INT_RANGES, LotteryFrequency, RuleName
+from mi_conjunto.communities.domain.rules import (
+    DEFAULT_TOLERANCE,
+    INT_RANGES,
+    TOLERANCE_MAX,
+    TOLERANCE_MIN,
+    LotteryFrequency,
+    RuleName,
+)
 from mi_conjunto.communities.domain.unit import NUMBER_MAX_LENGTH, TOWER_MAX_LENGTH
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
@@ -137,6 +144,10 @@ class CommunityRulesRow(Base):
             _in("lottery_frequency", [f.value for f in LotteryFrequency]),
             name="lottery_frequency_allowed",
         ),
+        CheckConstraint(
+            f"coefficient_tolerance BETWEEN {TOLERANCE_MIN} AND {TOLERANCE_MAX}",
+            name="coefficient_tolerance_range",
+        ),
     )
 
     community_id: Mapped[UUID] = mapped_column(
@@ -149,6 +160,11 @@ class CommunityRulesRow(Base):
     tenant_may_enter_lottery: Mapped[bool]
     max_people_per_tenant: Mapped[int] = mapped_column(SmallInteger)
     lottery_frequency: Mapped[str] = mapped_column(String(RULE_TEXT_MAX_LENGTH))
+    # A percentage, three decimals. The server default keeps the previous version of the
+    # code, which does not write the column, working (migrations stay backward compatible).
+    coefficient_tolerance: Mapped[Decimal] = mapped_column(
+        Numeric(4, 3), server_default=str(DEFAULT_TOLERANCE)
+    )
 
 
 class RuleChangeRow(Base):

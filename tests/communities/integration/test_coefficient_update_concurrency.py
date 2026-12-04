@@ -27,6 +27,7 @@ from mi_conjunto.communities.adapters.postgres_coefficient_change_repository imp
     PostgresCoefficientChangeRepository,
 )
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
+from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
 from mi_conjunto.communities.adapters.tables import CoefficientChangeRow
 from mi_conjunto.communities.application.load_units import (
@@ -97,6 +98,7 @@ def update_one(community_id: CommunityId, unit_id: UnitId, value: str) -> Operat
         return UpdateUnitCoefficient(
             PostgresCommunityRepository(session),
             OverlappingReads(session, read),
+            PostgresRulesRepository(session),
             PostgresCoefficientChangeRepository(session),
             ManualClock(NOW),
             uuid4,
@@ -147,7 +149,10 @@ def test_a_load_and_an_update_at_once_never_exceed_100(
 
         def load(session: Session, read: Barrier) -> object:
             return LoadUnits(
-                PostgresCommunityRepository(session), OverlappingReads(session, read), clock
+                PostgresCommunityRepository(session),
+                OverlappingReads(session, read),
+                PostgresRulesRepository(session),
+                clock,
             )(community_id, staged)
 
         outcomes = race(
@@ -198,6 +203,7 @@ def test_updates_give_up_when_the_community_lock_is_held_too_long(
         repositories = (
             PostgresCommunityRepository(waiter, 200),
             PostgresUnitRepository(waiter),
+            PostgresRulesRepository(waiter),
             PostgresCoefficientChangeRepository(waiter),
             clock,
         )

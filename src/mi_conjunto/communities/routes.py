@@ -11,7 +11,15 @@ from uuid import UUID
 
 from anyio import from_thread
 from fastapi import APIRouter, HTTPException, Path, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    model_validator,
+)
 from sqlalchemy.orm import Session
 from starlette.requests import ClientDisconnect
 
@@ -25,7 +33,11 @@ from mi_conjunto.communities.adapters.postgres_rules_repository import (
     PostgresRulesRepository,
 )
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
-from mi_conjunto.communities.application.change_rules import ChangeRules, RulesChangeInProgress
+from mi_conjunto.communities.application.change_rules import (
+    ChangeRules,
+    RulesChangeInProgress,
+    ToleranceBelowTotal,
+)
 from mi_conjunto.communities.application.load_units import (
     COEFFICIENT_SCALE,
     CommunityNotFound,
@@ -56,6 +68,7 @@ from mi_conjunto.communities.domain.rules import (
     LotteryFrequency,
     RuleName,
     RuleValue,
+    parse_tolerance,
 )
 from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
@@ -357,7 +370,12 @@ def load_units(
     """
     _require_csv(request)
     id_ = CommunityId(community_id)
-    load = LoadUnits(PostgresCommunityRepository(session), PostgresUnitRepository(session), clock)
+    load = LoadUnits(
+        PostgresCommunityRepository(session),
+        PostgresUnitRepository(session),
+        PostgresRulesRepository(session),
+        clock,
+    )
     with _units_csv_errors():
         # Early cheap answer; repeated under the lock in phase 2. The rollbacks hand the
         # connection back so that nothing is held while the body streams in (phase 1).
@@ -397,6 +415,7 @@ def update_coefficients(
     update = UpdateCoefficients(
         PostgresCommunityRepository(session),
         PostgresUnitRepository(session),
+        PostgresRulesRepository(session),
         PostgresCoefficientChangeRepository(session),
         clock,
     )
@@ -443,6 +462,7 @@ def update_unit_coefficient(
     update = UpdateUnitCoefficient(
         PostgresCommunityRepository(session),
         PostgresUnitRepository(session),
+        PostgresRulesRepository(session),
         PostgresCoefficientChangeRepository(session),
         clock,
     )
@@ -513,6 +533,7 @@ class RulesResponse(BaseModel):
     tenant_may_enter_lottery: bool
     max_people_per_tenant: int
     lottery_frequency: LotteryFrequency
+    coefficient_tolerance: Decimal
 
 
 class RulesChangeRequest(BaseModel):
@@ -528,6 +549,8 @@ class RulesChangeRequest(BaseModel):
     tenant_may_enter_lottery: StrictBool | None = None
     max_people_per_tenant: StrictInt | None = None
     lottery_frequency: LotteryFrequency | None = None
+    # A string like every coefficient in the API, never a JSON number.
+    coefficient_tolerance: StrictStr | None = Field(default=None, max_length=20)
 
     @model_validator(mode="after")
     def _no_nulls(self) -> RulesChangeRequest:
@@ -540,6 +563,8 @@ class RulesChangeRequest(BaseModel):
         for name in self.model_fields_set:
             value = getattr(self, name)
             assert value is not None  # rejected by _no_nulls
+            if name == RuleName.COEFFICIENT_TOLERANCE:
+                value = parse_tolerance(value)  # raises InvalidRules, answered as 422
             sent[RuleName(name)] = value
         return sent
 
@@ -577,7 +602,10 @@ def get_rules(
     "/{community_id}/rules",
     responses={
         **_NOT_FOUND,
-        status.HTTP_409_CONFLICT: _error("Another change to these rules holds the lock"),
+        status.HTTP_409_CONFLICT: _error(
+            "Another change to these rules or to the community's units holds the lock, or "
+            "the new coefficient tolerance is below the units' current total"
+        ),
         **_UNPROCESSABLE,
     },
 )
@@ -591,6 +619,7 @@ def change_rules(
     """Only the rules sent change, all or nothing; each one that changes is audited."""
     change = ChangeRules(
         PostgresCommunityRepository(session),
+        PostgresUnitRepository(session),
         PostgresRulesRepository(session),
         PostgresRuleChangeRepository(session),
         clock,
@@ -601,7 +630,7 @@ def change_rules(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
-    except RulesChangeInProgress as error:
+    except (RulesChangeInProgress, LoadInProgress, ToleranceBelowTotal) as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     session.commit()
     return RulesChangeResponse(rules=_rules_response(report.rules), changed=list(report.changed))

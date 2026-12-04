@@ -8,6 +8,7 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
+from tests.communities.unit.fakes import FakeCommunities
 
 from mi_conjunto.communities.application.load_units import (
     MAX_REPORTED_ERRORS,
@@ -22,6 +23,7 @@ from mi_conjunto.communities.application.load_units import (
     stage_units,
 )
 from mi_conjunto.communities.domain.community import CommunityId
+from mi_conjunto.communities.domain.rules import CommunityRules
 from mi_conjunto.communities.domain.unit import Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile
 from mi_conjunto.shared.api import ManualClock
@@ -31,15 +33,18 @@ COMMUNITY = CommunityId(UUID("00000000-0000-4000-8000-000000000001"))
 HEADER = "tower,number,coefficient"
 
 
-class FakeCommunities:
-    def __init__(self, known: bool = True) -> None:
-        self.known = known
+class FakeRules:
+    def __init__(self, tolerance: str = "0.05") -> None:
+        self.rules = CommunityRules(coefficient_tolerance=Decimal(tolerance))
 
-    def get(self, community_id: CommunityId) -> object | None:
-        return object() if self.known else None
+    def get(self, community_id: CommunityId) -> CommunityRules:
+        return self.rules
 
-    def lock(self, community_id: CommunityId) -> bool:
-        return self.known
+    def lock(self, community_id: CommunityId) -> CommunityRules:
+        raise AssertionError("a load only reads the rules")
+
+    def save(self, community_id: CommunityId, rules: CommunityRules) -> None:
+        raise AssertionError("a load never writes the rules")
 
 
 class FakeUnits:
@@ -66,11 +71,20 @@ class FakeUnits:
     def list(self, community_id: CommunityId) -> list[Unit]:
         return self.saved
 
+    def set_coefficient(
+        self, community_id: CommunityId, unit_id: UnitId, coefficient: Decimal
+    ) -> None:
+        raise AssertionError("a load never changes a coefficient")
 
-def load(lines: Iterable[str], units: FakeUnits, known: bool = True) -> LoadReport:
+
+def load(
+    lines: Iterable[str], units: FakeUnits, known: bool = True, tolerance: str = "0.05"
+) -> LoadReport:
     clock = ManualClock(NOW)
     with stage_units(COMMUNITY, lines, clock) as staged:
-        return LoadUnits(FakeCommunities(known), units, clock, uuid4)(COMMUNITY, staged)
+        return LoadUnits(FakeCommunities(known), units, FakeRules(tolerance), clock, uuid4)(
+            COMMUNITY, staged
+        )
 
 
 def run(lines: Iterable[str], units: FakeUnits | None = None, known: bool = True) -> FakeUnits:
@@ -96,13 +110,36 @@ def test_a_total_below_100_is_loaded_and_reported() -> None:
     assert len(units.saved) == 2
 
 
-def test_a_file_above_100_is_rejected_with_the_total_it_would_reach() -> None:
+def test_a_file_above_100_plus_the_tolerance_is_rejected_with_the_total_it_would_reach() -> None:
     units = FakeUnits()
     with pytest.raises(TotalAboveLimit) as raised:
-        load([HEADER, "A,1,50", "A,2,50.000001"], units)
-    assert raised.value.total == Decimal("100.000001")
-    assert "100.000001" in str(raised.value)
+        load([HEADER, "A,1,50", "A,2,50.050001"], units)
+    assert raised.value.total == Decimal("100.050001")
+    assert raised.value.limit == Decimal("100.05")
+    assert "100.050001" in str(raised.value)
+    assert "above 100.05" in str(raised.value)
     assert units.saved == []
+
+
+def test_a_total_within_the_tolerance_above_100_is_loaded_and_reported() -> None:
+    units = FakeUnits()
+    report = load([HEADER, "A,1,50", "A,2,50.05"], units)
+    assert report == LoadReport(2, (), Decimal("100.05"))
+    assert len(units.saved) == 2
+
+
+def test_a_zero_tolerance_requires_100_at_most() -> None:
+    units = FakeUnits()
+    with pytest.raises(TotalAboveLimit) as raised:
+        load([HEADER, "A,1,50", "A,2,50.000001"], units, tolerance="0")
+    assert raised.value.limit == Decimal(100)
+    assert units.saved == []
+
+
+def test_the_tolerance_in_force_decides_not_the_default() -> None:
+    units = FakeUnits()
+    report = load([HEADER, "A,1,50", "A,2,50.5"], units, tolerance="1")
+    assert report.total_coefficient == Decimal("100.5")
 
 
 def test_existing_units_are_skipped_and_reported_and_the_new_ones_created() -> None:
@@ -200,8 +237,8 @@ def test_staging_touches_no_repository_and_precheck_answers_early() -> None:
         assert [(r.line, r.draft.number) for r in staged.rows()] == [(2, "1")]
     clock = ManualClock(NOW)
     with pytest.raises(CommunityNotFound):
-        LoadUnits(FakeCommunities(known=False), FakeUnits(), clock).precheck(COMMUNITY)
-    LoadUnits(FakeCommunities(), run([HEADER, "A,1,100"]), clock).precheck(COMMUNITY)
+        LoadUnits(FakeCommunities(known=False), FakeUnits(), FakeRules(), clock).precheck(COMMUNITY)
+    LoadUnits(FakeCommunities(), run([HEADER, "A,1,100"]), FakeRules(), clock).precheck(COMMUNITY)
 
 
 def test_rows_spill_to_disk_beyond_the_memory_threshold(monkeypatch: pytest.MonkeyPatch) -> None:

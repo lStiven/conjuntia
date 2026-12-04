@@ -8,9 +8,11 @@ opens it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from typing import Final, NewType
 from uuid import UUID
@@ -41,6 +43,7 @@ class RuleName(StrEnum):
     TENANT_MAY_ENTER_LOTTERY = "tenant_may_enter_lottery"
     MAX_PEOPLE_PER_TENANT = "max_people_per_tenant"
     LOTTERY_FREQUENCY = "lottery_frequency"
+    COEFFICIENT_TOLERANCE = "coefficient_tolerance"
 
 
 # Inclusive ranges of the numeric rules (approved 2026-11-22). The database repeats them.
@@ -50,11 +53,18 @@ INT_RANGES: Final[dict[RuleName, tuple[int, int]]] = {
     RuleName.TEMPORARY_PASS_DAYS: (1, 2),
     RuleName.MAX_PEOPLE_PER_TENANT: (0, 4),
 }
+# The coefficient tolerance, a percentage with at most three decimals (approved 2026-11-30:
+# 0 to 1 %, default 0.05 %). Always kept at three decimals, so the audit text is stable.
+TOLERANCE_MIN: Final = Decimal(0)
+TOLERANCE_MAX: Final = Decimal(1)
+TOLERANCE_DECIMALS: Final = 3
+TOLERANCE_STEP: Final = Decimal(1).scaleb(-TOLERANCE_DECIMALS)
+DEFAULT_TOLERANCE: Final = Decimal("0.050")
 BOOL_RULES: Final = frozenset(
     {RuleName.UNIT_WITH_OUTSTANDING_ITEMS_MAY_VOTE, RuleName.TENANT_MAY_ENTER_LOTTERY}
 )
 
-RuleValue = bool | int | LotteryFrequency
+RuleValue = bool | int | Decimal | LotteryFrequency
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +78,7 @@ class CommunityRules:
     tenant_may_enter_lottery: bool = False
     max_people_per_tenant: int = 4
     lottery_frequency: LotteryFrequency = LotteryFrequency.YEARLY
+    coefficient_tolerance: Decimal = DEFAULT_TOLERANCE
 
     def __post_init__(self) -> None:
         for name in RuleName:
@@ -78,6 +89,9 @@ class CommunityRules:
                 low, high = INT_RANGES[name]
                 if not low <= _as_int(name, value) <= high:
                     raise InvalidRules(f"{name} must be between {low} and {high}")
+            elif name is RuleName.COEFFICIENT_TOLERANCE:
+                # Kept with exactly three decimals, so the audit text and comparisons are stable.
+                object.__setattr__(self, name, _as_tolerance(value))
             else:
                 _as_frequency(value)
 
@@ -110,6 +124,7 @@ class CommunityRules:
                 RuleName.MAX_PEOPLE_PER_TENANT, pick(RuleName.MAX_PEOPLE_PER_TENANT)
             ),
             lottery_frequency=_as_frequency(pick(RuleName.LOTTERY_FREQUENCY)),
+            coefficient_tolerance=_as_tolerance(pick(RuleName.COEFFICIENT_TOLERANCE)),
         )
 
     def differences(self, other: CommunityRules) -> list[tuple[RuleName, RuleValue, RuleValue]]:
@@ -133,6 +148,32 @@ def _as_int(name: RuleName, value: RuleValue) -> int:
     return value
 
 
+_PLAIN_DECIMAL: Final = re.compile(
+    r"[0-9]{1,3}(\.[0-9]{1,10})?"
+)  # ASCII only: `\d` also matches other scripts' digits
+
+
+def parse_tolerance(raw: str) -> Decimal:
+    """The tolerance as the API receives it: a plain decimal string with a dot, never a
+    number. Raises `InvalidRules`; the range and decimals are checked by the rules."""
+    text = raw.strip()
+    if not _PLAIN_DECIMAL.fullmatch(text):
+        raise InvalidRules(f"{RuleName.COEFFICIENT_TOLERANCE} must be a plain decimal number")
+    return Decimal(text)
+
+
+def _as_tolerance(value: RuleValue) -> Decimal:
+    """A percentage from 0 to 1 with at most three decimals; never rounded."""
+    name = RuleName.COEFFICIENT_TOLERANCE
+    if isinstance(value, bool) or not isinstance(value, Decimal):
+        raise InvalidRules(f"{name} must be a decimal number")
+    if not value.is_finite() or not TOLERANCE_MIN <= value <= TOLERANCE_MAX:
+        raise InvalidRules(f"{name} must be between {TOLERANCE_MIN} and {TOLERANCE_MAX}")
+    if value != value.quantize(TOLERANCE_STEP):
+        raise InvalidRules(f"{name} has more than {TOLERANCE_DECIMALS} decimals")
+    return value.quantize(TOLERANCE_STEP)
+
+
 def _as_frequency(value: RuleValue) -> LotteryFrequency:
     if not isinstance(value, LotteryFrequency):
         allowed = ", ".join(f.value for f in LotteryFrequency)
@@ -145,9 +186,12 @@ assert {f.name for f in fields(CommunityRules)} == {n.value for n in RuleName}
 
 
 def rule_text(value: RuleValue) -> str:
-    """How a value is written in the audit: `true`/`false`, digits, or the frequency."""
+    """How a value is written in the audit: `true`/`false`, digits, the frequency, or a
+    decimal in plain notation."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, Decimal):
+        return format(value, "f")
     if isinstance(value, LotteryFrequency):
         return value.value
     return str(value)

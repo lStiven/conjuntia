@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M7, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M8, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check-changed` for the final gate (the gates of the areas the branch touched; CI runs both); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-11-23)
+## Where we are (last documented: 2026-11-30)
 
 | Milestone | Status |
 | --- | --- |
@@ -39,8 +39,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M4 communities: units, coefficients and configuration | Done |
 | M5 shared: internal events and job queue | Done |
 | M6 notifications: port, email and delivery log | Done |
-| **M7 identity: invitations and sessions** | **Next** |
-| M8 residents: people, units, roles and permissions | Pending |
+| M7 identity: invitations and sessions | Done |
+| **M8 residents: people, units, roles and permissions** | **Next** |
 | M9 account_status: outstanding items | Pending |
 | M10 gatehouse | Pending |
 | M11 assemblies | Pending |
@@ -194,16 +194,16 @@ Needs: M5. Sending to a whole community waits for M8.
 - [x] (C) A notice to 3,000 people without exceeding the email per-second limit
 - [x] (C) A job that fails 5 times stays failed and is not retried
 
-### M7 identity: invitations and sessions (next)
+### M7 identity: invitations and sessions (done)
 
 Needs: M5 and M6.
 
-- [ ] H2: invitation by email that expires after 72 hours; activating it sets the password (design approved 2026-11-30, in `identity/CLAUDE.md`) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
-- [ ] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`) — _merged in PR #6; checked with the rest of M7_
-- [ ] Old `login_attempt` rows (older than 24 hours) deleted through the queue by a recurring global job (approved 2026-11-30, supersedes the maintenance task of 2026-11-23) — _implemented in the working tree (branch `m7-invitations`); awaiting merge and green CI before it is checked_
-- [ ] Refresh-token families ended more than 30 days ago deleted (approved 2026-11-23); not implemented, its mechanism follows the global-jobs decision
+- [x] H2: invitation by email that expires after 72 hours; activating it sets the password (design approved 2026-11-30, in `identity/CLAUDE.md`)
+- [x] Refresh tokens, so a session outlives the 15-minute access token: an `httpOnly`, `Secure`, `SameSite` cookie, rotated on every use, with CSRF protection (approved 2026-11-22 for the web app; see `identity/CLAUDE.md`)
+- [x] Old `login_attempt` rows (older than 24 hours) deleted through the queue by a recurring global job (approved 2026-11-30, supersedes the maintenance task of 2026-11-23)
+- [x] Refresh-token families ended more than 30 days ago deleted (approved 2026-11-23, mechanism 2026-11-30): a recurring global job that runs once a day
 
-### M8 residents: people, units, roles and permissions
+### M8 residents: people, units, roles and permissions (next)
 
 Needs: M4, M5 and M7.
 

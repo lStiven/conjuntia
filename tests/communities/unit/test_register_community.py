@@ -33,6 +33,9 @@ class FakeCommunityRepository:
     def get(self, community_id: CommunityId) -> Community | None:
         return self.saved.get(community_id)
 
+    def lock(self, community_id: CommunityId) -> bool:
+        raise AssertionError("registering a community locks nothing")
+
 
 def command(nit: str = "900123456-8") -> RegisterCommunityCommand:
     return RegisterCommunityCommand(

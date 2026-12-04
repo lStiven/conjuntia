@@ -26,6 +26,9 @@ export default defineConfig({
         babel({ presets: [reactCompilerPreset()] }),
       ],
   server: {
+    // Listen on IPv4 and IPv6: by default Vite binds only to `localhost`, which can resolve to
+    // ::1 alone, and the dev container's port forwarding reaches it through 127.0.0.1.
+    host: true,
     port: 5173,
     strictPort: true,
     // Same origin in development: the API is reached through /api, so no CORS is needed.

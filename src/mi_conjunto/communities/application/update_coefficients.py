@@ -2,8 +2,9 @@
 
 Only the coefficient changes; tower and number identify the unit. Both use cases lock
 the community row before reading its total, like the load, so simultaneous operations
-can never take it above 100 %. Every change is audited (who, when, previous and new
-value); a unit whose coefficient does not change is reported and not audited.
+can never take it above 100 % plus the community's coefficient tolerance. Every change
+is audited (who, when, previous and new value); a unit whose coefficient does not change
+is reported and not audited.
 
 The CSV is staged by `load_units.stage_units` (same format and row rules), so a slow
 upload holds no connection or lock. All or nothing: any rejection raises before the
@@ -20,16 +21,17 @@ from uuid import UUID, uuid4
 from mi_conjunto.communities.application.load_units import (
     COEFFICIENT_SCALE,
     MAX_REPORTED_ERRORS,
-    TOTAL_COEFFICIENT,
     CommunityNotFound,
     RowError,
     StagedUnits,
     TotalAboveLimit,
     UnitsLoadRejected,
+    coefficient_limit,
 )
 from mi_conjunto.communities.application.ports import (
     CoefficientChangeRepository,
     CommunityRepository,
+    RulesRepository,
     UnitRepository,
 )
 from mi_conjunto.communities.domain.coefficient_change import (
@@ -113,12 +115,14 @@ class UpdateCoefficients:
         self,
         communities: CommunityRepository,
         units: UnitRepository,
+        rules: RulesRepository,
         changes: CoefficientChangeRepository,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._communities = communities
         self._units = units
+        self._rules = rules
         self._auditor = _Auditor(units, changes, clock, new_id)
 
     def precheck(self, community_id: CommunityId) -> None:
@@ -156,8 +160,10 @@ class UpdateCoefficients:
                 "Some rows name units that do not exist", tuple(unknown), truncated=truncated
             )
         total = total.quantize(COEFFICIENT_SCALE)
-        if total > TOTAL_COEFFICIENT:
-            raise TotalAboveLimit(total)
+        # Read under the community lock, which every change of the tolerance takes too.
+        limit = coefficient_limit(self._rules.get(community_id).coefficient_tolerance)
+        if total > limit:
+            raise TotalAboveLimit(total, limit)
 
         updated = 0
         for row in staged.rows():
@@ -175,12 +181,14 @@ class UpdateUnitCoefficient:
         self,
         communities: CommunityRepository,
         units: UnitRepository,
+        rules: RulesRepository,
         changes: CoefficientChangeRepository,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._communities = communities
         self._units = units
+        self._rules = rules
         self._auditor = _Auditor(units, changes, clock, new_id)
 
     def __call__(
@@ -201,8 +209,9 @@ class UpdateUnitCoefficient:
         if unit.coefficient == coefficient:
             return UnitCoefficientUpdate(unit, False, _total(existing).quantize(COEFFICIENT_SCALE))
         total = (_total(existing) - unit.coefficient + coefficient).quantize(COEFFICIENT_SCALE)
-        if total > TOTAL_COEFFICIENT:
-            raise TotalAboveLimit(total)
+        limit = coefficient_limit(self._rules.get(community_id).coefficient_tolerance)
+        if total > limit:
+            raise TotalAboveLimit(total, limit)
         return UnitCoefficientUpdate(
             self._auditor.change(unit, coefficient, account_id), True, total
         )

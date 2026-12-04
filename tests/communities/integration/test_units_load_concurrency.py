@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
+from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
 from mi_conjunto.communities.adapters.tables import CommunityRow
 from mi_conjunto.communities.application.load_units import (
@@ -44,6 +45,7 @@ def load_lines(
         return LoadUnits(
             PostgresCommunityRepository(session, lock_timeout_ms),
             PostgresUnitRepository(session),
+            PostgresRulesRepository(session),
             clock,
             uuid4,
         )(community_id, staged)
