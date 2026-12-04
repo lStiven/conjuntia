@@ -19,6 +19,7 @@ from mi_conjunto.identity.api import PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS
 LOGIN_PURGE_SEED_PARENT = "e7a1c5d93f26"  # before c61211c6d142
 REFRESH_PURGE_SEED_PARENT = "c61211c6d142"  # before f3b8d1a7c924
 TOLERANCE_PARENT = "f3b8d1a7c924"  # before 1ecd88aaf503, which adds the coefficient tolerance
+MAX_TENANTS_PARENT = "1ecd88aaf503"  # before 63509ec6057f, which adds max_tenants_per_unit
 
 
 def test_downgrade_to_base_and_back_to_head(
@@ -157,6 +158,43 @@ def test_downgrading_the_tolerance_without_audit_goes_back_and_forward(
 ) -> None:
     with owner_engine.begin() as connection:
         command.downgrade(alembic_config(connection), TOLERANCE_PARENT)
+        command.upgrade(alembic_config(connection), "head")
+
+
+def test_downgrading_max_tenants_refuses_while_its_audit_exists_and_deletes_nothing(
+    owner_engine: Engine, alembic_config: Callable[[Connection], Config]
+) -> None:
+    community_id, change_id = uuid4(), uuid4()
+    with owner_engine.connect() as connection, connection.begin() as transaction:
+        connection.execute(
+            text(
+                "INSERT INTO communities.community (id, name, nit, city, address, created_at) "
+                "VALUES (:id, 'Torres', '900123456-8', 'Bogotá', 'Calle 1', now())"
+            ),
+            {"id": community_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO communities.rule_change (id, community_id, rule, previous_value, "
+                "new_value, changed_by, changed_at) VALUES (:id, :community, "
+                "'max_tenants_per_unit', '2', '3', :by, now())"
+            ),
+            {"id": change_id, "community": community_id, "by": uuid4()},
+        )
+        with pytest.raises(RuntimeError, match="Cannot downgrade: 1 audit record"):
+            command.downgrade(alembic_config(connection), MAX_TENANTS_PARENT)
+        audited = connection.execute(
+            text("SELECT count(*) FROM communities.rule_change WHERE id = :id"), {"id": change_id}
+        ).scalar_one()
+        transaction.rollback()  # leave no community or audit row behind
+    assert audited == 1
+
+
+def test_downgrading_max_tenants_without_audit_goes_back_and_forward(
+    owner_engine: Engine, alembic_config: Callable[[Connection], Config]
+) -> None:
+    with owner_engine.begin() as connection:
+        command.downgrade(alembic_config(connection), MAX_TENANTS_PARENT)
         command.upgrade(alembic_config(connection), "head")
 
 

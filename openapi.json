@@ -1881,6 +1881,7 @@
           "temporary_pass_days",
           "tenant_may_enter_lottery",
           "max_people_per_tenant",
+          "max_tenants_per_unit",
           "lottery_frequency",
           "coefficient_tolerance"
         ],
@@ -1954,6 +1955,17 @@
               }
             ],
             "title": "Max People Per Tenant"
+          },
+          "max_tenants_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tenants Per Unit"
           },
           "lottery_frequency": {
             "anyOf": [
@@ -2029,6 +2041,10 @@
             "type": "integer",
             "title": "Max People Per Tenant"
           },
+          "max_tenants_per_unit": {
+            "type": "integer",
+            "title": "Max Tenants Per Unit"
+          },
           "lottery_frequency": {
             "$ref": "#/components/schemas/LotteryFrequency"
           },
@@ -2045,6 +2061,7 @@
           "temporary_pass_days",
           "tenant_may_enter_lottery",
           "max_people_per_tenant",
+          "max_tenants_per_unit",
           "lottery_frequency",
           "coefficient_tolerance"
         ],

@@ -49,6 +49,7 @@ DEFAULTS = {
     "temporary_pass_days": 1,
     "tenant_may_enter_lottery": False,
     "max_people_per_tenant": 4,
+    "max_tenants_per_unit": 2,
     "lottery_frequency": "yearly",
     "coefficient_tolerance": "0.050",
 }
@@ -291,6 +292,8 @@ def test_domain_rejections_name_the_rule_and_its_range(
         {"max_proxies_per_person": 6},
         {"max_proxies_per_person": -1},
         {"max_people_per_tenant": 5},
+        {"max_tenants_per_unit": 0},
+        {"max_tenants_per_unit": 7},
         {"temporary_pass_days": 3},
         {"temporary_pass_days": 0},
         {"lottery_frequency": "monthly"},
