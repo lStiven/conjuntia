@@ -204,7 +204,7 @@ Needs: M4, M5 and M7.
 **Slices (approved 2026-12-04; designs in `residents/CLAUDE.md` and the modules it names).** The checklist below is the commitment; the slices only order it. Each slice ends with `code-reviewer`, plus `security-reviewer` on 2, 3, 4 and 5, then `just check-changed`.
 
 1. M8.0: `shared.domain.time.end_of_local_day`. The `btree_gist` extension is created by the first migration that needs it (M8.1) and proven by the test run on the dev container's Postgres. Hosting is not part of M8 (the author, 2026-12-04: local first, production later); the host check stays in M15.
-2. M8.1 people and units: `person`, `person_unit` with its exclusion constraints, `change_log`, rules 1 and 2, the `max_tenants_per_unit` rule, lease extension, `OwnerRemoved`.
+2. M8.1 people and units: `person`, `person_unit` with its exclusion constraints, `change_log`, rules 1 and 2, the `max_tenants_per_unit` rule, future lease start, lease extension, `OwnerRemoved`. No routes and no account linking: both come with M8.2 (approved 2026-12-04, `residents/CLAUDE.md` "M8.1 decisions").
 3. M8.2 access: permission catalogue, roles and assignments, `membership` and its RLS exception, `CommunityAccess`, the first-administrator endpoint, the last-administrator guard.
 4. M8.3: move M4's endpoints to community permissions (platform administrators keep access); invitations by community administrators.
 5. M8.4: request size and time limits (values in `communities/CLAUDE.md`).

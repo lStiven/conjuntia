@@ -92,6 +92,19 @@ A platform administrator skips 3 and 5 and holds every staff permission (`Actor.
 - Removing someone closes `valid_until`. Removing an owner closes only the household members that owner sponsored.
 - Registering a person takes name, document and, for an adult, an email. If the email already has an account (`identity.api`), the person is linked at once and the `membership` row written. Otherwise `invited_email` is set and the invitation sent; when identity publishes `InvitationActivated` (internal event) this module links the person, writes `membership` and clears `invited_email`.
 
+### M8.1 decisions (approved 2026-12-04)
+
+Where these contradict a line above, these win.
+
+- **Scope:** M8.1 builds domain, tables, use cases and `api.py`, tested against PostgreSQL, with no routes: the routes come with `CommunityAccess` in M8.2, so the contract changes once.
+- **Accounts:** linking a person to an existing account, the invitation, `membership` and the `InvitationActivated` reaction all come in M8.2. In M8.1 an adult is stored with `invited_email` and no account.
+- **Who registers:** the administrator registers owners (rule 1). **Only the unit's owner registers a tenant**; the administrator does not. Extending a lease stays owner or administrator; the administrator may shorten it (see "When an owner is removed").
+- **Household sponsor is mandatory:** every household row names the active owner or tenant of that unit it belongs to. When the administrator registers a household member, they choose that sponsor. Owner and tenant rows have no sponsor (`CHECK`).
+- **Unit without an active owner:** no new tenant and no new household member is registered; owners can be. Relations already valid continue.
+- **A minor is only ever household:** never owner or tenant, so every owner and tenant has (or will have) an account.
+- **Document types:** `CC`, `CE`, `TI`, `PA`, `PPT` (cédula de ciudadanía, cédula de extranjería, tarjeta de identidad, pasaporte, Permiso por Protección Temporal), held by a `CHECK`. A new type needs a migration.
+- **A tenancy may start in the future:** the owner gives a start date, today or up to 90 days ahead (`MAX_LEASE_START_AHEAD`, a domain constant; a per-community rule later if needed). A typed start date means the start of that day in `America/Bogota` (`shared.domain.time.start_of_local_day`). The future tenancy holds its slot only over its own range, so an outgoing and an incoming tenant can share a slot. Access is still the request-time check, so nothing activates it. The tenant's household inherits the tenant's range. Owners and owner-sponsored household start when registered. A tenancy cancelled before it starts is closed with `valid_until = valid_from` (an empty range, never deleted), so `CHECK (valid_until >= valid_from)`. The cross-kind rule (not owner and tenant, nor owner and household, of one unit) is checked over the whole range, under the unit's lock.
+
 ### Roles
 
 - Two system roles per community, created on first use and idempotently: `administrator` (every staff permission, immutable) and `guard` (`gatehouse.operate`). Administrators with `community.configure` may create more roles from the catalogue.
