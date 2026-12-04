@@ -203,7 +203,7 @@ Needs: M4, M5 and M7.
 
 **Slices (approved 2026-12-04; designs in `residents/CLAUDE.md` and the modules it names).** The checklist below is the commitment; the slices only order it. Each slice ends with `code-reviewer`, plus `security-reviewer` on 2, 3, 4 and 5, then `just check-changed`.
 
-1. M8.0: check that the target host lets us create the application role (`NOSUPERUSER NOBYPASSRLS`), the job worker role (`BYPASSRLS`) and the `btree_gist` extension (moved forward from M15, because the tenancy design depends on it); `shared.domain.time.end_of_local_day`.
+1. M8.0: `shared.domain.time.end_of_local_day`. The `btree_gist` extension is created by the first migration that needs it (M8.1) and proven by the test run on the dev container's Postgres. Hosting is not part of M8 (the author, 2026-12-04: local first, production later); the host check stays in M15.
 2. M8.1 people and units: `person`, `person_unit` with its exclusion constraints, `change_log`, rules 1 and 2, the `max_tenants_per_unit` rule, lease extension, `OwnerRemoved`.
 3. M8.2 access: permission catalogue, roles and assignments, `membership` and its RLS exception, `CommunityAccess`, the first-administrator endpoint, the last-administrator guard.
 4. M8.3: move M4's endpoints to community permissions (platform administrators keep access); invitations by community administrators.
@@ -301,7 +301,7 @@ Needs: M8.
 - [ ] Hosting on free tiers (see Open decisions); secrets per environment
 - [ ] CORS: an allowlist of the web app's origins in settings, never `*` (development uses the Vite proxy and needs none)
 - [ ] The cron that calls `POST /internal/jobs/run` every minute, and the web app's static hosting
-- [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision). Approved 2026-12-04: the first check moves to M8.0; here it is only repeated on the chosen host
+- [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision). Includes `btree_gist` (rule 15, M13) and the job worker role with `BYPASSRLS`. Until then everything is proven locally (author, 2026-12-04)
 - [ ] Logs without tokens, passwords, identity documents or secret votes
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill
