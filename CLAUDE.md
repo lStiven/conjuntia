@@ -4,8 +4,8 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 ## Commands
 
-- `just check`: the full gate, backend (`just api-check`: lint, `mypy --strict src`, per-module coverage ≥ 90 %, pip-audit) and frontend (`just web-check`). CI runs both on every pull request.
-- `just check-changed`: the gate for what the branch changed against master. Only `web/` runs `web-check`, only backend runs `api-check`, `openapi.json` or both areas run both, documentation alone runs nothing. The pre-push hook runs this recipe.
+- `just check`: the full gate, backend (`just api-check`: lint, `mypy --strict src`, per-module coverage ≥ 90 %, pip-audit) and frontend (`just web-check`). CI runs only the areas the change needs (same rules as `just check-changed`).
+- `just check-changed`: the gate for what the branch changed against master. `scripts/changed-areas.sh` decides, for the pre-push hook and for CI alike: only `web/` runs `web-check`; any backend file (or one it does not recognise) runs `api-check` and also `web-check`, since the backend can change the contract the web app is generated from; `openapi.json` runs both; documentation and tooling config (`*.md`, `.claude/`, the git hooks and devcontainer folders, `.gitignore`, `.env.example`) run nothing. The pre-push hook runs this recipe.
 - `just test` or `just test <module>`; a single test: `uv run pytest -W error::DeprecationWarning tests/<module>/unit/test_x.py::test_name`.
 - `just types`, `just lint`, `just format`, `just coverage [module]`, `just audit`.
 - `just api-dev` serves the API on :8000 with `uvicorn` (dev dependency, reloads on changes); `just web-dev` serves the web app on :5173 and proxies `/api` to it.
@@ -80,6 +80,6 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 ## Finishing a change
 
 - After a feature slice or bug fix, have the `code-reviewer` subagent review it, and also `security-reviewer` when it touches a community-scoped table, a migration, auth, permissions, settings, uploads or logging. Fix blocking findings; take `question` findings to the author.
-- Run `just check-changed` before declaring a change done and report its real output. It runs the gate of each area the branch touched, never the one it did not touch. Never claim green if a check was skipped, and never use `--no-verify` or disable a check to get it passing.
+- Run `just check-changed` before declaring a change done and report its real output. It runs the gates the branch needs (a backend change includes the frontend's), never one it does not need. Never claim green if a check was skipped, and never use `--no-verify` or disable a check to get it passing.
 - When you add a table, an `api.py` export or an approved decision, update the owning module's `CLAUDE.md` with rules and decisions only, not progress or status.
 - Tick `ROADMAP.md` and update `README.md` (following the synchronization table in `ROADMAP.md`) only after the merge with green CI. Never describe planned behavior as implemented.

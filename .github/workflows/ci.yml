@@ -8,7 +8,47 @@ permissions:
   contents: read
 
 jobs:
+  # Decides which gates the change needs, with the same script as `just check-changed`
+  # (scripts/changed-areas.sh). The workflow always starts, so the required checks always
+  # report: a job skipped by its `if` counts as passed, while a path filter on the trigger
+  # would leave them pending forever.
+  #   documentation only    -> no gate
+  #   only web/             -> web
+  #   backend or contract   -> check (backend) and web (the contract may have changed)
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.areas.outputs.api }}
+      web: ${{ steps.areas.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            base=$PR_BASE_SHA
+          elif [ "$REF" = refs/heads/master ]; then
+            base=$PUSH_BEFORE_SHA  # what this merge or push brought in
+          else
+            base=origin/master  # a branch push: everything the branch changed, as pre-push does
+          fi
+          if ! fork=$(git merge-base HEAD "$base"); then
+            echo "No common base with $base: every gate runs" >&2
+            printf 'api=true\nweb=true\n' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          scripts/changed-areas.sh "$fork" | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
     # Integration tests need Postgres. This database lives only during the job, so its
     # password is not a secret.
@@ -61,6 +101,8 @@ jobs:
       - run: just api-check
 
   web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

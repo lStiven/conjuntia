@@ -11,7 +11,7 @@ The Mi Conjunto web application: residents, community administration and the gat
 
 ## Commands
 
-- `just web-check`: the frontend gate (format check, lint, types, tests with per-feature coverage, audit). A change only under `web/` needs only this gate; `just check-changed` picks it, and adds the backend's when `openapi.json` or backend files changed.
+- `just web-check`: the frontend gate (format check, lint, types, tests with per-feature coverage, audit). A change only under `web/` needs only this gate; `just check-changed` picks it, and adds the backend's when `openapi.json` or backend files changed. The reverse also holds: a backend change runs this gate too, because it can change the contract.
 - `just web-dev`: Vite dev server on port 5173; `/api` is proxied to the FastAPI server on 8000, so development needs no CORS.
 - `just openapi`: refresh `openapi.json` after an endpoint changes; a backend test fails if it is stale. The client is regenerated from it by `pnpm gen:api` and never edited by hand.
 
