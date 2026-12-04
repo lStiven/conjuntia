@@ -37,6 +37,10 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - `EventPublisher` (the port a use case publishes through) and `Events` (the route dependency that binds it to the request's session). Subscribers are registered in `main.subscribe_reactions` with `EventBus.subscribe(EventType, reaction)`; `reaction(session, event)` runs synchronously in the publisher's transaction, in subscription order, for that exact event type; if it raises, the fact rolls back too.
 - `Pagination`, `PageRequest`, `CursorPage`, `paginate`.
 
+## Exports (`shared.api`) for time
+
+- `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed. `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
+
 ## Error answers (`shared.api`)
 
 - `ErrorResponse` (`{detail: str}`) is the body of every `HTTPException` with a text detail; `UnprocessableResponse` is a 422 that is either FastAPI's list of `ValidationIssue`s or a domain rule's text. Routes name them in `responses=`; a structured `detail` gets its own model in the owning module, and the route builds the detail from that model so the contract cannot drift.
