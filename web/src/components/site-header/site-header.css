@@ -1,0 +1,98 @@
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.site-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: min(1180px, 100%);
+  min-height: 72px;
+  margin-inline: auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 800;
+  font-stretch: 108%;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+
+  & svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.site-nav {
+  display: flex;
+  gap: 6px;
+  margin-inline: auto;
+
+  & a {
+    padding: 8px 14px;
+    border-radius: 99px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 600;
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+
+    &:hover {
+      background: var(--line-soft);
+      color: var(--ink);
+    }
+  }
+}
+
+.site-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+@media (max-width: 860px) {
+  .site-nav {
+    display: none;
+  }
+}
+
+/* A phone: brand, two icon buttons and "Ingresar" must fit one row. */
+@media (max-width: 520px) {
+  .site-header-inner {
+    gap: 12px;
+  }
+  .site-tools {
+    gap: 6px;
+
+    & .btn {
+      padding: 0 16px;
+    }
+  }
+}

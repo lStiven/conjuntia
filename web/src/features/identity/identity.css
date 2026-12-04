@@ -1,0 +1,34 @@
+/* Sign-in and account start: one centered card under the shared header. */
+
+.auth {
+  display: grid;
+  place-items: start center;
+  padding-block: clamp(32px, 8vw, 96px);
+}
+
+.auth-card {
+  width: min(440px, 100%);
+  gap: 18px;
+  padding: clamp(24px, 5vw, 32px);
+
+  /* A form is not a thing to pick up: no lift on hover. */
+  &:hover {
+    transform: none;
+  }
+  &:hover::after {
+    opacity: 0;
+  }
+
+  & h1 {
+    font-size: 26px;
+    font-stretch: 92%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+}
+
+.auth-aside {
+  color: var(--muted);
+  font-size: 14px;
+}

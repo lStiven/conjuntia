@@ -1,0 +1,627 @@
+/* The public page (approved mockup, 2026-12-04). Built only from the tokens in src/styles. */
+
+.landing {
+  & h1,
+  & h2 {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  & h2 {
+    font-size: clamp(30px, 4.2vw, 52px);
+    font-stretch: 108%;
+    line-height: 1.04;
+  }
+  & h3 {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  & .lead {
+    max-width: 56ch;
+    color: var(--muted);
+    font-size: clamp(17px, 1.5vw, 20px);
+  }
+  & .wrap {
+    width: min(1180px, 100%);
+    margin-inline: auto;
+  }
+  & .icon-box {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    color: var(--accent);
+
+    & svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+}
+
+/* Hero */
+.landing .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: clamp(32px, 6vw, 80px);
+  align-items: center;
+  padding-block: clamp(40px, 8vw, 96px) clamp(56px, 9vw, 120px);
+
+  & h1 {
+    font-size: clamp(38px, 5.4vw, 78px);
+    font-stretch: 112%;
+    line-height: 1;
+  }
+  & .lead {
+    margin-top: 26px;
+  }
+  & .ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 34px;
+  }
+}
+.hero-figure {
+  margin: 0;
+}
+.landing .stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.landing .note {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+
+  &:nth-child(even) {
+    margin-inline-start: clamp(0px, 4vw, 48px);
+  }
+  & b {
+    display: block;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  & span {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  & time {
+    margin-inline-start: auto;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+.landing .caption {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* In a few words */
+.landing .quick {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding-bottom: clamp(40px, 7vw, 88px);
+
+  & li {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  & b {
+    font-size: 20px;
+    font-stretch: 108%;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  & .detail {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+}
+
+/* Reading progress: only where the scroll can drive it (see the motion block). */
+.landing .progress {
+  display: none;
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  z-index: 60;
+}
+
+.landing .block {
+  padding-block: clamp(56px, 9vw, 120px);
+
+  &.flush {
+    padding-top: 0;
+  }
+}
+.landing .head {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-bottom: clamp(36px, 5vw, 64px);
+}
+
+.landing .roles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+
+  & h3 {
+    font-size: 26px;
+    font-stretch: 108%;
+  }
+  & p {
+    color: var(--muted);
+  }
+  & ul {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 4px;
+  }
+  & li {
+    padding-top: 10px;
+    border-top: 1px solid var(--line-soft);
+  }
+}
+
+/* A day in the community */
+/* Full width: it cancels the page's side padding (see base.css) so the band reaches both edges. */
+.landing .day {
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px)));
+  padding-inline: max(16px, env(safe-area-inset-left, 0px));
+  background: var(--surface);
+  border-block: 1px solid var(--line);
+}
+.landing .day-head {
+  margin-bottom: 0;
+  padding-top: clamp(56px, 9vw, 120px);
+}
+.landing .scene {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: clamp(32px, 6vw, 88px);
+  padding-block: clamp(24px, 6vw, 72px);
+
+  & + & {
+    border-top: 1px solid var(--line-soft);
+  }
+  & .tx {
+    position: sticky;
+    top: 110px;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+
+    & > p:not(.time, .state-tag) {
+      max-width: 44ch;
+      color: var(--muted);
+    }
+  }
+  & h3 {
+    font-size: clamp(24px, 2.6vw, 34px);
+    font-stretch: 106%;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+}
+/* The hour, outlined; it fills with the accent as the scene scrolls into view. */
+.landing .time {
+  font-size: clamp(60px, 9.4vw, 132px);
+  font-stretch: 125%;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.5px var(--ink);
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / 0% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+
+  & small {
+    font-size: 0.32em;
+    font-stretch: 100%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+}
+.landing .stage {
+  display: flex;
+  align-items: center;
+  min-height: min(70vh, 560px);
+  padding-block: 4vh;
+}
+.landing .ui {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  margin: 0;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--raised);
+  box-shadow: var(--shadow-hover);
+
+  & h4 {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 650;
+  }
+  & .question {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+}
+.landing .qr {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  align-items: center;
+
+  & svg.code {
+    flex: none;
+    width: 148px;
+    height: 148px;
+    padding: 10px;
+    border-radius: 12px;
+    background: #fff;
+
+    & path {
+      fill: #18211d;
+    }
+    & .hole {
+      fill: #fff;
+    }
+  }
+}
+.landing .kv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  & b {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  & span {
+    color: var(--muted);
+    font-size: 14px;
+  }
+}
+.landing .row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+
+  & b {
+    font-size: 15px;
+  }
+  & span:not(.icon-box) {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+.landing .week {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+
+  & em {
+    color: var(--muted);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 650;
+    text-align: center;
+  }
+  & i {
+    display: block;
+    position: relative;
+    height: 40px;
+    border-radius: 9px;
+    background: var(--line-soft);
+
+    &.taken {
+      background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px);
+    }
+    &.mine::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 9px;
+      background: var(--accent);
+    }
+  }
+}
+.landing .bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.landing .bar-row {
+  display: grid;
+  grid-template-columns: 72px 1fr 52px;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+  font-weight: 650;
+
+  & .track {
+    height: 14px;
+    border-radius: 99px;
+    background: var(--line-soft);
+    overflow: hidden;
+  }
+  & .fill {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    transform-origin: 0 50%;
+  }
+}
+
+/* How to start */
+.landing .steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  counter-reset: step;
+}
+.landing .step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+
+  &::before {
+    counter-increment: step;
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 99px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: 20px;
+    font-weight: 800;
+  }
+  & h3 {
+    font-size: 22px;
+  }
+  & p {
+    color: var(--muted);
+  }
+}
+
+/* Status */
+.landing .status {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+
+  & .card {
+    gap: 0;
+    padding: 8px 28px 12px;
+  }
+  & h3 {
+    padding-block: 20px 10px;
+    font-size: 20px;
+  }
+  & li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line-soft);
+
+    & > span:last-child {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    & > .state-tag.ok {
+      color: var(--ok);
+    }
+  }
+}
+
+/* Demo request */
+.landing .demo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(32px, 6vw, 80px);
+  align-items: start;
+
+  & .head {
+    margin: 0;
+  }
+  & form.card {
+    gap: 16px;
+  }
+}
+.landing .demo-submit {
+  align-self: flex-start;
+}
+
+.landing-footer {
+  padding-block: 32px 56px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+
+  & .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px;
+    width: min(1180px, 100%);
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 1000px) {
+  .landing .quick {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .landing .hero,
+  .landing .roles,
+  .landing .scene,
+  .landing .steps,
+  .landing .status,
+  .landing .demo {
+    grid-template-columns: 1fr;
+  }
+  .landing .scene .tx {
+    position: static;
+  }
+}
+@media (max-width: 520px) {
+  .landing .quick {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Motion: one sequence on load and animations tied to the scroll. A browser without scroll
+ * timelines keeps everything visible and still. Reduced motion turns it all off. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes landing-pop {
+    from {
+      opacity: 0;
+      transform: translateY(22px) scale(0.97);
+    }
+  }
+  @keyframes landing-up {
+    from {
+      opacity: 0;
+      transform: translateY(34px);
+    }
+  }
+  @keyframes landing-fill {
+    to {
+      background-size: 100% 100%;
+    }
+  }
+  @keyframes landing-scale-in {
+    from {
+      opacity: 0;
+      transform: translateY(60px) scale(0.94);
+    }
+  }
+  @keyframes landing-slide-in {
+    from {
+      opacity: 0;
+      transform: translateX(-26px);
+    }
+  }
+  @keyframes landing-sweep {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  .landing .hero h1,
+  .landing .hero .lead,
+  .landing .hero .ctas {
+    animation: landing-up 0.8s var(--ease) both;
+  }
+  .landing .hero .lead {
+    animation-delay: 0.12s;
+  }
+  .landing .hero .ctas {
+    animation-delay: 0.24s;
+  }
+  .landing .note {
+    animation: landing-pop 0.8s var(--ease) both;
+    animation-delay: calc(0.35s + var(--i) * 0.14s);
+  }
+
+  @keyframes landing-progress {
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @supports (animation-timeline: view()) {
+    .landing .progress {
+      display: block;
+      animation: landing-progress linear both;
+      animation-timeline: scroll(root);
+    }
+    .landing .rv {
+      animation: landing-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry calc(40% + var(--i, 0) * 8%);
+    }
+    .landing .time {
+      animation: landing-fill linear both;
+      animation-timeline: view();
+      animation-range: entry 25% cover 45%;
+    }
+    .landing .ui {
+      animation: landing-scale-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+    .landing .slide {
+      animation: landing-slide-in linear both;
+      animation-timeline: view();
+      animation-range: entry 20% entry calc(60% + var(--i, 0) * 10%);
+    }
+    .landing .fill,
+    .landing .mine::before {
+      transform-origin: 0 50%;
+      animation: landing-sweep linear both;
+      animation-timeline: view();
+      animation-range: entry 40% cover 38%;
+    }
+  }
+}
