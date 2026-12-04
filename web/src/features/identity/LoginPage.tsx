@@ -1,0 +1,108 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { useLoginIdentityTokenPost } from "../../api/generated/identity/identity";
+import { setAccessToken } from "../../auth/session";
+import { StateShape } from "../../components/shapes";
+import { SiteHeader } from "../../components/site-header/SiteHeader";
+import "./identity.css";
+import { describeLoginError } from "./loginProblem";
+import { texts } from "./texts";
+
+/** The sign-in page. The backend decides; this page only says what it answered. */
+export function LoginPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // gcTime 0: the mutation, and the password it was called with, leave memory as soon as it ends.
+  const { mutate, reset, isPending, error } = useLoginIdentityTokenPost({
+    mutation: { gcTime: 0 },
+  });
+  // The moment the backend lets this person try again (429), as a time in milliseconds.
+  const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (blockedUntil === null) {
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => {
+        setBlockedUntil(null);
+        reset();
+      },
+      Math.max(0, blockedUntil - Date.now()),
+    );
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [blockedUntil, reset]);
+
+  const problem = error === null ? null : describeLoginError(error);
+
+  return (
+    <>
+      <SiteHeader />
+      <main className="auth">
+        <form
+          className="card auth-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            const email = form.get("email");
+            const password = form.get("password");
+            if (typeof email !== "string" || typeof password !== "string") {
+              return;
+            }
+            mutate(
+              { data: { email: email.trim(), password } },
+              {
+                onSuccess: (token) => {
+                  // Nothing cached by a previous session may be shown to this one.
+                  queryClient.clear();
+                  setAccessToken(token.access_token);
+                  void navigate({ to: "/inicio" });
+                },
+                onError: (failure) => {
+                  const { waitSeconds } = describeLoginError(failure);
+                  if (waitSeconds !== null) {
+                    setBlockedUntil(Date.now() + waitSeconds * 1000);
+                  }
+                },
+              },
+            );
+          }}
+        >
+          <h1>{texts.login.title}</h1>
+          {problem !== null && (
+            <p className={`notice ${problem.tone}`} role="alert">
+              <StateShape shape={problem.tone === "bad" ? "bad" : "warn"} />
+              <span>{problem.message}</span>
+            </p>
+          )}
+          <label className="field">
+            {texts.login.email}
+            <input
+              type="email"
+              name="email"
+              autoComplete="username"
+              placeholder={texts.login.emailPlaceholder}
+              required
+            />
+          </label>
+          <label className="field">
+            {texts.login.password}
+            <input type="password" name="password" autoComplete="current-password" required />
+          </label>
+          <button
+            type="submit"
+            className="btn main"
+            disabled={isPending || blockedUntil !== null}
+            aria-busy={isPending}
+          >
+            {isPending ? texts.login.submitting : texts.login.submit}
+          </button>
+          <p className="auth-aside">{texts.login.invited}</p>
+        </form>
+      </main>
+    </>
+  );
+}
