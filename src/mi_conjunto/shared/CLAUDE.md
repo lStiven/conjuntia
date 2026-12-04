@@ -39,7 +39,8 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 
 ## Exports (`shared.api`) for time
 
-- `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed. `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
+- `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed.
+- `start_of_local_day(date)`: that day's local midnight in UTC, the `valid_from` of a typed start date. `local_date(instant)`: the local calendar day of an instant (to compare a typed date with "today"). `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
 
 ## Error answers (`shared.api`)
 

@@ -4,7 +4,19 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from mi_conjunto.shared.api import LOCAL_ZONE, end_of_local_day
+from mi_conjunto.shared.api import LOCAL_ZONE, end_of_local_day, local_date, start_of_local_day
+
+
+def test_a_day_starts_at_its_colombian_midnight_and_ends_where_the_next_starts() -> None:
+    day = date(2026, 3, 1)
+    assert start_of_local_day(day) == datetime(2026, 3, 1, 5, tzinfo=UTC)
+    assert end_of_local_day(day) == start_of_local_day(date(2026, 3, 2))
+
+
+def test_the_local_date_of_an_instant_is_the_colombian_one() -> None:
+    # 03:00 UTC on 2 March is still 1 March in Bogotá.
+    assert local_date(datetime(2026, 3, 2, 3, tzinfo=UTC)) == date(2026, 3, 1)
+    assert local_date(datetime(2026, 3, 2, 5, tzinfo=UTC)) == date(2026, 3, 2)
 
 
 def test_the_day_ends_at_the_next_colombian_midnight_in_utc() -> None:

@@ -10,13 +10,18 @@ from collections.abc import Collection
 from datetime import UTC
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from mi_conjunto.communities.adapters.tables import UnitRow
 from mi_conjunto.communities.domain.community import CommunityId
-from mi_conjunto.communities.domain.unit import Unit, UnitId
+from mi_conjunto.communities.domain.unit import Unit, UnitBusy, UnitId
+
+# How long `lock` waits for another change to the same unit before giving up.
+UNIT_LOCK_TIMEOUT_MS = 5_000
+LOCK_NOT_AVAILABLE = "55P03"
 
 
 class PostgresUnitRepository:
@@ -68,6 +73,36 @@ class PostgresUnitRepository:
             select(UnitRow).where(UnitRow.community_id == community_id, UnitRow.id == unit_id)
         ).one_or_none()
         return None if row is None else _to_domain(row)
+
+    def lock(
+        self, community_id: CommunityId, unit_id: UnitId, timeout_ms: int = UNIT_LOCK_TIMEOUT_MS
+    ) -> bool:
+        """Locks the unit's row until the transaction ends; `False` if it is not visible.
+
+        `FOR NO KEY UPDATE`: other modules' foreign keys to the unit (`KEY SHARE`) do not
+        wait for it, but a second lock of the same unit, or a coefficient update, does.
+        """
+        previous = self._session.execute(
+            text("SELECT current_setting('lock_timeout')")
+        ).scalar_one()
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"), {"ms": f"{timeout_ms}ms"}
+        )
+        try:
+            found = self._session.execute(
+                select(UnitRow.id)
+                .where(UnitRow.community_id == community_id, UnitRow.id == unit_id)
+                .with_for_update(key_share=True)
+            ).scalar_one_or_none()
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise UnitBusy("Another change to this unit is in progress") from error
+            raise
+        # Back to the timeout the transaction had (after a failure it is aborted anyway).
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+        )
+        return found is not None
 
     def list(self, community_id: CommunityId) -> list[Unit]:
         rows = self._session.scalars(

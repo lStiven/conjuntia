@@ -59,6 +59,16 @@ BEGIN
         EXECUTE format(
             'REVOKE UPDATE, DELETE ON notifications.notification FROM %I', app_role);
     END IF;
+    IF to_regclass('residents.change_log') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON residents.change_log FROM %I', app_role);
+    END IF;
+    -- A person and a relation are closed, never deleted (UPDATE stays).
+    IF to_regclass('residents.person') IS NOT NULL THEN
+        EXECUTE format('REVOKE DELETE ON residents.person FROM %I', app_role);
+    END IF;
+    IF to_regclass('residents.person_unit') IS NOT NULL THEN
+        EXECUTE format('REVOKE DELETE ON residents.person_unit FROM %I', app_role);
+    END IF;
     -- An invitation is closed with used_at or superseded_at, never deleted (UPDATE stays).
     IF to_regclass('identity.invitation') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON identity.invitation FROM %I', app_role);

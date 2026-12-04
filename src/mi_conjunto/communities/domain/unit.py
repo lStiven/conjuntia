@@ -24,6 +24,10 @@ class InvalidUnit(DomainError):
     """A unit's data breaks one of its invariants."""
 
 
+class UnitBusy(DomainError):
+    """Another transaction held the unit's lock for longer than the lock timeout."""
+
+
 @dataclass(frozen=True, slots=True)
 class Unit:
     """`tower` may be empty (houses, single-block communities); `number` may not."""

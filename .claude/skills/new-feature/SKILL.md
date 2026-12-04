@@ -42,7 +42,7 @@ All of these, in the same change:
 
 - [ ] Column named exactly `community_id`; `UNIQUE (community_id, id)` if other tables will reference it; every uniqueness includes `community_id`.
 - [ ] Foreign keys to community-scoped tables are composite `(community_id, id)`. Ids are generated server-side, never taken from the client.
-- [ ] In the migration: `ENABLE` and `FORCE ROW LEVEL SECURITY` and the `community_isolation` policy with the exact approved expression (copy it from the `communities.unit` migration in `migrations/versions/`).
+- [ ] In the migration: `ENABLE` and `FORCE ROW LEVEL SECURITY` and the `community_isolation` policy with the exact approved expression (copy it from `ISOLATED` in the initial migration, `migrations/versions/*_initial_schema.py`).
 - [ ] The repository filters by `community_id` explicitly as well.
 - [ ] Routes live under `/communities/{community_id}/...` with `CommunityContext` declared after the authentication dependency. Until M8 that dependency is `PlatformAdministratorId`.
 - [ ] Another community's row answers exactly like a missing one (same 404 body).
@@ -50,7 +50,7 @@ All of these, in the same change:
 
 ## Code to copy
 
-- Table, migration with RLS and repository: `communities.unit` (`adapters/tables.py`, `adapters/postgres_unit_repository.py`, the `create_communities_unit` migration).
+- Table, migration with RLS and repository: `communities.unit` (`adapters/tables.py`, `adapters/postgres_unit_repository.py`, the RLS and revoke loops of the initial migration).
 - Routes with `CommunityContext` and indistinguishable 404s: `communities/routes.py` (`list_units`, `get_unit`).
 - Isolation tests: `tests/communities/integration/test_unit_isolation.py`.
 

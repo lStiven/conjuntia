@@ -64,6 +64,7 @@ Owns accounts, login and sessions.
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
+- `Email`: an address trimmed and in lower case; `Email.parse` raises `InvalidAccount` (a `DomainError`) for something that is not one. `residents` stores a person's `invited_email` in this form (M8.1), so it matches the account and the invitation later.
 - `active_account_email(session, account_id)`: the address of an account that exists and is not disabled, or `None`. Used by `notifications` to send to an account (approved 2026-11-22: until M8 a notification's recipient is an account).
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job kind of an invitation's email and what a handler needs to write it (address, name, link, deadline). Used by `notifications` and wired in `main.py`.
 - `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`, `PURGE_REFRESH_TOKENS`, `PurgeRefreshTokensHandler`: the recurring clean-up jobs and their handlers, for the composition root.

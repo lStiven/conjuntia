@@ -47,7 +47,7 @@ This module publishes the `OwnerRemoved` event and does not know who reacts.
 
 ## Design (approved 2026-12-04)
 
-Not built yet; milestone M8. Where this section contradicts a line above it, this section wins.
+Milestone M8, built slice by slice (what M8.1 built is under "As built in M8.1"). Where this section contradicts a line above it, this section wins.
 
 ### Two kinds of permission
 
@@ -105,6 +105,28 @@ Where these contradict a line above, these win.
 - **Document types:** `CC`, `CE`, `TI`, `PA`, `PPT` (cédula de ciudadanía, cédula de extranjería, tarjeta de identidad, pasaporte, Permiso por Protección Temporal), held by a `CHECK`. A new type needs a migration.
 - **A tenancy may start in the future:** the owner gives a start date, today or up to 90 days ahead (`MAX_LEASE_START_AHEAD`, a domain constant; a per-community rule later if needed). A typed start date means the start of that day in `America/Bogota` (`shared.domain.time.start_of_local_day`). The future tenancy holds its slot only over its own range, so an outgoing and an incoming tenant can share a slot. Access is still the request-time check, so nothing activates it. The tenant's household inherits the tenant's range. Owners and owner-sponsored household start when registered. A tenancy cancelled before it starts is closed with `valid_until = valid_from` (an empty range, never deleted), so `CHECK (valid_until >= valid_from)`. The cross-kind rule (not owner and tenant, nor owner and household, of one unit) is checked over the whole range, under the unit's lock.
 
+### Lease renewal (approved 2026-12-04)
+
+- A lease is never renewed by itself (Ley 820 art. 6 renews real contracts silently; here it must be confirmed). 90 days before a tenancy ends (or when it is registered, if it is shorter), its owners are notified to confirm. The notification is M8.5/M8.6 (expiry job and notifications to persons).
+- **Only the owner confirms.** Renewing is extending the lease (the existing operation); the tenant is told. Not renewing is marking the tenancy "not renewing" (`ending_confirmed_at`). With no answer the tenancy ends on its date, with its household, passes and future reservations.
+- **A successor needs the current tenant to be leaving:** a tenancy that starts after the end of a current tenancy of the unit is registered only if that tenancy is marked "not renewing". Tenants who live there at the same time (up to `max_tenants_per_unit`) need no mark.
+- **An extension never overlaps a later tenant** (author, 2026-12-04): if the incoming tenant is late, the owner changes the incoming tenant's dates; the outgoing one is not extended over them.
+- **A tenancy marked "not renewing" is never extended** (author, 2026-12-04, replacing "extending clears the mark"): once the owner and the tenant decided not to renew, nobody extends it, owner or administrator; the administrator may still shorten it. A late successor moves their own dates. Since a later tenant exists only after the earlier lease is marked, the "later tenant" check above cannot be reached through the use cases and stays as a defensive check.
+- **Change dates of a tenancy that has not started:** the owner moves its start (and, if given, its end), with the same limits as registering it (start today or up to 90 days ahead); its household follows. A later end follows the rules of an extension (author, 2026-12-04): refused for a marked tenancy and over a later tenant. Logged as a lease change.
+- **Open, for M8.2:** who may choose a household member's sponsor (the person they are registered under).
+
+### As built in M8.1
+
+- **Tables:** `person`, `person_unit` and `change_log` in the `residents` schema, as above, with `ENABLE`+`FORCE` RLS and the approved policy. The application role has no `DELETE` on `person` and `person_unit` (closed, never deleted) and no `UPDATE` or `DELETE` on `change_log`; the migration revokes them and `scripts/app-role-grants.sql` repeats it. `person_unit.ending_confirmed_at` holds the "not renewing" mark, on tenancies only (`CHECK`). `change_log` columns: `id`, `community_id`, `at`, `by_account`, `action` (`person_registered`, `relation_started`, `relation_closed`, `relation_cancelled`, `lease_end_changed`, `lease_not_renewing`, `lease_dates_changed`), `person_id`, `unit_id`, `relation_id`, `kind`, `previous_from`, `new_from`, `previous_until`, `new_until`.
+- **Changes:** the domain returns each change as `Change(relation, before)`; the repository's `save` writes all the relations of one decision, and the change log records `before` and after, at the instant the decision was taken (one clock read per use case, also for `OwnerRemoved.at`). Both exclusions are `DEFERRABLE INITIALLY IMMEDIATE` (2026-12-04, after a review finding): `save` defers them while it writes and sets them `IMMEDIATE` before returning, so a tenancy and its household moved together may trade slots, and a real clash is still answered inside `save` as `UnitFull` or `RelationConflict`. Every other write checks them per row. A `UnitRelations` object sees its own earlier decisions (new, closed and changed relations), so one decision may chain several.
+- **Defensive checks of an extension:** a household member following the lease being household again later, or a slot taken after the current end, cannot be reached through the use cases today (a later tenant refuses the extension first), but the extension still refuses them under the lock, before writing anything.
+- **No foreign key to `communities.unit`:** no foreign key crosses modules (the precedent of `changed_by` in communities and of `notifications.notification`). The unit is checked and locked through `communities.api.lock_unit` (`FOR NO KEY UPDATE`, 5 seconds, then `UnitBusy`); units are never deleted. Foreign keys inside the module are composite `(community_id, id)`.
+- **The lock decides, the constraints back it up:** every change reads the unit's relations that have not ended only after locking the unit. The exclusions `ex_person_unit_slot` and `ex_person_unit_person_kind` refuse what a path without the lock would let through; the repository answers their violation as `UnitFull` or `RelationConflict`. The cross-kind rule (owner and tenant, owner and household) is held by the lock only.
+- **Slots:** a new relation takes the lowest slot free over its whole range. When every slot of the kind is used at some point of that range it is refused, even if fewer are used at once (it needs future ranges: a future tenancy or its household, and slots freed and taken again around it).
+- **An ended relation is no longer in the unit:** closing it again answers `RelationNotFound` (404), like an unknown one; M8.2's error contract keeps that.
+- **Document number:** stored without the separators people type (spaces, dots, hyphens) and in upper case, 3 to 20 letters or digits (`CHECK`).
+- **`by`:** every use case takes the acting account id for the change log. The rules that depend on who acts (only the unit's owner registers a tenant, an owner only extends a lease) take the acting person explicitly; the permission to call each use case comes with M8.2.
+
 ### Roles
 
 - Two system roles per community, created on first use and idempotently: `administrator` (every staff permission, immutable) and `guard` (`gatehouse.operate`). Administrators with `community.configure` may create more roles from the catalogue.
@@ -118,13 +140,15 @@ Where these contradict a line above, these win.
 - Enforcement is the query of the request pipeline and needs no event. `OwnerRemoved` is published synchronously in the closing transaction.
 - `TenancyEnded(person, unit)` is published by a recurring global job (the M7 mechanism) that takes tenancies whose end passed and have no `ended_published_at`, with `FOR UPDATE SKIP LOCKED`. `reservations` and `gatehouse` react by voiding future reservations and passes. If the job is late, those modules' request-time check through `api.has_unit_access` still refuses the person, so correctness never waits for the job.
 
-### `api.py` (planned)
+### `api.py`
+
+Exported since M8.1: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation. The rest is planned:
 
 `Permission`, `PersonId`, `Actor`, `CommunityAccess`, `is_owner(session, community_id, person_id, unit_id, at)`, `has_permission(...)`, `has_unit_access(session, community_id, person_id, unit_id, at)`, `audience(session, community_id, scope)` (persons ordered by tower and unit number: the whole community, a tower, given units or given persons), `OwnerRemoved`, `TenancyEnded`.
 
 ## Tests (C)
 
-- A unit never ends up with 3 owners (H2); also when the code path skips the lock, because the exclusion constraint refuses it.
-- Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock.
+- A unit never ends up with 3 owners (H2); also when the code path skips the lock, because the exclusion constraint refuses it (`tests/residents/integration/test_people_concurrency.py`).
+- Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock (same file). The "constraint only" variants of both fail when `ex_person_unit_slot` is removed; the locked variants hold through the lock alone.
 - The last administrator of a community is never removed: two administrators remove each other at once, one stays.
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.

@@ -16,7 +16,16 @@ from zoneinfo import ZoneInfo
 LOCAL_ZONE: Final = ZoneInfo("America/Bogota")
 
 
+def start_of_local_day(day: date) -> datetime:
+    """The UTC instant at which `day` starts in `LOCAL_ZONE`: its local midnight."""
+    return datetime.combine(day, time.min, tzinfo=LOCAL_ZONE).astimezone(UTC)
+
+
 def end_of_local_day(day: date) -> datetime:
     """The UTC instant at which `day` ends in `LOCAL_ZONE`: the next local midnight."""
-    next_midnight = datetime.combine(day + timedelta(days=1), time.min, tzinfo=LOCAL_ZONE)
-    return next_midnight.astimezone(UTC)
+    return start_of_local_day(day + timedelta(days=1))
+
+
+def local_date(instant: datetime) -> date:
+    """The calendar day `instant` falls on in `LOCAL_ZONE`."""
+    return instant.astimezone(LOCAL_ZONE).date()

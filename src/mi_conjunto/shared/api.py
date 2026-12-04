@@ -21,7 +21,12 @@ from mi_conjunto.shared.domain.clock import Clock
 from mi_conjunto.shared.domain.errors import DomainError
 from mi_conjunto.shared.domain.events import EventPublisher
 from mi_conjunto.shared.domain.jobs import PermanentJobError, RetryJobLater
-from mi_conjunto.shared.domain.time import LOCAL_ZONE, end_of_local_day
+from mi_conjunto.shared.domain.time import (
+    LOCAL_ZONE,
+    end_of_local_day,
+    local_date,
+    start_of_local_day,
+)
 
 __all__ = [
     "LOCAL_ZONE",
@@ -49,5 +54,7 @@ __all__ = [
     "enqueue_job",
     "install_community_context",
     "install_validation_errors",
+    "local_date",
     "paginate",
+    "start_of_local_day",
 ]

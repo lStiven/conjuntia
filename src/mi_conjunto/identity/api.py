@@ -3,6 +3,7 @@
 - `CurrentAccountId`: route parameter that authenticates the request (401 otherwise).
 - `PlatformAdministratorId`: the same, and the caller must administer the platform (403).
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
+- `Email`: an address trimmed and in lower case (`Email.parse`), the form every module stores.
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job that asks for an
   invitation's email, and what a handler needs to write it (the address and the link).
 - `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`, `PURGE_REFRESH_TOKENS`,
@@ -29,7 +30,7 @@ from mi_conjunto.identity.adapters.web import (
     CurrentAccountId,
     PlatformAdministratorId,
 )
-from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.identity.domain.account import AccountId, Email
 
 __all__ = [
     "AUTHENTICATED_RESPONSES",
@@ -39,6 +40,7 @@ __all__ = [
     "PURGE_REFRESH_TOKENS",
     "AccountId",
     "CurrentAccountId",
+    "Email",
     "InvitationDirectory",
     "PendingInvitation",
     "PlatformAdministratorId",
