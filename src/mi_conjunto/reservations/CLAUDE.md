@@ -13,6 +13,7 @@ Owns common areas, reservation requests and their approvals.
 - When a reservation is approved, every pending one that overlaps it is rejected automatically, and whoever asked is notified.
 - Time slots start on the hour and are stored as a time range in UTC.
 - The reservation belongs to the unit: it is not lost when an owner is removed. A tenant's future reservations are dropped when their lease expires.
+- **(Approved 2026-12-04)** A tenant's request is refused at request time through `residents.api.has_unit_access`, and their future reservations are dropped by the `TenancyEnded` reaction, which may run up to one cron tick late. The exclusion constraint needs the `btree_gist` extension, which M8.0 checks on the host together with the roles.
 
 ## Configurable per common area
 

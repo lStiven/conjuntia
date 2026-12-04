@@ -35,7 +35,9 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - `ROADMAP.md`: milestone order and status, open decisions, definition of ready and done, and the README synchronization table. Read only the active milestone and its direct dependencies.
 - `src/mi_conjunto/<module>/CLAUDE.md`: the module's business rules, tables, approved decisions and `(C)` tests. Read it before changing that module. It adds to this file and never relaxes it; if the two contradict, stop and ask.
 - `pyproject.toml`, `justfile` and `tests/test_architecture.py` are the executable truth for versions, commands and dependency levels; read them instead of assuming.
-- If a business rule, permission, cutoff, state transition or open decision is missing or contradictory, stop, present concise options with trade-offs, and wait for the author. Do not fill gaps by assumption.
+- Decisions are written one milestone ahead: before milestone N starts, milestone N+1 has its design in the module `CLAUDE.md` files. Implementation does not begin on a milestone whose design is not written and approved.
+- A **technical** gap (data model, constraint, API shape, layering, defaults that a setting can change) is decided by the agent, recorded in the owning `CLAUDE.md` with its date and reason, and flagged in the review. It is not a question.
+- A **business, legal, cost or security-exception** decision (a business rule, permission, cutoff or state transition the project document does not state; a legal reading; a paid service; an RLS exception) goes to the author: once, at design time, batched, never in the middle of an implementation unless the answer would contradict an approved decision. Each question carries a proposed default so work does not wait. Do not fill these gaps by assumption.
 - Every question to the author is written in Spanish, and every option offered includes its trade-offs (pros and cons).
 
 ## Architecture (enforced by `tests/test_architecture.py`)

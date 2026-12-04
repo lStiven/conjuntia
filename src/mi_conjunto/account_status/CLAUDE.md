@@ -13,6 +13,7 @@ Owns each unit's outstanding items with their validity, and the port to the sour
 - Each outstanding item is stored with its validity (`valid_from`, `valid_until`). The status at any past moment is queried by dates; it does not depend on a process running at that exact time.
 - History is kept: outstanding items are closed, never deleted.
 - The public question takes the instant as a parameter. It never uses the system time.
+- **(Approved 2026-12-04)** Validity uses the system-wide convention in `shared/CLAUDE.md`: half-open `[valid_from, valid_until)` in UTC, and a date typed by the administrator means the end of that day in `America/Bogota`.
 - The source of the account status is a port. Today there is a manual adapter; later there will be one for an accounting service (phase 8).
 
 ## Tests

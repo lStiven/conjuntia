@@ -54,6 +54,12 @@ Owns accounts, login and sessions.
 
 - **Clean-up of ended sessions (approved 2026-11-23, mechanism 2026-11-30):** a global job (`PURGE_REFRESH_TOKENS`) deletes every token of the families whose `family_expires_at` passed more than 30 days ago, an approved exception to keeping history so the table does not grow without end. One `DELETE` takes a whole family, so the foreign key to its first token never blocks it; a family past its limit can no longer rotate, and a refresh or logout that was waiting for the lock of a family the clean-up just deleted finds no token and answers as for an unknown one (401, or 204 for logout). It runs once a day and chains and recovers exactly like `PURGE_LOGIN_ATTEMPTS` (its migration queues the first run; `main.py` lists it as recurring).
 
+### M8 additions (approved 2026-12-04)
+
+- **Who invites:** community administrators too, through `residents` (which registers the person first and then asks identity to invite). The platform keeps `POST /identity/invitations` for the first administrators.
+- **`InvitationActivated(account_id, email)`:** an internal event published in the activation transaction, so `residents` links the person that was waiting for that address. Identity never imports `residents`.
+- **`identity.api.account_id_for_email(session, email)`:** the id of an active account with that address, or `None`; `residents` uses it to link a person at once. Only callers that are already authenticated administrators may expose its result, as with the explicit `409` above.
+
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
