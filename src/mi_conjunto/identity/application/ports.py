@@ -76,7 +76,8 @@ class RefreshTokensPurge(Protocol):
 class Invitations(Protocol):
     def replace_open(self, invitation: Invitation, at: datetime) -> None:
         """Save `invitation` and retire any still-open one for the same email, atomically:
-        concurrent invitations to one address leave exactly one open."""
+        concurrent invitations to one address leave exactly one open. Raises
+        `InvitationRefused` when `check_may_replace` says a community may not."""
         ...
 
     def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:

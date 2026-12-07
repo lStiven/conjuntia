@@ -87,6 +87,8 @@ class ChangeRules:
         community_id: CommunityId,
         new_values: Mapping[RuleName, RuleValue],
         account_id: UUID,
+        *,
+        by_platform: bool = False,
     ) -> RulesChangeReport:
         """Raises `InvalidRules` before taking any lock when a value is out of range."""
         if not new_values:
@@ -137,6 +139,7 @@ class ChangeRules:
                     previous=rule_text(previous),
                     new=rule_text(new),
                     changed_by=account_id,
+                    by_platform=by_platform,
                     changed_at=now,
                 )
             )

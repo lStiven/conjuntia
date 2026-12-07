@@ -25,6 +25,7 @@ class PostgresCoefficientChangeRepository:
                 previous_coefficient=change.previous,
                 new_coefficient=change.new,
                 changed_by=change.changed_by,
+                by_platform=change.by_platform,
                 changed_at=change.changed_at,
             )
         )

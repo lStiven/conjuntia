@@ -24,4 +24,4 @@ def invite_account(
         PostgresInvitations(session),
         SharedInvitationEmailQueue(session, community_id),
         clock,
-    )(InviteCommand(email=email, full_name=full_name))
+    )(InviteCommand(email=email, full_name=full_name, origin=community_id))

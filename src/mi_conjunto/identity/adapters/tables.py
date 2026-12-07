@@ -141,3 +141,5 @@ class InvitationRow(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The community whose administrator invited (no foreign key across modules); NULL: platform.
+    origin_community: Mapped[UUID | None]

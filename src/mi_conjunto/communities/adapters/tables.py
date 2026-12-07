@@ -24,6 +24,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -119,6 +120,7 @@ class CoefficientChangeRow(Base):
     # An identity account id. No foreign key across modules (approved 2026-11-22).
     changed_by: Mapped[UUID]
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    by_platform: Mapped[bool] = mapped_column(server_default=text("false"))
 
 
 def _in(column: str, values: list[str]) -> str:
@@ -188,3 +190,4 @@ class RuleChangeRow(Base):
     # An identity account id. No foreign key across modules (approved 2026-11-22).
     changed_by: Mapped[UUID]
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    by_platform: Mapped[bool] = mapped_column(server_default=text("false"))

@@ -44,7 +44,7 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 
 ## Request limits (M8.4)
 
-`shared/adapters/request_limits.py::RequestLimits`: a pure ASGI middleware added in `create_app`. Refuses with 413 a body whose declared `Content-Length` or counted bytes pass the limit of its route (`limit_for(method, path)`, from `main.body_limit`), and with 408 one that takes longer than the read timeout in total; both before the route runs, so FastAPI never buffers more than the limit. Its internal refusal is a `BaseException`, because FastAPI turns an `Exception` raised while reading a body into a 400.
+`shared/adapters/request_limits.py::RequestLimits`: a pure ASGI middleware added in `create_app`. Refuses with 413 a body whose declared `Content-Length` or counted bytes pass the limit of its route (`limit_for(method, path)`, from `main.body_limit`), and with 408 one that takes longer than the read timeout in total; both before the route runs, so FastAPI never buffers more than the limit. Its refusal is an `HTTPException`: FastAPI turns any other exception raised while reading a body into a 400, and a `BaseException` would skip the teardown of the route's dependencies (session and community context).
 
 ## Error answers (`shared.api`)
 

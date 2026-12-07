@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from tests.conftest import ManualClock
 
-from mi_conjunto.communities.adapters.tables import RuleChangeRow
+from mi_conjunto.communities.adapters.tables import CoefficientChangeRow, RuleChangeRow
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 
@@ -93,3 +93,22 @@ def test_community_permissions_rule_the_units_and_rules_endpoints(
         set_community_context(session, community)
         by = session.scalars(select(RuleChangeRow.changed_by)).all()
     assert by == [bea_account]
+
+    # A platform administrator's changes are marked, the community's own are not.
+    open_account("root@example.com", administrator=True)
+    root = auth_headers("root@example.com")
+    assert client.patch(rules, json={"min_notice_days": 25}, headers=root).status_code == 200
+    audit = client.get(f"{rules}/changes", headers=boss).json()
+    assert {(c["new_value"], c["by_platform"]) for c in audit} == {("20", False), ("25", True)}
+
+    # The coefficient audit marks it too.
+    unit = client.get(units, headers=boss).json()[0]["id"]
+    for headers, value in ((boss, "10"), (root, "11")):
+        changed = client.patch(f"{units}/{unit}", json={"coefficient": value}, headers=headers)
+        assert changed.status_code == 200
+    with session_factory() as session:
+        set_community_context(session, community)
+        marks = session.execute(
+            select(CoefficientChangeRow.new_coefficient, CoefficientChangeRow.by_platform)
+        ).all()
+    assert {(str(c), flag) for c, flag in marks} == {("10.000000", False), ("11.000000", True)}

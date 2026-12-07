@@ -29,7 +29,11 @@ from mi_conjunto.identity.application.activate import ActivateCommand, ActivateI
 from mi_conjunto.identity.application.invite import Invite, InviteCommand
 from mi_conjunto.identity.domain.access_token import AccessToken
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.identity.domain.invitation import InvalidInvitation, InvitationId
+from mi_conjunto.identity.domain.invitation import (
+    InvalidInvitation,
+    InvitationId,
+    InvitationRefused,
+)
 from mi_conjunto.shared.api import ManualClock
 
 COMPETITORS = 8
@@ -131,3 +135,40 @@ def test_eight_simultaneous_invitations_to_one_address_leave_exactly_one_open(
     assert len(open_ids) == 1
     assert open_ids[0] in {UUID(str(i)) for i in ids}
     assert (total, retired) == (COMPETITORS, COMPETITORS - 1)  # retired, never deleted
+
+
+def test_simultaneous_invitations_from_two_communities_leave_one_open_and_refuse_the_rest(
+    session_factory: sessionmaker[Session], clock: ManualClock
+) -> None:
+    """The policy check runs under the address lock: with no lock, two communities would each
+    see no open invitation and the unique index would fail one of them with a database error
+    instead of the domain's refusal."""
+    origins = [uuid4(), uuid4()]
+    turn = iter(range(COMPETITORS))
+
+    def invite_from_a_community() -> bool:
+        origin = origins[next(turn) % 2]
+        with session_factory() as session:
+            try:
+                Invite(
+                    PostgresAccountRepository(session),
+                    PostgresInvitations(session),
+                    SharedInvitationEmailQueue(session),
+                    clock,
+                )(InviteCommand("bea@example.com", "Bea Ruiz", origin=origin))
+            except InvitationRefused:
+                return False
+            session.commit()
+            return True
+
+    results = run_together(invite_from_a_community)
+
+    assert results.count(True) == 1
+    with session_factory() as session:
+        open_count = session.execute(
+            text(
+                "SELECT count(*) FROM identity.invitation "
+                "WHERE email = 'bea@example.com' AND used_at IS NULL AND superseded_at IS NULL"
+            )
+        ).scalar_one()
+    assert open_count == 1

@@ -47,7 +47,7 @@ from mi_conjunto.identity.adapters.web import (
 )
 from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.domain.account import AccountId, Email
-from mi_conjunto.identity.domain.invitation import InvitationActivated
+from mi_conjunto.identity.domain.invitation import InvitationActivated, InvitationRefused
 
 __all__ = [
     "AUTHENTICATED_RESPONSES",
@@ -61,6 +61,7 @@ __all__ = [
     "EmailAlreadyRegistered",
     "InvitationActivated",
     "InvitationDirectory",
+    "InvitationRefused",
     "PendingInvitation",
     "PlatformAdministratorId",
     "PurgeLoginAttemptsHandler",

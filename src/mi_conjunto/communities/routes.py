@@ -318,6 +318,11 @@ def _rejected_file(message: str, errors: list[RowErrorResponse], truncated: bool
     return UnitsFileRejection(message=message, errors=errors, truncated=truncated).model_dump()
 
 
+def _max_rows(request: Request) -> int:
+    rows: int = request.app.state.units_csv_max_rows  # set by `create_app`
+    return rows
+
+
 @contextmanager
 def _units_csv_errors() -> Generator[None]:
     """The answers shared by every units CSV endpoint (see the module's CLAUDE.md)."""
@@ -389,7 +394,9 @@ def load_units(
         # connection back so that nothing is held while the body streams in (phase 1).
         load.precheck(id_)
         session.rollback()
-        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
+        with stage_units(
+            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+        ) as staged:
             report = load(id_, staged)
     session.commit()
     if report.units_created == 0:
@@ -430,8 +437,10 @@ def update_coefficients(
     with _units_csv_errors():
         update.precheck(id_)
         session.rollback()  # hold no connection while the body streams in
-        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
-            report = update(id_, staged, caller.account_id)
+        with stage_units(
+            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+        ) as staged:
+            report = update(id_, staged, caller.account_id, by_platform=caller.is_platform)
     session.commit()
     return _update_report_response(report)
 
@@ -479,7 +488,13 @@ def update_unit_coefficient(
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     try:
-        result = update(CommunityId(community_id), UnitId(unit_id), coefficient, caller.account_id)
+        result = update(
+            CommunityId(community_id),
+            UnitId(unit_id),
+            coefficient,
+            caller.account_id,
+            by_platform=caller.is_platform,
+        )
     except InvalidUnit as error:  # out of range or too many decimals, checked before the lock
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -590,11 +605,12 @@ class RuleChangeResponse(BaseModel):
     previous_value: str
     new_value: str
     changed_by: UUID
+    by_platform: bool
     changed_at: datetime
 
 
 def _rules_response(rules: CommunityRules) -> RulesResponse:
-    return RulesResponse(**{name.value: rules.value(name) for name in RuleName})
+    return RulesResponse.model_validate({name.value: rules.value(name) for name in RuleName})
 
 
 @router.get("/{community_id}/rules", responses=_NOT_FOUND)
@@ -635,7 +651,12 @@ def change_rules(
         clock,
     )
     try:
-        report = change(CommunityId(community_id), body.values(), caller.account_id)
+        report = change(
+            CommunityId(community_id),
+            body.values(),
+            caller.account_id,
+            by_platform=caller.is_platform,
+        )
     except InvalidRules as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -662,6 +683,7 @@ def list_rule_changes(
             previous_value=c.previous,
             new_value=c.new,
             changed_by=c.changed_by,
+            by_platform=c.by_platform,
             changed_at=c.changed_at,
         )
         for c in changes

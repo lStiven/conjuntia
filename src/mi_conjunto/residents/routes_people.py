@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from mi_conjunto.communities.api import UnitBusy, UnitId, community_rules, unit_coefficients
 from mi_conjunto.residents.adapters.access import COMMUNITY_ACCESS_RESPONSES, CommunityAccess
-from mi_conjunto.residents.adapters.accounts import IdentityAccounts
+from mi_conjunto.residents.adapters.accounts import IdentityAccounts, IdentityInviter
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresChangeLog,
     PostgresMembershipRepository,
@@ -194,6 +194,7 @@ def _people(session: DbSession, clock: AppClock, events: Events) -> People:
         clock,
         IdentityAccounts(session),
         Links(persons, PostgresMembershipRepository(session)),
+        inviter=IdentityInviter(session, clock),
     )
 
 

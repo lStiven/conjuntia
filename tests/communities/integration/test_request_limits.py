@@ -51,7 +51,7 @@ def test_the_units_csv_has_its_own_larger_limit(client: TestClient, admin: dict[
     # Over the JSON limit, under the CSV's (but over the row limit's reach): reaches the route.
     padded = GOOD + "#" * (MIB + 10)
     reached = client.post(url, content=padded, headers={**admin, **CSV})
-    assert reached.status_code != 413
+    assert reached.status_code == 422  # a line over 1,000 characters: the route's own answer
     too_big = client.post(url, content=HEADER + "A," + "9" * (2 * MIB), headers={**admin, **CSV})
     assert too_big.status_code == 413
     assert (
@@ -72,3 +72,21 @@ def test_a_file_over_the_row_limit_is_refused_and_creates_nothing(
     fits = "".join(f"A,{i},0.001\n" for i in range(MAX_UNIT_ROWS))
     ok = client.post(f"/communities/{a}/units", content=HEADER + fits, headers={**admin, **CSV})
     assert (ok.status_code, ok.json()["units_created"]) == (201, MAX_UNIT_ROWS)
+
+
+def test_a_chunked_csv_over_the_limit_is_refused_inside_the_route_and_cleans_up(
+    client: TestClient, admin: dict[str, str]
+) -> None:
+    a = community(client, admin, "900123456-8")
+
+    def chunks() -> Iterator[bytes]:
+        yield HEADER.encode()
+        for _ in range(3):  # no Content-Length: only the count can catch it
+            yield b"A,1," + b"0" * (MIB - 5) + b"\n"
+
+    url = f"/communities/{a}/units"
+    refused = client.post(url, content=chunks(), headers={**admin, **CSV})
+    assert refused.status_code == 413
+    # The session and the community context were released: the next request is served.
+    assert client.get(url, headers=admin).status_code == 200
+    assert client.post(url, content=GOOD, headers={**admin, **CSV}).status_code == 201

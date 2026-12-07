@@ -10,6 +10,7 @@ from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.api import (
     Email,
     EmailAlreadyRegistered,
+    InvitationRefused,
     account_id_for_email,
     invite_account,
     lock_address,
@@ -43,6 +44,8 @@ class IdentityInviter:
                 full_name=full_name,
                 community_id=community_id,
             )
+        except InvitationRefused as error:
+            raise NothingToComplete(str(error)) from error
         except EmailAlreadyRegistered:
             # A disabled account: `id_for_email` skips it, `Invite` does not. Say nothing more.
             raise NothingToComplete("That address cannot be invited") from None

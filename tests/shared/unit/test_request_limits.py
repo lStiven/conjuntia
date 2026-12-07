@@ -103,9 +103,15 @@ async def test_other_scopes_and_bodiless_requests_pass() -> None:
     async def inner(s: Scope, r: Any, w: Any) -> None:
         seen.append(s["type"])
 
+    async def unused_receive() -> Message:
+        raise AssertionError("a lifespan scope is not read")
+
+    async def unused_send(message: Message) -> None:
+        raise AssertionError("a lifespan scope is not answered")
+
     await RequestLimits(inner, limit_for=lambda m, p: 1, read_timeout=1)(
-        {"type": "lifespan"}, None, None
-    )  # type: ignore[arg-type]
+        {"type": "lifespan"}, unused_receive, unused_send
+    )
     assert seen == ["lifespan"]
 
 

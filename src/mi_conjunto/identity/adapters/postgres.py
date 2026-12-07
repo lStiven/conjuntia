@@ -15,7 +15,11 @@ from mi_conjunto.identity.adapters.tables import (
     PlatformAdministratorRow,
 )
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
-from mi_conjunto.identity.domain.invitation import Invitation, InvitationId
+from mi_conjunto.identity.domain.invitation import (
+    Invitation,
+    InvitationId,
+    check_may_replace,
+)
 from mi_conjunto.identity.domain.login_policy import RecentFailures
 
 
@@ -101,6 +105,7 @@ class PostgresInvitations:
         # Invitations to one address take turns, so the retire-then-insert below never races
         # with another one (the partial unique index would also refuse a second open one).
         lock_address(self._session, email)
+        self._refuse_if_held(invitation, at)
         self._session.execute(
             update(InvitationRow)
             .where(
@@ -117,9 +122,20 @@ class PostgresInvitations:
                 full_name=invitation.full_name,
                 created_at=invitation.created_at,
                 expires_at=invitation.expires_at,
+                origin_community=invitation.origin,
             )
         )
         self._session.flush()
+
+    def _refuse_if_held(self, invitation: Invitation, at: datetime) -> None:
+        row = self._session.scalars(
+            select(InvitationRow).where(
+                InvitationRow.email == str(invitation.email),
+                InvitationRow.used_at.is_(None),
+                InvitationRow.superseded_at.is_(None),
+            )
+        ).one_or_none()
+        check_may_replace(None if row is None else _to_invitation(row), invitation, at)
 
     def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
         row = self._session.execute(
@@ -153,6 +169,7 @@ def _to_invitation(row: InvitationRow) -> Invitation:
         full_name=row.full_name,
         created_at=row.created_at.astimezone(UTC),
         expires_at=row.expires_at.astimezone(UTC),
+        origin=row.origin_community,
     )
 
 

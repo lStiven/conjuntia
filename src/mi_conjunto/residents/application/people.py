@@ -9,6 +9,7 @@ here.
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from uuid import UUID, uuid4
 
@@ -19,6 +20,8 @@ from mi_conjunto.residents.application.ports import (
     AccountDirectory,
     ChangeLog,
     DuplicateDocument,
+    Inviter,
+    NothingToComplete,
     PersonRepository,
     RelationRepository,
     Rules,
@@ -64,7 +67,9 @@ class People:
         accounts: AccountDirectory,
         links: Links,
         new_id: Callable[[], UUID] = uuid4,
+        inviter: Inviter | None = None,
     ) -> None:
+        self._inviter = inviter
         self._persons = persons
         self._relations = relations
         self._log = log
@@ -87,7 +92,8 @@ class People:
         email: str | None,
         link_account: bool,
     ) -> Person:
-        """Raises `InvalidPerson`, `DuplicateDocument` or `AccountAlreadyLinked`.
+        """Raises `InvalidPerson`, `DuplicateDocument` or `AccountAlreadyLinked`. When
+        `link_account` and the address has no account, an invitation goes out (the person waits).
 
         `link_account`: an address that already has an account links the person at once.
         Only a caller who may know whether an address has an account says `True` (`units.manage`
@@ -131,7 +137,15 @@ class People:
             return person
         self._accounts.lock(address)  # always: an activation meanwhile must see this person
         account_id = self._accounts.id_for_email(address) if link_account else None
-        return person if account_id is None else self._links.link(person, account_id)
+        if account_id is not None:
+            return self._links.link(person, account_id)
+        if link_account and self._inviter is not None:
+            # Staff (or the platform) registered an address without an account: invite it. A
+            # refused invitation (another inviter's is open, or one just went out) leaves the
+            # person waiting; the registration stands.
+            with suppress(NothingToComplete):
+                self._inviter.invite(address, person.full_name, community_id)
+        return person
 
     def register_owner(
         self, community_id: CommunityId, unit_id: UnitId, person_id: PersonId, by: UUID

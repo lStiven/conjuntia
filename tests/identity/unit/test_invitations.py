@@ -13,11 +13,14 @@ from mi_conjunto.identity.application.invite import Invite, InviteCommand
 from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.domain.account import Account, AccountId, Email, InvalidAccount
 from mi_conjunto.identity.domain.invitation import (
+    COOLDOWN,
     VALIDITY,
     InvalidInvitation,
     Invitation,
     InvitationActivated,
     InvitationId,
+    InvitationRefused,
+    check_may_replace,
 )
 from mi_conjunto.identity.domain.password import WeakPassword
 from mi_conjunto.shared.api import ManualClock
@@ -397,3 +400,41 @@ def test_activating_takes_the_address_lock_before_it_opens_the_account(
     activate(ActivateCommand(invitation.id, PASSWORD))
 
     assert accounts.locked == [invitation.email]
+
+
+def _invitation(origin: UUID | None, at: datetime) -> Invitation:
+    return Invitation.issue(
+        id=InvitationId(uuid4()),
+        email=Email("bea@example.com"),
+        full_name="Bea Ruiz",
+        now=at,
+        origin=origin,
+    )
+
+
+COMMUNITY_A, COMMUNITY_B = uuid4(), uuid4()
+
+
+def test_a_community_may_not_replace_another_inviters_open_invitation() -> None:
+    later = NOW + COOLDOWN + timedelta(minutes=1)
+    for held in (None, COMMUNITY_B):  # the platform's, or another community's
+        with pytest.raises(InvitationRefused):
+            check_may_replace(_invitation(held, NOW), _invitation(COMMUNITY_A, later), later)
+
+
+def test_a_community_waits_out_the_cooldown_before_inviting_again() -> None:
+    first = _invitation(COMMUNITY_A, NOW)
+    with pytest.raises(InvitationRefused):
+        check_may_replace(
+            first, _invitation(COMMUNITY_A, NOW), NOW + COOLDOWN - timedelta(seconds=1)
+        )
+    check_may_replace(first, _invitation(COMMUNITY_A, NOW), NOW + COOLDOWN)  # boundary: allowed
+
+
+def test_the_platform_replaces_any_and_nothing_expired_or_absent_holds_an_address() -> None:
+    check_may_replace(_invitation(COMMUNITY_A, NOW), _invitation(None, NOW), NOW)
+    check_may_replace(None, _invitation(COMMUNITY_A, NOW), NOW)
+    expired_at = NOW + VALIDITY
+    check_may_replace(
+        _invitation(COMMUNITY_B, NOW), _invitation(COMMUNITY_A, expired_at), expired_at
+    )

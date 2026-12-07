@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
 import anyio
+from fastapi import HTTPException
 
 type Scope = MutableMapping[str, Any]
 type Message = MutableMapping[str, Any]
@@ -25,12 +26,10 @@ type App = Callable[[Scope, Receive, Send], Awaitable[None]]
 _METHODS_WITH_BODY = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 
-class _Refused(
-    BaseException
-):  # not `Exception`: FastAPI turns that into a 400 while it reads a body
-    def __init__(self, status: int, detail: str) -> None:
-        self.status = status
-        self.detail = detail
+class _Refused(HTTPException):
+    """An `HTTPException` on purpose: FastAPI re-raises it while reading a body (any other
+    exception becomes a 400) and runs the teardown of the route's dependencies (the session,
+    the community context) before Starlette answers it."""
 
 
 class RequestLimits:
@@ -76,9 +75,10 @@ class RequestLimits:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise _Refused(408, "The request body took too long to arrive")
+            message: Message | None = None
             with anyio.move_on_after(remaining) as scope:
                 message = await receive()
-            if scope.cancelled_caught:
+            if message is None or scope.cancelled_caught:
                 raise _Refused(408, "The request body took too long to arrive")
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
@@ -105,7 +105,7 @@ async def _answer(send: Send, refused: _Refused) -> None:
     await send(
         {
             "type": "http.response.start",
-            "status": refused.status,
+            "status": refused.status_code,
             "headers": [
                 (b"content-type", b"application/json"),
                 (b"content-length", str(len(body)).encode()),

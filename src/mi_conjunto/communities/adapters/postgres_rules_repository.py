@@ -133,6 +133,7 @@ class PostgresRuleChangeRepository:
                 previous_value=change.previous,
                 new_value=change.new,
                 changed_by=change.changed_by,
+                by_platform=change.by_platform,
                 changed_at=change.changed_at,
             )
         )
@@ -151,6 +152,7 @@ class PostgresRuleChangeRepository:
                 previous=row.previous_value,
                 new=row.new_value,
                 changed_by=row.changed_by,
+                by_platform=row.by_platform,
                 changed_at=row.changed_at.astimezone(UTC),
             )
             for row in rows

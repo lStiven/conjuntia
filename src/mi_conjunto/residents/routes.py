@@ -299,7 +299,7 @@ def create_first_administrator(
         persons,
         PostgresRelationRepository(session),
         PostgresChangeLog(session),
-        lambda cid: community_rules(session, cid),
+        lambda community_id: community_rules(session, community_id),
         events,
         clock,
         IdentityAccounts(session),

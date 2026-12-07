@@ -4017,6 +4017,10 @@
             "format": "uuid",
             "title": "Changed By"
           },
+          "by_platform": {
+            "type": "boolean",
+            "title": "By Platform"
+          },
           "changed_at": {
             "type": "string",
             "format": "date-time",
@@ -4030,6 +4034,7 @@
           "previous_value",
           "new_value",
           "changed_by",
+          "by_platform",
           "changed_at"
         ],
         "title": "RuleChangeResponse"

@@ -26,6 +26,7 @@ from mi_conjunto.shared.api import Clock
 class InviteCommand:
     email: str
     full_name: str
+    origin: UUID | None = None  # the inviting community, `None` for the platform
 
 
 class Invite:
@@ -50,6 +51,7 @@ class Invite:
             email=Email.parse(command.email),
             full_name=command.full_name,
             now=now,
+            origin=command.origin,
         )
         if self._accounts.get_by_email(invitation.email) is not None:
             raise EmailAlreadyRegistered(f"{invitation.email} already has an account")

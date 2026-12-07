@@ -37,7 +37,7 @@ TOTAL_COEFFICIENT: Final = Decimal(100)
 # Totals are reported with the six decimals of the `unit.coefficient` column.
 COEFFICIENT_SCALE: Final = Decimal("0.000001")
 MAX_REPORTED_ERRORS: Final = 20
-# Rows (units) one CSV may carry (approved 2026-12-04): far above any community, below an abuse.
+# Default of the row limit; the real one is `RequestLimitSettings.units_csv_max_rows`.
 MAX_UNIT_ROWS: Final = 5_000
 # Validated rows stay in memory up to this many bytes, then spill to disk.
 SPOOL_MEMORY_BYTES: Final = 1_048_576
@@ -149,6 +149,7 @@ def stage_units(
     lines: Iterable[str],
     clock: Clock,
     new_id: Callable[[], UUID] = uuid4,
+    max_rows: int = MAX_UNIT_ROWS,
 ) -> StagedUnits:
     """Phase 1: validate everything, touch no database. Raises a rejection or returns the spool."""
     invalid: list[RowError] = []
@@ -163,8 +164,8 @@ def stage_units(
     try:
         for outcome in read_units(lines):
             rows_read += 1
-            if rows_read > MAX_UNIT_ROWS:
-                raise UnitsFileTooLarge(f"The file has more than {MAX_UNIT_ROWS} rows")
+            if rows_read > max_rows:
+                raise UnitsFileTooLarge(f"The file has more than {max_rows} rows")
             if len(invalid) + len(duplicated) >= MAX_REPORTED_ERRORS:
                 truncated = True
                 break

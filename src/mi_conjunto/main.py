@@ -209,6 +209,7 @@ def body_limit(settings: RequestLimitSettings) -> Callable[[str, str], int]:
 def create_app() -> FastAPI:
     app = FastAPI(title="Mi Conjunto", lifespan=lifespan)
     limits = RequestLimitSettings()
+    app.state.units_csv_max_rows = limits.units_csv_max_rows
     app.add_middleware(
         RequestLimits,
         limit_for=body_limit(limits),
