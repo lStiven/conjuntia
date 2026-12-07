@@ -25,9 +25,7 @@ Owns person-unit relationships, households, leases, roles and permissions.
 
 ## Permission cache
 
-- Shared by every instance, with each permission's expiry date.
-- After a change is committed to the database the entry is deleted; it is not updated.
-- If the cache fails, the database is queried. Access is never granted by default.
+Superseded (approved 2026-12-04): there is no cache in the MVP, and no shared cache was built. See "Permissions per request, no cache" below.
 
 ## When an owner is removed
 
@@ -45,10 +43,118 @@ This module publishes the `OwnerRemoved` event and does not know who reacts.
 
 - (2026-11-30) A person has one account and one `person_unit` row per unit and kind; each unit keeps its own coefficient, a person has none.
 - (2026-11-30) Web view (option C): the home shows one card per unit (role, coefficient, standing); sections that act on one unit (reservations, passes, requests) use a unit selector; the vote screen lists one row per unit with its coefficient and its own vote button. Votes are never merged across units.
-- **Open:** whether to show a consolidated total of the person's coefficients (informational only, never used to vote). Not decided; do not build it until the author approves.
+- (2026-12-04) No consolidated total of the person's coefficients is shown: votes stay one per unit and nothing adds them up.
+
+## Design (approved 2026-12-04)
+
+Milestone M8, built slice by slice (what M8.1 built is under "As built in M8.1"). Where this section contradicts a line above it, this section wins.
+
+### Two kinds of permission
+
+- **Staff permissions** are granted by roles: `community.configure`, `units.manage`, `events.convene`, `reservations.approve`, `service_requests.handle`, `gatehouse.operate` (later `announcements.publish`).
+- **Unit capabilities** are not granted by roles: they follow from the `person_unit` kind through one fixed matrix in `domain/` (capabilities: administer household, authorise visitors, vote, request reservations, create service requests, enrol in the lottery). A tenant's reservations and lottery access also depend on `community_rules`. `unit.administer`, `access.authorize`, `assembly.vote`, `reservations.request`, `service_requests.create` and `lottery.enrol` are unit capabilities.
+- The catalogue of staff permissions is a `StrEnum` in `domain/permissions.py`, exported by `api.py`; every consumer is above this module, so it imports the names. A test fails when any module's `CLAUDE.md` lists a permission that is not in the catalogue.
+
+### Request pipeline
+
+`CommunityAccess(permission)` replaces `CommunityContext` on every `/communities/{community_id}/...` route, in this fixed order (a test pins it):
+
+1. Authenticate; the account is read and must be active.
+2. Set `app.account_id`, transaction-local and re-applied after a mid-request commit, like `app.community_id`.
+3. Look the community up in `membership`. Absent: `404`, the same answer as a community that does not exist.
+4. Set the community context from the same path parameter.
+5. Load in one query the person, the roles and the unit relations valid at `clock.now()`. No valid role and no valid relation: `404` (an expired tenant is no longer a member).
+6. The route's required permission is missing: `403`.
+7. The handler receives an immutable `Actor` (account, person, community, permissions, unit relations).
+
+A platform administrator skips 3 and 5 and holds every staff permission (`Actor.is_platform`, recorded in every audit row). Reason: onboarding loads a new community's units before its administrator exists.
+
+### Permissions per request, no cache
+
+- Every request reads permissions from PostgreSQL: one indexed query. A revocation or expiry is effective at once, so rule 6 holds with margin, and there is no invalidation to get wrong. About 20 requests per second at the 1,200-unit stampede.
+- Behind a `PermissionSource` port. If the M15 load test shows the lookup is a bottleneck, add an in-process cache with a TTL of at most 15 seconds; a shared cache only if that is not enough. This closes the open decision about where a shared cache lives.
+
+### Tables (schema `residents`, all with `community_id`, RLS and composite keys)
+
+- `person`: `id`, `account_id` (NULL), `full_name`, `document_type`, `document_number`, `is_minor`, `invited_email` (NULL), `created_at`. `UNIQUE (community_id, account_id)` where not null; `UNIQUE (community_id, document_type, document_number)` where not null; `CHECK (is_minor OR document_number IS NOT NULL)`; `CHECK (NOT is_minor OR account_id IS NULL)`. A minor is a flag the sponsor declares, not a birth date. The document is never logged and only `units.manage` holders read it.
+- `person_unit`: `id`, `person_id`, `unit_id`, `kind`, `slot`, `sponsor_person_id` (NULL), `valid_from`, `valid_until` (NULL). Validity is the half-open range `[valid_from, valid_until)`. Held by the database: `EXCLUDE USING gist (community_id WITH =, unit_id WITH =, kind WITH =, slot WITH =, tstzrange(valid_from, valid_until) WITH &&)`, with `slot` checked to 1..2 for owners, 1..4 for household and 1..6 for tenants; and a second exclusion on `(unit_id, person_id, kind)` so nobody holds a role twice. Needs `btree_gist`.
+- `membership`: `account_id`, `person_id`, written with the person's link to an account; unique on `(account_id, community_id)`. Ids only, no personal data. Two permissive policies: the standard one for everything, and `FOR SELECT USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)`. This is the second named exception of the RLS meta-test, tied to this table like `shared.job` (see `communities/CLAUDE.md`). `GET /me/communities` joins it with `communities.community`. Known limit: a former tenant still sees the community name in the picker; entering it answers `404`.
+- `role`: `id`, `name`, `permissions` (`text[]`, validated against the catalogue in the domain). `role_assignment`: `person_id`, `role_id`, `granted_by`, `valid_from`, `valid_until` (NULL, permanent).
+- `change_log`: append-only (no `UPDATE` or `DELETE` for the application role): who, when, subject, action, ids and dates only, never documents.
+
+### `person_unit` rules
+
+- Registering an owner or household member takes the unit's row under `SELECT ... FOR UPDATE` and the lowest free slot, so concurrent callers queue instead of failing; the exclusion constraint is the backstop. The `(C)` tests assert the constraint as well as the lock.
+- The household cap of 4 counts every household row of the unit, whoever registered it; `sponsor_person_id` is the owner or tenant who did. A tenant's household counts inside the same 4.
+- A tenant has a mandatory `valid_until`. At most `max_tenants_per_unit` active tenants per unit (community rule, default 2, range 1 to 6; the number is a default chosen at design time, not the project document's, and changing it needs no migration).
+- A person may not be owner and tenant, nor owner and household, of the same unit at the same time.
+- A household member registered under a tenant gets `valid_until` equal to the tenant's. Extending the lease (owner or administrator, only before it expires) updates both in one transaction, so a lease ending needs no process to stop the household.
+- Removing someone closes `valid_until`. Removing an owner closes only the household members that owner sponsored.
+- Registering a person takes name, document and, for an adult, an email. If the email already has an account (`identity.api`), the person is linked at once and the `membership` row written. Otherwise `invited_email` is set and the invitation sent; when identity publishes `InvitationActivated` (internal event) this module links the person, writes `membership` and clears `invited_email`.
+
+### M8.1 decisions (approved 2026-12-04)
+
+Where these contradict a line above, these win.
+
+- **Scope:** M8.1 builds domain, tables, use cases and `api.py`, tested against PostgreSQL, with no routes: the routes come with `CommunityAccess` in M8.2, so the contract changes once.
+- **Accounts:** linking a person to an existing account, the invitation, `membership` and the `InvitationActivated` reaction all come in M8.2. In M8.1 an adult is stored with `invited_email` and no account.
+- **Who registers:** the administrator registers owners (rule 1). **Only the unit's owner registers a tenant**; the administrator does not. Extending a lease stays owner or administrator; the administrator may shorten it (see "When an owner is removed").
+- **Household sponsor is mandatory:** every household row names the active owner or tenant of that unit it belongs to. When the administrator registers a household member, they choose that sponsor. Owner and tenant rows have no sponsor (`CHECK`).
+- **Unit without an active owner:** no new tenant and no new household member is registered; owners can be. Relations already valid continue.
+- **A minor is only ever household:** never owner or tenant, so every owner and tenant has (or will have) an account.
+- **Document types:** `CC`, `CE`, `TI`, `PA`, `PPT` (cédula de ciudadanía, cédula de extranjería, tarjeta de identidad, pasaporte, Permiso por Protección Temporal), held by a `CHECK`. A new type needs a migration.
+- **While a unit is leased (author, 2026-12-07):**
+  - Household: only the tenant registers it. The owner registers none while a tenancy (current or future) exists; what the owner registered before the lease stays, shares the same 4 places, and the administrator may remove it.
+  - A tenant is the holder, never also a household member of the same unit at overlapping times (`_EXCLUSIVE`), which also refuses a tenant sponsoring themselves.
+  - Reservations: one actor per unit. The occupant makes them (the tenant while there is a tenancy), and the owner only when the unit has no current tenancy; never both. A unit capability of M8.2's matrix, applied to the unit's reservations in M13.
+  - Entering the community: the owner keeps it. Voting stays with the owner or their proxy (assemblies, rule 9).
+- **A lease end has a ceiling (2026-12-07, after a review finding):** no tenancy ends more than `MAX_LEASE_AHEAD` (5 × 366 days) from now; the domain refuses a later end with `RelationRefused`, so a request cannot reach a date `end_of_local_day` cannot represent. It is a technical ceiling, not a legal figure; the author has not stated a maximum lease length. The administrator may shorten any lease at any time (author, 2026-12-07); the change is audited in `change_log`.
+- **A tenancy may start in the future:** the owner gives a start date, today or up to 90 days ahead (`MAX_LEASE_START_AHEAD`, a domain constant; a per-community rule later if needed). A typed start date means the start of that day in `America/Bogota` (`shared.domain.time.start_of_local_day`). The future tenancy holds its slot only over its own range, so an outgoing and an incoming tenant can share a slot. Access is still the request-time check, so nothing activates it. The tenant's household inherits the tenant's range. Owners and owner-sponsored household start when registered. A tenancy cancelled before it starts is closed with `valid_until = valid_from` (an empty range, never deleted), so `CHECK (valid_until >= valid_from)`. The cross-kind rule (not owner and tenant, nor owner and household, of one unit) is checked over the whole range, under the unit's lock.
+
+### Lease renewal (approved 2026-12-04)
+
+- A lease is never renewed by itself (Ley 820 art. 6 renews real contracts silently; here it must be confirmed). 90 days before a tenancy ends (or when it is registered, if it is shorter), its owners are notified to confirm. The notification is M8.5/M8.6 (expiry job and notifications to persons).
+- **Only the owner confirms.** Renewing is extending the lease (the existing operation); the tenant is told. Not renewing is marking the tenancy "not renewing" (`ending_confirmed_at`). With no answer the tenancy ends on its date, with its household, passes and future reservations.
+- **A successor needs the current tenant to be leaving:** a tenancy that starts after the end of a current tenancy of the unit is registered only if that tenancy is marked "not renewing". Tenants who live there at the same time (up to `max_tenants_per_unit`) need no mark.
+- **An extension never overlaps a later tenant** (author, 2026-12-04): if the incoming tenant is late, the owner changes the incoming tenant's dates; the outgoing one is not extended over them.
+- **A tenancy marked "not renewing" is never extended** (author, 2026-12-04, replacing "extending clears the mark"): once the owner and the tenant decided not to renew, nobody extends it, owner or administrator; the administrator may still shorten it. A late successor moves their own dates. Since a later tenant exists only after the earlier lease is marked, the "later tenant" check above cannot be reached through the use cases and stays as a defensive check.
+- **Change dates of a tenancy that has not started:** the owner moves its start (and, if given, its end), with the same limits as registering it (start today or up to 90 days ahead); its household follows. A later end follows the rules of an extension (author, 2026-12-04): refused for a marked tenancy and over a later tenant. Logged as a lease change.
+- **Open, for M8.2:** who may choose a household member's sponsor (the person they are registered under).
+
+### As built in M8.1
+
+- **Tables:** `person`, `person_unit` and `change_log` in the `residents` schema, as above, with `ENABLE`+`FORCE` RLS and the approved policy. The application role has no `DELETE` on `person` and `person_unit` (closed, never deleted) and no `UPDATE` or `DELETE` on `change_log`; the migration revokes them and `scripts/app-role-grants.sql` repeats it. `person_unit.ending_confirmed_at` holds the "not renewing" mark, on tenancies only (`CHECK`). `change_log` columns: `id`, `community_id`, `at`, `by_account`, `action` (`person_registered`, `relation_started`, `relation_closed`, `relation_cancelled`, `lease_end_changed`, `lease_not_renewing`, `lease_dates_changed`), `person_id`, `unit_id`, `relation_id`, `kind`, `previous_from`, `new_from`, `previous_until`, `new_until`.
+- **Changes:** the domain returns each change as `Change(relation, before)`; the repository's `save` writes all the relations of one decision, and the change log records `before` and after, at the instant the decision was taken (one clock read per use case, also for `OwnerRemoved.at`). Both exclusions are `DEFERRABLE INITIALLY IMMEDIATE` (2026-12-04, after a review finding): `save` defers them while it writes and sets them `IMMEDIATE` before returning, so a tenancy and its household moved together may trade slots, and a real clash is still answered inside `save` as `UnitFull` or `RelationConflict`. Every other write checks them per row. A `UnitRelations` object sees its own earlier decisions (new, closed and changed relations), so one decision may chain several.
+- **Defensive checks of an extension:** a household member following the lease being household again later, or a slot taken after the current end, cannot be reached through the use cases today (a later tenant refuses the extension first), but the extension still refuses them under the lock, before writing anything.
+- **No foreign key to `communities.unit`:** no foreign key crosses modules (the precedent of `changed_by` in communities and of `notifications.notification`). The unit is checked and locked through `communities.api.lock_unit` (`FOR NO KEY UPDATE`, 5 seconds, then `UnitBusy`); units are never deleted, and PostgreSQL holds it: the application role has no `DELETE` on `communities.unit` (migration and grants script; technical decision, 2026-12-07, after a review finding). Foreign keys inside the module are composite `(community_id, id)`.
+- **The lock decides, the constraints back it up:** every change reads the unit's relations that have not ended only after locking the unit. The exclusions `ex_person_unit_slot` and `ex_person_unit_person_kind` refuse what a path without the lock would let through; the repository answers their violation as `UnitFull` or `RelationConflict`. The cross-kind rule (owner and tenant, owner and household) is held by the lock only.
+- **Slots:** a new relation takes the lowest slot free over its whole range. When every slot of the kind is used at some point of that range it is refused, even if fewer are used at once (it needs future ranges: a future tenancy or its household, and slots freed and taken again around it).
+- **An ended relation is no longer in the unit:** closing it again answers `RelationNotFound` (404), like an unknown one; M8.2's error contract keeps that.
+- **Document number:** stored without the separators people type (spaces, dots, hyphens) and in upper case, 3 to 20 letters or digits (`CHECK`).
+- **`by`:** every use case takes the acting account id for the change log. The rules that depend on who acts (only the unit's owner registers a tenant, an owner only extends a lease) take the acting person explicitly; the permission to call each use case comes with M8.2.
+
+### Roles
+
+- Two system roles per community, created on first use and idempotently: `administrator` (every staff permission, immutable) and `guard` (`gatehouse.operate`). Administrators with `community.configure` may create more roles from the catalogue.
+- An assignment is permanent or ends on a date (see time below). Only a person with an account holds a role.
+- A community always keeps at least one active administrator: removing or ending the last one is refused under `FOR UPDATE` on the role row (`(C)`).
+- The first administrator: platform-only `POST /communities/{community_id}/administrators` (name, document, email) creates the person, seeds the system roles, assigns `administrator` and follows the link-or-invite path above. Later residents are invited by community administrators, not by the platform.
+
+### Time and expiry
+
+- A calendar date typed by a person means the end of that day in `America/Bogota`: `valid_until` is the next local midnight (`shared.domain.time.end_of_local_day`, see `shared/CLAUDE.md`).
+- Enforcement is the query of the request pipeline and needs no event. `OwnerRemoved` is published synchronously in the closing transaction.
+- `TenancyEnded(person, unit)` is published by a recurring global job (the M7 mechanism) that takes tenancies whose end passed and have no `ended_published_at`, with `FOR UPDATE SKIP LOCKED`. `reservations` and `gatehouse` react by voiding future reservations and passes. If the job is late, those modules' request-time check through `api.has_unit_access` still refuses the person, so correctness never waits for the job.
+
+### `api.py`
+
+Exported since M8.1: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation. The rest is planned:
+
+`Permission`, `PersonId`, `Actor`, `CommunityAccess`, `is_owner(session, community_id, person_id, unit_id, at)`, `has_permission(...)`, `has_unit_access(session, community_id, person_id, unit_id, at)`, `audience(session, community_id, scope)` (persons ordered by tower and unit number: the whole community, a tower, given units or given persons), `OwnerRemoved`, `TenancyEnded`.
 
 ## Tests (C)
 
-- A unit never ends up with 3 owners (H2).
-- Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3).
+- A unit never ends up with 3 owners (H2); also when the code path skips the lock, because the exclusion constraint refuses it (`tests/residents/integration/test_people_concurrency.py`).
+- Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock (same file). The "constraint only" variants of both fail when `ex_person_unit_slot` is removed; the locked variants hold through the lock alone.
+- The last administrator of a community is never removed: two administrators remove each other at once, one stays.
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.

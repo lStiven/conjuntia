@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Protocol
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from mi_conjunto.notifications.application.send_email import EmailProvider, SendSlots
 from mi_conjunto.notifications.domain.notification import (
@@ -25,7 +24,7 @@ from mi_conjunto.notifications.domain.notification import (
     ProviderThrottled,
 )
 from mi_conjunto.notifications.domain.send_rate import Postpone, SendRate, before_sending
-from mi_conjunto.shared.api import Clock, PermanentJobError, RetryJobLater
+from mi_conjunto.shared.api import LOCAL_ZONE, Clock, PermanentJobError, RetryJobLater
 
 NO_OPEN_INVITATION = "The invitation is no longer open (used, replaced or expired)."
 SUBJECT = "Te invitaron a Mi Conjunto"
@@ -47,9 +46,6 @@ class InvitationDeliveryLog(Protocol):
     def record_invitation(self, delivery: InvitationDelivery) -> None: ...
 
 
-# The residents are in Colombia (no daylight saving). Until a community has its own time zone,
-# every deadline a person reads is written in this one (approved 2026-11-30).
-LOCAL_ZONE: Final = ZoneInfo("America/Bogota")
 _MONTHS: Final = (
     "enero",
     "febrero",

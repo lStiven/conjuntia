@@ -38,6 +38,8 @@ Owns the notification port, the channel adapters and the delivery log.
 - **The delivery log is mandatory:** a failed write to it fails the attempt even after the provider accepted, so the log is always complete; the retry does not send again (same key). Trade-off accepted: while DynamoDB is down the sends stall and their jobs may end failed although the email arrived.
 - **Delivery log client:** boto3 (with `types-boto3[dynamodb]`), each call with its own timeouts (`database.DYNAMODB_CONFIG`). The table is created with `just delivery-log-table` in development; production's comes with the hosting (M15).
 
+- **Recipients are persons (M8, approved 2026-12-04):** `notify(recipients=...)` takes `PersonId`s (from `residents.api`). The send handler resolves person, then account, then `active_account_email`; a person without an active account (a minor, an uninvited owner) is recorded as `rejected` and not retried. The delivery-log keys become the event, unit and person announced below. Nothing is in production, so the job payload changes with no compatibility layer. The audience of a notice comes from `residents.api.audience`, ordered by tower and unit number.
+
 ## Delivery log
 
 It lives in DynamoDB: what was sent to whom, through which channel and with what result (`sent` or `rejected`). It deletes itself after 90 days (TTL attribute `expires_at`). An item never holds the address or the text. A transient failure is not logged: the job retries it, and a job that fails 5 times stays failed in `shared.job` as the anomaly.

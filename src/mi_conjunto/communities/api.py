@@ -9,6 +9,10 @@
   rules never changed). An event that must not change with later edits copies them when
   it opens (rule 16). The session must carry this community's context; otherwise it
   raises `RuntimeError` rather than answer the defaults.
+- `lock_unit`: locks one unit's row (`FOR NO KEY UPDATE`) until the transaction ends, so
+  rules that count rows per unit (`residents`: owners, household, tenants) decide one
+  request at a time. `False` when the unit is not visible in that community. Raises
+  `UnitBusy` after 5 seconds of waiting.
 """
 
 from collections.abc import Collection
@@ -20,7 +24,7 @@ from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresR
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
 from mi_conjunto.communities.domain.community import CommunityId
 from mi_conjunto.communities.domain.rules import CommunityRules, LotteryFrequency
-from mi_conjunto.communities.domain.unit import UnitId
+from mi_conjunto.communities.domain.unit import UnitBusy, UnitId
 
 
 def unit_coefficients(
@@ -33,11 +37,17 @@ def community_rules(session: Session, community_id: CommunityId) -> CommunityRul
     return PostgresRulesRepository(session).get(community_id)
 
 
+def lock_unit(session: Session, community_id: CommunityId, unit_id: UnitId) -> bool:
+    return PostgresUnitRepository(session).lock(community_id, unit_id)
+
+
 __all__ = [
     "CommunityId",
     "CommunityRules",
     "LotteryFrequency",
+    "UnitBusy",
     "UnitId",
     "community_rules",
+    "lock_unit",
     "unit_coefficients",
 ]

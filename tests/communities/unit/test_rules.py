@@ -31,6 +31,7 @@ def test_the_defaults_are_the_approved_ones() -> None:
     assert rules.temporary_pass_days == 1
     assert rules.tenant_may_enter_lottery is False
     assert rules.max_people_per_tenant == 4
+    assert rules.max_tenants_per_unit == 2
     assert rules.lottery_frequency is LotteryFrequency.YEARLY
 
 
@@ -41,6 +42,7 @@ def test_the_defaults_are_the_approved_ones() -> None:
         (RuleName.MIN_NOTICE_DAYS, 15, 60),
         (RuleName.TEMPORARY_PASS_DAYS, 1, 2),
         (RuleName.MAX_PEOPLE_PER_TENANT, 0, 4),
+        (RuleName.MAX_TENANTS_PER_UNIT, 1, 6),
     ],
 )
 def test_numeric_rules_accept_their_bounds_and_nothing_beyond(

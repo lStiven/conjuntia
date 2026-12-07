@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
@@ -27,7 +27,7 @@ from .test_units_routes import community
 
 
 @contextmanager
-def patch_lock_timeout(ms: int) -> Iterator[None]:
+def patch_lock_timeout(ms: int) -> Generator[None]:
     """The route builds its repository with the module's default lock timeout; shorten it."""
     with pytest.MonkeyPatch.context() as monkey:
         monkey.setattr(PostgresRulesRepository.__init__, "__defaults__", (ms,))
@@ -35,7 +35,7 @@ def patch_lock_timeout(ms: int) -> Iterator[None]:
 
 
 @contextmanager
-def patch_community_lock_timeout(ms: int) -> Iterator[None]:
+def patch_community_lock_timeout(ms: int) -> Generator[None]:
     """Same for the community row lock of loads, coefficient updates and tolerance changes."""
     with pytest.MonkeyPatch.context() as monkey:
         monkey.setattr(PostgresCommunityRepository.__init__, "__defaults__", (ms,))
@@ -49,6 +49,7 @@ DEFAULTS = {
     "temporary_pass_days": 1,
     "tenant_may_enter_lottery": False,
     "max_people_per_tenant": 4,
+    "max_tenants_per_unit": 2,
     "lottery_frequency": "yearly",
     "coefficient_tolerance": "0.050",
 }
@@ -291,6 +292,8 @@ def test_domain_rejections_name_the_rule_and_its_range(
         {"max_proxies_per_person": 6},
         {"max_proxies_per_person": -1},
         {"max_people_per_tenant": 5},
+        {"max_tenants_per_unit": 0},
+        {"max_tenants_per_unit": 7},
         {"temporary_pass_days": 3},
         {"temporary_pass_days": 0},
         {"lottery_frequency": "monthly"},

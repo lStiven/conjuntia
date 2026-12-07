@@ -30,6 +30,6 @@ Owns enrolments, the frozen list, the seed and the assigned parking spots.
 - Lottery cutoff: a unit gets into good standing 5 minutes after the cutoff; it does not take part.
 - Repeatable lottery: it is run twice; there is 1 single valid run and the same result when verified with the published data.
 
-## Open question
+## Decision
 
-- The project document says a lottery "is convened just like an assembly", but this module cannot import from `assemblies`. Where the shared notice lives is still undecided.
+- **No shared module (approved 2026-12-04).** The project document says a lottery "is convened just like an assembly", but this module cannot import from `assemblies`. The shared part is `communities.api.check_notice_period` (minimum days of notice), `residents.api.audience` (recipients) and `notifications.notify` (sending). The hash commitment stays here. This closes the open question.

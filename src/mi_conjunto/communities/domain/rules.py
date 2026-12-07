@@ -42,6 +42,7 @@ class RuleName(StrEnum):
     TEMPORARY_PASS_DAYS = "temporary_pass_days"
     TENANT_MAY_ENTER_LOTTERY = "tenant_may_enter_lottery"
     MAX_PEOPLE_PER_TENANT = "max_people_per_tenant"
+    MAX_TENANTS_PER_UNIT = "max_tenants_per_unit"
     LOTTERY_FREQUENCY = "lottery_frequency"
     COEFFICIENT_TOLERANCE = "coefficient_tolerance"
 
@@ -52,6 +53,8 @@ INT_RANGES: Final[dict[RuleName, tuple[int, int]]] = {
     RuleName.MIN_NOTICE_DAYS: (15, 60),
     RuleName.TEMPORARY_PASS_DAYS: (1, 2),
     RuleName.MAX_PEOPLE_PER_TENANT: (0, 4),
+    # Approved 2026-12-04 (M8): a design default, not the project document's; residents reads it.
+    RuleName.MAX_TENANTS_PER_UNIT: (1, 6),
 }
 # The coefficient tolerance, a percentage with at most three decimals (approved 2026-11-30:
 # 0 to 1 %, default 0.05 %). Always kept at three decimals, so the audit text is stable.
@@ -77,6 +80,7 @@ class CommunityRules:
     temporary_pass_days: int = 1
     tenant_may_enter_lottery: bool = False
     max_people_per_tenant: int = 4
+    max_tenants_per_unit: int = 2
     lottery_frequency: LotteryFrequency = LotteryFrequency.YEARLY
     coefficient_tolerance: Decimal = DEFAULT_TOLERANCE
 
@@ -122,6 +126,9 @@ class CommunityRules:
             ),
             max_people_per_tenant=_as_int(
                 RuleName.MAX_PEOPLE_PER_TENANT, pick(RuleName.MAX_PEOPLE_PER_TENANT)
+            ),
+            max_tenants_per_unit=_as_int(
+                RuleName.MAX_TENANTS_PER_UNIT, pick(RuleName.MAX_TENANTS_PER_UNIT)
             ),
             lottery_frequency=_as_frequency(pick(RuleName.LOTTERY_FREQUENCY)),
             coefficient_tolerance=_as_tolerance(pick(RuleName.COEFFICIENT_TOLERANCE)),

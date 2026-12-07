@@ -54,10 +54,17 @@ Owns accounts, login and sessions.
 
 - **Clean-up of ended sessions (approved 2026-11-23, mechanism 2026-11-30):** a global job (`PURGE_REFRESH_TOKENS`) deletes every token of the families whose `family_expires_at` passed more than 30 days ago, an approved exception to keeping history so the table does not grow without end. One `DELETE` takes a whole family, so the foreign key to its first token never blocks it; a family past its limit can no longer rotate, and a refresh or logout that was waiting for the lock of a family the clean-up just deleted finds no token and answers as for an unknown one (401, or 204 for logout). It runs once a day and chains and recovers exactly like `PURGE_LOGIN_ATTEMPTS` (its migration queues the first run; `main.py` lists it as recurring).
 
+### M8 additions (approved 2026-12-04)
+
+- **Who invites:** community administrators too, through `residents` (which registers the person first and then asks identity to invite). The platform keeps `POST /identity/invitations` for the first administrators.
+- **`InvitationActivated(account_id, email)`:** an internal event published in the activation transaction, so `residents` links the person that was waiting for that address. Identity never imports `residents`.
+- **`identity.api.account_id_for_email(session, email)`:** the id of an active account with that address, or `None`; `residents` uses it to link a person at once. Only callers that are already authenticated administrators may expose its result, as with the explicit `409` above.
+
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
+- `Email`: an address trimmed and in lower case; `Email.parse` raises `InvalidAccount` (a `DomainError`) for something that is not one. `residents` stores a person's `invited_email` in this form (M8.1), so it matches the account and the invitation later.
 - `active_account_email(session, account_id)`: the address of an account that exists and is not disabled, or `None`. Used by `notifications` to send to an account (approved 2026-11-22: until M8 a notification's recipient is an account).
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job kind of an invitation's email and what a handler needs to write it (address, name, link, deadline). Used by `notifications` and wired in `main.py`.
 - `PURGE_LOGIN_ATTEMPTS`, `PurgeLoginAttemptsHandler`, `PURGE_REFRESH_TOKENS`, `PurgeRefreshTokensHandler`: the recurring clean-up jobs and their handlers, for the composition root.

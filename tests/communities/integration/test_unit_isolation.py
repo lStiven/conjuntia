@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -27,7 +27,7 @@ NOW = datetime(2026, 3, 1, 15, tzinfo=UTC)
 
 
 @contextmanager
-def rls_violation() -> Iterator[None]:
+def rls_violation() -> Generator[None]:
     """Expect a row-level security rejection (SQLSTATE 42501), not just any database error."""
     with pytest.raises(DBAPIError) as raised:
         yield
@@ -161,19 +161,22 @@ def test_duplicate_in_one_community_conflicts_but_not_across_communities(
     assert insert_as(session_factory, b, unit(b))
 
 
-def test_bulk_delete_in_a_never_removes_rows_of_b(
+def test_a_unit_is_never_deleted(
     session_factory: sessionmaker[Session], two: tuple[CommunityId, CommunityId]
 ) -> None:
-    a, b = two
-    insert_as(session_factory, a, unit(a))
-    kept = unit(b)
-    insert_as(session_factory, b, kept)
-    with session_factory.begin() as session:
-        set_community_context(session, a)
-        assert session.execute(delete(UnitRow)).rowcount == 1
+    """Other modules keep unit ids without a foreign key (residents), so PostgreSQL holds
+    that a unit never disappears: the application role has no DELETE on it."""
+    a, _ = two
+    kept = unit(a)
+    insert_as(session_factory, a, kept)
     with session_factory() as session:
-        set_community_context(session, b)
-        assert PostgresUnitRepository(session).list(b) == [kept]
+        set_community_context(session, a)
+        with pytest.raises(DBAPIError) as raised:
+            session.execute(delete(UnitRow))
+        assert getattr(raised.value.orig, "sqlstate", None) == "42501"  # insufficient_privilege
+    with session_factory() as session:
+        set_community_context(session, a)
+        assert PostgresUnitRepository(session).list(a) == [kept]
 
 
 def test_returning_in_a_never_yields_rows_of_b(
@@ -190,8 +193,6 @@ def test_returning_in_a_never_yields_rows_of_b(
             update(UnitRow).values(tower="Z").returning(UnitRow.id, UnitRow.community_id)
         ).all()
         assert [(row.id, row.community_id) for row in updated] == [(own.id, a)]
-        deleted = session.execute(delete(UnitRow).returning(UnitRow.id, UnitRow.community_id)).all()
-        assert [(row.id, row.community_id) for row in deleted] == [(own.id, a)]
     with session_factory() as session:
         set_community_context(session, b)
         assert PostgresUnitRepository(session).get(b, foreign.id) == foreign

@@ -40,6 +40,8 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 ## Notice, rules and minutes
 
 - When the assembly opens, the rules in force are copied into the event. A later change does not alter it (rule 16).
+- **Coefficients are copied too (approved 2026-12-04):** `assembly_unit (assembly, unit, coefficient)` is written when the assembly opens, and quorum, votes and results read it. A later coefficient edit changes nothing in an open or closed assembly. It needs no help from `communities`, which cannot know about assemblies. This closes the open decision on copying the coefficient.
+- **The notice of meeting (approved 2026-12-04):** the minimum days come from `communities.api.check_notice_period`, the recipients from `residents.api.audience` and the sending from `notifications.notify`. The votes and attendance are kept permanently (a secret vote carries no unit link).
 - The notice respects the minimum days of notice (configurable, 15). It is sent by email and the message for the WhatsApp channel is generated.
 - Nobody receives the same notice twice, even if sending is interrupted and resumed.
 - The minutes are a PDF with attendance, quorum and the result of each question. They are generated in a separate process, through the queue: they must not slow the platform down for other communities.
@@ -63,6 +65,6 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 
 ## Open question
 
-- Rule 8 (2026-11-30, the author took the suggestion to make it per community): Ministerio de Vivienda wrote in a 2010 concept (link not kept) that Ley 675 does not require being in good standing to vote and the community's regulation may require it. The restriction should reflect each community's regulation. Still undecided: whether it can be switched off per community, and its default. Do not implement until the author answers.
-- Unverified with a lawyer: whether owners in arrears count towards quorum (art. 37 and its parágrafo 2 were not read in full); second-call meetings (art. 41: reportedly a third working day later, any plural number of owners, never for qualified-majority decisions, art. 46); and sentence C-522 de 2002, which conditioned art. 37 parágrafo 2 so that the vote by coefficient would apply only to economic decisions in housing, which may contradict rule 7 for other questions.
+- Rule 8 (2026-11-30, the author took the suggestion to make it per community): Ministerio de Vivienda wrote in a 2010 concept (link not kept) that Ley 675 does not require being in good standing to vote and the community's regulation may require it. The restriction should reflect each community's regulation. Approved 2026-12-04: a per-community switch, **on** by default.
+- Unverified with a lawyer: whether owners in arrears count towards quorum (art. 37 and its parágrafo 2 were not read in full); second-call meetings (art. 41: reportedly a third working day later, any plural number of owners, never for qualified-majority decisions, art. 46); and sentence C-522 de 2002, which conditioned art. 37 parágrafo 2 so that the vote by coefficient would apply only to economic decisions in housing, which may contradict rule 7 for other questions. Until the lawyer answers (2026-12-04), quorum and majority are separate, replaceable policy classes, so a ruling changes one class and not the voting flow.
 - The project document says a lottery "is convened just like an assembly", but `lottery` cannot import from `assemblies`. Where the shared notice lives is still undecided.

@@ -9,6 +9,7 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 
 - If something has a business rule, it does not belong here. This module is not a junk drawer.
 - **Clock:** in production the `Clock` port returns the real time in UTC; in tests, a time the test moves forward.
+- **Time (approved 2026-12-04; applies to every module):** every instant is `timestamptz` in UTC, from `Clock`. Every validity is the half-open range `[from, until)`, so a closing instant is the next opening one. A calendar date typed by a person (a lease end) means the end of that day in `America/Bogota`: `shared.domain.time.end_of_local_day(date) -> datetime`, which uses `zoneinfo` and no system clock, so the domain stays pure. One constant zone, no per-community column (Colombia has no daylight saving). `residents`, `account_status`, `lottery` and `reservations` use this helper and this convention.
 - **Internal events:** the publisher does not know who reacts. A reaction that must be consistent right now runs in the same transaction as the fact; one that can take a while goes through the queue.
 - **Queue:** a Postgres table read with `FOR UPDATE SKIP LOCKED`. Each job has a `run_after` instant (from `Clock`); the worker only takes jobs whose `run_after` has passed.
 - **Retries (approved 2026-11-22, supersedes the Fibonacci backoff):** at most 5 attempts with capped exponential backoff: base 1 minute, factor 2, cap 30 minutes, jitter ±20 % (about 1, 2, 4 and 8 minutes between attempts). A `Retry-After` from the provider is respected, but never sooner than the formula's delay nor later than its 30-minute cap (approved 2026-11-22), so a provider can neither burn the attempts nor park a job for days. A permanent error (e.g. an invalid address) fails the job at once, without retries. After the last attempt the job stays as failed with its error saved.
@@ -35,6 +36,11 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - `Job`, `JobHandler`, `PermanentJobError`, `RetryJobLater`.
 - `EventPublisher` (the port a use case publishes through) and `Events` (the route dependency that binds it to the request's session). Subscribers are registered in `main.subscribe_reactions` with `EventBus.subscribe(EventType, reaction)`; `reaction(session, event)` runs synchronously in the publisher's transaction, in subscription order, for that exact event type; if it raises, the fact rolls back too.
 - `Pagination`, `PageRequest`, `CursorPage`, `paginate`.
+
+## Exports (`shared.api`) for time
+
+- `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed.
+- `start_of_local_day(date)`: that day's local midnight in UTC, the `valid_from` of a typed start date. `local_date(instant)`: the local calendar day of an instant (to compare a typed date with "today"). `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
 
 ## Error answers (`shared.api`)
 

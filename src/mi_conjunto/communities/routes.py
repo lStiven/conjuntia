@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
@@ -313,7 +313,7 @@ def _rejected_file(message: str, errors: list[RowErrorResponse], truncated: bool
 
 
 @contextmanager
-def _units_csv_errors() -> Iterator[None]:
+def _units_csv_errors() -> Generator[None]:
     """The answers shared by every units CSV endpoint (see the module's CLAUDE.md)."""
     try:
         yield
@@ -532,6 +532,7 @@ class RulesResponse(BaseModel):
     temporary_pass_days: int
     tenant_may_enter_lottery: bool
     max_people_per_tenant: int
+    max_tenants_per_unit: int
     lottery_frequency: LotteryFrequency
     coefficient_tolerance: Decimal
 
@@ -548,6 +549,7 @@ class RulesChangeRequest(BaseModel):
     temporary_pass_days: StrictInt | None = None
     tenant_may_enter_lottery: StrictBool | None = None
     max_people_per_tenant: StrictInt | None = None
+    max_tenants_per_unit: StrictInt | None = None
     lottery_frequency: LotteryFrequency | None = None
     # A string like every coefficient in the API, never a JSON number.
     coefficient_tolerance: StrictStr | None = Field(default=None, max_length=20)

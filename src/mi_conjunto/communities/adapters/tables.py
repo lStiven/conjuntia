@@ -159,6 +159,8 @@ class CommunityRulesRow(Base):
     temporary_pass_days: Mapped[int] = mapped_column(SmallInteger)
     tenant_may_enter_lottery: Mapped[bool]
     max_people_per_tenant: Mapped[int] = mapped_column(SmallInteger)
+    # Server default for the previous version of the code, like the tolerance below.
+    max_tenants_per_unit: Mapped[int] = mapped_column(SmallInteger, server_default="2")
     lottery_frequency: Mapped[str] = mapped_column(String(RULE_TEXT_MAX_LENGTH))
     # A percentage, three decimals. The server default keeps the previous version of the
     # code, which does not write the column, working (migrations stay backward compatible).

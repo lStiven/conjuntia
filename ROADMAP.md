@@ -58,14 +58,8 @@ Each one needs the author before its milestone starts.
 | Milestone | Decision |
 | --- | --- |
 | M15 | The real email provider: the only paid service. It must accept an idempotency key (the job id), so a retried job never sends the same email twice (decision of 2026-11-22 on the M5 worker). M6 is built against a simulated provider (approved 2026-11-22); the real adapter is chosen before production. |
-| M8 | How legitimate reads that span communities work ("my communities" per account, platform-administrator operations): a policy keyed by an account setting, a narrowly scoped `SECURITY DEFINER` function, or a separate role. Deferred from M4; no security exception is implemented before it is decided. |
-| M8 | Where the permission cache shared by every instance lives on a free tier. |
-| M11 | Whether a unit's coefficient is copied into the assembly when the unit registers attendance, so later changes do not alter the event (as rule 16 does for rules). |
-| M7 / W | Whether the web app shows a consolidated total of a person's coefficients when they own several units (informational only; votes stay one per unit). The multi-unit view itself (cards per unit, unit selector, one vote row per unit) was approved 2026-11-30. |
-| M11 | Rule 8 per community (2026-11-30): whether the vote restriction for units with outstanding items can be switched off per community, and its default. The law does not require being in good standing to vote; the regulation may. |
 | M11 | Lawyer review (2026-11-30): owners in arrears and quorum, second-call meetings (art. 41) and sentence C-522 de 2002 on voting by coefficient (rule 7). Nothing legal in `assemblies/CLAUDE.md` is confirmed until then. |
-| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Still undecided: how long an announcement stays visible; whether publishing can also send email through the existing `notify`; whether the administrator sees only aggregate read counts or who read it; how long inbox rows are kept (see "Retention and audit"); the WhatsApp text is still pending. Needs M8 for the permission and to resolve the audience. |
-| M12 | Where the notice of meeting that assemblies and lotteries share lives: `lottery` cannot import from `assemblies`. |
+| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Approved defaults (2026-12-04): visible until the administrator archives it; no email copy; the administrator sees aggregate read counts only; inbox rows kept 1 year. Still pending: the WhatsApp text. Needs M8 for the permission and `residents.api.audience`, which M8 provides; the announcements themselves are not part of M8. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
 ### Cross-cutting questions to validate (not approved decisions)
@@ -162,7 +156,7 @@ Needs: M3.
 - [x] Asking for a unit of another community answers 404, with no hint that it exists; foreign keys to community-scoped tables are composite `(community_id, id)` and uniqueness is scoped by community (global entities carry no `community_id`)
 - [x] `communities.api`: the coefficients of a list of units
 - [x] Configurable rules with their defaults; every change audited with who, when, previous and new value (rule 16)
-- [ ] Coefficient tolerance (approved 2026-11-30, design in `communities/CLAUDE.md`): a configurable per-community rule, default 0.05 %, audited; the units load and the coefficient updates accept a total up to 100 % plus the tolerance; six decimals stay. Needs a new rule column, its `CHECK`, a reversible migration and the `(C)` tests of the loads and updates at the new cap
+- [x] Coefficient tolerance (approved 2026-11-30, design in `communities/CLAUDE.md`): a configurable per-community rule, default 0.05 %, audited; the units load and the coefficient updates accept a total up to 100 % plus the tolerance; six decimals stay. Needs a new rule column, its `CHECK`, a reversible migration and the `(C)` tests of the loads and updates at the new cap
 - [ ] Per-community feature switches behind a port — _postponed by the author (2026-11-22) until the project document names the features_
 - [x] Reading endpoints: a community and its units
 - [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
@@ -207,12 +201,22 @@ Needs: M5 and M6.
 
 Needs: M4, M5 and M7.
 
+**Slices (approved 2026-12-04; designs in `residents/CLAUDE.md` and the modules it names).** The checklist below is the commitment; the slices only order it. Each slice ends with `code-reviewer`, plus `security-reviewer` on 2, 3, 4 and 5, then `just check-changed`.
+
+1. M8.0: `shared.domain.time.end_of_local_day`. The `btree_gist` extension is created by the first migration that needs it (M8.1) and proven by the test run on the dev container's Postgres. Hosting is not part of M8 (the author, 2026-12-04: local first, production later); the host check stays in M15.
+2. M8.1 people and units: `person`, `person_unit` with its exclusion constraints, `change_log`, rules 1 and 2, the `max_tenants_per_unit` rule, future lease start, lease extension, the "not renewing" mark, a successor only after it, changing the dates of a tenancy that has not started (lease renewal, approved 2026-12-04), `OwnerRemoved`. The migration history restarts with one initial migration (author, 2026-12-04). No routes and no account linking: both come with M8.2 (approved 2026-12-04, `residents/CLAUDE.md` "M8.1 decisions").
+3. M8.2 access: permission catalogue, roles and assignments, `membership` and its RLS exception, `CommunityAccess`, the first-administrator endpoint, the last-administrator guard.
+4. M8.3: move M4's endpoints to community permissions (platform administrators keep access); invitations by community administrators.
+5. M8.4: request size and time limits (values in `communities/CLAUDE.md`).
+6. M8.5 expiry: the `TenancyEnded` job and `residents.api`.
+7. M8.6: notifications address persons; `GET /me/communities`.
+
 - [ ] `person_unit` (person, unit, kind, `valid_from`, `valid_until`) with kinds owner, tenant and household; removing someone closes `valid_until`
 - [ ] Rule 1: only the administrator registers owners, at most 2 per unit (`SELECT ... FOR UPDATE` on the unit)
 - [ ] Rule 2: at most 4 household members per unit, owners not counted; a minor has no account
 - [ ] Roles: names with permissions from the catalogue, permanent or with an expiry date; the community's first administrator
 - [ ] Route dependency for `/communities/{community_id}/...`: membership and permission checked on every request; an expired permission does not pass even with a valid token
-- [ ] Request size and time limits, before community administrators reach the units endpoints (added 2026-11-22 from the M4 security reviews): a global limit on body size and upload time (ASGI middleware or proxy; FastAPI reads a JSON body whole before authentication), and a maximum size or row count for the units CSV (`POST` and `PATCH .../units`), whose report grows with the file. The values are not decided yet: ask the author
+- [ ] Request size and time limits, before community administrators reach the units endpoints (added 2026-11-22 from the M4 security reviews): a global limit on body size and upload time (ASGI middleware or proxy; FastAPI reads a JSON body whole before authentication), and a maximum size or row count for the units CSV (`POST` and `PATCH .../units`), whose report grows with the file. The values are approved (2026-12-04, in `communities/CLAUDE.md`): JSON 1 MiB, CSV 2 MiB and 5,000 rows, 30 seconds
 - [ ] `residents.api`: whether someone owns a unit; whether someone holds a permission in a community
 - [ ] Rule 3: a tenant's access ends with the lease, together with their household, passes and future reservations; the owner can extend the lease
 - [ ] Rule 6: revocations and expiries take effect in under 1 minute; shared permission cache, deleted after commit, falls back to the database, never grants by default
@@ -297,7 +301,7 @@ Needs: M8.
 - [ ] Hosting on free tiers (see Open decisions); secrets per environment
 - [ ] CORS: an allowlist of the web app's origins in settings, never `*` (development uses the Vite proxy and needs none)
 - [ ] The cron that calls `POST /internal/jobs/run` every minute, and the web app's static hosting
-- [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision)
+- [ ] Verify the host supports creating PostgreSQL roles and RLS, so the application role can be `NOSUPERUSER NOBYPASSRLS` (required by the tenant isolation decision). Includes `btree_gist` (rule 15, M13) and the job worker role with `BYPASSRLS`. Until then everything is proven locally (author, 2026-12-04)
 - [ ] Logs without tokens, passwords, identity documents or secret votes
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill

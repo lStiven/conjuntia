@@ -18,6 +18,12 @@ Owns visitors, temporary passes, QR codes, packages and the gate log.
 - Rate limit per user and per IP when generating passes.
 - For visitors and minors, ask for the minimum, state what it is for, and allow their data to be deleted on request.
 
+## Data lifecycle (approved 2026-12-04)
+
+- A visitor's personal data (name, document) lives in a Postgres table that can be deleted on request. The append-only gate log holds an opaque `visitor_ref`, never the document, so deleting a person never edits the log.
+- The "entries by document" index below uses `HMAC-SHA256(secret, document)` in place of the raw document in its key. Searching by document stays possible; reading one from the table does not.
+- A tenant's passes are refused at request time through `residents.api.has_unit_access`, and voided by the `TenancyEnded` reaction.
+
 ## Gate log
 
 - Every entry, exit and package goes into the gate log. It is append-only; it is never edited.
