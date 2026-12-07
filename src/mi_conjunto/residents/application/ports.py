@@ -5,16 +5,43 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
 from mi_conjunto.residents.domain.person import Person, PersonId
 from mi_conjunto.residents.domain.relations import Relation
+from mi_conjunto.residents.domain.roles import AssignmentId, Role, RoleAssignment, RoleId
 from mi_conjunto.shared.api import DomainError
 
 
 class DuplicateDocument(DomainError):
     """A person with that document is already registered in the community: 409."""
+
+
+class DuplicateRole(DomainError):
+    """A role with that name (in any case) already exists in the community: 409."""
+
+
+class AssignmentConflict(DomainError):
+    """The person already holds that role over part of that time: 409."""
+
+
+class RoleBusy(DomainError):
+    """Another change to this role's assignments is in progress and did not finish in time:
+    409, try again."""
+
+
+class RoleNotFound(DomainError):
+    """No such role in this community, or another community's: 404."""
+
+
+class AssignmentNotFound(DomainError):
+    """No such assignment in this community, or another community's: 404."""
+
+
+class LastAdministrator(DomainError):
+    """Ending it would leave the community without an active administrator: 409."""
 
 
 class UnitNotFound(DomainError):
@@ -56,3 +83,41 @@ class ChangeLog(Protocol):
 
 class Rules(Protocol):
     def __call__(self, community_id: CommunityId) -> CommunityRules: ...
+
+
+class RoleRepository(Protocol):
+    def add(self, role: Role) -> bool:
+        """`False` if the community already has a role of that name, in any case."""
+        ...
+
+    def get(self, community_id: CommunityId, role_id: RoleId) -> Role | None: ...
+
+    def by_name(self, community_id: CommunityId, name: str) -> Role | None:
+        """The role with that name, in any case."""
+        ...
+
+    def lock(self, community_id: CommunityId, role_id: RoleId) -> bool:
+        """Until the transaction ends, so assignments of that role are changed one request at
+        a time; `False` if the role is not in the community. Raises `RoleBusy` after waiting
+        `LOCK_TIMEOUT_MS`."""
+        ...
+
+
+class AssignmentRepository(Protocol):
+    def add(self, assignment: RoleAssignment) -> None:
+        """Raises `AssignmentConflict` when the person holds that role over part of that time;
+        the transaction is then aborted, as with the relations."""
+        ...
+
+    def get(
+        self, community_id: CommunityId, assignment_id: AssignmentId
+    ) -> RoleAssignment | None: ...
+
+    def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
+        """Writes the new `valid_until` and who ended it, only if the assignment is still open
+        at `now`: `False` when someone ended it first, so the first record stands."""
+        ...
+
+    def active_count(self, community_id: CommunityId, role_id: RoleId, now: datetime) -> int:
+        """The assignments of the role in force at `now`."""
+        ...

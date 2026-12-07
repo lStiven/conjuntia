@@ -10,15 +10,24 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Final
+from uuid import UUID
 
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
-from mi_conjunto.residents.adapters.tables import ChangeLogRow, PersonRow, PersonUnitRow
+from mi_conjunto.residents.adapters.tables import (
+    ChangeLogRow,
+    PersonRow,
+    PersonUnitRow,
+    RoleAssignmentRow,
+    RoleRow,
+)
+from mi_conjunto.residents.application.ports import AssignmentConflict, RoleBusy
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
+from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
 from mi_conjunto.residents.domain.relations import (
     Relation,
@@ -27,8 +36,11 @@ from mi_conjunto.residents.domain.relations import (
     RelationKind,
     UnitFull,
 )
+from mi_conjunto.residents.domain.roles import AssignmentId, Role, RoleAssignment, RoleId
 
 EXCLUSION_VIOLATION: Final = "23P01"
+LOCK_NOT_AVAILABLE: Final = "55P03"
+ROLE_LOCK_TIMEOUT_MS: Final = 5000
 
 
 class PostgresPersonRepository:
@@ -201,3 +213,143 @@ class PostgresChangeLog:
                 new_until=entry.new_until,
             )
         )
+
+
+def _role(row: RoleRow) -> Role:
+    return Role(
+        id=RoleId(row.id),
+        community_id=CommunityId(row.community_id),
+        name=row.name,
+        permissions=frozenset(Permission(p) for p in row.permissions),
+        system=row.system,
+    )
+
+
+class PostgresRoleRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, role: Role) -> bool:
+        statement = (
+            insert(RoleRow)
+            .values(
+                id=role.id,
+                community_id=role.community_id,
+                name=role.name,
+                permissions=sorted(p.value for p in role.permissions),
+                system=role.system,
+            )
+            .on_conflict_do_nothing()
+            .returning(RoleRow.id)
+        )
+        return self._session.execute(statement).scalar_one_or_none() is not None
+
+    def get(self, community_id: CommunityId, role_id: RoleId) -> Role | None:
+        row = self._session.scalars(
+            select(RoleRow).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
+        ).one_or_none()
+        return None if row is None else _role(row)
+
+    def by_name(self, community_id: CommunityId, name: str) -> Role | None:
+        row = self._session.scalars(
+            select(RoleRow).where(
+                RoleRow.community_id == community_id, func.lower(RoleRow.name) == name.lower()
+            )
+        ).one_or_none()
+        return None if row is None else _role(row)
+
+    def lock(self, community_id: CommunityId, role_id: RoleId) -> bool:
+        """An advisory lock of the transaction on the role: `FOR UPDATE` would need the
+        `UPDATE` privilege that roles, being immutable, do not give the application role."""
+        exists = self._session.execute(
+            select(RoleRow.id).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
+        ).scalar_one_or_none()
+        if exists is None:
+            return False
+        previous = self._session.execute(
+            text("SELECT current_setting('lock_timeout')")
+        ).scalar_one()
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"),
+            {"ms": f"{ROLE_LOCK_TIMEOUT_MS}ms"},
+        )
+        try:
+            self._session.execute(
+                select(func.pg_advisory_xact_lock(func.hashtextextended(str(role_id), 0)))
+            )
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise RoleBusy("Another change to this role is in progress") from error
+            raise
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+        )
+        return True
+
+
+class PostgresAssignmentRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, assignment: RoleAssignment) -> None:
+        self._session.add(
+            RoleAssignmentRow(
+                id=assignment.id,
+                community_id=assignment.community_id,
+                person_id=assignment.person_id,
+                role_id=assignment.role_id,
+                granted_by=assignment.granted_by,
+                valid_from=assignment.valid_from,
+                valid_until=assignment.valid_until,
+            )
+        )
+        try:
+            self._session.flush()
+        except IntegrityError as error:
+            if getattr(error.orig, "sqlstate", None) != EXCLUSION_VIOLATION:
+                raise
+            raise AssignmentConflict("The person already holds that role then") from error
+
+    def get(self, community_id: CommunityId, assignment_id: AssignmentId) -> RoleAssignment | None:
+        row = self._session.scalars(
+            select(RoleAssignmentRow).where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.id == assignment_id,
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return RoleAssignment(
+            id=AssignmentId(row.id),
+            community_id=CommunityId(row.community_id),
+            person_id=PersonId(row.person_id),
+            role_id=RoleId(row.role_id),
+            granted_by=row.granted_by,
+            valid_from=row.valid_from,
+            valid_until=row.valid_until,
+        )
+
+    def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
+        ended = self._session.execute(
+            update(RoleAssignmentRow)
+            .where(
+                RoleAssignmentRow.community_id == assignment.community_id,
+                RoleAssignmentRow.id == assignment.id,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+            .values(valid_until=assignment.valid_until, ended_by=by)
+            .returning(RoleAssignmentRow.id)
+        ).scalar_one_or_none()
+        return ended is not None
+
+    def active_count(self, community_id: CommunityId, role_id: RoleId, now: datetime) -> int:
+        return self._session.execute(
+            select(func.count())
+            .select_from(RoleAssignmentRow)
+            .where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.role_id == role_id,
+                RoleAssignmentRow.valid_from <= now,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+        ).scalar_one()

@@ -119,7 +119,7 @@ Where these contradict a line above, these win.
 - **An extension never overlaps a later tenant** (author, 2026-12-04): if the incoming tenant is late, the owner changes the incoming tenant's dates; the outgoing one is not extended over them.
 - **A tenancy marked "not renewing" is never extended** (author, 2026-12-04, replacing "extending clears the mark"): once the owner and the tenant decided not to renew, nobody extends it, owner or administrator; the administrator may still shorten it. A late successor moves their own dates. Since a later tenant exists only after the earlier lease is marked, the "later tenant" check above cannot be reached through the use cases and stays as a defensive check.
 - **Change dates of a tenancy that has not started:** the owner moves its start (and, if given, its end), with the same limits as registering it (start today or up to 90 days ahead); its household follows. A later end follows the rules of an extension (author, 2026-12-04): refused for a marked tenancy and over a later tenant. Logged as a lease change.
-- **Open, for M8.2:** who may choose a household member's sponsor (the person they are registered under).
+- **Who the household member is registered under (the sponsor; author, 2026-12-07):** the owner or tenant who registers a household member is that member's sponsor, and cannot name another person. An administrator (`units.manage`) registering on their behalf may name any owner or tenant of that unit in force, and the change log records both. While a unit is leased only the tenant sponsors (see above).
 
 ### As built in M8.1
 
@@ -137,8 +137,17 @@ Where these contradict a line above, these win.
 
 - Two system roles per community, created on first use and idempotently: `administrator` (every staff permission, immutable) and `guard` (`gatehouse.operate`). Administrators with `community.configure` may create more roles from the catalogue.
 - An assignment is permanent or ends on a date (see time below). Only a person with an account holds a role.
-- A community always keeps at least one active administrator: removing or ending the last one is refused under `FOR UPDATE` on the role row (`(C)`).
+- A community always keeps at least one active administrator: removing or ending the last one is refused under a lock on the role (an advisory lock, see "As built in M8.2a"; `(C)`, `tests/residents/integration/test_roles_concurrency.py`).
 - The first administrator: platform-only `POST /communities/{community_id}/administrators` (name, document, email) creates the person, seeds the system roles, assigns `administrator` and follows the link-or-invite path above. Later residents are invited by community administrators, not by the platform.
+
+### As built in M8.2a (technical decisions, 2026-12-07)
+
+- **Tables:** `role` (`id`, `community_id`, `name`, `permissions text[]`, `system`) and `role_assignment` (`id`, `community_id`, `person_id`, `role_id`, `granted_by`, `ended_by`, `valid_from`, `valid_until`), with RLS and composite foreign keys. `role`: the name is unique per community in any case (`UNIQUE` on `lower(name)`), at least one permission and all of them in the catalogue (`CHECK`). `role_assignment`: an exclusion on `(community_id, person_id, role_id, range)` so nobody holds a role twice at once; `ended_by` is set when someone ends it.
+- **Immutable and append-only:** the application role has no `UPDATE` or `DELETE` on `role` (a role is created, never edited) and no `DELETE` on `role_assignment` (it is ended). Migration and grants script both say so. Editing a custom role comes later, with its own decision.
+- **The last administrator:** ending an `administrator` assignment first takes a transaction advisory lock on that role (`pg_advisory_xact_lock`, waiting at most 5 seconds, then `RoleBusy`), then counts the assignments in force; one or fewer refuses with `LastAdministrator` (409). `FOR UPDATE` is not used because it needs the `UPDATE` privilege that roles do not give. The `(C)` test holds the decision open after the count, so it fails when the lock is removed.
+- **Who may grant (author, 2026-12-07):** nobody creates or assigns a role with a permission they do not hold; only an administrator assigns or ends `administrator`; nobody assigns a role to themselves. Refused with `RoleForbidden` (403). The use cases take a `Grantor` (account, person or none for the platform, permissions held, whether administrator); M8.2c builds it from the `Actor`.
+- **Administrators are permanent (author, 2026-12-07):** an `administrator` assignment never has an end date, so the guard cannot be sidestepped by assigning someone for a day, and nothing expires by itself into a community with no administrator. Any number of administrators may exist; at least one must stay. "Active" means an assignment in force; the state of the account is not looked at (the platform administrator can always create a new first administrator).
+- **Audit:** `granted_by`, `ended_by` and the instants live on the assignment; roles carry no audit row because they are never edited.
 
 ### Time and expiry
 
