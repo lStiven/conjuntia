@@ -16,6 +16,7 @@ from mi_conjunto.identity.domain.invitation import (
     VALIDITY,
     InvalidInvitation,
     Invitation,
+    InvitationActivated,
     InvitationId,
 )
 from mi_conjunto.identity.domain.password import WeakPassword
@@ -78,6 +79,14 @@ class FakeQueue:
         self.queued.append(invitation_id)
 
 
+class FakeEvents:
+    def __init__(self) -> None:
+        self.published: list[object] = []
+
+    def publish(self, event: object) -> None:
+        self.published.append(event)
+
+
 class FakeHasher:
     def hash(self, password: str) -> str:
         return f"v2:{password}"
@@ -110,6 +119,11 @@ def queue() -> FakeQueue:
 
 
 @pytest.fixture
+def events() -> FakeEvents:
+    return FakeEvents()
+
+
+@pytest.fixture
 def invite(
     accounts: FakeAccounts, invitations: FakeInvitations, queue: FakeQueue, clock: ManualClock
 ) -> Invite:
@@ -118,9 +132,9 @@ def invite(
 
 @pytest.fixture
 def activate(
-    accounts: FakeAccounts, invitations: FakeInvitations, clock: ManualClock
+    accounts: FakeAccounts, invitations: FakeInvitations, clock: ManualClock, events: FakeEvents
 ) -> ActivateInvitation:
-    return ActivateInvitation(invitations, accounts, FakeHasher(), clock)
+    return ActivateInvitation(invitations, accounts, FakeHasher(), clock, events)
 
 
 def test_an_invitation_lasts_72_hours_and_queues_its_email(
@@ -265,7 +279,7 @@ def test_an_address_with_an_account_is_refused_before_the_costly_hash(
     )
 
     with pytest.raises(EmailAlreadyRegistered):
-        ActivateInvitation(invitations, accounts, ForbiddenHasher(), clock)(
+        ActivateInvitation(invitations, accounts, ForbiddenHasher(), clock, FakeEvents())(
             ActivateCommand(invitation.id, PASSWORD)
         )
 
@@ -350,3 +364,22 @@ def test_a_token_with_a_lone_surrogate_is_invalid_not_an_error() -> None:
 
 def test_the_signing_key_never_shows_in_a_repr() -> None:
     assert KEY not in repr(InvitationTokens.from_secret(KEY))
+
+
+def test_activating_publishes_the_account_that_opened_for_that_address(
+    invite: Invite, activate: ActivateInvitation, events: FakeEvents
+) -> None:
+    invitation = invite(InviteCommand("bea@example.com", "Bea Ruiz"))
+
+    account = activate(ActivateCommand(invitation.id, PASSWORD))
+
+    assert events.published == [InvitationActivated(account.id, account.email)]
+
+
+def test_a_refused_activation_publishes_nothing(
+    activate: ActivateInvitation, events: FakeEvents
+) -> None:
+    with pytest.raises(InvalidInvitation):
+        activate(ActivateCommand(InvitationId(uuid4()), PASSWORD))
+
+    assert events.published == []

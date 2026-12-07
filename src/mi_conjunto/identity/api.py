@@ -3,6 +3,9 @@
 - `CurrentAccountId`: route parameter that authenticates the request (401 otherwise).
 - `PlatformAdministratorId`: the same, and the caller must administer the platform (403).
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
+- `account_id_for_email(session, email)`: the id of the active account with that address, or
+  `None`. Only a caller that is an authenticated administrator may expose the answer.
+- `InvitationActivated`: internal event published when an invitation opens an account.
 - `Email`: an address trimmed and in lower case (`Email.parse`), the form every module stores.
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job that asks for an
   invitation's email, and what a handler needs to write it (the address and the link).
@@ -12,7 +15,7 @@
   router's or route's `responses=`, so the OpenAPI contract declares them.
 """
 
-from mi_conjunto.identity.adapters.contact import active_account_email
+from mi_conjunto.identity.adapters.contact import account_id_for_email, active_account_email
 from mi_conjunto.identity.adapters.invitation_directory import (
     InvitationDirectory,
     PendingInvitation,
@@ -31,6 +34,7 @@ from mi_conjunto.identity.adapters.web import (
     PlatformAdministratorId,
 )
 from mi_conjunto.identity.domain.account import AccountId, Email
+from mi_conjunto.identity.domain.invitation import InvitationActivated
 
 __all__ = [
     "AUTHENTICATED_RESPONSES",
@@ -41,10 +45,12 @@ __all__ = [
     "AccountId",
     "CurrentAccountId",
     "Email",
+    "InvitationActivated",
     "InvitationDirectory",
     "PendingInvitation",
     "PlatformAdministratorId",
     "PurgeLoginAttemptsHandler",
     "PurgeRefreshTokensHandler",
+    "account_id_for_email",
     "active_account_email",
 ]

@@ -26,6 +26,15 @@ class InvalidInvitation(DomainError):
 
 
 @dataclass(frozen=True, slots=True)
+class InvitationActivated:
+    """Published in the transaction that opens the account (M8): whoever was waiting for that
+    address (a person `residents` registered with it) is linked to the new account."""
+
+    account_id: UUID
+    email: Email
+
+
+@dataclass(frozen=True, slots=True)
 class Invitation:
     id: InvitationId
     email: Email

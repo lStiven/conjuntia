@@ -40,6 +40,11 @@ class StubAccessTokens:
         return AccessToken(f"access-{uuid4()}", now + timedelta(minutes=15))
 
 
+class NoEvents:
+    def publish(self, event: object) -> None:
+        pass
+
+
 def run_together[T](work: Callable[[], T]) -> list[T]:
     """Run `work` in COMPETITORS threads released at the same instant."""
     start = Barrier(COMPETITORS)
@@ -76,7 +81,11 @@ def test_eight_simultaneous_activations_of_one_invitation_open_exactly_one_accou
     def activate() -> str:
         with session_factory() as session:
             use_case = ActivateInvitation(
-                PostgresInvitations(session), PostgresAccountRepository(session), hasher, clock
+                PostgresInvitations(session),
+                PostgresAccountRepository(session),
+                hasher,
+                clock,
+                NoEvents(),
             )
             try:
                 use_case(ActivateCommand(invitation_id, PASSWORD))

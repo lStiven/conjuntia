@@ -14,9 +14,13 @@ from uuid import UUID, uuid4
 from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.application.ports import AccountRepository, Invitations, PasswordHasher
 from mi_conjunto.identity.domain.account import Account, AccountId
-from mi_conjunto.identity.domain.invitation import InvalidInvitation, InvitationId
+from mi_conjunto.identity.domain.invitation import (
+    InvalidInvitation,
+    InvitationActivated,
+    InvitationId,
+)
 from mi_conjunto.identity.domain.password import check_password_policy
-from mi_conjunto.shared.api import Clock
+from mi_conjunto.shared.api import Clock, EventPublisher
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,12 +36,14 @@ class ActivateInvitation:
         accounts: AccountRepository,
         hasher: PasswordHasher,
         clock: Clock,
+        events: EventPublisher,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._invitations = invitations
         self._accounts = accounts
         self._hasher = hasher
         self._clock = clock
+        self._events = events
         self._new_id = new_id
 
     def __call__(self, command: ActivateCommand) -> Account:
@@ -60,4 +66,6 @@ class ActivateInvitation:
         if not self._accounts.add(account):
             # Lost a race with another way of opening the account: nothing is consumed.
             raise EmailAlreadyRegistered(f"{account.email} already has an account")
+        # In this transaction: whoever waited for the address is linked, or nothing is.
+        self._events.publish(InvitationActivated(account_id=account.id, email=account.email))
         return account

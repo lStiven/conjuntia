@@ -13,6 +13,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
+from mi_conjunto.identity.adapters.contact import account_id_for_email
 from mi_conjunto.identity.adapters.jwt_tokens import ALGORITHM, ISSUER, JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
@@ -181,3 +182,23 @@ def test_the_application_role_cannot_delete_an_invitation(
         )
     with session_factory() as session, pytest.raises(ProgrammingError, match="permission denied"):
         session.execute(text("DELETE FROM identity.invitation"))
+
+
+def test_account_id_for_email_finds_only_active_accounts(
+    session_factory: sessionmaker[Session],
+) -> None:
+    ana = account()
+    with session_factory.begin() as session:
+        assert PostgresAccountRepository(session).add(ana)
+
+    with session_factory() as session:
+        assert account_id_for_email(session, Email.parse("ANA@example.com")) == ana.id
+        assert account_id_for_email(session, Email.parse("nobody@example.com")) is None
+
+    with session_factory.begin() as session:
+        session.execute(
+            text("UPDATE identity.account SET disabled_at = :at WHERE id = :id"),
+            {"at": NOW, "id": ana.id},
+        )
+    with session_factory() as session:
+        assert account_id_for_email(session, Email.parse("ana@example.com")) is None
