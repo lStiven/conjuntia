@@ -20,7 +20,7 @@ from uuid import UUID
 
 from fastapi import Depends, Path
 from sqlalchemy import Connection, event, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, PendingRollbackError
 from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
 from mi_conjunto.shared.adapters.web import DbSession
@@ -70,7 +70,7 @@ def in_community(session: Session, community_id: UUID) -> Iterator[None]:
         clear_community_context(session)
         # If the body's own database error aborted the transaction, the setting dies with its
         # rollback, and the caller must see that error, not this one.
-        with suppress(DBAPIError):
+        with suppress(DBAPIError, PendingRollbackError):
             session.connection().execute(_CLEAR_SETTING)
 
 

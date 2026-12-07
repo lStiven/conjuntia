@@ -250,7 +250,16 @@ def _owner_only(actor: Actor, unit_id: UnitId) -> PersonId:
     raise forbidden("Only an owner of this unit may do this")
 
 
-@router.get("/relations", responses=COMMUNITY_ACCESS_RESPONSES)
+@router.get(
+    "/relations",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "Community or unit not found, or the account is not a member of it",
+        },
+    },
+)
 def list_unit_people(
     unit_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[UnitPersonResponse]:

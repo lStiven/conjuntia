@@ -24,7 +24,7 @@ def build() -> FastAPI:
 
     @app.get("/communities/{community_id}/anyone")
     def anyone(caller: Annotated[Caller, community_guard(None)]) -> dict[str, str]:
-        return {"community": str(caller.community_id)}
+        return {"community": str(caller.community_id), "platform": str(caller.is_platform)}
 
     return app
 
@@ -54,8 +54,10 @@ def test_a_wired_guard_hands_the_route_who_is_calling() -> None:
             "account": str(ACCOUNT),
             "platform": "False",
         }
+        # The fake marks the `None` guard as platform: only `/anyone` can answer True.
         assert client.get(f"/communities/{community}/anyone").json() == {
-            "community": str(community)
+            "community": str(community),
+            "platform": "True",
         }
     assert {"", "units.manage"} <= {p or "" for p in asked}
 

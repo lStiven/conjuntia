@@ -117,6 +117,8 @@ def test_an_activation_links_the_persons_waiting_in_every_community(
 
     with session_factory.begin() as session:
         link_waiting_persons(session, InvitationActivated(account, Email.parse(ADDRESS)))
+        # The same session, right after the reaction: no community is left set for the next one.
+        assert session.execute(text("SELECT count(*) FROM residents.person")).scalar_one() == 0
 
     assert stored(session_factory, first, waiting_a) == ((account, None), [(account, waiting_a)])
     assert stored(session_factory, second, waiting_b)[0] == (account, None)

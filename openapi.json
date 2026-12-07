@@ -535,8 +535,8 @@
               }
             }
           },
-          "404": {
-            "description": "Community not found, or the account is not a member of it",
+          "409": {
+            "description": "The NIT is already registered",
             "content": {
               "application/json": {
                 "schema": {
@@ -545,8 +545,18 @@
               }
             }
           },
-          "409": {
-            "description": "The NIT is already registered",
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -610,6 +620,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -689,6 +706,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -723,6 +747,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnitsLoadReportResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -828,6 +862,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -848,6 +889,16 @@
           },
           "404": {
             "description": "Community not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
             "content": {
               "application/json": {
                 "schema": {
@@ -960,6 +1011,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,6 +1117,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1093,6 +1158,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CoefficientConflictResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1155,6 +1240,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1234,6 +1326,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1321,6 +1420,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1351,6 +1457,26 @@
           },
           "409": {
             "description": "Another change to these rules or to the community's units holds the lock, or the new coefficient tolerance is below the units' current total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too large",
             "content": {
               "application/json": {
                 "schema": {
@@ -1414,6 +1540,13 @@
           },
           "401": {
             "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2061,7 +2194,7 @@
           "residents"
         ],
         "summary": "Complete Link",
-        "description": "Finishes the link of a person waiting at an address: linked at once if the address now\nhas an account, otherwise invited by email (72 hours; a new one replaces the open one).",
+        "description": "Finishes the link of a person waiting at an address: linked at once if the address now\nhas an account, otherwise invited by email (72 hours). A new invitation replaces the open\none only when the invitation rules allow it (409 otherwise).",
         "operationId": "complete_link_communities__community_id__people__person_id__invitation_post",
         "security": [
           {
@@ -2139,7 +2272,7 @@
             }
           },
           "409": {
-            "description": "The person has an account or no address waiting, or that account already has a person here",
+            "description": "The person has an account or no address waiting, that account already has a person here, or the address cannot be invited now: another inviter holds an open invitation, or this community invited it less than five minutes ago",
             "content": {
               "application/json": {
                 "schema": {
@@ -2239,7 +2372,7 @@
             }
           },
           "404": {
-            "description": "Community not found, or the account is not a member of it",
+            "description": "Community or unit not found, or the account is not a member of it",
             "content": {
               "application/json": {
                 "schema": {

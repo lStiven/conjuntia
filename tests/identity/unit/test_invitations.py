@@ -57,6 +57,7 @@ class FakeInvitations:
         self.open: dict[InvitationId, Invitation] = {}
         self.used: set[InvitationId] = set()
         self.superseded: set[InvitationId] = set()
+        self.accounts: FakeAccounts | None = None  # set to check the lock comes first
 
     def replace_open(self, invitation: Invitation, at: datetime) -> None:
         for other in list(self.open.values()):
@@ -67,6 +68,8 @@ class FakeInvitations:
 
     def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
         invitation = self.open.get(invitation_id)
+        if invitation is not None and self.accounts is not None:
+            assert invitation.email in self.accounts.locked, "consumed before the address lock"
         if invitation is None or invitation.expires_at <= at:
             return None
         del self.open[invitation_id]
@@ -141,6 +144,7 @@ def invite(
 def activate(
     accounts: FakeAccounts, invitations: FakeInvitations, clock: ManualClock, events: FakeEvents
 ) -> ActivateInvitation:
+    invitations.accounts = accounts
     return ActivateInvitation(invitations, accounts, FakeHasher(), clock, events)
 
 

@@ -334,8 +334,9 @@ class CompletionResponse(BaseModel):
         **COMMUNITY_ACCESS_RESPONSES,
         status.HTTP_404_NOT_FOUND: _error("Community or person not found"),
         status.HTTP_409_CONFLICT: _error(
-            "The person has an account or no address waiting, or that account already has a "
-            "person here"
+            "The person has an account or no address waiting, that account already has a "
+            "person here, or the address cannot be invited now: another inviter holds an open "
+            "invitation, or this community invited it less than five minutes ago"
         ),
     },
 )
@@ -346,7 +347,8 @@ def complete_link(
     clock: AppClock,
 ) -> CompletionResponse:
     """Finishes the link of a person waiting at an address: linked at once if the address now
-    has an account, otherwise invited by email (72 hours; a new one replaces the open one)."""
+    has an account, otherwise invited by email (72 hours). A new invitation replaces the open
+    one only when the invitation rules allow it (409 otherwise)."""
     persons = PostgresPersonRepository(session)
     use_case = CompleteLink(
         persons,

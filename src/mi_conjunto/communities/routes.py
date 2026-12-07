@@ -89,6 +89,9 @@ from mi_conjunto.shared.api import (
 # community permission through the guard `main.py` wires (platform administrators pass too).
 UNITS_MANAGE = "units.manage"
 CONFIGURE = "community.configure"
+# `POST /communities` is the platform's and answers no membership 404, so only the routes under
+# a community carry the guard's answers.
+platform_router = APIRouter(prefix="/communities", tags=["communities"])
 router = APIRouter(prefix="/communities", tags=["communities"], responses=COMMUNITY_GUARD_RESPONSES)
 
 
@@ -154,8 +157,14 @@ _UNITS_CSV_BODY: dict[str, object] = {
         "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
     }
 }
+# Answered by the request-limits middleware before the route runs, for every route with a body.
+_BODY_LIMITS: _Responses = {
+    status.HTTP_408_REQUEST_TIMEOUT: _error("The body took too long to arrive"),
+    status.HTTP_413_CONTENT_TOO_LARGE: _error("The body is too large"),
+}
 _UNITS_CSV_ERRORS: _Responses = {
     **_NOT_FOUND,
+    status.HTTP_408_REQUEST_TIMEOUT: _error("The body took too long to arrive"),
     status.HTTP_400_BAD_REQUEST: _error("The client disconnected mid-body"),
     status.HTTP_409_CONFLICT: _error("Conflict with the community's state", UnitsConflictResponse),
     status.HTTP_413_CONTENT_TOO_LARGE: _error("The file is too large (bytes or rows)"),
@@ -242,12 +251,13 @@ def _require_community(session: Session, community_id: UUID) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
 
 
-@router.post(
+@platform_router.post(
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
         **PLATFORM_ADMINISTRATOR_RESPONSES,
         status.HTTP_409_CONFLICT: _error("The NIT is already registered"),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )
@@ -463,6 +473,7 @@ def _update_report_response(report: CoefficientsUpdateReport) -> CoefficientsUpd
         status.HTTP_409_CONFLICT: _error(
             "Conflict with the community's state", CoefficientConflictResponse
         ),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )
@@ -632,6 +643,7 @@ def get_rules(
             "Another change to these rules or to the community's units holds the lock, or "
             "the new coefficient tolerance is below the units' current total"
         ),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )

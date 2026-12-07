@@ -11,7 +11,7 @@ from mi_conjunto.residents.domain.permissions import Permission
 
 SOURCE = Path(__file__).parents[3] / "src" / "mi_conjunto"
 LINE = re.compile(r"^- \*\*Permissions:\*\*(.*)$", re.MULTILINE)
-NAME = re.compile(r"`([a-z_]+\.[a-z_]+)`")
+NAME = re.compile(r"`([^`]+)`")
 
 
 def listed() -> dict[str, set[str]]:

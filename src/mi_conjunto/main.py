@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.account_status.routes import router as account_status
 from mi_conjunto.assemblies.routes import router as assemblies
+from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
 from mi_conjunto.database import (
     create_app_db_engine,
@@ -74,6 +75,7 @@ from mi_conjunto.shared.routes import router as internal_jobs
 
 ROUTERS: tuple[APIRouter, ...] = (
     identity,
+    communities_platform,
     communities,
     residents,
     residents_people,

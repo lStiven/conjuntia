@@ -120,7 +120,13 @@ def in_community_users() -> set[str]:
         if relative.startswith("shared/"):
             continue
         tree = ast.parse(file.read_text(encoding="utf-8"))
-        if any(name.endswith(".in_community") for name in _imports(file, tree)):
+        by_import = any(name.endswith(".in_community") for name in _imports(file, tree))
+        # `from mi_conjunto.shared import api as shared_api; shared_api.in_community(...)`
+        by_attribute = any(
+            isinstance(node, ast.Attribute) and node.attr == "in_community"
+            for node in ast.walk(tree)
+        )
+        if by_import or by_attribute:
             users.add(relative)
     return users
 

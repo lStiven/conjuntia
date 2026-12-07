@@ -37,7 +37,11 @@ _bearer = HTTPBearer(auto_error=False)
 
 # What a guard answers, for a router's `responses=`.
 COMMUNITY_GUARD_RESPONSES: dict[int | str, dict[str, object]] = {
-    status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Not authenticated"},
+    status.HTTP_401_UNAUTHORIZED: {
+        "model": ErrorResponse,
+        "description": "Not authenticated",
+        "headers": {"WWW-Authenticate": {"schema": {"type": "string"}}},
+    },
     status.HTTP_403_FORBIDDEN: {
         "model": ErrorResponse,
         "description": "The account lacks the permission this route needs",

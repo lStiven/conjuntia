@@ -9,6 +9,14 @@ from mi_conjunto.residents.domain.capabilities import Capability, capabilities
 from mi_conjunto.residents.domain.relations import RelationKind
 
 OWNER, TENANT, HOUSEHOLD = RelationKind.OWNER, RelationKind.TENANT, RelationKind.HOUSEHOLD
+OWNER_CAPABILITIES = {  # approved explicitly: a new capability is not an owner's by default
+    Capability.VOTE,
+    Capability.ENROL_LOTTERY,
+    Capability.ADMINISTER_HOUSEHOLD,
+    Capability.AUTHORISE_VISITORS,
+    Capability.REQUEST_RESERVATIONS,
+    Capability.CREATE_SERVICE_REQUESTS,
+}
 
 
 def held(kind: RelationKind, *, leased: bool = False, lottery: bool = False) -> set[Capability]:
@@ -16,11 +24,11 @@ def held(kind: RelationKind, *, leased: bool = False, lottery: bool = False) -> 
 
 
 def test_an_owner_of_a_unit_nobody_rents_does_everything_a_resident_does() -> None:
-    assert held(OWNER) == set(Capability)
+    assert held(OWNER) == OWNER_CAPABILITIES
 
 
 def test_while_the_unit_is_leased_the_owner_does_not_reserve_and_keeps_the_rest() -> None:
-    assert held(OWNER, leased=True) == set(Capability) - {Capability.REQUEST_RESERVATIONS}
+    assert held(OWNER, leased=True) == OWNER_CAPABILITIES - {Capability.REQUEST_RESERVATIONS}
 
 
 def test_a_tenant_never_votes_and_the_lottery_depends_on_the_community_rule() -> None:

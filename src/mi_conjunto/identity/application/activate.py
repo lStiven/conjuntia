@@ -55,6 +55,9 @@ class ActivateInvitation:
         if pending is None:
             raise InvalidInvitation("This invitation is not valid")
         self._accounts.lock_address(pending.email)
+        # The wait for the lock may have outlasted the invitation: judge it at the instant
+        # the lock was won, not before.
+        now = self._clock.now()
         invitation = self._invitations.consume(command.invitation_id, now)
         if invitation is None:
             raise InvalidInvitation("This invitation is not valid")
