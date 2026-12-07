@@ -38,6 +38,7 @@ from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.shared.api import (
     AppClock,
+    Caller,
     DbSession,
     ErrorResponse,
     clear_account_context,
@@ -111,3 +112,15 @@ def CommunityAccess(permission: Permission | None = None) -> DependsMarker:
     """`actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)]`. `None`: any member."""
     marker: DependsMarker = Depends(community_access(permission))
     return marker
+
+
+def guard_for(permission: str | None) -> Callable[..., Caller]:
+    """The real check behind a `shared.api.community_guard(permission)` of a module below
+    `residents` (wired in `main.py`). An unknown permission name fails at start-up."""
+    access = community_access(None if permission is None else Permission(permission))
+
+    # A default, not `Annotated[...]`: the annotation is a string here and `access` is local.
+    def guard(actor: Actor = Depends(access)) -> Caller:  # noqa: B008
+        return Caller(actor.account_id, actor.community_id, actor.is_platform)
+
+    return guard

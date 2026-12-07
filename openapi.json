@@ -570,11 +570,6 @@
         ],
         "summary": "Get Community",
         "operationId": "get_community_communities__community_id__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -656,11 +651,6 @@
         "summary": "Load Units",
         "description": "Raw `text/csv` body, read as a stream. All or nothing; see the module's CLAUDE.md.\n\nExisting units are skipped and reported; 201 when at least one unit was created,\n200 when every row already existed.",
         "operationId": "load_units_communities__community_id__units_post",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -792,11 +782,6 @@
         "summary": "Update Coefficients",
         "description": "Raw `text/csv` body in the load's format: overwrites the coefficient of every listed\nunit. All or nothing; unknown units reject the file. See the module's CLAUDE.md.",
         "operationId": "update_coefficients_communities__community_id__units_patch",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -917,11 +902,6 @@
         ],
         "summary": "List Units",
         "operationId": "list_units_communities__community_id__units_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1007,11 +987,6 @@
         "summary": "Update Unit Coefficient",
         "description": "`{\"coefficient\": \"1.25\"}`, a string like every coefficient in the API (never a float).\nAnother community's unit answers 404 exactly like a missing one.",
         "operationId": "update_unit_coefficient_communities__community_id__units__unit_id__patch",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "unit_id",
@@ -1120,11 +1095,6 @@
         ],
         "summary": "Get Unit",
         "operationId": "get_unit_communities__community_id__units__unit_id__get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "unit_id",
@@ -1216,11 +1186,6 @@
         "summary": "Get Rules",
         "description": "The rules in force; a rule never changed has its default.",
         "operationId": "get_rules_communities__community_id__rules_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1300,11 +1265,6 @@
         "summary": "Change Rules",
         "description": "Only the rules sent change, all or nothing; each one that changes is audited.",
         "operationId": "change_rules_communities__community_id__rules_patch",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1406,11 +1366,6 @@
         "summary": "List Rule Changes",
         "description": "Every audited change, newest first.",
         "operationId": "list_rule_changes_communities__community_id__rules_changes_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
         "parameters": [
           {
             "name": "community_id",

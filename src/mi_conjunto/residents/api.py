@@ -8,13 +8,19 @@
 - `CommunityAccess(permission)`: the route dependency of every `/communities/{community_id}/...`
   route (`actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)]`; no argument: any
   member). `COMMUNITY_ACCESS_RESPONSES` is what it answers, for `responses=`.
+- `guard_for(permission)`: the real check behind `shared.api.community_guard` for modules below
+  `residents` (wired in `main.py`).
 - `OwnerRemoved`: published in the transaction that closes an owner's relation with a unit;
   subscribe in `main.subscribe_reactions` to void what that owner created there.
 
 More arrives with M8.5 (`has_unit_access`, `audience`, `TenancyEnded`; see `CLAUDE.md`).
 """
 
-from mi_conjunto.residents.adapters.access import COMMUNITY_ACCESS_RESPONSES, CommunityAccess
+from mi_conjunto.residents.adapters.access import (
+    COMMUNITY_ACCESS_RESPONSES,
+    CommunityAccess,
+    guard_for,
+)
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.capabilities import Capability
 from mi_conjunto.residents.domain.change_log import OwnerRemoved
@@ -29,4 +35,5 @@ __all__ = [
     "OwnerRemoved",
     "Permission",
     "PersonId",
+    "guard_for",
 ]

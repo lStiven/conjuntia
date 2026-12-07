@@ -75,14 +75,18 @@ from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coef
 from mi_conjunto.identity.api import PLATFORM_ADMINISTRATOR_RESPONSES, PlatformAdministratorId
 from mi_conjunto.shared.api import (
     AppClock,
-    CommunityContext,
+    Caller,
     DbSession,
     ErrorResponse,
     UnprocessableResponse,
     ValidationIssue,
+    community_guard,
 )
 
-# Every endpoint accepts platform administrators only until M8 (see the module's CLAUDE.md).
+# Registering a community is for platform administrators; every other endpoint asks for a
+# community permission through the guard `main.py` wires (platform administrators pass too).
+UNITS_MANAGE = "units.manage"
+CONFIGURE = "community.configure"
 router = APIRouter(
     prefix="/communities", tags=["communities"], responses=PLATFORM_ADMINISTRATOR_RESPONSES
 )
@@ -269,7 +273,7 @@ def register_community(
 @router.get("/{community_id}", responses=_NOT_FOUND)
 def get_community(
     community_id: Annotated[UUID, Path()],
-    _: PlatformAdministratorId,
+    _: Annotated[Caller, community_guard(None)],
     session: DbSession,
 ) -> CommunityResponse:
     community = PostgresCommunityRepository(session).get(CommunityId(community_id))
@@ -358,8 +362,8 @@ def _units_csv_errors() -> Generator[None]:
 def load_units(
     request: Request,
     response: Response,
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> UnitsLoadReportResponse:
@@ -403,8 +407,8 @@ def _load_report_response(report: LoadReport) -> UnitsLoadReportResponse:
 @router.patch("/{community_id}/units", responses=_UNITS_CSV_ERRORS, openapi_extra=_UNITS_CSV_BODY)
 def update_coefficients(
     request: Request,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> CoefficientsUpdateResponse:
@@ -423,7 +427,7 @@ def update_coefficients(
         update.precheck(id_)
         session.rollback()  # hold no connection while the body streams in
         with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
-            report = update(id_, staged, account_id)
+            report = update(id_, staged, caller.account_id)
     session.commit()
     return _update_report_response(report)
 
@@ -452,8 +456,8 @@ def _update_report_response(report: CoefficientsUpdateReport) -> CoefficientsUpd
 def update_unit_coefficient(
     unit_id: UUID,
     body: CoefficientRequest,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> UnitCoefficientResponse:
@@ -471,7 +475,7 @@ def update_unit_coefficient(
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     try:
-        result = update(CommunityId(community_id), UnitId(unit_id), coefficient, account_id)
+        result = update(CommunityId(community_id), UnitId(unit_id), coefficient, caller.account_id)
     except InvalidUnit as error:  # out of range or too many decimals, checked before the lock
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -492,8 +496,8 @@ def update_unit_coefficient(
 
 @router.get("/{community_id}/units", responses=_NOT_FOUND)
 def list_units(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> list[UnitResponse]:
     _require_community(session, community_id)
@@ -504,8 +508,8 @@ def list_units(
 @router.get("/{community_id}/units/{unit_id}", responses=_UNIT_NOT_FOUND)
 def get_unit(
     unit_id: UUID,
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> UnitResponse:
     _require_community(session, community_id)
@@ -591,8 +595,8 @@ def _rules_response(rules: CommunityRules) -> RulesResponse:
 
 @router.get("/{community_id}/rules", responses=_NOT_FOUND)
 def get_rules(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> RulesResponse:
     """The rules in force; a rule never changed has its default."""
@@ -613,8 +617,8 @@ def get_rules(
 )
 def change_rules(
     body: RulesChangeRequest,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> RulesChangeResponse:
@@ -627,7 +631,7 @@ def change_rules(
         clock,
     )
     try:
-        report = change(CommunityId(community_id), body.values(), account_id)
+        report = change(CommunityId(community_id), body.values(), caller.account_id)
     except InvalidRules as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -640,8 +644,8 @@ def change_rules(
 
 @router.get("/{community_id}/rules/changes", responses=_NOT_FOUND)
 def list_rule_changes(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> list[RuleChangeResponse]:
     """Every audited change, newest first."""

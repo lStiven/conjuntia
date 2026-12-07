@@ -348,7 +348,7 @@ def test_an_unknown_community_answers_404(client: TestClient, admin: dict[str, s
     assert (response.status_code, response.json()) == (404, not_found)
 
 
-def test_non_administrators_get_403_and_anonymous_401(
+def test_accounts_outside_the_community_get_404_and_anonymous_401(
     client: TestClient,
     open_account: Callable[..., AccountId],
     auth_headers: Callable[..., dict[str, str]],
@@ -357,7 +357,7 @@ def test_non_administrators_get_403_and_anonymous_401(
     a = community(client, admin, "900123456-8")
     open_account("bob@example.com")
     bob = auth_headers("bob@example.com")
-    for headers, expected in ((bob, 403), ({}, 401)):
+    for headers, expected in ((bob, 404), ({}, 401)):
         assert get_rules(client, headers, a)[0] == expected
         assert patch(client, headers, a, {"min_notice_days": 20})[0] == expected
         response = client.get(f"/communities/{a}/rules/changes", headers=headers)

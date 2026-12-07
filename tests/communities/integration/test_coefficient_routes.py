@@ -318,7 +318,7 @@ def test_a_unit_of_another_community_looks_exactly_like_a_missing_one(
     )
 
 
-def test_non_administrators_get_403_and_anonymous_401(
+def test_accounts_outside_the_community_get_404_and_anonymous_401(
     client: TestClient,
     open_account: Callable[..., AccountId],
     auth_headers: Callable[..., dict[str, str]],
@@ -328,7 +328,7 @@ def test_non_administrators_get_403_and_anonymous_401(
     a1 = units(client, admin, loaded)["A1"]
     open_account("bob@example.com")
     bob = auth_headers("bob@example.com")
-    for headers, expected in ((bob, 403), ({}, 401)):
+    for headers, expected in ((bob, 404), ({}, 401)):
         assert patch_csv(client, headers, loaded, HEADER + "A,1,1\n")[0] == expected
         assert patch_one(client, headers, loaded, a1["id"], {"coefficient": "1"})[0] == expected
     assert units(client, admin, loaded)["A1"] == a1

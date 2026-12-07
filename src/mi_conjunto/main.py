@@ -47,6 +47,7 @@ from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.adapters.reactions import link_waiting_persons
+from mi_conjunto.residents.api import guard_for
 from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.residents.routes_people import router as residents_people
 from mi_conjunto.service_requests.routes import router as service_requests
@@ -59,7 +60,13 @@ from mi_conjunto.settings import (
 )
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
-from mi_conjunto.shared.api import Clock, JobHandler, SystemClock, install_validation_errors
+from mi_conjunto.shared.api import (
+    Clock,
+    JobHandler,
+    SystemClock,
+    install_validation_errors,
+    wire_guards,
+)
 from mi_conjunto.shared.routes import router as internal_jobs
 
 ROUTERS: tuple[APIRouter, ...] = (
@@ -190,6 +197,8 @@ def create_app() -> FastAPI:
         app.include_router(router)
     # Outside ROUTERS and the public contract: only the external cron calls it.
     app.include_router(internal_jobs)
+    # `communities` sits below `residents`: its routes name a permission, `residents` checks it.
+    wire_guards(app, guard_for)
     return app
 
 
