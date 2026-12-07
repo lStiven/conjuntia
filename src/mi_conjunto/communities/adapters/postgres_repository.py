@@ -46,6 +46,9 @@ class PostgresCommunityRepository:
         row = self._session.get(CommunityRow, community_id)
         return None if row is None else _to_domain(row)
 
+    def ids(self) -> list[CommunityId]:
+        return [CommunityId(i) for i in self._session.scalars(select(CommunityRow.id))]
+
     def lock(self, community_id: CommunityId) -> bool:
         # The community table is global (no row-level security), so FOR UPDATE sees every row.
         self._session.execute(

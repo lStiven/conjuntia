@@ -13,6 +13,9 @@
   rules that count rows per unit (`residents`: owners, household, tenants) decide one
   request at a time. `False` when the unit is not visible in that community. Raises
   `UnitBusy` after 5 seconds of waiting.
+- `community_ids`: every community's id. The table is global, so a caller outside any
+  community (`residents`, linking a person when an invitation is activated) can walk them
+  and set each one's context in turn.
 """
 
 from collections.abc import Collection
@@ -20,6 +23,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
 from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
 from mi_conjunto.communities.domain.community import CommunityId
@@ -41,12 +45,17 @@ def lock_unit(session: Session, community_id: CommunityId, unit_id: UnitId) -> b
     return PostgresUnitRepository(session).lock(community_id, unit_id)
 
 
+def community_ids(session: Session) -> list[CommunityId]:
+    return PostgresCommunityRepository(session).ids()
+
+
 __all__ = [
     "CommunityId",
     "CommunityRules",
     "LotteryFrequency",
     "UnitBusy",
     "UnitId",
+    "community_ids",
     "community_rules",
     "lock_unit",
     "unit_coefficients",
