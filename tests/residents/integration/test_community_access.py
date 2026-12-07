@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.adapters import access
 from mi_conjunto.residents.adapters.access import CommunityAccess
@@ -243,7 +244,7 @@ def test_a_members_community_context_is_set_only_after_their_membership_is_read(
         steps.append("account")
         real_account(session, account_id)
 
-    def person_of(self: Any, account_id: UUID, community_id: UUID) -> Any:
+    def person_of(self: Any, account_id: UUID, community_id: CommunityId) -> Any:
         steps.append("membership")
         return real_person_of(self, account_id, community_id)
 

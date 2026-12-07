@@ -12,7 +12,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy import CursorResult, Engine, create_engine, event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -118,6 +118,7 @@ def test_update_cannot_move_a_row_to_another_community(engine: Engine) -> None:
             text("UPDATE public.rls_probe SET community_id = :a WHERE community_id = :b"),
             {"a": A, "b": B},
         )
+        assert isinstance(updated, CursorResult)
         assert updated.rowcount == 0
 
 

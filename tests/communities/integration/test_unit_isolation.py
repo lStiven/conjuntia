@@ -11,7 +11,7 @@ from threading import Barrier
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, func, select, text, update
+from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -129,6 +129,7 @@ def test_update_cannot_move_a_unit_and_cannot_touch_a_foreign_one(
     with session_factory() as session:
         set_community_context(session, a)
         touched = session.execute(update(UnitRow).where(UnitRow.id == foreign.id).values(tower="Z"))
+        assert isinstance(touched, CursorResult)
         assert touched.rowcount == 0
         with rls_violation():
             session.execute(update(UnitRow).values(community_id=b))

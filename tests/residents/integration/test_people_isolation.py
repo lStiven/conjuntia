@@ -11,7 +11,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import Engine, delete, select, text, update
+from sqlalchemy import Engine, delete, insert, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -81,7 +81,7 @@ def test_rows_for_another_community_cannot_be_written(
     with session_factory.begin() as session, refused():
         set_community_context(session, a)
         session.execute(
-            PersonRow.__table__.insert().values(
+            insert(PersonRow).values(
                 id=uuid4(),
                 community_id=b,
                 full_name="Eva",
@@ -295,7 +295,7 @@ def test_the_database_repeats_the_persons_invariants(
     }
     with session_factory.begin() as session, pytest.raises(IntegrityError, match=constraint):
         set_community_context(session, a)
-        session.execute(PersonRow.__table__.insert().values({**row, **values}))
+        session.execute(insert(PersonRow).values({**row, **values}))
 
 
 GRANTS_SQL = Path(__file__).resolve().parents[3] / "scripts" / "app-role-grants.sql"

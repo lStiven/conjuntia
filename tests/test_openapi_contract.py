@@ -42,6 +42,7 @@ def test_routes_declare_the_answers_of_their_authentication() -> None:
         for route in router.routes:
             assert isinstance(route, APIRoute)
             calls = _dependency_calls(route.dependant)
+            assert route.methods is not None
             for method in route.methods:
                 declared = paths[route.path][method.lower()]["responses"]
                 if current_account in calls:

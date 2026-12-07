@@ -36,6 +36,10 @@ test module="":
 coverage module="":
     uv run python scripts/module_coverage.py {{ module }}
 
+# pyright over src, tests, scripts and migrations (the editor's analyzer; mypy stays the authority)
+pyright:
+    uv run pyright
+
 # pip-audit over the installed dependencies
 audit:
     uv run pip-audit --skip-editable
@@ -82,8 +86,8 @@ web-format:
 web-check:
     pnpm --dir web check
 
-# Backend gate: lint + types + coverage + audit
-api-check: lint types coverage audit
+# Backend gate: lint + types + pyright + coverage + audit
+api-check: lint types pyright coverage audit
 
 # The full gate: backend and frontend, whatever changed (CI runs only the areas the change needs)
 check: api-check web-check

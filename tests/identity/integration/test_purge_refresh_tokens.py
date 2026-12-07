@@ -118,7 +118,7 @@ def test_the_chain_continues_every_day(
         states = session.execute(
             text("SELECT status, count(*) FROM shared.job GROUP BY status ORDER BY status")
         ).all()
-    assert [(row.status, row.count) for row in states] == [("done", 3), ("pending", 1)]
+    assert [(status, jobs) for status, jobs in states] == [("done", 3), ("pending", 1)]
 
 
 def test_a_failed_run_rolls_back_its_successor_and_the_retry_queues_exactly_one(
@@ -149,7 +149,7 @@ def test_a_failed_run_rolls_back_its_successor_and_the_retry_queues_exactly_one(
             states = session.execute(
                 text("SELECT status, count(*) FROM shared.job GROUP BY status ORDER BY status")
             ).all()
-        return tokens, [(row.status, row.count) for row in states]
+        return tokens, [(status, jobs) for status, jobs in states]
 
     assert snapshot() == (2, [("pending", 1)])  # nothing of the failed run survived
 

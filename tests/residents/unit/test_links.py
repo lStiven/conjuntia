@@ -3,6 +3,7 @@ when an invitation is activated (M8.2b)."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -38,6 +39,17 @@ def person(email: str | None = "ana@example.com", minor: bool = False) -> Person
 class FakePersons:
     def __init__(self, *people: Person) -> None:
         self.people = {p.id: p for p in people}
+
+    def add(self, person: Person) -> bool:
+        raise NotImplementedError
+
+    def get(self, community_id: CommunityId, person_id: PersonId) -> Person | None:
+        raise NotImplementedError
+
+    def names(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, str]:
+        raise NotImplementedError
 
     def link(self, person: Person) -> bool:
         taken = any(
