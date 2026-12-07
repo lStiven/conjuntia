@@ -42,7 +42,13 @@ from mi_conjunto.residents.domain.relations import (
     RelationKind,
     UnitFull,
 )
-from mi_conjunto.residents.domain.roles import AssignmentId, Role, RoleAssignment, RoleId
+from mi_conjunto.residents.domain.roles import (
+    ADMINISTRATOR,
+    AssignmentId,
+    Role,
+    RoleAssignment,
+    RoleId,
+)
 
 EXCLUSION_VIOLATION: Final = "23P01"
 LOCK_NOT_AVAILABLE: Final = "55P03"
@@ -299,6 +305,18 @@ def _role(row: RoleRow) -> Role:
     )
 
 
+def _assignment(row: RoleAssignmentRow) -> RoleAssignment:
+    return RoleAssignment(
+        id=AssignmentId(row.id),
+        community_id=CommunityId(row.community_id),
+        person_id=PersonId(row.person_id),
+        role_id=RoleId(row.role_id),
+        granted_by=row.granted_by,
+        valid_from=row.valid_from,
+        valid_until=row.valid_until,
+    )
+
+
 class PostgresRoleRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -323,6 +341,12 @@ class PostgresRoleRepository:
             select(RoleRow).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
         ).one_or_none()
         return None if row is None else _role(row)
+
+    def all(self, community_id: CommunityId) -> list[Role]:
+        rows = self._session.scalars(
+            select(RoleRow).where(RoleRow.community_id == community_id).order_by(RoleRow.name)
+        )
+        return [_role(row) for row in rows]
 
     def by_name(self, community_id: CommunityId, name: str) -> Role | None:
         row = self._session.scalars(
@@ -391,17 +415,19 @@ class PostgresAssignmentRepository:
                 RoleAssignmentRow.id == assignment_id,
             )
         ).one_or_none()
-        if row is None:
-            return None
-        return RoleAssignment(
-            id=AssignmentId(row.id),
-            community_id=CommunityId(row.community_id),
-            person_id=PersonId(row.person_id),
-            role_id=RoleId(row.role_id),
-            granted_by=row.granted_by,
-            valid_from=row.valid_from,
-            valid_until=row.valid_until,
+        return None if row is None else _assignment(row)
+
+    def in_force(self, community_id: CommunityId, now: datetime) -> list[RoleAssignment]:
+        rows = self._session.scalars(
+            select(RoleAssignmentRow)
+            .where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.valid_from <= now,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+            .order_by(RoleAssignmentRow.valid_from, RoleAssignmentRow.id)
         )
+        return [_assignment(row) for row in rows]
 
     def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
         ended = self._session.execute(
@@ -437,8 +463,8 @@ class PostgresStandings:
         self._session = session
 
     def load(self, community_id: CommunityId, person_id: PersonId, now: datetime) -> Standing:
-        granted = self._session.scalars(
-            select(RoleRow.permissions)
+        granted = self._session.execute(
+            select(RoleRow.permissions, RoleRow.system, RoleRow.name)
             .join(
                 RoleAssignmentRow,
                 (RoleAssignmentRow.community_id == RoleRow.community_id)
@@ -451,7 +477,9 @@ class PostgresStandings:
                 or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
             )
         )
-        permissions = frozenset(Permission(name) for names in granted for name in names)
+        held = granted.all()
+        permissions = frozenset(Permission(name) for names, _, _ in held for name in names)
+        administrator = any(system and name == ADMINISTRATOR for _, system, name in held)
         tenancy = aliased(PersonUnitRow)
         leased = (
             select(tenancy.id)
@@ -478,4 +506,4 @@ class PostgresStandings:
             UnitRelation(UnitId(unit), RelationKind(kind), is_leased)
             for unit, kind, is_leased in rows
         )
-        return Standing(person_id, permissions, relations)
+        return Standing(person_id, permissions, relations, administrator)

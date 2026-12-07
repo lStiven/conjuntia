@@ -13,6 +13,7 @@
   rules that count rows per unit (`residents`: owners, household, tenants) decide one
   request at a time. `False` when the unit is not visible in that community. Raises
   `UnitBusy` after 5 seconds of waiting.
+- `community_exists`: whether the community exists (the table is global).
 - `community_ids`: every community's id. The table is global, so a caller outside any
   community (`residents`, linking a person when an invitation is activated) can walk them
   and set each one's context in turn.
@@ -45,6 +46,10 @@ def lock_unit(session: Session, community_id: CommunityId, unit_id: UnitId) -> b
     return PostgresUnitRepository(session).lock(community_id, unit_id)
 
 
+def community_exists(session: Session, community_id: CommunityId) -> bool:
+    return PostgresCommunityRepository(session).get(community_id) is not None
+
+
 def community_ids(session: Session) -> list[CommunityId]:
     return PostgresCommunityRepository(session).ids()
 
@@ -55,6 +60,7 @@ __all__ = [
     "LotteryFrequency",
     "UnitBusy",
     "UnitId",
+    "community_exists",
     "community_ids",
     "community_rules",
     "lock_unit",

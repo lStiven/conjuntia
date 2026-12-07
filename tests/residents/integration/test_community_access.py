@@ -13,20 +13,27 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.adapters import access
 from mi_conjunto.residents.adapters.access import CommunityAccess
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import DocumentType, PersonId
-from mi_conjunto.residents.domain.roles import ADMINISTRATOR, AssignmentId
+from mi_conjunto.residents.domain.roles import AssignmentId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import DbSession, ManualClock, local_date
 
-from .support import ADMIN, GRANTOR, new_community, new_unit, people, roles
-
-BEA = "bea@example.com"
+from .support import (
+    ADMIN,
+    BEA,
+    GRANTOR,
+    make_administrator,
+    member,
+    new_community,
+    new_unit,
+    people,
+    roles,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -51,43 +58,6 @@ def probe(client: TestClient) -> None:
 
     app.add_api_route("/communities/{community_id}/probe/staff", staff_only, methods=["GET"])
     app.add_api_route("/communities/{community_id}/probe/member", any_member, methods=["GET"])
-
-
-def member(
-    session_factory: sessionmaker[Session],
-    open_account: Callable[..., AccountId],
-    clock: ManualClock,
-    community: CommunityId,
-    email: str = BEA,
-) -> tuple[AccountId, PersonId]:
-    """An account with a person in the community (linked at registration)."""
-    account = open_account(email)
-    with session_factory.begin() as session:
-        set_community_context(session, community)
-        person = people(session, clock).register_person(
-            community,
-            ADMIN,
-            full_name="Bea Ruiz",
-            document_type=DocumentType.CC,
-            document_number=str(abs(hash(email)))[:8],
-            is_minor=False,
-            email=email,
-        )
-    assert person.account_id == account
-    return account, PersonId(person.id)
-
-
-def make_administrator(
-    session_factory: sessionmaker[Session],
-    clock: ManualClock,
-    community: CommunityId,
-    person: PersonId,
-) -> UUID:
-    with session_factory.begin() as session:
-        set_community_context(session, community)
-        use = roles(session, clock)
-        role = use.seed_system_roles(community)[ADMINISTRATOR]
-        return use.assign(community, GRANTOR, person, role.id, None).id
 
 
 def get(client: TestClient, headers: dict[str, str], community: UUID, path: str = "staff") -> Any:

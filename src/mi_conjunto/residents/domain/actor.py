@@ -14,6 +14,7 @@ from mi_conjunto.residents.domain.capabilities import Capability, capabilities
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.residents.domain.relations import RelationKind
+from mi_conjunto.residents.domain.roles import Grantor
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +33,7 @@ class Standing:
     person_id: PersonId
     permissions: frozenset[Permission]
     relations: tuple[UnitRelation, ...]
+    administrator: bool = False  # holds the system role `administrator`
 
     @property
     def is_member(self) -> bool:
@@ -48,13 +50,14 @@ class Actor:
     permissions: frozenset[Permission]
     relations: tuple[UnitRelation, ...]
     is_platform: bool
+    administrator: bool = False
 
     @classmethod
     def platform(cls, account_id: UUID, community_id: CommunityId) -> Actor:
         """A platform administrator holds every staff permission and no relation (recorded
         in every audit row). Onboarding loads a community's units before it has an
         administrator."""
-        return cls(account_id, community_id, None, frozenset(Permission), (), True)
+        return cls(account_id, community_id, None, frozenset(Permission), (), True, True)
 
     @classmethod
     def member(cls, account_id: UUID, community_id: CommunityId, standing: Standing) -> Actor:
@@ -65,7 +68,12 @@ class Actor:
             standing.permissions,
             standing.relations,
             False,
+            standing.administrator,
         )
+
+    def grantor(self) -> Grantor:
+        """The actor as someone who creates roles and assigns or ends them."""
+        return Grantor(self.account_id, self.person_id, self.permissions, self.administrator)
 
     def has(self, permission: Permission) -> bool:
         return permission in self.permissions

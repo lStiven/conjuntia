@@ -48,6 +48,11 @@ class AccountAlreadyLinked(DomainError):
     """That account already has a person in this community: 409."""
 
 
+class NoAccountForAddress(DomainError):
+    """The address has no account yet: invite it first (`POST /identity/invitations`), then
+    register the person. Only a person with an account holds a role: 409."""
+
+
 class UnitNotFound(DomainError):
     """The unit does not exist in this community (or is another community's): 404."""
 
@@ -115,6 +120,10 @@ class RoleRepository(Protocol):
 
     def get(self, community_id: CommunityId, role_id: RoleId) -> Role | None: ...
 
+    def all(self, community_id: CommunityId) -> list[Role]:
+        """Every role of the community, by name."""
+        ...
+
     def by_name(self, community_id: CommunityId, name: str) -> Role | None:
         """The role with that name, in any case."""
         ...
@@ -139,6 +148,10 @@ class AssignmentRepository(Protocol):
     def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
         """Writes the new `valid_until` and who ended it, only if the assignment is still open
         at `now`: `False` when someone ended it first, so the first record stands."""
+        ...
+
+    def in_force(self, community_id: CommunityId, now: datetime) -> list[RoleAssignment]:
+        """The community's assignments in force at `now`, oldest first."""
         ...
 
     def active_count(self, community_id: CommunityId, role_id: RoleId, now: datetime) -> int:

@@ -168,6 +168,22 @@ Where these contradict a line above, these win.
 - **`app.account_id`** is set by `shared.api.set_account_context` (transaction-local, re-applied after a mid-request commit like the community) and cleared when the request ends.
 - `tests/residents/unit/test_permission_catalogue.py` fails when a module's `CLAUDE.md` lists a permission that is neither in the catalogue nor a capability, and when a staff permission is listed by nobody.
 
+### As built in M8.2c-2 (technical decisions, 2026-12-07)
+
+All under `/communities/{community_id}`, `responses=` declared and in `openapi.json`:
+
+| Route | Who | Answers |
+| --- | --- | --- |
+| `GET /roles`, `POST /roles` | `community.configure` | 201; 403 a permission the creator lacks; 409 name taken in any case; 422 |
+| `GET /role-assignments` | `community.configure` | the assignments in force now |
+| `POST /role-assignments` | `community.configure` | 201; `until` is a calendar day, the end of that day in Bogotá; 403 (a permission the granter lacks, `administrator` by a non-administrator, to oneself); 404; 409 (holds it then); 422 (an `administrator` is permanent) |
+| `POST /role-assignments/{id}/end` | `community.configure` | 200; 409 the last administrator or the role is busy; 403; 404 |
+| `POST /administrators` | platform only | 201 `{person_id, assignment_id}`; 409 the document is registered, the address has no account, or its account already has a person here; 404 unknown community; 422 |
+
+- **The first administrator needs an account already:** only a person with an account holds a role, so the platform invites the address first (`POST /identity/invitations`) and calls this once it is activated; the person is then linked at once. Without an account it answers 409 and writes nothing. (The identity design said the platform keeps its own invitation endpoint for first administrators; this is that flow.)
+- Lists are not paginated: a community has a handful of roles and assignments in force.
+- `Actor.grantor()` builds the `Grantor` of the role use cases from the request's actor; `Standing.administrator` says whether the person holds the system role.
+
 ### Time and expiry
 
 - A calendar date typed by a person means the end of that day in `America/Bogota`: `valid_until` is the next local midnight (`shared.domain.time.end_of_local_day`, see `shared/CLAUDE.md`).
