@@ -175,7 +175,8 @@ def refusals() -> Iterator[None]:
     try:
         yield
     except tuple(_STATUS) as error:
-        raise HTTPException(_STATUS[type(error)], detail=str(error)) from error
+        code = next(_STATUS[kind] for kind in type(error).__mro__ if kind in _STATUS)
+        raise HTTPException(code, detail=str(error)) from error
 
 
 def forbidden(message: str) -> HTTPException:
@@ -226,6 +227,9 @@ def _person_of(people: People, actor: Actor, ref: PersonRef) -> PersonId:
         document_number=data.document_number,
         is_minor=data.is_minor,
         email=data.email,
+        # Only who may know whether an address has an account links at once; for anyone else
+        # the answer would reveal it (and attach a stranger's account here).
+        link_account=actor.has(Permission.UNITS_MANAGE),
     ).id
 
 

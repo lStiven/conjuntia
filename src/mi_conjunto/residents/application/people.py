@@ -85,10 +85,15 @@ class People:
         document_number: str | None,
         is_minor: bool,
         email: str | None,
+        link_account: bool,
     ) -> Person:
-        """Raises `InvalidPerson`, `DuplicateDocument` or `AccountAlreadyLinked`. An address
-        that already has an account links the person at once; any other waits for its
-        invitation."""
+        """Raises `InvalidPerson`, `DuplicateDocument` or `AccountAlreadyLinked`.
+
+        `link_account`: an address that already has an account links the person at once.
+        Only a caller who may know whether an address has an account says `True` (`units.manage`
+        or the platform): for anyone else the answer would reveal it, and would attach a
+        stranger's account to this community. The person then waits for the invitation or for
+        an administrator to complete the link."""
         if (document_type is None) != (document_number is None):
             raise InvalidPerson("A document has both a type and a number")
         document = (
@@ -122,7 +127,10 @@ class People:
                 person_id=person.id,
             )
         )
-        account_id = None if address is None else self._accounts.id_for_email(address)
+        if address is None:
+            return person
+        self._accounts.lock(address)  # always: an activation meanwhile must see this person
+        account_id = self._accounts.id_for_email(address) if link_account else None
         return person if account_id is None else self._links.link(person, account_id)
 
     def register_owner(

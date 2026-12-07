@@ -36,6 +36,7 @@ def test_the_activation_route_links_the_waiting_person_and_writes_the_membership
             document_number="1234567",
             is_minor=False,
             email=ADDRESS,
+            link_account=True,
         )
     open_account(administrator=True)
     invited = client.post(

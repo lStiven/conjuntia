@@ -74,6 +74,7 @@ def test_a_person_is_stored_normalized_and_logged(
             document_number="1.234.567",
             is_minor=False,
             email=" Ana@Example.COM ",
+            link_account=True,
         )
     with session_factory() as session:
         set_community_context(session, community)
@@ -99,6 +100,7 @@ def test_a_document_is_registered_once_per_community(
                 document_number="1234567",
                 is_minor=False,
                 email="ana@example.com",
+                link_account=True,
             )
 
     add(community)
@@ -138,6 +140,7 @@ def test_invalid_persons_are_refused_before_any_sql(
             document_number=number,
             is_minor=minor,
             email=email,
+            link_account=True,
         )
     with session_factory() as session:
         set_community_context(session, community)

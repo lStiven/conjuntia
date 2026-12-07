@@ -44,6 +44,7 @@ class Onboarding:
             document_number=document_number,
             is_minor=False,
             email=email,
+            link_account=True,  # the platform may know whether an address has an account
         )
         if person.account_id is None:
             raise NoAccountForAddress("That address has no account yet: invite it first")

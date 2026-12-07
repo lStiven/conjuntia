@@ -51,6 +51,7 @@ def register_at(
                 document_number=document,
                 is_minor=False,
                 email=email,
+                link_account=True,
             )
             .id
         )

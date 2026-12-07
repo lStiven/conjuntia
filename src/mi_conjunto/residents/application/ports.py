@@ -85,8 +85,14 @@ class MembershipRepository(Protocol):
 
 
 class AccountDirectory(Protocol):
+    def lock(self, email: str) -> None:
+        """Until the transaction ends, an activation of that address and a registration at it
+        take turns, so whichever is second sees the first (see `Links`)."""
+        ...
+
     def id_for_email(self, email: str) -> UUID | None:
-        """The active account with that address, if any."""
+        """The active account with that address, if any. Whoever may ask is the caller's
+        decision: the answer says whether an address has an account anywhere."""
         ...
 
 

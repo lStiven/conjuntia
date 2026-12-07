@@ -3,6 +3,7 @@ to PostgreSQL, as the application role."""
 
 from __future__ import annotations
 
+import zlib
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -122,6 +123,7 @@ def register(
             document_number=None if minor else str(next(_documents)),
             is_minor=minor,
             email=None if minor else f"p{uuid4().hex[:8]}@example.com",
+            link_account=True,
         )
 
 
@@ -172,9 +174,10 @@ def member(
             ADMIN,
             full_name="Bea Ruiz",
             document_type=DocumentType.CC,
-            document_number=str(abs(hash(email)))[:8],
+            document_number=str(zlib.crc32(email.encode()))[:8],
             is_minor=False,
             email=email,
+            link_account=True,
         )
     assert person.account_id == account
     return account, PersonId(person.id)

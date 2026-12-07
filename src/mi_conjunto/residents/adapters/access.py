@@ -24,7 +24,7 @@ from uuid import UUID
 from fastapi import Depends, HTTPException, Path, status
 from fastapi.params import Depends as DependsMarker
 
-from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.communities.api import CommunityId, community_exists
 from mi_conjunto.identity.api import (
     AUTHENTICATED_RESPONSES,
     CurrentAccountId,
@@ -82,7 +82,11 @@ def community_access(
         try:
             platform = is_platform_administrator(session, account_id, now)
             person = None
-            if not platform:
+            if platform:
+                # No membership to vouch for the community: a typo must not write anywhere.
+                if not community_exists(session, community):
+                    raise _not_found()
+            else:
                 person = PostgresMembershipRepository(session).person_of(account_id, community)
                 if person is None:
                     raise _not_found()

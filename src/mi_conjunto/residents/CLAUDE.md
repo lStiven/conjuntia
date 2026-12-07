@@ -164,7 +164,7 @@ Where these contradict a line above, these win.
 ### As built in M8.2c-1 (2026-12-07)
 
 - **Capability matrix (strict; author, 2026-12-07)** in `domain/capabilities.py`: an owner holds every capability, except that while the unit has a tenancy in force they do not request reservations; a tenant administers their household, authorises visitors, requests reservations and creates service requests, and enrols in the lottery only when the community rule `tenant_may_enter_lottery` is on (the module that asks passes it); a household member authorises visitors and creates service requests; nobody but the owner votes. Widening it is a business decision.
-- **`CommunityAccess`** (`adapters/access.py`) runs the pipeline of "Request pipeline" in that order; a test spies the order (a stranger never gets the community context). Deviation from "one query": the standing is three indexed reads (roles, relations with the `leased` flag in the same select), still all inside the request. `Actor` has `has(permission)` and `can(capability, unit_id)`; a platform administrator holds every staff permission and no unit capability. A person with no valid role and no valid relation is answered 404; a member without the route's permission 403.
+- **`CommunityAccess`** (`adapters/access.py`) runs the pipeline of "Request pipeline" in that order (a platform administrator on a community that does not exist gets the same 404, so nothing is written to a typo); a test spies the order (a stranger never gets the community context). Deviation from "one query": the standing is three indexed reads (roles, relations with the `leased` flag in the same select), still all inside the request. `Actor` has `has(permission)` and `can(capability, unit_id)`; a platform administrator holds every staff permission and no unit capability. A person with no valid role and no valid relation is answered 404; a member without the route's permission 403.
 - **`app.account_id`** is set by `shared.api.set_account_context` (transaction-local, re-applied after a mid-request commit like the community) and cleared when the request ends.
 - `tests/residents/unit/test_permission_catalogue.py` fails when a module's `CLAUDE.md` lists a permission that is neither in the catalogue nor a capability, and when a staff permission is listed by nobody.
 
@@ -199,7 +199,9 @@ Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every b
 | `POST /relations/{id}/not-renewing` | an owner | a successor may follow |
 | `POST /relations/{id}/lease-dates` | an owner | only a tenancy that has not started |
 
-- Domain refusals map to 404 (unit or relation not found), 422 (a rule refuses data or dates), 409 (a cap, an excluding relation, a registered document, a busy unit); the checks of who may act answer 403 before the domain runs.
+- Domain refusals map to 404 (unit or relation not found), 422 (a rule refuses data or dates), 409 (a cap, an excluding relation, a registered document, a busy unit). The route answers 403 when the actor has no relation or permission that could do it; a refusal that depends on the unit's state is the domain's 422 by design (an owner registering household while the unit is leased, an owner shortening a lease, marking a lease twice), because the strict matrix still gives the owner `unit.administer` and the lease rules, not the matrix, decide.
+- **Linking at registration only for `units.manage` and the platform (security review, 2026-12-07):** `People.register_person` takes `link_account`. A resident (owner or tenant) registering a person never learns whether the address has an account and never attaches a stranger's account to the community: the person waits (`invited_email`) and the answer is the same either way. Completing the link or sending the invitation is `units.manage`'s (M8.3). The address lock is still taken, so an activation meanwhile sees the person.
+- **Open question for the author:** a resident registering someone with a document already registered in the community gets 409 (`DuplicateDocument`), which confirms the document exists there. Cheap to keep (one community, noisy audit), but the rule "only `units.manage` reads documents" arguably forbids it; the alternative is a neutral answer that sends it to the administrator.
 - **Technical limits to revisit with the author:** an owner who wants to cancel a tenancy that has not started cannot (only `units.manage` closes tenancies); an owner or tenant registers only new persons (a person already registered elsewhere is `units.manage`'s to attach); minors turning 18 are not modelled (approved out of M8, 2026-12-07).
 
 ### Time and expiry
@@ -210,7 +212,7 @@ Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every b
 
 ### `api.py`
 
-Exported since M8.1: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation. The rest is planned:
+Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation; since M8.2c `Permission`, `Capability`, `Actor`, `CommunityAccess` and `COMMUNITY_ACCESS_RESPONSES`. The rest is planned:
 
 `Permission`, `PersonId`, `Actor`, `CommunityAccess`, `is_owner(session, community_id, person_id, unit_id, at)`, `has_permission(...)`, `has_unit_access(session, community_id, person_id, unit_id, at)`, `audience(session, community_id, scope)` (persons ordered by tower and unit number: the whole community, a tower, given units or given persons), `OwnerRemoved`, `TenancyEnded`.
 

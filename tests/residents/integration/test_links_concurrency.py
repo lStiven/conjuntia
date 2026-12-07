@@ -85,6 +85,7 @@ def test_registering_during_an_activation_leaves_the_person_linked(
                 document_number="1234567",
                 is_minor=False,
                 email=ADDRESS,
+                link_account=True,
             )
             registered.set()
             activation_reacted.wait(GIVE_THE_OTHER_A_CHANCE * 5)  # commit after the reaction

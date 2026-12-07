@@ -146,6 +146,7 @@ def test_a_revoked_or_expired_standing_stops_working_at_once(
             document_number="55555555",
             is_minor=False,
             email="owner@example.com",
+            link_account=True,
         )
         people(session, clock).register_owner(community, unit, PersonId(owner.id), ADMIN)
         people(session, clock).register_tenant(
@@ -213,24 +214,52 @@ def test_no_token_is_401_before_anything_is_set_and_a_stranger_never_gets_the_co
     assert steps == ["account"]  # no membership: the community context is never set
 
 
-def test_the_contexts_do_not_survive_the_request(
+def test_a_platform_administrator_gets_the_404_of_a_community_that_does_not_exist(
+    client: TestClient,
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    open_account("root@example.com", administrator=True)
+
+    response = get(client, auth_headers("root@example.com"), uuid4())
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Community not found"}
+
+
+def test_a_members_community_context_is_set_only_after_their_membership_is_read(
     client: TestClient,
     session_factory: sessionmaker[Session],
     open_account: Callable[..., AccountId],
     auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    community = new_community(session_factory)
-    open_account("root@example.com", administrator=True)
-    get(client, auth_headers("root@example.com"), community)
+    steps: list[str] = []
+    real_account, real_community = access.set_account_context, access.in_community
+    real_person_of = access.PostgresMembershipRepository.person_of
 
-    with session_factory() as session:
-        settings = session.execute(
-            text(
-                "SELECT current_setting('app.community_id', true), "
-                "current_setting('app.account_id', true)"
-            )
-        ).one()
-    assert tuple(settings) == (None, None) or tuple(settings) == ("", "")
+    def account_context(session: Session, account_id: UUID) -> None:
+        steps.append("account")
+        real_account(session, account_id)
+
+    def person_of(self: Any, account_id: UUID, community_id: UUID) -> Any:
+        steps.append("membership")
+        return real_person_of(self, account_id, community_id)
+
+    def community_context(session: Session, community_id: UUID) -> Any:
+        steps.append("community")
+        return real_community(session, community_id)
+
+    monkeypatch.setattr(access, "set_account_context", account_context)
+    monkeypatch.setattr(access.PostgresMembershipRepository, "person_of", person_of)
+    monkeypatch.setattr(access, "in_community", community_context)
+    community = new_community(session_factory)
+    _, person = member(session_factory, open_account, clock, community)
+    make_administrator(session_factory, clock, community, person)
+
+    assert get(client, auth_headers(BEA), community).status_code == 200
+    assert steps == ["account", "membership", "community"]
 
 
 def test_ending_an_administrators_assignment_takes_effect_on_their_next_request(

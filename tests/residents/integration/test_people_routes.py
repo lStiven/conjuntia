@@ -9,9 +9,9 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.shared.adapters.community_context import set_community_context
@@ -23,6 +23,7 @@ ADMIN_EMAIL = "admin@example.com"
 OWNER_EMAIL = BEA
 TENANT_EMAIL = "tenant@example.com"
 STRANGER = "stranger@example.com"
+RELATIVE = "relative@example.com"
 
 
 class Setup:
@@ -260,4 +261,122 @@ def test_another_communitys_unit_or_relation_is_a_plain_404(world: Setup) -> Non
     ):
         assert call.status_code == 404
     assert world.post(ADMIN_EMAIL, f"/relations/{uuid4()}/close").status_code == 404
-    assert CommunityId(world.community) and UnitId(world.unit)
+
+
+def rows(session_factory: sessionmaker[Session], community: UUID, table: str) -> int:
+    with session_factory() as session:
+        set_community_context(session, community)
+        return session.execute(text(f"SELECT count(*) FROM residents.{table}")).scalar_one()
+
+
+def test_a_refused_registration_writes_nothing(
+    world: Setup, session_factory: sessionmaker[Session]
+) -> None:
+    world.make_owner()
+    world.post(ADMIN_EMAIL, "/owners", {"person_id": str(world.tenant)})
+    before = {t: rows(session_factory, world.community, t) for t in ("person", "change_log")}
+    third = {
+        "person": {
+            "full_name": "Tercero",
+            "document_type": "CC",
+            "document_number": "3.333.333",
+            "email": "third@example.com",
+        }
+    }
+
+    assert world.post(ADMIN_EMAIL, "/owners", third).status_code == 409  # at most 2 owners
+
+    after = {t: rows(session_factory, world.community, t) for t in ("person", "change_log")}
+    assert after == before
+
+
+def test_a_resident_registering_someone_never_learns_whether_their_address_has_an_account(
+    world: Setup, session_factory: sessionmaker[Session]
+) -> None:
+    world.make_owner()
+    with_account = {
+        "person": {
+            "full_name": "Con Cuenta",
+            "document_type": "CC",
+            "document_number": "4444444",
+            "email": STRANGER,
+        }
+    }
+    without = {
+        "person": {
+            "full_name": "Sin Cuenta",
+            "document_type": "CC",
+            "document_number": "5555555",
+            "email": "nobody@example.com",
+        }
+    }
+
+    first = world.post(OWNER_EMAIL, "/household", with_account)
+    second = world.post(OWNER_EMAIL, "/household", without)
+
+    assert first.status_code == second.status_code == 201  # the same answer
+    assert rows(session_factory, world.community, "membership") == 4  # no account was linked
+    with session_factory() as session:
+        set_community_context(session, world.community)
+        linked = session.execute(
+            text("SELECT count(*) FROM residents.person WHERE id = :id AND account_id IS NOT NULL"),
+            {"id": first.json()["person_id"]},
+        ).scalar_one()
+    assert linked == 0
+
+
+def test_a_tenant_registers_household_and_neither_they_nor_the_household_manage_the_lease(
+    world: Setup,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+) -> None:
+    world.make_owner()
+    _, relative = member(session_factory, open_account, world.clock, world.community, RELATIVE)
+    with session_factory.begin() as session:
+        set_community_context(session, world.community)
+        use = people(session, world.clock)
+        tenancy = use.register_tenant(
+            world.community,
+            world.unit,
+            world.tenant,
+            owner_id=world.owner,
+            start=world.today,
+            end=world.today + timedelta(days=30),
+            by=ADMIN,
+        )
+        use.register_household(
+            world.community, world.unit, relative, sponsor_id=world.tenant, by=ADMIN
+        )
+    minor = {"person": {"full_name": "Hija", "is_minor": True}}
+    lease = f"/relations/{tenancy.id}"
+    dates = {"start": str(world.today), "end": str(world.today + timedelta(days=40))}
+
+    own = world.post(TENANT_EMAIL, "/household", minor)
+
+    assert own.status_code == 201
+    assert own.json()["relation"]["sponsor_person_id"] == str(world.tenant)
+    for who in (TENANT_EMAIL, RELATIVE):  # the lease is the owner's
+        assert world.post(who, f"{lease}/lease-end", {"end": dates["end"]}).status_code == 403
+        assert world.post(who, f"{lease}/not-renewing").status_code == 403
+        assert world.post(who, f"{lease}/lease-dates", dates).status_code == 403
+        assert world.post(who, "/tenants", {**minor, **dates}).status_code == 403
+    assert world.post(RELATIVE, "/household", minor).status_code == 403  # a member does not sponsor
+    assert world.post(RELATIVE, f"{lease}/close").status_code == 403
+    assert world.get(TENANT_EMAIL).status_code == 200
+    assert world.get(RELATIVE).status_code == 200  # related to the unit: may read it
+
+
+def test_another_communitys_real_unit_looks_like_a_missing_one(
+    world: Setup, session_factory: sessionmaker[Session]
+) -> None:
+    world.make_owner()
+    foreign = new_unit(session_factory, new_community(session_factory, "800197268-4"))
+    path = f"/communities/{world.community}/units/{foreign}"
+
+    listing = world.client.get(f"{path}/relations", headers=world.headers(ADMIN_EMAIL))
+    owner = world.client.post(
+        f"{path}/owners", json={"person_id": str(world.tenant)}, headers=world.headers(ADMIN_EMAIL)
+    )
+
+    assert listing.status_code == owner.status_code == 404
+    assert listing.json() == {"detail": "Unit not found"}

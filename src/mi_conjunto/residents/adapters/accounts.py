@@ -13,9 +13,8 @@ class IdentityAccounts:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def id_for_email(self, email: str) -> UUID | None:
-        """Takes the address's lock first, so an activation of that address either committed
-        its account before this looks, or waits for this registration and links the person
-        itself. The lock lasts until the transaction ends."""
+    def lock(self, email: str) -> None:
         lock_address(self._session, email)
+
+    def id_for_email(self, email: str) -> UUID | None:
         return account_id_for_email(self._session, Email.parse(email))
