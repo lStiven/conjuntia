@@ -12,6 +12,7 @@ Owns common areas, reservation requests and their approvals.
 - The resident sends the request; the administrator approves it or rejects it with a reason.
 - When a reservation is approved, every pending one that overlaps it is rejected automatically, and whoever asked is notified.
 - Time slots start on the hour and are stored as a time range in UTC.
+- **One actor per unit (author, 2026-12-07):** the occupant reserves: the tenant while the unit has a tenancy, otherwise the owner; never both at once. Decided in `residents/CLAUDE.md`, "While a unit is leased".
 - The reservation belongs to the unit: it is not lost when an owner is removed. A tenant's future reservations are dropped when their lease expires.
 - **(Approved 2026-12-04)** A tenant's request is refused at request time through `residents.api.has_unit_access`, and their future reservations are dropped by the `TenancyEnded` reaction, which may run up to one cron tick late. The exclusion constraint needs the `btree_gist` extension, created by the first migration that uses it (M8.1); the production host is checked in M15.
 

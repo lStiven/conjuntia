@@ -11,6 +11,7 @@ import pytest
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
 from mi_conjunto.residents.domain.relations import (
+    MAX_LEASE_AHEAD,
     MAX_LEASE_START_AHEAD,
     Relation,
     RelationConflict,
@@ -173,6 +174,17 @@ def test_a_tenancy_cannot_end_before_it_starts() -> None:
     assert one_day.valid_until - one_day.valid_from == timedelta(days=1)  # type: ignore[operator]  # a tenancy always ends
 
 
+def test_a_lease_end_has_a_ceiling_and_never_overflows() -> None:
+    relations, owner = with_owner()
+    limit = MAX_LEASE_AHEAD.days
+    tenancy = relations.new_tenant(adult(), owner.id, TODAY, days(limit), max_tenants=6)
+    for end in (days(limit + 1), date.max):
+        with pytest.raises(RelationRefused, match="ends within 5 years"):
+            relations.new_tenant(adult(), owner.id, TODAY, end, max_tenants=6)
+        with pytest.raises(RelationRefused, match="ends within 5 years"):
+            relations.change_lease_end(tenancy.id, end, by_owner=False, max_tenants=6)
+
+
 def test_the_tenant_cap_counts_tenants_at_the_same_time() -> None:
     relations, owner = with_owner()
     first = relations.new_tenant(adult(), owner.id, TODAY, days(30), max_tenants=2)
@@ -267,16 +279,40 @@ def test_a_tenant_registers_at_most_the_community_rule() -> None:
     relations.new_household(minor(), tenant.id, max_people_per_tenant=1)
     with pytest.raises(UnitFull, match="at most 1"):
         relations.new_household(minor(), tenant.id, max_people_per_tenant=1)
-    # The owner's household is not limited by that rule.
-    relations.new_household(minor(), owner.id, max_people_per_tenant=1)
+    # While the unit is leased the owner registers no household (approved 2026-12-07).
+    with pytest.raises(RelationRefused, match="only the tenant"):
+        relations.new_household(minor(), owner.id, max_people_per_tenant=1)
+
+
+def test_the_owners_household_registered_before_the_lease_stays_and_shares_the_four() -> None:
+    relations, owner = with_owner()
+    kept = [relations.new_household(minor(), owner.id, max_people_per_tenant=4) for _ in range(3)]
+    tenant = adult()
+    relations.new_tenant(tenant, owner.id, TODAY, days(30), max_tenants=2)
+    assert all(m.valid_until is None for m in kept)
+    relations.new_household(minor(), tenant.id, max_people_per_tenant=4)
+    with pytest.raises(UnitFull):
+        relations.new_household(minor(), tenant.id, max_people_per_tenant=4)
+
+
+def test_a_tenant_is_never_also_household_of_the_unit() -> None:
+    relations, owner = with_owner()
+    tenant = adult()
+    relations.new_tenant(tenant, owner.id, TODAY, days(30), max_tenants=2)
+    with pytest.raises(RelationConflict):  # their own sponsored household member
+        relations.new_household(tenant, tenant.id, max_people_per_tenant=4)
+    other = adult()
+    relations.new_tenant(other, owner.id, TODAY, days(30), max_tenants=2)
+    with pytest.raises(RelationConflict):  # household of another tenant
+        relations.new_household(other, tenant.id, max_people_per_tenant=4)
 
 
 def test_a_tenants_household_counts_inside_the_same_four() -> None:
     relations, owner = with_owner()
+    for _ in range(3):  # registered before the lease: they stay
+        relations.new_household(minor(), owner.id, max_people_per_tenant=4)
     tenant = adult()
     relations.new_tenant(tenant, owner.id, TODAY, days(30), max_tenants=2)
-    for _ in range(3):
-        relations.new_household(minor(), owner.id, max_people_per_tenant=4)
     relations.new_household(minor(), tenant.id, max_people_per_tenant=4)
     with pytest.raises(UnitFull):
         relations.new_household(minor(), tenant.id, max_people_per_tenant=4)
@@ -659,13 +695,13 @@ def test_moved_relations_take_free_slots_together() -> None:
 
 def test_new_dates_need_free_household_places() -> None:
     relations, owner = with_owner()
+    for _ in range(3):  # registered before the lease
+        relations.new_household(minor(), owner.id, max_people_per_tenant=4)
     tenant = adult()
     tenancy = relations.new_tenant(tenant, owner.id, days(10), days(20), max_tenants=2)
     member = relations.new_household(minor(), tenant.id, max_people_per_tenant=4)
     # The owner's members hold the other three places from now on, and the member's own
     # place is taken after day 31: at the new dates no household place is free.
-    for _ in range(3):
-        relations.new_household(minor(), owner.id, max_people_per_tenant=4)
     crowded = unit([*_current(relations), _later_household(owner, adult().id, member.slot)])
     with pytest.raises(UnitFull, match="no free household places"):
         crowded.change_dates(tenancy.id, days(30), days(60), max_tenants=2)

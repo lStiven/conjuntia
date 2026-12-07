@@ -15,6 +15,7 @@ from datetime import datetime
 from threading import Barrier
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.api import CommunityId, UnitId
@@ -46,6 +47,9 @@ class WithoutLock(PostgresRelationRepository):
         return relations
 
 
+REFUSED_BY_DOMAIN = "refused by the domain"  # it read the other's row, which the lock allows
+REFUSED_BY_CONSTRAINT = "refused by the constraint"  # it read a stale state: no lock
+
 LOCKING = pytest.mark.parametrize("locked", [True, False], ids=["locked", "constraint only"])
 
 
@@ -65,9 +69,11 @@ def compete(
             start.wait()
             try:
                 action(use)
-            except UnitFull:  # the expected refusal, nothing else
+            except UnitFull as error:  # the expected refusal, nothing else
                 session.rollback()
-                return "refused"
+                # The constraint's refusal chains the IntegrityError; the domain's does not.
+                by_constraint = isinstance(error.__cause__, IntegrityError)
+                return REFUSED_BY_CONSTRAINT if by_constraint else REFUSED_BY_DOMAIN
             session.commit()
             return "accepted"
 
@@ -99,9 +105,9 @@ def test_a_unit_never_ends_up_with_3_owners(
 
     accepted = outcomes.count("accepted")
     if locked:  # one after the other: the first two fit
-        assert outcomes == ["accepted", "accepted", "refused"]
+        assert outcomes == ["accepted", "accepted", REFUSED_BY_DOMAIN]
     else:  # all read an empty unit and pick slot 1: the constraint lets one through
-        assert outcomes == ["accepted", "refused", "refused"]
+        assert outcomes == ["accepted", REFUSED_BY_CONSTRAINT, REFUSED_BY_CONSTRAINT]
     assert stored(session_factory, community, unit) == [RelationKind.OWNER] * accepted
 
 
@@ -131,7 +137,10 @@ def test_two_owners_adding_the_fifth_household_member_never_make_5(
         session_factory, community, locked, [household(fourth, first), household(fifth, second)]
     )
 
-    assert outcomes == ["accepted", "refused"]
+    # With the lock the second one reads the first's row; without it, both pick the same slot
+    # and only the constraint stops one. A no-op lock fails the first case.
+    refused = REFUSED_BY_DOMAIN if locked else REFUSED_BY_CONSTRAINT
+    assert outcomes == ["accepted", refused]
     kinds = stored(session_factory, community, unit)
     assert kinds.count(RelationKind.HOUSEHOLD) == 4
     assert kinds.count(RelationKind.OWNER) == 2

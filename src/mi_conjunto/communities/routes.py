@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Generator, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
@@ -313,7 +313,7 @@ def _rejected_file(message: str, errors: list[RowErrorResponse], truncated: bool
 
 
 @contextmanager
-def _units_csv_errors() -> Iterator[None]:
+def _units_csv_errors() -> Generator[None]:
     """The answers shared by every units CSV endpoint (see the module's CLAUDE.md)."""
     try:
         yield

@@ -52,11 +52,15 @@ SLOTS: Final = {
 }
 # How far ahead a tenancy may start (approved 2026-12-04; a per-community rule if needed).
 MAX_LEASE_START_AHEAD: Final = timedelta(days=90)
-# Kinds one person may not hold in the same unit at overlapping times (approved 2026-12-04).
+# A technical ceiling, not a legal figure (2026-12-07): no lease ends further than this from
+# now, so a typo cannot reach a date `end_of_local_day` cannot represent.
+MAX_LEASE_AHEAD: Final = timedelta(days=5 * 366)
+# Kinds one person may not hold in the same unit at overlapping times (approved 2026-12-04;
+# tenant and household added 2026-12-07: a tenant is the holder, never also a member).
 _EXCLUSIVE: Final = {
     RelationKind.OWNER: frozenset({RelationKind.TENANT, RelationKind.HOUSEHOLD}),
-    RelationKind.TENANT: frozenset({RelationKind.OWNER}),
-    RelationKind.HOUSEHOLD: frozenset({RelationKind.OWNER}),
+    RelationKind.TENANT: frozenset({RelationKind.OWNER, RelationKind.HOUSEHOLD}),
+    RelationKind.HOUSEHOLD: frozenset({RelationKind.OWNER, RelationKind.TENANT}),
 }
 _NONE: Final[frozenset[RelationId]] = frozenset()
 
@@ -214,6 +218,10 @@ class UnitRelations:
         if sponsor is None:
             raise RelationRefused("The sponsor is not an owner or a tenant of this unit")
         if sponsor.kind is RelationKind.OWNER:
+            if self._of(RelationKind.TENANT):  # current or future: the tenant manages the home
+                raise RelationRefused(
+                    "While the unit is leased, only the tenant registers household"
+                )
             valid_from, until = self._now, None
         else:
             valid_from, until = max(self._now, sponsor.valid_from), sponsor.valid_until
@@ -253,7 +261,7 @@ class UnitRelations:
         extended, and an extension never overlaps a later tenant (author, 2026-12-04)."""
         tenancy = self._tenancy(relation_id)
         assert tenancy.valid_until is not None  # a tenancy always ends
-        until = end_of_local_day(end)
+        until = self._lease_end(end)
         if until == tenancy.valid_until:
             raise RelationRefused("The lease already ends that day")
         if until <= max(self._now, tenancy.valid_from):
@@ -375,7 +383,14 @@ class UnitRelations:
         if end < start:
             raise RelationRefused("A tenancy cannot end before it starts")
         valid_from = self._now if start == today else start_of_local_day(start)
-        return valid_from, end_of_local_day(end)
+        return valid_from, self._lease_end(end)
+
+    def _lease_end(self, end: date) -> datetime:
+        if end > local_date(self._now + MAX_LEASE_AHEAD):
+            raise RelationRefused(
+                f"A tenancy ends within {MAX_LEASE_AHEAD.days // 366} years from today"
+            )
+        return end_of_local_day(end)
 
     def _check_tenancy(
         self,

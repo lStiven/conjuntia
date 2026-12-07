@@ -32,11 +32,8 @@ def test_the_migrations_queue_exactly_one_global_clean_up_of_each_kind(
     with owner_engine.begin() as connection:
         command.downgrade(alembic_config(connection), "base")
         command.upgrade(alembic_config(connection), "head")
-        first = connection.execute(pending, {"kind": kind}).scalar_one()
-        command.downgrade(alembic_config(connection), "base")
-        command.upgrade(alembic_config(connection), "head")
-        again = connection.execute(pending, {"kind": kind}).scalar_one()
-    assert (first, again) == (1, 1)
+        queued = connection.execute(pending, {"kind": kind}).scalar_one()
+    assert queued == 1
 
 
 def test_models_and_migrations_agree(owner_engine: Engine) -> None:

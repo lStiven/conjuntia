@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
@@ -27,7 +27,7 @@ from .test_units_routes import community
 
 
 @contextmanager
-def patch_lock_timeout(ms: int) -> Iterator[None]:
+def patch_lock_timeout(ms: int) -> Generator[None]:
     """The route builds its repository with the module's default lock timeout; shorten it."""
     with pytest.MonkeyPatch.context() as monkey:
         monkey.setattr(PostgresRulesRepository.__init__, "__defaults__", (ms,))
@@ -35,7 +35,7 @@ def patch_lock_timeout(ms: int) -> Iterator[None]:
 
 
 @contextmanager
-def patch_community_lock_timeout(ms: int) -> Iterator[None]:
+def patch_community_lock_timeout(ms: int) -> Generator[None]:
     """Same for the community row lock of loads, coefficient updates and tolerance changes."""
     with pytest.MonkeyPatch.context() as monkey:
         monkey.setattr(PostgresCommunityRepository.__init__, "__defaults__", (ms,))

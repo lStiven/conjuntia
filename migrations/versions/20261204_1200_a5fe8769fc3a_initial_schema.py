@@ -65,6 +65,7 @@ ISOLATED = {
 # Table -> privileges no role but the owner has on it.
 REVOKED = {
     "identity.invitation": "DELETE",
+    "communities.unit": "DELETE",
     "communities.rule_change": "UPDATE, DELETE",
     "communities.coefficient_change": "UPDATE, DELETE",
     "residents.person": "DELETE",

@@ -3,7 +3,7 @@ application role (M8.1)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
@@ -35,7 +35,7 @@ INSUFFICIENT_PRIVILEGE = "42501"  # also what a row-level security rejection ans
 
 
 @contextmanager
-def refused(sqlstate: str = INSUFFICIENT_PRIVILEGE) -> Iterator[None]:
+def refused(sqlstate: str = INSUFFICIENT_PRIVILEGE) -> Generator[None]:
     with pytest.raises(DBAPIError) as raised:
         yield
     assert getattr(raised.value.orig, "sqlstate", None) == sqlstate
