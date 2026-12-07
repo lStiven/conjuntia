@@ -287,6 +287,8 @@ def test_a_second_end_of_the_same_assignment_does_not_rewrite_the_first(
         assert PostgresAssignmentRepository(session).end(ended, first, NOW)
     with session_factory.begin() as session:
         set_community_context(session, community)
+        # At the very instant it was ended it is already closed: the boundary is exclusive.
+        assert not PostgresAssignmentRepository(session).end(assignment.ended(NOW), second, NOW)
         later = assignment.ended(NOW + timedelta(days=9))
         assert not PostgresAssignmentRepository(session).end(later, second, NOW + timedelta(days=9))
         row = session.scalars(
@@ -367,6 +369,11 @@ def test_an_administrator_who_has_not_started_does_not_count(
     with session_factory.begin() as session, pytest.raises(LastAdministrator):
         set_community_context(session, community)
         roles(session).end(community, GRANTOR, keep.id)
+    # Cancelling the scheduled one leaves the current administrator untouched: allowed.
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        cancelled = roles(session).end(community, GRANTOR, scheduled.id)
+    assert cancelled.valid_until == cancelled.valid_from
 
 
 @pytest.mark.parametrize(

@@ -23,7 +23,6 @@ from mi_conjunto.residents.application.ports import (
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.residents.domain.roles import (
-    ADMINISTRATOR,
     SYSTEM_ROLES,
     AssignmentId,
     Grantor,
@@ -112,9 +111,9 @@ class Roles:
         role = self._roles.get(community_id, found.role_id)
         assert role is not None  # a composite foreign key holds it
         now = self._clock.now()
-        if role.system and role.name == ADMINISTRATOR and not grantor.administrator:
+        if role.is_administrator and not grantor.administrator:
             raise RoleForbidden("Only an administrator ends an administrator")
-        if role.system and role.name == ADMINISTRATOR:
+        if role.is_administrator:
             self._roles.lock(community_id, role.id)
             current = self._assignments.get(community_id, assignment_id)
             assert current is not None  # assignments are never deleted

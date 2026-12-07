@@ -52,7 +52,7 @@ class Grantor:
     def may_grant(self, role: Role) -> bool:
         """Nobody grants a permission they do not hold, and only an administrator grants or
         ends `administrator` (author, 2026-12-07)."""
-        if role.system and role.name == ADMINISTRATOR and not self.administrator:
+        if role.is_administrator and not self.administrator:
             return False
         return role.permissions <= self.permissions
 
@@ -76,6 +76,10 @@ class Role:
             raise RoleRefused("A role has at least one permission")
         if self.system and SYSTEM_ROLES.get(name) != self.permissions:
             raise RoleRefused("A system role keeps its name and its permissions")
+
+    @property
+    def is_administrator(self) -> bool:
+        return self.system and self.name == ADMINISTRATOR
 
     @classmethod
     def custom(
@@ -132,7 +136,7 @@ class RoleAssignment:
             raise RoleRefused("The role belongs to another community")
         if until is not None and until <= now:
             raise RoleRefused("An assignment ends after it starts")
-        if until is not None and role.system and role.name == ADMINISTRATOR:
+        if until is not None and role.is_administrator:
             raise RoleRefused("The administrator role is always permanent")
         return cls(id, person.community_id, person.id, role.id, granted_by, now, until)
 
