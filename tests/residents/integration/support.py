@@ -16,18 +16,25 @@ from mi_conjunto.communities.domain.community import Community
 from mi_conjunto.communities.domain.nit import Nit
 from mi_conjunto.communities.domain.unit import Unit
 from mi_conjunto.residents.adapters.postgres_repositories import (
+    PostgresAssignmentRepository,
     PostgresChangeLog,
     PostgresPersonRepository,
     PostgresRelationRepository,
+    PostgresRoleRepository,
 )
 from mi_conjunto.residents.application.people import People
-from mi_conjunto.residents.domain.person import DocumentType, Person
+from mi_conjunto.residents.application.roles import Roles
+from mi_conjunto.residents.domain.permissions import Permission
+from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
+from mi_conjunto.residents.domain.roles import Grantor
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import Clock, ManualClock
 
 # 10:00 in Bogotá on 2 March 2026.
 NOW = datetime(2026, 3, 2, 15, tzinfo=UTC)
 ADMIN = UUID(int=1)  # the acting account in the change log
+# A platform administrator granting roles: no person, every permission.
+GRANTOR = Grantor(ADMIN, None, frozenset(Permission), True)
 
 
 class Published:
@@ -108,3 +115,31 @@ def register(
             is_minor=minor,
             email=None if minor else f"p{uuid4().hex[:8]}@example.com",
         )
+
+
+def roles(session: Session, clock: Clock | None = None) -> Roles:
+    return Roles(
+        PostgresPersonRepository(session),
+        PostgresRoleRepository(session),
+        PostgresAssignmentRepository(session),
+        clock or ManualClock(NOW),
+    )
+
+
+def linked(session_factory: sessionmaker[Session], community_id: CommunityId) -> Person:
+    """An adult already linked to an account (the linking itself comes with M8.2's second
+    slice), so they may hold a role."""
+    person = Person(
+        id=PersonId(uuid4()),
+        community_id=community_id,
+        full_name="Ana Gómez",
+        document=Document(DocumentType.CC, str(next(_documents))),
+        is_minor=False,
+        invited_email=None,
+        created_at=NOW,
+        account_id=uuid4(),
+    )
+    with session_factory.begin() as session:
+        set_community_context(session, community_id)
+        assert PostgresPersonRepository(session).add(person)
+    return person

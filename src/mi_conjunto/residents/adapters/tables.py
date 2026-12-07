@@ -23,15 +23,18 @@ from sqlalchemy import (
     MetaData,
     SmallInteger,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import ExcludeConstraint
+from sqlalchemy.dialects.postgresql import ARRAY, ExcludeConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from mi_conjunto.residents.domain.change_log import Action
+from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import FULL_NAME_MAX_LENGTH, DocumentType
 from mi_conjunto.residents.domain.relations import SLOTS, RelationKind
+from mi_conjunto.residents.domain.roles import ROLE_NAME_MAX_LENGTH
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
 SCHEMA: Final = "residents"
@@ -215,3 +218,73 @@ class ChangeLogRow(Base):
     new_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     previous_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     new_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+_CATALOGUE = ", ".join(repr(p.value) for p in Permission)
+
+
+class RoleRow(Base):
+    """A role of one community. Created, never edited or deleted (the application role has no
+    `UPDATE` or `DELETE`): the system roles are immutable by construction. The name is unique
+    in the community whatever its case."""
+
+    __tablename__ = "role"
+    __table_args__ = (
+        UniqueConstraint("community_id", "id", name="uq_role_community_id_id"),
+        CheckConstraint(
+            "name = btrim(name) AND name <> '' AND name !~ '\\s\\s'", name="name_clean"
+        ),
+        CheckConstraint(
+            f"cardinality(permissions) >= 1 AND permissions <@ ARRAY[{_CATALOGUE}]::text[]",
+            name="permissions_in_catalogue",
+        ),
+        Index("uq_role_community_name", "community_id", func.lower(Column("name")), unique=True),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    name: Mapped[str] = mapped_column(String(ROLE_NAME_MAX_LENGTH))
+    permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    system: Mapped[bool] = mapped_column(Boolean)
+
+
+class RoleAssignmentRow(Base):
+    """A person holds a role over `[valid_from, valid_until)`. Ended by setting `valid_until`
+    (and who ended it), never deleted. Nobody holds the same role twice at once."""
+
+    __tablename__ = "role_assignment"
+    __table_args__ = (
+        UniqueConstraint("community_id", "id", name="uq_role_assignment_community_id_id"),
+        CheckConstraint("valid_until IS NULL OR valid_until >= valid_from", name="valid_range"),
+        CheckConstraint("ended_by IS NULL OR valid_until IS NOT NULL", name="ended_has_end"),
+        ForeignKeyConstraint(
+            ["community_id", "person_id"],
+            [f"{SCHEMA}.person.community_id", f"{SCHEMA}.person.id"],
+            name="fk_role_assignment_person",
+        ),
+        ForeignKeyConstraint(
+            ["community_id", "role_id"],
+            [f"{SCHEMA}.role.community_id", f"{SCHEMA}.role.id"],
+            name="fk_role_assignment_role",
+        ),
+        ExcludeConstraint(
+            (Column("community_id"), "="),
+            (Column("person_id"), "="),
+            (Column("role_id"), "="),
+            (_RANGE, "&&"),
+            name="ex_role_assignment_person_role",
+            using="gist",
+        ),
+        Index("ix_role_assignment_community_id_person_id", "community_id", "person_id"),
+        Index("ix_role_assignment_community_id_role_id", "community_id", "role_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    person_id: Mapped[UUID]
+    role_id: Mapped[UUID]
+    # Identity account ids. No foreign key across modules.
+    granted_by: Mapped[UUID]
+    ended_by: Mapped[UUID | None]
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

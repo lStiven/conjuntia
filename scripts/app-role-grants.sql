@@ -69,6 +69,16 @@ BEGIN
     IF to_regclass('residents.person_unit') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON residents.person_unit FROM %I', app_role);
     END IF;
+    -- A role is created and never edited or deleted; an assignment is ended (two columns
+    -- change), never deleted.
+    IF to_regclass('residents.role') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON residents.role FROM %I', app_role);
+    END IF;
+    IF to_regclass('residents.role_assignment') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON residents.role_assignment FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (valid_until, ended_by) ON residents.role_assignment TO %I', app_role);
+    END IF;
     -- A unit is never deleted: other modules keep its id without a foreign key.
     IF to_regclass('communities.unit') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON communities.unit FROM %I', app_role);
