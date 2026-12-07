@@ -1,6 +1,6 @@
 """Use case: invite a person to open an account (H2).
 
-Only platform administrators call it until M8 brings community roles (approved 2026-11-30).
+Platform administrators call it directly; community administrators through `residents` (M8.3).
 The email is queued in the same transaction, so there is no invitation without its email nor
 an email without its invitation. A new invitation to the same address replaces the open one.
 """

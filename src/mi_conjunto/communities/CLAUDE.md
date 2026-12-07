@@ -14,8 +14,7 @@ Owns communities, their units and coefficients, the configurable rules and the p
 - Every change to a configurable rule is audited: who, when, previous value and new value (rule 16).
 - Changing a rule does not rewrite the past. This module only answers the current value; the module that owns an event copies the rules when it opens it.
 - Per-community features are a table of switches behind a port. Turning one on does not force anyone to log in again.
-- Until M8 brings community roles, this module's endpoints accept platform administrators only.
-- **After M8 (approved 2026-12-04):** the endpoints require community permissions: `units.manage` for units and coefficients, `community.configure` for rules, the tolerance and features. Platform administrators keep access to all of them (every staff permission, marked in the audit rows), because onboarding loads a community's units before its administrator exists.
+- **Since M8.3 (approved 2026-12-04):** the endpoints require community permissions: `units.manage` for units and coefficients, `community.configure` for rules, the tolerance and features. Platform administrators keep access to all of them (every staff permission, marked in the audit rows), because onboarding loads a community's units before its administrator exists.
 - **New rule `max_tenants_per_unit` (approved 2026-12-04):** default 2, range 1 to 6, audited like the others. Read by `residents`.
 - **`check_notice_period(now, event_at, rules)`** in `api.py` (approved 2026-12-04): a pure function that refuses an event closer than the community's minimum days of notice. `assemblies` and `lottery` both call it, so neither imports the other and no shared module is needed (closes the "shared notice of meeting" decision).
 - **Request limits (M8, approved 2026-12-04):** a pure ASGI middleware, host-independent, answers `413` as soon as the declared or counted size passes the limit, before FastAPI reads the body. Defaults, all settings: JSON body 1 MiB; the units CSV (`POST` and `PATCH .../units`) 2 MiB and 5,000 rows; at most 30 seconds to read a body.
@@ -64,7 +63,11 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 - **Unverified (check before relying on it):** Ley 675 de 2001, arts. 3 and 25-26, fixes no number of decimals and no rounding rule, and does not say coefficients add up to 100 %; a decree (e.g. 1060 of 2009) may, and was not checked. Whether six decimals fits real regulations is unconfirmed. If legitimate data cannot be represented, present alternatives and trade-offs to the author before changing the decision; meanwhile, rejection stays the behavior. Research of 2026-11-30 (secondary sources and Ministerio de Vivienda concepts 082369 and 035794): the coefficient comes from the private built area of the unit over the total private built area, set in the regulation (art. 26); no source found fixes decimals or a rounding rule; art. 28 lets the assembly correct arithmetic errors in the coefficients with a qualified majority. A lawyer has not confirmed any of this.
 - The NIT is stored as `900123456-8`. Its DIAN check digit is validated in the domain (`Nit`).
 
-## Endpoints (platform administrators only until M8)
+## Endpoints
+
+`POST /communities` is the platform's. `GET /communities/{id}` takes any member of the community; the units endpoints take `units.manage`; the rules endpoints (`rules`, `rules/changes`) take `community.configure`; platform administrators pass all of them. A non-member answers 404, a member without the permission 403. Audit rows record the acting account (`changed_by`); the `by_platform` mark in the audit rows is **not built yet and waits for the author** (open question, 2026-12-07; `Caller.is_platform` is already available). `GET /communities/{id}` taking any member is a technical choice (2026-12-07): it exposes only what the member's own community already shows them.
+
+**Seam (technical decision, 2026-12-07):** `communities` sits below `residents` and cannot import `CommunityAccess`, so routes declare `Annotated[Caller, community_guard("units.manage")]` (`shared.api`), a placeholder that fails closed; `main.create_app` wires the real check (`residents.api.guard_for`) with `wire_guards` after including the routers. The guard also sets the community context, so the routes no longer use `CommunityContext`.
 
 | Endpoint | Answers |
 | --- | --- |

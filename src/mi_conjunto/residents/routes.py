@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from mi_conjunto.communities.api import CommunityId, community_exists, community_rules
 from mi_conjunto.identity.api import PLATFORM_ADMINISTRATOR_RESPONSES, PlatformAdministratorId
 from mi_conjunto.residents.adapters.access import COMMUNITY_ACCESS_RESPONSES, CommunityAccess
-from mi_conjunto.residents.adapters.accounts import IdentityAccounts
+from mi_conjunto.residents.adapters.accounts import IdentityAccounts, IdentityInviter
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
@@ -26,6 +26,7 @@ from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresRelationRepository,
     PostgresRoleRepository,
 )
+from mi_conjunto.residents.application.invitations import CompleteLink, Completion
 from mi_conjunto.residents.application.links import Links
 from mi_conjunto.residents.application.onboarding import Onboarding
 from mi_conjunto.residents.application.people import People
@@ -37,6 +38,8 @@ from mi_conjunto.residents.application.ports import (
     DuplicateRole,
     LastAdministrator,
     NoAccountForAddress,
+    NothingToComplete,
+    PersonNotFound,
     RoleBusy,
     RoleNotFound,
 )
@@ -319,3 +322,43 @@ def create_first_administrator(
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return FirstAdministratorResponse(person_id=person.id, assignment_id=assignment.id)
+
+
+class CompletionResponse(BaseModel):
+    outcome: Completion
+
+
+@router.post(
+    "/people/{person_id}/invitation",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: _error("Community or person not found"),
+        status.HTTP_409_CONFLICT: _error(
+            "The person has an account or no address waiting, or that account already has a "
+            "person here"
+        ),
+    },
+)
+def complete_link(
+    person_id: UUID,
+    actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)],
+    session: DbSession,
+    clock: AppClock,
+) -> CompletionResponse:
+    """Finishes the link of a person waiting at an address: linked at once if the address now
+    has an account, otherwise invited by email (72 hours; a new one replaces the open one)."""
+    persons = PostgresPersonRepository(session)
+    use_case = CompleteLink(
+        persons,
+        IdentityAccounts(session),
+        Links(persons, PostgresMembershipRepository(session)),
+        IdentityInviter(session, clock),
+    )
+    try:
+        outcome = use_case(actor.community_id, PersonId(person_id))
+    except PersonNotFound as error:
+        raise _refused(error, status.HTTP_404_NOT_FOUND) from error
+    except (NothingToComplete, AccountAlreadyLinked) as error:
+        raise _refused(error, status.HTTP_409_CONFLICT) from error
+    session.commit()
+    return CompletionResponse(outcome=outcome)

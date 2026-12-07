@@ -48,6 +48,14 @@ class AccountAlreadyLinked(DomainError):
     """That account already has a person in this community: 409."""
 
 
+class PersonNotFound(DomainError):
+    """No such person in this community, or another community's: 404."""
+
+
+class NothingToComplete(DomainError):
+    """The person has an account or no address to invite: 409."""
+
+
 class NoAccountForAddress(DomainError):
     """The address has no account yet: invite it first (`POST /identity/invitations`), then
     register the person. Only a person with an account holds a role: 409."""
@@ -93,6 +101,13 @@ class AccountDirectory(Protocol):
     def id_for_email(self, email: str) -> UUID | None:
         """The active account with that address, if any. Whoever may ask is the caller's
         decision: the answer says whether an address has an account anywhere."""
+        ...
+
+
+class Inviter(Protocol):
+    def invite(self, email: str, full_name: str, community_id: CommunityId) -> None:
+        """Sends the address an invitation to open an account (the caller holds the address
+        lock)."""
         ...
 
 

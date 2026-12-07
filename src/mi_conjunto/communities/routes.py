@@ -74,6 +74,7 @@ from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
 from mi_conjunto.identity.api import PLATFORM_ADMINISTRATOR_RESPONSES, PlatformAdministratorId
 from mi_conjunto.shared.api import (
+    COMMUNITY_GUARD_RESPONSES,
     AppClock,
     Caller,
     DbSession,
@@ -87,9 +88,7 @@ from mi_conjunto.shared.api import (
 # community permission through the guard `main.py` wires (platform administrators pass too).
 UNITS_MANAGE = "units.manage"
 CONFIGURE = "community.configure"
-router = APIRouter(
-    prefix="/communities", tags=["communities"], responses=PLATFORM_ADMINISTRATOR_RESPONSES
-)
+router = APIRouter(prefix="/communities", tags=["communities"], responses=COMMUNITY_GUARD_RESPONSES)
 
 
 class RowErrorResponse(BaseModel):
@@ -245,6 +244,7 @@ def _require_community(session: Session, community_id: UUID) -> None:
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
+        **PLATFORM_ADMINISTRATOR_RESPONSES,
         status.HTTP_409_CONFLICT: _error("The NIT is already registered"),
         **_UNPROCESSABLE,
     },

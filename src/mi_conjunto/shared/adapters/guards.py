@@ -14,8 +14,11 @@ from dataclasses import dataclass
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Path
+from fastapi import Depends, FastAPI, Path, status
 from fastapi.params import Depends as DependsMarker
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from mi_conjunto.shared.adapters.web import ErrorResponse
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,12 +33,30 @@ class Caller:
 
 type Guard = Callable[..., Caller]
 
+_bearer = HTTPBearer(auto_error=False)
+
+# What a guard answers, for a router's `responses=`.
+COMMUNITY_GUARD_RESPONSES: dict[int | str, dict[str, object]] = {
+    status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse, "description": "Not authenticated"},
+    status.HTTP_403_FORBIDDEN: {
+        "model": ErrorResponse,
+        "description": "The account lacks the permission this route needs",
+    },
+    status.HTTP_404_NOT_FOUND: {
+        "model": ErrorResponse,
+        "description": "Community not found, or the account is not a member of it",
+    },
+}
+
 _PLACEHOLDERS: dict[str | None, Guard] = {}
 
 
 def _placeholder(permission: str | None) -> Guard:
-    def unwired(community_id: Annotated[UUID, Path()]) -> Caller:
-        # `community_id` keeps the path parameter in the OpenAPI contract.
+    def unwired(
+        community_id: Annotated[UUID, Path()],
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    ) -> Caller:
+        # The parameters keep the path parameter and the bearer scheme in the OpenAPI contract.
         raise RuntimeError(f"No community guard is wired for {permission!r}")
 
     return unwired

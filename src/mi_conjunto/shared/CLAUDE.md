@@ -54,6 +54,7 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - Callers outside HTTP (workers, M5) use `set_community_context(session, id)` inside each job's transaction.
 - `set_account_context(session, account_id)` / `clear_account_context(session)` (M8.2c): the caller's account as `app.account_id`, transaction-local, kept in `session.info` and re-applied by the same listener; only `residents.CommunityAccess` sets it.
 - `in_community(session, id)` (M8.2b) is a context manager that sets the context and, on exit, clears it and the transaction-local setting, so an event reaction with no community of its own can visit several in one transaction. Not nestable.
+- `Caller(account_id, community_id, is_platform)`, `community_guard(permission | None)`, `wire_guards(app, factory)` (M8.3, decided 2026-12-07): the seam that lets a module below `residents` (today `communities`) require a community permission. A route declares the placeholder; `main.py` wires the real guard through `app.dependency_overrides` once the routers are included. A placeholder never wired raises, so a missing wire fails closed. A permission name unknown to `residents` fails at start-up.
 - The policy and the RLS limits are in `communities/CLAUDE.md`.
 
 ## Tests

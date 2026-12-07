@@ -5,6 +5,8 @@
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
 - `account_id_for_email(session, email)`: the id of the active account with that address, or
   `None`. Only a caller that is an authenticated administrator may expose the answer.
+- `invite_account(session, clock, email=, full_name=, community_id=)`: invites an address from
+  inside a community (the email is that community's job); the caller holds the address lock.
 - `is_platform_administrator(session, account_id, at)`: whether the account holds an open
   platform-administrator grant (`residents` gives them every staff permission in any community).
 - `lock_address(session, email)`: until the transaction ends, work on that address takes turns
@@ -28,6 +30,7 @@ from mi_conjunto.identity.adapters.invitation_directory import (
     InvitationDirectory,
     PendingInvitation,
 )
+from mi_conjunto.identity.adapters.inviting import invite_account
 from mi_conjunto.identity.adapters.jobs import (
     INVITATION_EMAIL,
     PURGE_LOGIN_ATTEMPTS,
@@ -42,6 +45,7 @@ from mi_conjunto.identity.adapters.web import (
     CurrentAccountId,
     PlatformAdministratorId,
 )
+from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.domain.account import AccountId, Email
 from mi_conjunto.identity.domain.invitation import InvitationActivated
 
@@ -54,6 +58,7 @@ __all__ = [
     "AccountId",
     "CurrentAccountId",
     "Email",
+    "EmailAlreadyRegistered",
     "InvitationActivated",
     "InvitationDirectory",
     "PendingInvitation",
@@ -62,6 +67,7 @@ __all__ = [
     "PurgeRefreshTokensHandler",
     "account_id_for_email",
     "active_account_email",
+    "invite_account",
     "is_platform_administrator",
     "lock_address",
 ]

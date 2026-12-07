@@ -222,3 +222,9 @@ Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, publ
 - Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock (same file). The "constraint only" variants of both fail when `ex_person_unit_slot` is removed; the locked variants hold through the lock alone.
 - The last administrator of a community is never removed: two administrators remove each other at once, one stays.
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.
+
+## As built in M8.3
+
+- `POST /communities/{community_id}/people/{person_id}/invitation` (`units.manage`): finishes the link of a person waiting at an address. If the address has an account now the person is linked (`{"outcome": "linked"}`); otherwise `identity.api.invite_account` sends an invitation (`"invited"`; asking again replaces the open one). 404 unknown person, 409 when the person already has an account or has no address. Registering a person still never invites by itself (decided 2026-12-07: an automatic invitation would tell a resident, who may register people, whether an address has an account); staff complete it explicitly (open question for the author: whether staff registration should also invite by itself, as the design said).
+- **Open security question for the author (2026-12-07):** an invitation is one open per address across the platform, so a community's `units.manage` holder can replace another community's or the platform's open invitation for an address (and the account's name becomes theirs), and repeated calls queue unlimited emails. Options: a per-address throttle, refusing to replace another inviter's open invitation (needs the inviter recorded on the invitation), or accepting it.
+- Guards for modules below: `guard_for(permission)` in `api.py` (see `shared/CLAUDE.md`).

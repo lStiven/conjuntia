@@ -535,6 +535,16 @@
               }
             }
           },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "409": {
             "description": "The NIT is already registered",
             "content": {
@@ -570,6 +580,11 @@
         ],
         "summary": "Get Community",
         "operationId": "get_community_communities__community_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -595,13 +610,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -611,7 +619,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -651,6 +659,11 @@
         "summary": "Load Units",
         "description": "Raw `text/csv` body, read as a stream. All or nothing; see the module's CLAUDE.md.\n\nExisting units are skipped and reported; 201 when at least one unit was created,\n200 when every row already existed.",
         "operationId": "load_units_communities__community_id__units_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -676,13 +689,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -692,7 +698,17 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -707,16 +723,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnitsLoadReportResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Community not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -782,6 +788,11 @@
         "summary": "Update Coefficients",
         "description": "Raw `text/csv` body in the load's format: overwrites the coefficient of every listed\nunit. All or nothing; unknown units reject the file. See the module's CLAUDE.md.",
         "operationId": "update_coefficients_communities__community_id__units_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -807,13 +818,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -823,7 +827,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -902,6 +906,11 @@
         ],
         "summary": "List Units",
         "operationId": "list_units_communities__community_id__units_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -931,13 +940,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -947,7 +949,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -987,6 +989,11 @@
         "summary": "Update Unit Coefficient",
         "description": "`{\"coefficient\": \"1.25\"}`, a string like every coefficient in the API (never a float).\nAnother community's unit answers 404 exactly like a missing one.",
         "operationId": "update_unit_coefficient_communities__community_id__units__unit_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "unit_id",
@@ -1032,13 +1039,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1048,7 +1048,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -1095,6 +1095,11 @@
         ],
         "summary": "Get Unit",
         "operationId": "get_unit_communities__community_id__units__unit_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "unit_id",
@@ -1130,13 +1135,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1146,7 +1144,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -1186,6 +1184,11 @@
         "summary": "Get Rules",
         "description": "The rules in force; a rule never changed has its default.",
         "operationId": "get_rules_communities__community_id__rules_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1211,13 +1214,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1227,7 +1223,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -1265,6 +1261,11 @@
         "summary": "Change Rules",
         "description": "Only the rules sent change, all or nothing; each one that changes is audited.",
         "operationId": "change_rules_communities__community_id__rules_patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1300,13 +1301,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1316,7 +1310,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -1366,6 +1360,11 @@
         "summary": "List Rule Changes",
         "description": "Every audited change, newest first.",
         "operationId": "list_rule_changes_communities__community_id__rules_changes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "community_id",
@@ -1395,13 +1394,6 @@
           },
           "401": {
             "description": "Not authenticated",
-            "headers": {
-              "WWW-Authenticate": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1411,7 +1403,7 @@
             }
           },
           "403": {
-            "description": "Platform administrators only",
+            "description": "The account lacks the permission this route needs",
             "content": {
               "application/json": {
                 "schema": {
@@ -2036,6 +2028,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/people/{person_id}/invitation": {
+      "post": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "Complete Link",
+        "description": "Finishes the link of a person waiting at an address: linked at once if the address now\nhas an account, otherwise invited by email (72 hours; a new one replaces the open one).",
+        "operationId": "complete_link_communities__community_id__people__person_id__invitation_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Person Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community or person not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person has an account or no address waiting, or that account already has a person here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -3290,6 +3388,26 @@
           "created_at"
         ],
         "title": "CommunityResponse"
+      },
+      "Completion": {
+        "type": "string",
+        "enum": [
+          "linked",
+          "invited"
+        ],
+        "title": "Completion"
+      },
+      "CompletionResponse": {
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/Completion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "title": "CompletionResponse"
       },
       "CreateRoleRequest": {
         "properties": {

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Final
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
@@ -27,15 +28,18 @@ PURGE_REFRESH_TOKENS: Final = "identity.purge_refresh_tokens"
 
 
 class SharedInvitationEmailQueue:
-    """`InvitationEmailQueue` on the caller's session, which is outside any community."""
+    """`InvitationEmailQueue` on the caller's session. Global (no community) when the caller
+    is outside any community; the community's own job when a community administrator invites
+    from inside it (a global job cannot be written under a community context)."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, community_id: UUID | None = None) -> None:
         self._session = session
+        self._community_id = community_id
 
     def enqueue(self, invitation_id: InvitationId, now: datetime) -> None:
         enqueue_job(
             self._session,
-            community_id=None,
+            community_id=self._community_id,
             kind=INVITATION_EMAIL,
             payload={"invitation_id": str(invitation_id)},
             now=now,

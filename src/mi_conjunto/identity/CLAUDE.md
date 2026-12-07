@@ -58,6 +58,7 @@ Owns accounts, login and sessions.
 
 - **Who invites:** community administrators too, through `residents` (which registers the person first and then asks identity to invite). The platform keeps `POST /identity/invitations` for the first administrators.
 - **`InvitationActivated(account_id, email)`:** an internal event published in the activation transaction, so `residents` links the person that was waiting for that address. Identity never imports `residents`.
+- **`identity.api.invite_account(session, clock, email=, full_name=, community_id=)` (M8.3):** the invitation from inside a community. Its email is queued as that community's job (`community_id` set): a global job cannot be written under a community context. The handler needs only the invitation id, so it runs the same. The caller holds `lock_address`.
 - **`identity.api.account_id_for_email(session, email)`:** the id of an active account with that address, or `None`; `residents` uses it to link a person at once. Only callers that are already authenticated administrators may expose its result, as with the explicit `409` above.
 
 - **Address lock (M8.2b):** `lock_address(session, email)` is a transaction advisory lock per address, taken by an invitation (`replace_open`), by the activation before it consumes the invitation, and by `residents` before it looks an address up. Same order everywhere (address lock, then invitation row), so no deadlock.
