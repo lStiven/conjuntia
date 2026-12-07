@@ -46,6 +46,7 @@ from mi_conjunto.communities.application.load_units import (
     LoadReport,
     LoadUnits,
     TotalAboveLimit,
+    UnitsFileTooLarge,
     UnitsLoadRejected,
     stage_units,
 )
@@ -157,6 +158,7 @@ _UNITS_CSV_ERRORS: _Responses = {
     **_NOT_FOUND,
     status.HTTP_400_BAD_REQUEST: _error("The client disconnected mid-body"),
     status.HTTP_409_CONFLICT: _error("Conflict with the community's state", UnitsConflictResponse),
+    status.HTTP_413_CONTENT_TOO_LARGE: _error("The file is too large (bytes or rows)"),
     status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: _error("The body is not text/csv in UTF-8"),
     status.HTTP_422_UNPROCESSABLE_CONTENT: _error(
         "Invalid file or input", UnitsUnprocessableResponse
@@ -325,6 +327,8 @@ def _units_csv_errors() -> Generator[None]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
     except LoadInProgress as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except UnitsFileTooLarge as error:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=str(error)) from error
     except TotalAboveLimit as error:
         raise _total_above_limit(error) from error
     except UnitsLoadRejected as error:

@@ -37,6 +37,8 @@ TOTAL_COEFFICIENT: Final = Decimal(100)
 # Totals are reported with the six decimals of the `unit.coefficient` column.
 COEFFICIENT_SCALE: Final = Decimal("0.000001")
 MAX_REPORTED_ERRORS: Final = 20
+# Rows (units) one CSV may carry (approved 2026-12-04): far above any community, below an abuse.
+MAX_UNIT_ROWS: Final = 5_000
 # Validated rows stay in memory up to this many bytes, then spill to disk.
 SPOOL_MEMORY_BYTES: Final = 1_048_576
 
@@ -73,6 +75,10 @@ class InvalidUnitsLoad(UnitsLoadRejected):
 
 class DuplicateUnits(UnitsLoadRejected):
     """Rows repeating a (tower, number) already seen."""
+
+
+class UnitsFileTooLarge(DomainError):
+    """The file has more rows than a community needs: 413."""
 
 
 class TotalAboveLimit(DomainError):
@@ -149,12 +155,16 @@ def stage_units(
     duplicated: list[RowError] = []
     seen: set[tuple[str, str]] = set()  # memory grows with the number of units, not bytes
     count = 0
+    rows_read = 0
     truncated = False
     spool = SpooledTemporaryFile(  # noqa: SIM115 - closed by StagedUnits or on rejection
         max_size=SPOOL_MEMORY_BYTES, mode="w+", encoding="utf-8"
     )
     try:
         for outcome in read_units(lines):
+            rows_read += 1
+            if rows_read > MAX_UNIT_ROWS:
+                raise UnitsFileTooLarge(f"The file has more than {MAX_UNIT_ROWS} rows")
             if len(invalid) + len(duplicated) >= MAX_REPORTED_ERRORS:
                 truncated = True
                 break

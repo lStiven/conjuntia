@@ -42,6 +42,10 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed.
 - `start_of_local_day(date)`: that day's local midnight in UTC, the `valid_from` of a typed start date. `local_date(instant)`: the local calendar day of an instant (to compare a typed date with "today"). `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
 
+## Request limits (M8.4)
+
+`shared/adapters/request_limits.py::RequestLimits`: a pure ASGI middleware added in `create_app`. Refuses with 413 a body whose declared `Content-Length` or counted bytes pass the limit of its route (`limit_for(method, path)`, from `main.body_limit`), and with 408 one that takes longer than the read timeout in total; both before the route runs, so FastAPI never buffers more than the limit. Its internal refusal is a `BaseException`, because FastAPI turns an `Exception` raised while reading a body into a 400.
+
 ## Error answers (`shared.api`)
 
 - `ErrorResponse` (`{detail: str}`) is the body of every `HTTPException` with a text detail; `UnprocessableResponse` is a 422 that is either FastAPI's list of `ValidationIssue`s or a domain rule's text. Routes name them in `responses=`; a structured `detail` gets its own model in the owning module, and the route builds the detail from that model so the contract cannot drift.

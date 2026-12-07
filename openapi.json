@@ -747,6 +747,16 @@
               }
             }
           },
+          "413": {
+            "description": "The file is too large (bytes or rows)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "415": {
             "description": "The body is not text/csv in UTF-8",
             "content": {
@@ -862,6 +872,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnitsConflictResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large (bytes or rows)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

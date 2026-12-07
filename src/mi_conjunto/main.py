@@ -6,8 +6,9 @@ identity's hasher and token service) is built at start-up, in the lifespan, and
 kept in `app.state`: creating the app connects to nothing and reads no secret.
 """
 
+import re
 import time
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
@@ -56,10 +57,12 @@ from mi_conjunto.settings import (
     InvitationSettings,
     JobRunnerSettings,
     NotificationSettings,
+    RequestLimitSettings,
     SessionSettings,
 )
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
+from mi_conjunto.shared.adapters.request_limits import RequestLimits
 from mi_conjunto.shared.api import (
     Clock,
     JobHandler,
@@ -161,7 +164,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = sessions
     app.state.clock = clock
     app.state.events = events
-    session_settings = SessionSettings()
+    session_settings = SessionSettings()  # pyright: ignore[reportCallIssue]
     cookie = RefreshCookie(
         path=session_settings.refresh_cookie_path,
         allowed_origin=session_settings.web_base_url,
@@ -189,8 +192,28 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         engine.dispose()
 
 
+UNITS_CSV_PATH = re.compile(r"^/communities/[^/]+/units/?$")
+
+
+def body_limit(settings: RequestLimitSettings) -> Callable[[str, str], int]:
+    """The units CSV (`POST` and `PATCH .../units`) has its own, larger limit; any other body
+    is JSON."""
+
+    def limit_for(method: str, path: str) -> int:
+        csv = method in {"POST", "PATCH"} and UNITS_CSV_PATH.match(path) is not None
+        return settings.units_csv_max_bytes if csv else settings.json_body_max_bytes
+
+    return limit_for
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Mi Conjunto", lifespan=lifespan)
+    limits = RequestLimitSettings()
+    app.add_middleware(
+        RequestLimits,
+        limit_for=body_limit(limits),
+        read_timeout=limits.body_read_timeout_seconds,
+    )
     install_validation_errors(app)
     app.add_api_route("/health", health, methods=["GET"], tags=["health"])
     for router in ROUTERS:

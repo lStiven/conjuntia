@@ -17,7 +17,7 @@ Owns communities, their units and coefficients, the configurable rules and the p
 - **Since M8.3 (approved 2026-12-04):** the endpoints require community permissions: `units.manage` for units and coefficients, `community.configure` for rules, the tolerance and features. Platform administrators keep access to all of them (every staff permission, marked in the audit rows), because onboarding loads a community's units before its administrator exists.
 - **New rule `max_tenants_per_unit` (approved 2026-12-04):** default 2, range 1 to 6, audited like the others. Read by `residents`.
 - **`check_notice_period(now, event_at, rules)`** in `api.py` (approved 2026-12-04): a pure function that refuses an event closer than the community's minimum days of notice. `assemblies` and `lottery` both call it, so neither imports the other and no shared module is needed (closes the "shared notice of meeting" decision).
-- **Request limits (M8, approved 2026-12-04):** a pure ASGI middleware, host-independent, answers `413` as soon as the declared or counted size passes the limit, before FastAPI reads the body. Defaults, all settings: JSON body 1 MiB; the units CSV (`POST` and `PATCH .../units`) 2 MiB and 5,000 rows; at most 30 seconds to read a body.
+- **Request limits (M8, approved 2026-12-04):** a pure ASGI middleware, host-independent, answers `413` as soon as the declared or counted size passes the limit, before FastAPI reads the body. Defaults, settings in `RequestLimitSettings` (`JSON_BODY_MAX_BYTES`, `UNITS_CSV_MAX_BYTES`, `BODY_READ_TIMEOUT_SECONDS`): JSON body 1 MiB; the units CSV (`POST` and `PATCH .../units`) 2 MiB; at most 30 seconds to read a body (408 when it takes longer). The 5,000-row limit is the constant `MAX_UNIT_ROWS` (technical decision 2026-12-07: a count of units, not a host's capacity); the file is refused with 413 at the first row over it, nothing is created. The limit applies to every route with a body, authenticated or not.
 
 ## Tenant isolation (approved decision, applies to every module)
 
@@ -100,6 +100,7 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
   - 409 `{message, errors, truncated}` for the same tower and number twice in the file; 409 when another load or coefficient update holds the community lock.
   - 422 `{message, errors, truncated}` for invalid rows, a bad header, no rows, invalid UTF-8 or a line over 1,000 characters.
   - 404 for an unknown community; 400 when the client disconnects mid-body.
+  - 413 `{detail}` when the body passes the CSV byte limit (middleware, before the route) or the file has more than `MAX_UNIT_ROWS` rows (read stops at the first one over; nothing is created); 408 when the body takes more than the read timeout. Same answers for `PATCH .../units`.
 - `(C)` tests (`tests/communities/integration/test_units_load_concurrency.py`): two simultaneous loads that each fit but together exceed 100 %: one created, one rejected, the stored units are one load's set; the same file loaded twice at once: one creates every unit, the other skips every row.
 
 ## Coefficient updates
