@@ -15,13 +15,16 @@ from mi_conjunto.communities.api import CommunityId, UnitId, community_rules
 from mi_conjunto.communities.domain.community import Community
 from mi_conjunto.communities.domain.nit import Nit
 from mi_conjunto.communities.domain.unit import Unit
+from mi_conjunto.residents.adapters.accounts import IdentityAccounts
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
     PostgresRoleRepository,
 )
+from mi_conjunto.residents.application.links import Links
 from mi_conjunto.residents.application.people import People
 from mi_conjunto.residents.application.roles import Roles
 from mi_conjunto.residents.domain.permissions import Permission
@@ -84,13 +87,16 @@ def people(
     events: Published | None = None,
     relations: PostgresRelationRepository | None = None,
 ) -> People:
+    persons = PostgresPersonRepository(session)
     return People(
-        PostgresPersonRepository(session),
+        persons,
         relations or PostgresRelationRepository(session),
         PostgresChangeLog(session),
         lambda community_id: community_rules(session, community_id),
         events or Published(),
         clock or ManualClock(NOW),
+        IdentityAccounts(session),
+        Links(persons, PostgresMembershipRepository(session)),
     )
 
 

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
 from mi_conjunto.residents.adapters.tables import (
     ChangeLogRow,
+    MembershipRow,
     PersonRow,
     PersonUnitRow,
     RoleAssignmentRow,
@@ -72,22 +73,69 @@ class PostgresPersonRepository:
                 PersonRow.community_id == community_id, PersonRow.id == person_id
             )
         ).one_or_none()
-        if row is None:
-            return None
-        document = (
-            None
-            if row.document_type is None or row.document_number is None
-            else Document(DocumentType(row.document_type), row.document_number)
+        return None if row is None else _person(row)
+
+    def link(self, person: Person) -> bool:
+        """Only a person with no account yet, and only if the account has no other person in
+        the community (checked here so a refusal leaves the transaction usable; the unique
+        constraint is the backstop for two linking at once)."""
+        taken = select(PersonRow.id).where(
+            PersonRow.community_id == person.community_id,
+            PersonRow.account_id == person.account_id,
         )
-        return Person(
-            id=PersonId(row.id),
-            community_id=CommunityId(row.community_id),
-            full_name=row.full_name,
-            document=document,
-            is_minor=row.is_minor,
-            invited_email=row.invited_email,
-            created_at=row.created_at.astimezone(UTC),
-            account_id=row.account_id,
+        linked = self._session.execute(
+            update(PersonRow)
+            .where(
+                PersonRow.community_id == person.community_id,
+                PersonRow.id == person.id,
+                PersonRow.account_id.is_(None),
+                ~taken.exists(),
+            )
+            .values(account_id=person.account_id, invited_email=None)
+            .returning(PersonRow.id)
+        )
+        return linked.scalar_one_or_none() is not None
+
+    def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
+        rows = self._session.scalars(
+            select(PersonRow)
+            .where(
+                PersonRow.community_id == community_id,
+                PersonRow.invited_email == email,
+                PersonRow.account_id.is_(None),
+            )
+            .order_by(PersonRow.created_at, PersonRow.id)
+        )
+        return [_person(row) for row in rows]
+
+
+def _person(row: PersonRow) -> Person:
+    document = (
+        None
+        if row.document_type is None or row.document_number is None
+        else Document(DocumentType(row.document_type), row.document_number)
+    )
+    return Person(
+        id=PersonId(row.id),
+        community_id=CommunityId(row.community_id),
+        full_name=row.full_name,
+        document=document,
+        is_minor=row.is_minor,
+        invited_email=row.invited_email,
+        created_at=row.created_at.astimezone(UTC),
+        account_id=row.account_id,
+    )
+
+
+class PostgresMembershipRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None:
+        self._session.execute(
+            insert(MembershipRow).values(
+                account_id=account_id, community_id=community_id, person_id=person_id
+            )
         )
 
 

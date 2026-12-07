@@ -39,10 +39,16 @@ GLOBAL_AWARE = (
     "(NOT(community_idISDISTINCTFROM(NULLIF(current_setting('app.community_id'::text,true),"
     "''::text))::uuid))"
 )
+# The second approved exception (2026-12-04, M8): `residents.membership` also has a SELECT
+# policy by the caller's account, so an account finds its communities before any community
+# context exists. It is allowed only on that table, only for SELECT, only with this text.
+BY_ACCOUNT = "(account_id=(NULLIF(current_setting('app.account_id'::text,true),''::text))::uuid)"
 EXCEPTIONS = {"shared.job": GLOBAL_AWARE}
+EXTRA_SELECT = {"residents.membership": BY_ACCOUNT}
 SCRATCH_PREFIX = "rls_meta_"
 
 _NORMALIZED = "regexp_replace(pg_get_expr({column}, p.polrelid), '\\s', '', 'g')"
+_EXTRA_SELECT = "(CAST(:extra_select AS jsonb) ->> (n.nspname || '.' || c.relname))"
 _QUAL = _NORMALIZED.format(column="p.polqual")
 _CHECK = _NORMALIZED.format(column="p.polwithcheck")
 
@@ -74,7 +80,8 @@ DETECTOR_SQL = text(
               SELECT 1 FROM pg_policy p
               WHERE p.polrelid = c.oid AND p.polpermissive
                 AND (
-                    (p.polcmd IN ('r', 'w', 'd', '*') AND {_QUAL} IS DISTINCT FROM {_EXPECTED})
+                    (p.polcmd IN ('r', 'w', 'd', '*') AND {_QUAL} IS DISTINCT FROM {_EXPECTED}
+                     AND NOT (p.polcmd = 'r' AND {_QUAL} IS NOT DISTINCT FROM {_EXTRA_SELECT}))
                     OR (p.polcmd IN ('a', 'w', '*') AND {_CHECK} IS DISTINCT FROM {_EXPECTED})
                 )
           )
@@ -112,12 +119,21 @@ POLICY = (
 )
 
 
-def unprotected_tables(connection: Connection, schemas: list[str]) -> list[str]:
+def unprotected_tables(
+    connection: Connection,
+    schemas: list[str],
+    extra_select: dict[str, str] | None = None,
+) -> list[str]:
     """Tables in `schemas` with a `community_id` column but incomplete RLS protection."""
     return list(
         connection.execute(
             DETECTOR_SQL,
-            {"schemas": schemas, "canonical": CANONICAL, "exceptions": json.dumps(EXCEPTIONS)},
+            {
+                "schemas": schemas,
+                "canonical": CANONICAL,
+                "exceptions": json.dumps(EXCEPTIONS),
+                "extra_select": json.dumps(EXTRA_SELECT if extra_select is None else extra_select),
+            },
         ).scalars()
     )
 
@@ -330,3 +346,39 @@ def test_business_schema_scan_skips_system_and_scratch_schemas(
     assert scratch_schema not in schemas
     assert "information_schema" not in schemas
     assert not any(name.startswith("pg_") for name in schemas)
+
+
+BY_ACCOUNT_POLICY = (
+    "CREATE POLICY by_account ON {table} FOR SELECT "
+    "USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)"
+)
+
+
+def test_detector_accepts_the_by_account_select_policy_only_on_its_table(
+    owner_engine: Engine, scratch_schema: str
+) -> None:
+    table = f"{scratch_schema}.t"
+    with owner_engine.begin() as connection:
+        _protect(connection, table)
+        connection.execute(text(f"ALTER TABLE {table} ADD COLUMN account_id uuid"))
+        connection.execute(text(BY_ACCOUNT_POLICY.format(table=table)))
+    with owner_engine.connect() as connection:
+        assert unprotected_tables(connection, [scratch_schema]) == [table]
+        assert unprotected_tables(connection, [scratch_schema], {table: BY_ACCOUNT}) == []
+
+
+def test_the_by_account_policy_cannot_be_a_write_policy(
+    owner_engine: Engine, scratch_schema: str
+) -> None:
+    table = f"{scratch_schema}.t"
+    with owner_engine.begin() as connection:
+        _protect(connection, table)
+        connection.execute(text(f"ALTER TABLE {table} ADD COLUMN account_id uuid"))
+        connection.execute(
+            text(
+                f"CREATE POLICY by_account ON {table} FOR ALL "
+                "USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)"
+            )
+        )
+    with owner_engine.connect() as connection:
+        assert unprotected_tables(connection, [scratch_schema], {table: BY_ACCOUNT}) == [table]

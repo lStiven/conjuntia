@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.database import make_session_factory
 from mi_conjunto.settings import DatabaseSettings
-from mi_conjunto.shared.api import CommunityContext, DbSession
+from mi_conjunto.shared.adapters.community_context import INFO_KEY
+from mi_conjunto.shared.api import CommunityContext, DbSession, in_community
 
 A = uuid4()
 B = uuid4()
@@ -206,3 +207,28 @@ def test_id_is_a_bound_parameter(engine: Engine) -> None:
     carrying = [(sql, params) for sql, params in captured if str(A) in repr(params)]
     assert carrying
     assert all(str(A) not in sql for sql, _ in captured)
+
+
+@pytest.mark.usefixtures("probe")
+def test_in_community_walks_communities_and_leaves_none_set_behind(engine: Engine) -> None:
+    with _factory(engine)() as session:
+        with in_community(session, A):
+            seen_in_a = _count(session)
+            _insert(session, A)
+            assert _count(session) == seen_in_a + 1
+        assert _count(session) == 0  # nothing is set once it exits
+        with in_community(session, B):
+            assert session.execute(
+                text("SELECT DISTINCT community_id FROM public.rls_probe")
+            ).scalars().all() == [B]
+        with pytest.raises(DBAPIError):
+            _insert(session, A)
+
+
+@pytest.mark.usefixtures("probe")
+def test_in_community_clears_the_context_even_when_the_body_raises(engine: Engine) -> None:
+    with _factory(engine)() as session:
+        with pytest.raises(RuntimeError), in_community(session, A):
+            raise RuntimeError("boom")
+        assert INFO_KEY not in session.info
+        assert _count(session) == 0

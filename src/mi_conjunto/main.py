@@ -32,6 +32,7 @@ from mi_conjunto.identity.api import (
     INVITATION_EMAIL,
     PURGE_LOGIN_ATTEMPTS,
     PURGE_REFRESH_TOKENS,
+    InvitationActivated,
     InvitationDirectory,
     PurgeLoginAttemptsHandler,
     PurgeRefreshTokensHandler,
@@ -45,6 +46,7 @@ from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler, SendInvi
 from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
+from mi_conjunto.residents.adapters.reactions import link_waiting_persons
 from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
@@ -112,8 +114,8 @@ def job_handlers(
 
 
 def subscribe_reactions(bus: EventBus) -> None:
-    """Every module's reactions to other modules' internal events. None yet (M8 brings the
-    first event, `OwnerRemoved`)."""
+    """Every module's reactions to other modules' internal events."""
+    bus.subscribe(InvitationActivated, link_waiting_persons)
 
 
 class Health(BaseModel):

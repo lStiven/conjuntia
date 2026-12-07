@@ -14,6 +14,7 @@ after authenticating (`CurrentAccountId`). It does not decide permissions (M8).
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 from mi_conjunto.shared.adapters.web import DbSession
 
 INFO_KEY = "community_id"
+_CLEAR_SETTING = text("SELECT set_config('app.community_id', '', true)")
 _SET_CONTEXT = text("SELECT set_config('app.community_id', :community_id, true)")
 
 
@@ -39,6 +41,19 @@ def set_community_context(session: Session, community_id: UUID) -> None:
 def clear_community_context(session: Session) -> None:
     """Forget the community; a transaction already open keeps its setting until it ends."""
     session.info.pop(INFO_KEY, None)
+
+
+@contextmanager
+def in_community(session: Session, community_id: UUID) -> Iterator[None]:
+    """Run a block inside one community and leave none set behind, so a caller outside any
+    community (an event reaction that walks the communities) can visit several in one
+    transaction. The setting is overwritten, not nested: do not open it inside another."""
+    set_community_context(session, community_id)
+    try:
+        yield
+    finally:
+        clear_community_context(session)
+        session.connection().execute(_CLEAR_SETTING)
 
 
 def install_community_context(factory: sessionmaker[Session]) -> None:

@@ -3,6 +3,7 @@
 from mi_conjunto.shared.adapters.clock import ManualClock, SystemClock
 from mi_conjunto.shared.adapters.community_context import (
     CommunityContext,
+    in_community,
     install_community_context,
 )
 from mi_conjunto.shared.adapters.events import Events
@@ -52,6 +53,7 @@ __all__ = [
     "ValidationIssue",
     "end_of_local_day",
     "enqueue_job",
+    "in_community",
     "install_community_context",
     "install_validation_errors",
     "local_date",

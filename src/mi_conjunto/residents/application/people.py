@@ -14,7 +14,9 @@ from uuid import UUID, uuid4
 
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.api import Email
+from mi_conjunto.residents.application.links import Links
 from mi_conjunto.residents.application.ports import (
+    AccountDirectory,
     ChangeLog,
     DuplicateDocument,
     PersonRepository,
@@ -59,6 +61,8 @@ class People:
         rules: Rules,
         events: EventPublisher,
         clock: Clock,
+        accounts: AccountDirectory,
+        links: Links,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._persons = persons
@@ -67,6 +71,8 @@ class People:
         self._rules = rules
         self._events = events
         self._clock = clock
+        self._accounts = accounts
+        self._links = links
         self._new_id = new_id
 
     def register_person(
@@ -80,7 +86,9 @@ class People:
         is_minor: bool,
         email: str | None,
     ) -> Person:
-        """Raises `InvalidPerson` or `DuplicateDocument`."""
+        """Raises `InvalidPerson`, `DuplicateDocument` or `AccountAlreadyLinked`. An address
+        that already has an account links the person at once; any other waits for its
+        invitation."""
         if (document_type is None) != (document_number is None):
             raise InvalidPerson("A document has both a type and a number")
         document = (
@@ -114,7 +122,8 @@ class People:
                 person_id=person.id,
             )
         )
-        return person
+        account_id = None if address is None else self._accounts.id_for_email(address)
+        return person if account_id is None else self._links.link(person, account_id)
 
     def register_owner(
         self, community_id: CommunityId, unit_id: UnitId, person_id: PersonId, by: UUID

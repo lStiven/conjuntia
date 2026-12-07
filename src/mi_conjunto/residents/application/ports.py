@@ -44,6 +44,10 @@ class LastAdministrator(DomainError):
     """Ending it would leave the community without an active administrator: 409."""
 
 
+class AccountAlreadyLinked(DomainError):
+    """That account already has a person in this community: 409."""
+
+
 class UnitNotFound(DomainError):
     """The unit does not exist in this community (or is another community's): 404."""
 
@@ -54,6 +58,25 @@ class PersonRepository(Protocol):
         ...
 
     def get(self, community_id: CommunityId, person_id: PersonId) -> Person | None: ...
+
+    def link(self, person: Person) -> bool:
+        """Stores the account of a person that had none and clears their address. `False` if
+        the account already has a person in the community."""
+        ...
+
+    def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
+        """The persons invited at that address who have no account yet."""
+        ...
+
+
+class MembershipRepository(Protocol):
+    def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None: ...
+
+
+class AccountDirectory(Protocol):
+    def id_for_email(self, email: str) -> UUID | None:
+        """The active account with that address, if any."""
+        ...
 
 
 class RelationRepository(Protocol):

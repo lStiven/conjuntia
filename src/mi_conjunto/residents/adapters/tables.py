@@ -288,3 +288,26 @@ class RoleAssignmentRow(Base):
     ended_by: Mapped[UUID | None]
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MembershipRow(Base):
+    """Which account belongs to which community, as which person: ids only, no personal data.
+    Written when a person is linked to an account and never edited or deleted (the application
+    role has no `UPDATE` or `DELETE`): a tenant whose lease ended stays a row, and the request
+    pipeline answers 404 from the person's relations. Besides the community policy it has a
+    `SELECT` policy by the caller's account (the second approved exception of the RLS
+    meta-test), so an account finds its communities before any community context exists."""
+
+    __tablename__ = "membership"
+    __table_args__ = (
+        UniqueConstraint("community_id", "person_id", name="uq_membership_community_person"),
+        ForeignKeyConstraint(
+            ["community_id", "person_id"],
+            [f"{SCHEMA}.person.community_id", f"{SCHEMA}.person.id"],
+            name="fk_membership_person",
+        ),
+    )
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    person_id: Mapped[UUID]
