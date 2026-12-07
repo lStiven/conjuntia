@@ -5,6 +5,8 @@
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
 - `account_id_for_email(session, email)`: the id of the active account with that address, or
   `None`. Only a caller that is an authenticated administrator may expose the answer.
+- `is_platform_administrator(session, account_id, at)`: whether the account holds an open
+  platform-administrator grant (`residents` gives them every staff permission in any community).
 - `lock_address(session, email)`: until the transaction ends, work on that address takes turns
   (invitations, the activation that opens its account, `residents` registering a person at it).
 - `InvitationActivated`: internal event published when an invitation opens an account.
@@ -17,7 +19,11 @@
   router's or route's `responses=`, so the OpenAPI contract declares them.
 """
 
-from mi_conjunto.identity.adapters.contact import account_id_for_email, active_account_email
+from mi_conjunto.identity.adapters.contact import (
+    account_id_for_email,
+    active_account_email,
+    is_platform_administrator,
+)
 from mi_conjunto.identity.adapters.invitation_directory import (
     InvitationDirectory,
     PendingInvitation,
@@ -56,5 +62,6 @@ __all__ = [
     "PurgeRefreshTokensHandler",
     "account_id_for_email",
     "active_account_email",
+    "is_platform_administrator",
     "lock_address",
 ]

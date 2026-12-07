@@ -13,7 +13,7 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
-from mi_conjunto.identity.adapters.contact import account_id_for_email
+from mi_conjunto.identity.adapters.contact import account_id_for_email, is_platform_administrator
 from mi_conjunto.identity.adapters.jwt_tokens import ALGORITHM, ISSUER, JwtAccessTokens
 from mi_conjunto.identity.adapters.postgres import (
     PostgresAccountRepository,
@@ -202,3 +202,17 @@ def test_account_id_for_email_finds_only_active_accounts(
         )
     with session_factory() as session:
         assert account_id_for_email(session, Email.parse("ana@example.com")) is None
+
+
+def test_is_platform_administrator_follows_the_grant_period(
+    session_factory: sessionmaker[Session],
+) -> None:
+    ana = account()
+    with session_factory.begin() as session:
+        assert PostgresAccountRepository(session).add(ana)
+        assert PostgresPlatformAdministrators(session).grant(ana.id, NOW)
+    after = NOW + timedelta(days=1)
+    with session_factory() as session:
+        assert is_platform_administrator(session, ana.id, after)
+        assert not is_platform_administrator(session, ana.id, NOW - timedelta(days=1))
+        assert not is_platform_administrator(session, uuid4(), after)

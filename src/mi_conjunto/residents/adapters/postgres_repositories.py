@@ -15,7 +15,7 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
 from mi_conjunto.residents.adapters.tables import (
@@ -31,6 +31,7 @@ from mi_conjunto.residents.application.ports import (
     AssignmentConflict,
     RoleBusy,
 )
+from mi_conjunto.residents.domain.actor import Standing, UnitRelation
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
@@ -144,6 +145,17 @@ def _person(row: PersonRow) -> Person:
 class PostgresMembershipRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def person_of(self, account_id: UUID, community_id: CommunityId) -> PersonId | None:
+        """The account's person in the community, read through the `by_account` policy (the
+        account context must be set; the community one need not be)."""
+        found = self._session.execute(
+            select(MembershipRow.person_id).where(
+                MembershipRow.account_id == account_id,
+                MembershipRow.community_id == community_id,
+            )
+        ).scalar_one_or_none()
+        return None if found is None else PersonId(found)
 
     def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None:
         self._session.execute(
@@ -415,3 +427,55 @@ class PostgresAssignmentRepository:
                 or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
             )
         ).scalar_one()
+
+
+class PostgresStandings:
+    """What a person holds at an instant: their roles' permissions and their relations in
+    force, read on every request (no cache). Three indexed reads."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def load(self, community_id: CommunityId, person_id: PersonId, now: datetime) -> Standing:
+        granted = self._session.scalars(
+            select(RoleRow.permissions)
+            .join(
+                RoleAssignmentRow,
+                (RoleAssignmentRow.community_id == RoleRow.community_id)
+                & (RoleAssignmentRow.role_id == RoleRow.id),
+            )
+            .where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.person_id == person_id,
+                RoleAssignmentRow.valid_from <= now,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+        )
+        permissions = frozenset(Permission(name) for names in granted for name in names)
+        tenancy = aliased(PersonUnitRow)
+        leased = (
+            select(tenancy.id)
+            .where(
+                tenancy.community_id == PersonUnitRow.community_id,
+                tenancy.unit_id == PersonUnitRow.unit_id,
+                tenancy.kind == RelationKind.TENANT.value,
+                tenancy.valid_from <= now,
+                or_(tenancy.valid_until.is_(None), tenancy.valid_until > now),
+            )
+            .exists()
+        )
+        rows = self._session.execute(
+            select(PersonUnitRow.unit_id, PersonUnitRow.kind, leased)
+            .where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.person_id == person_id,
+                PersonUnitRow.valid_from <= now,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > now),
+            )
+            .order_by(PersonUnitRow.unit_id, PersonUnitRow.kind)
+        )
+        relations = tuple(
+            UnitRelation(UnitId(unit), RelationKind(kind), is_leased)
+            for unit, kind, is_leased in rows
+        )
+        return Standing(person_id, permissions, relations)

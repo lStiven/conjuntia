@@ -18,7 +18,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.database import make_session_factory
 from mi_conjunto.settings import DatabaseSettings
-from mi_conjunto.shared.adapters.community_context import INFO_KEY
+from mi_conjunto.shared.adapters.community_context import (
+    INFO_KEY,
+    clear_account_context,
+    set_account_context,
+)
 from mi_conjunto.shared.api import CommunityContext, DbSession, in_community
 
 A = uuid4()
@@ -242,3 +246,31 @@ def test_in_community_lets_a_database_error_of_the_body_surface_unchanged(
         with pytest.raises(DBAPIError) as raised, in_community(session, A):
             _insert(session, B)  # refused by the policy: aborts the transaction
         assert "row-level security" in str(raised.value)
+
+
+ACCOUNT_SETTING = "SELECT current_setting('app.account_id', true)"
+
+
+def test_the_account_context_is_transaction_local_and_survives_a_mid_request_commit(
+    engine: Engine,
+) -> None:
+    who = uuid4()
+    with _factory(engine)() as session:
+        set_account_context(session, who)
+        assert session.execute(text(ACCOUNT_SETTING)).scalar_one() == str(who)
+        session.commit()
+        assert session.execute(text(ACCOUNT_SETTING)).scalar_one() == str(who)  # re-applied
+        clear_account_context(session)
+        session.commit()
+        assert session.execute(text(ACCOUNT_SETTING)).scalar_one() in (None, "")
+
+
+def test_the_account_context_never_leaks_to_the_next_request_of_a_pooled_connection(
+    engine: Engine,
+) -> None:
+    factory = _factory(engine)
+    with factory() as first:
+        set_account_context(first, uuid4())
+        first.execute(text("SELECT 1"))
+    with factory() as second:  # a new session, maybe the same pooled connection
+        assert second.execute(text(ACCOUNT_SETTING)).scalar_one() in (None, "")

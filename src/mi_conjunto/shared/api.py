@@ -3,8 +3,10 @@
 from mi_conjunto.shared.adapters.clock import ManualClock, SystemClock
 from mi_conjunto.shared.adapters.community_context import (
     CommunityContext,
+    clear_account_context,
     in_community,
     install_community_context,
+    set_account_context,
 )
 from mi_conjunto.shared.adapters.events import Events
 from mi_conjunto.shared.adapters.job_queue import Job, JobHandler, enqueue_job
@@ -51,6 +53,7 @@ __all__ = [
     "SystemClock",
     "UnprocessableResponse",
     "ValidationIssue",
+    "clear_account_context",
     "end_of_local_day",
     "enqueue_job",
     "in_community",
@@ -58,5 +61,6 @@ __all__ = [
     "install_validation_errors",
     "local_date",
     "paginate",
+    "set_account_context",
     "start_of_local_day",
 ]

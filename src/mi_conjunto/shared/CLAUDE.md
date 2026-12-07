@@ -52,6 +52,7 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - A route dependency for `/communities/{community_id}/...`. Declare it after `CurrentAccountId` in the route signature (`community_id: CommunityContext`). It parses the id as `UUID` (422 before any SQL) and sets the transaction-local setting with a bound parameter. It decides no permissions; that is M8.
 - The id is kept in `session.info`, and `make_session_factory` installs an `after_begin` listener that re-applies it to every later transaction of the session, so a mid-request `commit()` keeps the context. The dependency clears it on exit.
 - Callers outside HTTP (workers, M5) use `set_community_context(session, id)` inside each job's transaction.
+- `set_account_context(session, account_id)` / `clear_account_context(session)` (M8.2c): the caller's account as `app.account_id`, transaction-local, kept in `session.info` and re-applied by the same listener; only `residents.CommunityAccess` sets it.
 - `in_community(session, id)` (M8.2b) is a context manager that sets the context and, on exit, clears it and the transaction-local setting, so an event reaction with no community of its own can visit several in one transaction. Not nestable.
 - The policy and the RLS limits are in `communities/CLAUDE.md`.
 
