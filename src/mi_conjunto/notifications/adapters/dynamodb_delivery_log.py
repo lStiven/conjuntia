@@ -85,10 +85,10 @@ class DynamoDbDeliveryLog:
             for item in page.get("Items", []):
                 items.append(
                     InvitationDelivery(
-                        invitation_id=UUID(item["invitation_id"]["S"]),
-                        result=DeliveryResult(item["result"]["S"]),
-                        at=datetime.fromisoformat(item["at"]["S"]),
-                        job_id=UUID(item["job_id"]["S"]),
+                        invitation_id=UUID(_text(item, "invitation_id")),
+                        result=DeliveryResult(_text(item, "result")),
+                        at=datetime.fromisoformat(_text(item, "at")),
+                        job_id=UUID(_text(item, "job_id")),
                     )
                 )
         return items
@@ -185,12 +185,16 @@ def _to_item(delivery: Delivery) -> dict[str, AttributeValueTypeDef]:
     }
 
 
+def _text(item: Mapping[str, AttributeValueTypeDef], name: str) -> str:
+    value = item[name].get("S")
+    if value is None:
+        raise ValueError(f"Delivery log item without {name}")
+    return value
+
+
 def _from_item(item: Mapping[str, AttributeValueTypeDef]) -> Delivery:
     def text(name: str) -> str:
-        value = item[name].get("S")
-        if value is None:
-            raise ValueError(f"Delivery log item without {name}")
-        return value
+        return _text(item, name)
 
     return Delivery(
         community_id=UUID(text("community_id")),

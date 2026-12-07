@@ -8,7 +8,7 @@ holders read it (M8.2).
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Final, NewType
@@ -89,3 +89,11 @@ class Person:
                 raise InvalidPerson("An adult needs an email to be invited at")
         if self.created_at.utcoffset() != timedelta(0):
             raise InvalidPerson("created_at must be in UTC")
+
+    def linked(self, account_id: UUID) -> Person:
+        """The same person once they have an account: the address they waited at is spent."""
+        if self.is_minor:
+            raise InvalidPerson("A minor has no account")
+        if self.account_id is not None:
+            raise InvalidPerson("This person already has an account")
+        return replace(self, account_id=account_id, invited_email=None)

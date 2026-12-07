@@ -6,8 +6,9 @@ identity's hasher and token service) is built at start-up, in the lifespan, and
 kept in `app.state`: creating the app connects to nothing and reads no secret.
 """
 
+import re
 import time
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Literal
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.account_status.routes import router as account_status
 from mi_conjunto.assemblies.routes import router as assemblies
+from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
 from mi_conjunto.database import (
     create_app_db_engine,
@@ -32,6 +34,7 @@ from mi_conjunto.identity.api import (
     INVITATION_EMAIL,
     PURGE_LOGIN_ATTEMPTS,
     PURGE_REFRESH_TOKENS,
+    InvitationActivated,
     InvitationDirectory,
     PurgeLoginAttemptsHandler,
     PurgeRefreshTokensHandler,
@@ -45,24 +48,37 @@ from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler, SendInvi
 from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
+from mi_conjunto.residents.adapters.reactions import link_waiting_persons
+from mi_conjunto.residents.api import guard_for
 from mi_conjunto.residents.routes import router as residents
+from mi_conjunto.residents.routes_people import router as residents_people
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
     AuthSettings,
     InvitationSettings,
     JobRunnerSettings,
     NotificationSettings,
+    RequestLimitSettings,
     SessionSettings,
 )
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.adapters.job_runner import JobRunner
-from mi_conjunto.shared.api import Clock, JobHandler, SystemClock, install_validation_errors
+from mi_conjunto.shared.adapters.request_limits import RequestLimits
+from mi_conjunto.shared.api import (
+    Clock,
+    JobHandler,
+    SystemClock,
+    install_validation_errors,
+    wire_guards,
+)
 from mi_conjunto.shared.routes import router as internal_jobs
 
 ROUTERS: tuple[APIRouter, ...] = (
     identity,
+    communities_platform,
     communities,
     residents,
+    residents_people,
     account_status,
     gatehouse,
     assemblies,
@@ -112,8 +128,8 @@ def job_handlers(
 
 
 def subscribe_reactions(bus: EventBus) -> None:
-    """Every module's reactions to other modules' internal events. None yet (M8 brings the
-    first event, `OwnerRemoved`)."""
+    """Every module's reactions to other modules' internal events."""
+    bus.subscribe(InvitationActivated, link_waiting_persons)
 
 
 class Health(BaseModel):
@@ -150,7 +166,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     app.state.session_factory = sessions
     app.state.clock = clock
     app.state.events = events
-    session_settings = SessionSettings()
+    session_settings = SessionSettings()  # pyright: ignore[reportCallIssue]
     cookie = RefreshCookie(
         path=session_settings.refresh_cookie_path,
         allowed_origin=session_settings.web_base_url,
@@ -178,14 +194,37 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         engine.dispose()
 
 
+UNITS_CSV_PATH = re.compile(r"^/communities/[^/]+/units/?$")
+
+
+def body_limit(settings: RequestLimitSettings) -> Callable[[str, str], int]:
+    """The units CSV (`POST` and `PATCH .../units`) has its own, larger limit; any other body
+    is JSON."""
+
+    def limit_for(method: str, path: str) -> int:
+        csv = method in {"POST", "PATCH"} and UNITS_CSV_PATH.match(path) is not None
+        return settings.units_csv_max_bytes if csv else settings.json_body_max_bytes
+
+    return limit_for
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="Mi Conjunto", lifespan=lifespan)
+    limits = RequestLimitSettings()
+    app.state.units_csv_max_rows = limits.units_csv_max_rows
+    app.add_middleware(
+        RequestLimits,
+        limit_for=body_limit(limits),
+        read_timeout=limits.body_read_timeout_seconds,
+    )
     install_validation_errors(app)
     app.add_api_route("/health", health, methods=["GET"], tags=["health"])
     for router in ROUTERS:
         app.include_router(router)
     # Outside ROUTERS and the public contract: only the external cron calls it.
     app.include_router(internal_jobs)
+    # `communities` sits below `residents`: its routes name a permission, `residents` checks it.
+    wire_guards(app, guard_for)
     return app
 
 

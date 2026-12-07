@@ -36,6 +36,7 @@ def ask_password() -> str:
 
 def main(arguments: list[str]) -> int:
     if len(arguments) != 2:
+        assert __doc__ is not None  # only `python -OO` strips docstrings
         print(__doc__.strip().splitlines()[2])
         return 2
     email, full_name = arguments

@@ -1,6 +1,6 @@
 """Use case: invite a person to open an account (H2).
 
-Only platform administrators call it until M8 brings community roles (approved 2026-11-30).
+Platform administrators call it directly; community administrators through `residents` (M8.3).
 The email is queued in the same transaction, so there is no invitation without its email nor
 an email without its invitation. A new invitation to the same address replaces the open one.
 """
@@ -26,6 +26,7 @@ from mi_conjunto.shared.api import Clock
 class InviteCommand:
     email: str
     full_name: str
+    origin: UUID | None = None  # the inviting community, `None` for the platform
 
 
 class Invite:
@@ -50,6 +51,7 @@ class Invite:
             email=Email.parse(command.email),
             full_name=command.full_name,
             now=now,
+            origin=command.origin,
         )
         if self._accounts.get_by_email(invitation.email) is not None:
             raise EmailAlreadyRegistered(f"{invitation.email} already has an account")

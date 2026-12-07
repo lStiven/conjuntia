@@ -3,6 +3,8 @@ to PostgreSQL, as the application role."""
 
 from __future__ import annotations
 
+import zlib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -15,18 +17,22 @@ from mi_conjunto.communities.api import CommunityId, UnitId, community_rules
 from mi_conjunto.communities.domain.community import Community
 from mi_conjunto.communities.domain.nit import Nit
 from mi_conjunto.communities.domain.unit import Unit
+from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.residents.adapters.accounts import IdentityAccounts
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
     PostgresRoleRepository,
 )
+from mi_conjunto.residents.application.links import Links
 from mi_conjunto.residents.application.people import People
 from mi_conjunto.residents.application.roles import Roles
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
-from mi_conjunto.residents.domain.roles import Grantor
+from mi_conjunto.residents.domain.roles import ADMINISTRATOR, Grantor
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import Clock, ManualClock
 
@@ -84,13 +90,16 @@ def people(
     events: Published | None = None,
     relations: PostgresRelationRepository | None = None,
 ) -> People:
+    persons = PostgresPersonRepository(session)
     return People(
-        PostgresPersonRepository(session),
+        persons,
         relations or PostgresRelationRepository(session),
         PostgresChangeLog(session),
         lambda community_id: community_rules(session, community_id),
         events or Published(),
         clock or ManualClock(NOW),
+        IdentityAccounts(session),
+        Links(persons, PostgresMembershipRepository(session)),
     )
 
 
@@ -114,6 +123,7 @@ def register(
             document_number=None if minor else str(next(_documents)),
             is_minor=minor,
             email=None if minor else f"p{uuid4().hex[:8]}@example.com",
+            link_account=True,
         )
 
 
@@ -143,3 +153,44 @@ def linked(session_factory: sessionmaker[Session], community_id: CommunityId) ->
         set_community_context(session, community_id)
         assert PostgresPersonRepository(session).add(person)
     return person
+
+
+BEA = "bea@example.com"
+
+
+def member(
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    clock: ManualClock,
+    community: CommunityId,
+    email: str = BEA,
+) -> tuple[AccountId, PersonId]:
+    """An account with a person in the community (linked at registration)."""
+    account = open_account(email)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        person = people(session, clock).register_person(
+            community,
+            ADMIN,
+            full_name="Bea Ruiz",
+            document_type=DocumentType.CC,
+            document_number=str(zlib.crc32(email.encode()))[:8],
+            is_minor=False,
+            email=email,
+            link_account=True,
+        )
+    assert person.account_id == account
+    return account, PersonId(person.id)
+
+
+def make_administrator(
+    session_factory: sessionmaker[Session],
+    clock: ManualClock,
+    community: CommunityId,
+    person: PersonId,
+) -> UUID:
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session, clock)
+        role = use.seed_system_roles(community)[ADMINISTRATOR]
+        return use.assign(community, GRANTOR, person, role.id, None).id

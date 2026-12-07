@@ -13,10 +13,14 @@ from mi_conjunto.identity.application.invite import Invite, InviteCommand
 from mi_conjunto.identity.application.open_account import EmailAlreadyRegistered
 from mi_conjunto.identity.domain.account import Account, AccountId, Email, InvalidAccount
 from mi_conjunto.identity.domain.invitation import (
+    COOLDOWN,
     VALIDITY,
     InvalidInvitation,
     Invitation,
+    InvitationActivated,
     InvitationId,
+    InvitationRefused,
+    check_may_replace,
 )
 from mi_conjunto.identity.domain.password import WeakPassword
 from mi_conjunto.shared.api import ManualClock
@@ -28,6 +32,7 @@ PASSWORD = "correct horse battery staple"
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_email: dict[Email, Account] = {}
+        self.locked: list[Email] = []
 
     def add(self, account: Account) -> bool:
         if account.email in self.by_email:
@@ -41,6 +46,9 @@ class FakeAccounts:
     def get_by_email(self, email: Email) -> Account | None:
         return self.by_email.get(email)
 
+    def lock_address(self, email: Email) -> None:
+        self.locked.append(email)
+
     def update_password_hash(self, account_id: AccountId, password_hash: str) -> None: ...
 
 
@@ -49,6 +57,7 @@ class FakeInvitations:
         self.open: dict[InvitationId, Invitation] = {}
         self.used: set[InvitationId] = set()
         self.superseded: set[InvitationId] = set()
+        self.accounts: FakeAccounts | None = None  # set to check the lock comes first
 
     def replace_open(self, invitation: Invitation, at: datetime) -> None:
         for other in list(self.open.values()):
@@ -59,6 +68,8 @@ class FakeInvitations:
 
     def consume(self, invitation_id: InvitationId, at: datetime) -> Invitation | None:
         invitation = self.open.get(invitation_id)
+        if invitation is not None and self.accounts is not None:
+            assert invitation.email in self.accounts.locked, "consumed before the address lock"
         if invitation is None or invitation.expires_at <= at:
             return None
         del self.open[invitation_id]
@@ -76,6 +87,14 @@ class FakeQueue:
 
     def enqueue(self, invitation_id: InvitationId, now: datetime) -> None:
         self.queued.append(invitation_id)
+
+
+class FakeEvents:
+    def __init__(self) -> None:
+        self.published: list[object] = []
+
+    def publish(self, event: object) -> None:
+        self.published.append(event)
 
 
 class FakeHasher:
@@ -110,6 +129,11 @@ def queue() -> FakeQueue:
 
 
 @pytest.fixture
+def events() -> FakeEvents:
+    return FakeEvents()
+
+
+@pytest.fixture
 def invite(
     accounts: FakeAccounts, invitations: FakeInvitations, queue: FakeQueue, clock: ManualClock
 ) -> Invite:
@@ -118,9 +142,10 @@ def invite(
 
 @pytest.fixture
 def activate(
-    accounts: FakeAccounts, invitations: FakeInvitations, clock: ManualClock
+    accounts: FakeAccounts, invitations: FakeInvitations, clock: ManualClock, events: FakeEvents
 ) -> ActivateInvitation:
-    return ActivateInvitation(invitations, accounts, FakeHasher(), clock)
+    invitations.accounts = accounts
+    return ActivateInvitation(invitations, accounts, FakeHasher(), clock, events)
 
 
 def test_an_invitation_lasts_72_hours_and_queues_its_email(
@@ -265,7 +290,7 @@ def test_an_address_with_an_account_is_refused_before_the_costly_hash(
     )
 
     with pytest.raises(EmailAlreadyRegistered):
-        ActivateInvitation(invitations, accounts, ForbiddenHasher(), clock)(
+        ActivateInvitation(invitations, accounts, ForbiddenHasher(), clock, FakeEvents())(
             ActivateCommand(invitation.id, PASSWORD)
         )
 
@@ -350,3 +375,70 @@ def test_a_token_with_a_lone_surrogate_is_invalid_not_an_error() -> None:
 
 def test_the_signing_key_never_shows_in_a_repr() -> None:
     assert KEY not in repr(InvitationTokens.from_secret(KEY))
+
+
+def test_activating_publishes_the_account_that_opened_for_that_address(
+    invite: Invite, activate: ActivateInvitation, events: FakeEvents
+) -> None:
+    invitation = invite(InviteCommand("bea@example.com", "Bea Ruiz"))
+
+    account = activate(ActivateCommand(invitation.id, PASSWORD))
+
+    assert events.published == [InvitationActivated(account.id, account.email)]
+
+
+def test_a_refused_activation_publishes_nothing(
+    activate: ActivateInvitation, events: FakeEvents
+) -> None:
+    with pytest.raises(InvalidInvitation):
+        activate(ActivateCommand(InvitationId(uuid4()), PASSWORD))
+
+    assert events.published == []
+
+
+def test_activating_takes_the_address_lock_before_it_opens_the_account(
+    invite: Invite, activate: ActivateInvitation, accounts: FakeAccounts
+) -> None:
+    invitation = invite(InviteCommand("bea@example.com", "Bea Ruiz"))
+
+    activate(ActivateCommand(invitation.id, PASSWORD))
+
+    assert accounts.locked == [invitation.email]
+
+
+def _invitation(origin: UUID | None, at: datetime) -> Invitation:
+    return Invitation.issue(
+        id=InvitationId(uuid4()),
+        email=Email("bea@example.com"),
+        full_name="Bea Ruiz",
+        now=at,
+        origin=origin,
+    )
+
+
+COMMUNITY_A, COMMUNITY_B = uuid4(), uuid4()
+
+
+def test_a_community_may_not_replace_another_inviters_open_invitation() -> None:
+    later = NOW + COOLDOWN + timedelta(minutes=1)
+    for held in (None, COMMUNITY_B):  # the platform's, or another community's
+        with pytest.raises(InvitationRefused):
+            check_may_replace(_invitation(held, NOW), _invitation(COMMUNITY_A, later), later)
+
+
+def test_a_community_waits_out_the_cooldown_before_inviting_again() -> None:
+    first = _invitation(COMMUNITY_A, NOW)
+    with pytest.raises(InvitationRefused):
+        check_may_replace(
+            first, _invitation(COMMUNITY_A, NOW), NOW + COOLDOWN - timedelta(seconds=1)
+        )
+    check_may_replace(first, _invitation(COMMUNITY_A, NOW), NOW + COOLDOWN)  # boundary: allowed
+
+
+def test_the_platform_replaces_any_and_nothing_expired_or_absent_holds_an_address() -> None:
+    check_may_replace(_invitation(COMMUNITY_A, NOW), _invitation(None, NOW), NOW)
+    check_may_replace(None, _invitation(COMMUNITY_A, NOW), NOW)
+    expired_at = NOW + VALIDITY
+    check_may_replace(
+        _invitation(COMMUNITY_B, NOW), _invitation(COMMUNITY_A, expired_at), expired_at
+    )

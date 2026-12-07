@@ -42,6 +42,10 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - `LOCAL_ZONE` (`America/Bogota`, the one zone every deadline a person reads is written in) and `end_of_local_day(date)`: the UTC instant of the next local midnight, the `valid_until` of a date a person typed.
 - `start_of_local_day(date)`: that day's local midnight in UTC, the `valid_from` of a typed start date. `local_date(instant)`: the local calendar day of an instant (to compare a typed date with "today"). `date.max` has no next day and raises `OverflowError`, so a request model that takes such a date bounds it first.
 
+## Request limits (M8.4)
+
+`shared/adapters/request_limits.py::RequestLimits`: a pure ASGI middleware added in `create_app`. Refuses with 413 a body whose declared `Content-Length` or counted bytes pass the limit of its route (`limit_for(method, path)`, from `main.body_limit`), and with 408 one that takes longer than the read timeout in total; both before the route runs, so FastAPI never buffers more than the limit. Its refusal is an `HTTPException`: FastAPI turns any other exception raised while reading a body into a 400, and a `BaseException` would skip the teardown of the route's dependencies (session and community context).
+
 ## Error answers (`shared.api`)
 
 - `ErrorResponse` (`{detail: str}`) is the body of every `HTTPException` with a text detail; `UnprocessableResponse` is a 422 that is either FastAPI's list of `ValidationIssue`s or a domain rule's text. Routes name them in `responses=`; a structured `detail` gets its own model in the owning module, and the route builds the detail from that model so the contract cannot drift.
@@ -52,6 +56,9 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - A route dependency for `/communities/{community_id}/...`. Declare it after `CurrentAccountId` in the route signature (`community_id: CommunityContext`). It parses the id as `UUID` (422 before any SQL) and sets the transaction-local setting with a bound parameter. It decides no permissions; that is M8.
 - The id is kept in `session.info`, and `make_session_factory` installs an `after_begin` listener that re-applies it to every later transaction of the session, so a mid-request `commit()` keeps the context. The dependency clears it on exit.
 - Callers outside HTTP (workers, M5) use `set_community_context(session, id)` inside each job's transaction.
+- `set_account_context(session, account_id)` / `clear_account_context(session)` (M8.2c): the caller's account as `app.account_id`, transaction-local, kept in `session.info` and re-applied by the same listener; only `residents.CommunityAccess` sets it.
+- `in_community(session, id)` (M8.2b) is a context manager that sets the context and, on exit, clears it and the transaction-local setting, so an event reaction with no community of its own can visit several in one transaction. Not nestable.
+- `Caller(account_id, community_id, is_platform)`, `community_guard(permission | None)`, `wire_guards(app, factory)` (M8.3, decided 2026-12-07): the seam that lets a module below `residents` (today `communities`) require a community permission. A route declares the placeholder; `main.py` wires the real guard through `app.dependency_overrides` once the routers are included. A placeholder never wired raises, so a missing wire fails closed. A permission name unknown to `residents` fails at start-up.
 - The policy and the RLS limits are in `communities/CLAUDE.md`.
 
 ## Tests

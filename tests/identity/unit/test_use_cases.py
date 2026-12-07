@@ -54,6 +54,9 @@ class FakeAccounts:
     def get_by_email(self, email: Email) -> Account | None:
         return next((a for a in self.by_id.values() if a.email == email), None)
 
+    def lock_address(self, email: Email) -> None:
+        """Nothing runs concurrently in a unit test, so there is nothing to take turns on."""
+
     def update_password_hash(self, account_id: AccountId, password_hash: str) -> None:
         self.by_id[account_id] = replace(self.by_id[account_id], password_hash=password_hash)
 

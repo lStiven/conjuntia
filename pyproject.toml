@@ -22,6 +22,7 @@ dev = [
     "httpx2>=2.16.0",
     "mypy",
     "pip-audit",
+    "pyright>=1.1.414",
     "pytest",
     "pytest-cov",
     "ruff",
@@ -46,6 +47,13 @@ select = ["E", "F", "I", "UP", "B", "SIM", "DTZ", "RUF"]
 strict = true
 files = ["src"]
 plugins = ["pydantic.mypy"]
+
+[tool.pyright]
+# The editor's analyzer (Pylance) is pyright: run it in the gate so its diagnostics never first
+# appear in the editor. mypy stays the authority; see "Code quality" in CLAUDE.md.
+include = ["src", "tests", "scripts", "migrations"]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

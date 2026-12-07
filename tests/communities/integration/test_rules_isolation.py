@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine, delete, func, insert, select, text, update
+from sqlalchemy import CursorResult, Engine, delete, func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -115,6 +115,7 @@ def test_writes_for_another_community_are_rejected(
             .where(CommunityRulesRow.community_id == b)
             .values(min_notice_days=60)
         )
+        assert isinstance(moved, CursorResult)
         assert moved.rowcount == 0
     with rls_violation(), session_factory.begin() as session:
         set_community_context(session, a)

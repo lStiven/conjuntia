@@ -46,6 +46,7 @@ from mi_conjunto.communities.application.load_units import (
     LoadReport,
     LoadUnits,
     TotalAboveLimit,
+    UnitsFileTooLarge,
     UnitsLoadRejected,
     stage_units,
 )
@@ -74,18 +75,24 @@ from mi_conjunto.communities.domain.unit import InvalidUnit, Unit, UnitId
 from mi_conjunto.communities.domain.unit_csv import InvalidUnitsFile, parse_coefficient
 from mi_conjunto.identity.api import PLATFORM_ADMINISTRATOR_RESPONSES, PlatformAdministratorId
 from mi_conjunto.shared.api import (
+    COMMUNITY_GUARD_RESPONSES,
     AppClock,
-    CommunityContext,
+    Caller,
     DbSession,
     ErrorResponse,
     UnprocessableResponse,
     ValidationIssue,
+    community_guard,
 )
 
-# Every endpoint accepts platform administrators only until M8 (see the module's CLAUDE.md).
-router = APIRouter(
-    prefix="/communities", tags=["communities"], responses=PLATFORM_ADMINISTRATOR_RESPONSES
-)
+# Registering a community is for platform administrators; every other endpoint asks for a
+# community permission through the guard `main.py` wires (platform administrators pass too).
+UNITS_MANAGE = "units.manage"
+CONFIGURE = "community.configure"
+# `POST /communities` is the platform's and answers no membership 404, so only the routes under
+# a community carry the guard's answers.
+platform_router = APIRouter(prefix="/communities", tags=["communities"])
+router = APIRouter(prefix="/communities", tags=["communities"], responses=COMMUNITY_GUARD_RESPONSES)
 
 
 class RowErrorResponse(BaseModel):
@@ -150,10 +157,17 @@ _UNITS_CSV_BODY: dict[str, object] = {
         "content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}},
     }
 }
+# Answered by the request-limits middleware before the route runs, for every route with a body.
+_BODY_LIMITS: _Responses = {
+    status.HTTP_408_REQUEST_TIMEOUT: _error("The body took too long to arrive"),
+    status.HTTP_413_CONTENT_TOO_LARGE: _error("The body is too large"),
+}
 _UNITS_CSV_ERRORS: _Responses = {
     **_NOT_FOUND,
+    status.HTTP_408_REQUEST_TIMEOUT: _error("The body took too long to arrive"),
     status.HTTP_400_BAD_REQUEST: _error("The client disconnected mid-body"),
     status.HTTP_409_CONFLICT: _error("Conflict with the community's state", UnitsConflictResponse),
+    status.HTTP_413_CONTENT_TOO_LARGE: _error("The file is too large (bytes or rows)"),
     status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: _error("The body is not text/csv in UTF-8"),
     status.HTTP_422_UNPROCESSABLE_CONTENT: _error(
         "Invalid file or input", UnitsUnprocessableResponse
@@ -237,11 +251,13 @@ def _require_community(session: Session, community_id: UUID) -> None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
 
 
-@router.post(
+@platform_router.post(
     "",
     status_code=status.HTTP_201_CREATED,
     responses={
+        **PLATFORM_ADMINISTRATOR_RESPONSES,
         status.HTTP_409_CONFLICT: _error("The NIT is already registered"),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )
@@ -269,7 +285,7 @@ def register_community(
 @router.get("/{community_id}", responses=_NOT_FOUND)
 def get_community(
     community_id: Annotated[UUID, Path()],
-    _: PlatformAdministratorId,
+    _: Annotated[Caller, community_guard(None)],
     session: DbSession,
 ) -> CommunityResponse:
     community = PostgresCommunityRepository(session).get(CommunityId(community_id))
@@ -312,6 +328,11 @@ def _rejected_file(message: str, errors: list[RowErrorResponse], truncated: bool
     return UnitsFileRejection(message=message, errors=errors, truncated=truncated).model_dump()
 
 
+def _max_rows(request: Request) -> int:
+    rows: int = request.app.state.units_csv_max_rows  # set by `create_app`
+    return rows
+
+
 @contextmanager
 def _units_csv_errors() -> Generator[None]:
     """The answers shared by every units CSV endpoint (see the module's CLAUDE.md)."""
@@ -321,6 +342,8 @@ def _units_csv_errors() -> Generator[None]:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found") from error
     except LoadInProgress as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except UnitsFileTooLarge as error:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=str(error)) from error
     except TotalAboveLimit as error:
         raise _total_above_limit(error) from error
     except UnitsLoadRejected as error:
@@ -358,8 +381,8 @@ def _units_csv_errors() -> Generator[None]:
 def load_units(
     request: Request,
     response: Response,
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> UnitsLoadReportResponse:
@@ -381,7 +404,9 @@ def load_units(
         # connection back so that nothing is held while the body streams in (phase 1).
         load.precheck(id_)
         session.rollback()
-        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
+        with stage_units(
+            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+        ) as staged:
             report = load(id_, staged)
     session.commit()
     if report.units_created == 0:
@@ -403,8 +428,8 @@ def _load_report_response(report: LoadReport) -> UnitsLoadReportResponse:
 @router.patch("/{community_id}/units", responses=_UNITS_CSV_ERRORS, openapi_extra=_UNITS_CSV_BODY)
 def update_coefficients(
     request: Request,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> CoefficientsUpdateResponse:
@@ -422,8 +447,10 @@ def update_coefficients(
     with _units_csv_errors():
         update.precheck(id_)
         session.rollback()  # hold no connection while the body streams in
-        with stage_units(id_, decode_lines(_body_chunks(request)), clock) as staged:
-            report = update(id_, staged, account_id)
+        with stage_units(
+            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+        ) as staged:
+            report = update(id_, staged, caller.account_id, by_platform=caller.is_platform)
     session.commit()
     return _update_report_response(report)
 
@@ -446,14 +473,15 @@ def _update_report_response(report: CoefficientsUpdateReport) -> CoefficientsUpd
         status.HTTP_409_CONFLICT: _error(
             "Conflict with the community's state", CoefficientConflictResponse
         ),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )
 def update_unit_coefficient(
     unit_id: UUID,
     body: CoefficientRequest,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> UnitCoefficientResponse:
@@ -471,7 +499,13 @@ def update_unit_coefficient(
     except ValueError as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     try:
-        result = update(CommunityId(community_id), UnitId(unit_id), coefficient, account_id)
+        result = update(
+            CommunityId(community_id),
+            UnitId(unit_id),
+            coefficient,
+            caller.account_id,
+            by_platform=caller.is_platform,
+        )
     except InvalidUnit as error:  # out of range or too many decimals, checked before the lock
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -492,8 +526,8 @@ def update_unit_coefficient(
 
 @router.get("/{community_id}/units", responses=_NOT_FOUND)
 def list_units(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> list[UnitResponse]:
     _require_community(session, community_id)
@@ -504,8 +538,8 @@ def list_units(
 @router.get("/{community_id}/units/{unit_id}", responses=_UNIT_NOT_FOUND)
 def get_unit(
     unit_id: UUID,
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(UNITS_MANAGE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> UnitResponse:
     _require_community(session, community_id)
@@ -582,17 +616,18 @@ class RuleChangeResponse(BaseModel):
     previous_value: str
     new_value: str
     changed_by: UUID
+    by_platform: bool
     changed_at: datetime
 
 
 def _rules_response(rules: CommunityRules) -> RulesResponse:
-    return RulesResponse(**{name.value: rules.value(name) for name in RuleName})
+    return RulesResponse.model_validate({name.value: rules.value(name) for name in RuleName})
 
 
 @router.get("/{community_id}/rules", responses=_NOT_FOUND)
 def get_rules(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> RulesResponse:
     """The rules in force; a rule never changed has its default."""
@@ -608,13 +643,14 @@ def get_rules(
             "Another change to these rules or to the community's units holds the lock, or "
             "the new coefficient tolerance is below the units' current total"
         ),
+        **_BODY_LIMITS,
         **_UNPROCESSABLE,
     },
 )
 def change_rules(
     body: RulesChangeRequest,
-    account_id: PlatformAdministratorId,
-    community_id: CommunityContext,
+    caller: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
     clock: AppClock,
 ) -> RulesChangeResponse:
@@ -627,7 +663,12 @@ def change_rules(
         clock,
     )
     try:
-        report = change(CommunityId(community_id), body.values(), account_id)
+        report = change(
+            CommunityId(community_id),
+            body.values(),
+            caller.account_id,
+            by_platform=caller.is_platform,
+        )
     except InvalidRules as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     except CommunityNotFound as error:
@@ -640,8 +681,8 @@ def change_rules(
 
 @router.get("/{community_id}/rules/changes", responses=_NOT_FOUND)
 def list_rule_changes(
-    _: PlatformAdministratorId,
-    community_id: CommunityContext,
+    _: Annotated[Caller, community_guard(CONFIGURE)],
+    community_id: Annotated[UUID, Path()],
     session: DbSession,
 ) -> list[RuleChangeResponse]:
     """Every audited change, newest first."""
@@ -654,6 +695,7 @@ def list_rule_changes(
             previous_value=c.previous,
             new_value=c.new,
             changed_by=c.changed_by,
+            by_platform=c.by_platform,
             changed_at=c.changed_at,
         )
         for c in changes

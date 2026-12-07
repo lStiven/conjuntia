@@ -149,6 +149,61 @@ Where these contradict a line above, these win.
 - **Administrators are permanent (author, 2026-12-07):** an `administrator` assignment never has an end date, so the guard cannot be sidestepped by assigning someone for a day, and nothing expires by itself into a community with no administrator. Any number of administrators may exist; at least one must stay. "Active" means an assignment in force; the state of the account is not looked at (the platform administrator can always create a new first administrator).
 - **Audit:** `granted_by`, `ended_by` and the instants live on the assignment; roles carry no audit row because they are never edited.
 
+### As built in M8.2b (technical decisions, 2026-12-07)
+
+- **`membership`** (`account_id`, `community_id`, `person_id`; primary key `(account_id, community_id)`, unique `(community_id, person_id)`, composite foreign key to `person`): the standard policy for everything plus `by_account`, `FOR SELECT USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)`. The meta-test allows that extra policy only on `residents.membership` (`EXTRA_SELECT`), only for `SELECT`, only with that text. The application role has no `UPDATE` or `DELETE` (migration and grants script): a tenant whose lease ended keeps the row and the pipeline answers 404 from the person's relations. `app.account_id` is set by `CommunityAccess` (M8.2c); until then nothing sets it.
+- **Linking** (`application/links.py`): `Links.link` sets the person's `account_id`, clears `invited_email` and writes the membership in the caller's transaction. Only an adult with no account can be linked; an account has one person per community (`AccountAlreadyLinked`, 409), checked in the `UPDATE` itself so a refusal leaves the transaction usable, with the unique constraint as backstop for two links at the same instant. `People.register_person` links at once when `identity.api.account_id_for_email` finds an active account for the address.
+- **Activation** (`adapters/reactions.link_waiting_persons`, subscribed in `main.py` to `InvitationActivated`): an activation has no community, so the reaction walks `communities.api.community_ids` and, inside `shared.api.in_community` (which clears the setting on exit), links the persons waiting for that very address. A person whose account already has another person in that community stays waiting: an activation never fails because of it. Cost: one query per community per activation; fine for the expected number of communities, and the alternative (a table of pending addresses) would add a second cross-community read that needs its own approved decision.
+- **The address lock (C):** registering a person at an address and activating that address's invitation take the same transaction advisory lock (`identity.api.lock_address`, the one invitations already use). `IdentityAccounts.id_for_email` takes it before looking up the account, and `ActivateInvitation` takes it before it consumes the invitation (the order an invitation takes them, so they never deadlock). So the activation's account is either committed before the registration looks, or the activation waits for the registration and its reaction links the person: nobody is left waiting at an address that has an account. `(C)`: `tests/residents/integration/test_links_concurrency.py`, which fails without the lock. Two links of one account at once leave one person: the unique constraint `uq_person_community_account` refuses the second and `PostgresPersonRepository.link` answers `AccountAlreadyLinked`.
+- **`membership` names the person's own account:** its foreign key is `(community_id, person_id, account_id)` to `person`, so a person's account cannot change while a membership names it.
+- **Limits, recorded (2026-12-07):** `account_id_for_email` finds only active accounts, so a person registered at the address of a disabled account waits (access fails closed anyway; re-enabling does not link them: the administrator removes and registers again). Registering a second person at an address whose account already has a person in the community is refused with `AccountAlreadyLinked` (409): one account has one person per community (`UNIQUE (community_id, account_id)`, approved design), so this is that rule, not a new one.
+- **Who may walk the communities:** `shared.api.in_community` outside a request is a cross-community read; `tests/test_architecture.py` lists its only callers, `residents/adapters/reactions.py` and `residents/adapters/access.py` (the request pipeline), and fails for any other. The walk reads, in each community and under its own RLS context, only the persons waiting for the very address whose invitation was just activated.
+- **No change-log row for a link:** the membership row and the person's `account_id` are the record, and `change_log` holds relations and registrations only.
+- **Not in this slice:** sending the invitation when a person is registered (M8.3).
+
+### As built in M8.2c-1 (2026-12-07)
+
+- **Capability matrix (strict; author, 2026-12-07)** in `domain/capabilities.py`: an owner holds every capability, except that while the unit has a tenancy in force they do not request reservations; a tenant administers their household, authorises visitors, requests reservations and creates service requests, and enrols in the lottery only when the community rule `tenant_may_enter_lottery` is on (the module that asks passes it); a household member authorises visitors and creates service requests; nobody but the owner votes. Widening it is a business decision.
+- **`CommunityAccess`** (`adapters/access.py`) runs the pipeline of "Request pipeline" in that order (a platform administrator on a community that does not exist gets the same 404, so nothing is written to a typo); a test spies the order (a stranger never gets the community context). Deviation from "one query": the standing is three indexed reads (roles, relations with the `leased` flag in the same select), still all inside the request. `Actor` has `has(permission)` and `can(capability, unit_id)`; a platform administrator holds every staff permission and no unit capability. A person with no valid role and no valid relation is answered 404; a member without the route's permission 403.
+- **`app.account_id`** is set by `shared.api.set_account_context` (transaction-local, re-applied after a mid-request commit like the community) and cleared when the request ends.
+- `tests/residents/unit/test_permission_catalogue.py` fails when a module's `CLAUDE.md` lists a permission that is neither in the catalogue nor a capability, and when a staff permission is listed by nobody.
+
+### As built in M8.2c-2 (technical decisions, 2026-12-07)
+
+All under `/communities/{community_id}`, `responses=` declared and in `openapi.json`:
+
+| Route | Who | Answers |
+| --- | --- | --- |
+| `GET /roles`, `POST /roles` | `community.configure` | 201; 403 a permission the creator lacks; 409 name taken in any case; 422 |
+| `GET /role-assignments` | `community.configure` | the assignments in force now |
+| `POST /role-assignments` | `community.configure` | 201; `until` is a calendar day, the end of that day in Bogotá; 403 (a permission the granter lacks, `administrator` by a non-administrator, to oneself); 404; 409 (holds it then); 422 (an `administrator` is permanent) |
+| `POST /role-assignments/{id}/end` | `community.configure` | 200; 409 the last administrator or the role is busy; 403; 404 |
+| `POST /administrators` | platform only | 201 `{person_id, assignment_id}`; 409 the document is registered, the address has no account, or its account already has a person here; 404 unknown community; 422 |
+
+- **The first administrator needs an account already:** only a person with an account holds a role, so the platform invites the address first (`POST /identity/invitations`) and calls this once it is activated; the person is then linked at once. Without an account it answers 409 and writes nothing. (The identity design said the platform keeps its own invitation endpoint for first administrators; this is that flow.)
+- Lists are not paginated: a community has a handful of roles and assignments in force.
+- `Actor.grantor()` builds the `Grantor` of the role use cases from the request's actor; `Standing.administrator` says whether the person holds the system role.
+
+### As built in M8.2c-3: the people of a unit (technical decisions, 2026-12-07)
+
+Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every body that names a person is either `{person_id}`, only for `units.manage`, or `{person: {...}}`, which registers them and links an existing account in the same transaction, so a refusal writes nothing):
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `GET /relations` | `units.manage`, or anyone with a relation to the unit | names, kinds, dates and the "not renewing" mark; never a document or an address; 403 otherwise |
+| `POST /owners` | `units.manage` | rule 1 |
+| `POST /tenants` | an owner of the unit (not the administrator) | `start` today to +90 days, `end` a day; the lease ends at the end of that day in Bogotá |
+| `POST /household` | the owner while the unit is not leased, or the tenant, under themselves; `units.manage` names `sponsor_person_id` | rule 2; a minor needs neither document nor email |
+| `POST /relations/{id}/close` | `units.manage`, or the sponsor of that household member | ends it now (cancels it if not started) and the household it sponsored; an ended one answers 404 |
+| `POST /relations/{id}/lease-end` | an owner extends; `units.manage` also shortens | never a lease marked "not renewing" |
+| `POST /relations/{id}/not-renewing` | an owner | a successor may follow |
+| `POST /relations/{id}/lease-dates` | an owner | only a tenancy that has not started |
+
+- Domain refusals map to 404 (unit or relation not found), 422 (a rule refuses data or dates), 409 (a cap, an excluding relation, a registered document, a busy unit). The route answers 403 when the actor has no relation or permission that could do it; a refusal that depends on the unit's state is the domain's 422 by design (an owner registering household while the unit is leased, an owner shortening a lease, marking a lease twice), because the strict matrix still gives the owner `unit.administer` and the lease rules, not the matrix, decide.
+- **Linking at registration only for `units.manage` and the platform (security review, 2026-12-07):** `People.register_person` takes `link_account`. A resident (owner or tenant) registering a person never learns whether the address has an account and never attaches a stranger's account to the community: the person waits (`invited_email`) and the answer is the same either way. Completing the link or sending the invitation is `units.manage`'s (M8.3). The address lock is still taken, so an activation meanwhile sees the person.
+- **Open question for the author:** a resident registering someone with a document already registered in the community gets 409 (`DuplicateDocument`), which confirms the document exists there. Cheap to keep (one community, noisy audit), but the rule "only `units.manage` reads documents" arguably forbids it; the alternative is a neutral answer that sends it to the administrator.
+- **Technical limits to revisit with the author:** an owner who wants to cancel a tenancy that has not started cannot (only `units.manage` closes tenancies); an owner or tenant registers only new persons (a person already registered elsewhere is `units.manage`'s to attach); minors turning 18 are not modelled (approved out of M8, 2026-12-07).
+
 ### Time and expiry
 
 - A calendar date typed by a person means the end of that day in `America/Bogota`: `valid_until` is the next local midnight (`shared.domain.time.end_of_local_day`, see `shared/CLAUDE.md`).
@@ -157,7 +212,7 @@ Where these contradict a line above, these win.
 
 ### `api.py`
 
-Exported since M8.1: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation. The rest is planned:
+Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation; since M8.2c `Permission`, `Capability`, `Actor`, `CommunityAccess` and `COMMUNITY_ACCESS_RESPONSES`. The rest is planned:
 
 `Permission`, `PersonId`, `Actor`, `CommunityAccess`, `is_owner(session, community_id, person_id, unit_id, at)`, `has_permission(...)`, `has_unit_access(session, community_id, person_id, unit_id, at)`, `audience(session, community_id, scope)` (persons ordered by tower and unit number: the whole community, a tower, given units or given persons), `OwnerRemoved`, `TenancyEnded`.
 
@@ -167,3 +222,9 @@ Exported since M8.1: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id,
 - Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock (same file). The "constraint only" variants of both fail when `ex_person_unit_slot` is removed; the locked variants hold through the lock alone.
 - The last administrator of a community is never removed: two administrators remove each other at once, one stays.
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.
+
+## As built in M8.3
+
+- `POST /communities/{community_id}/people/{person_id}/invitation` (`units.manage`): finishes the link of a person waiting at an address. If the address has an account now the person is linked (`{"outcome": "linked"}`); otherwise `identity.api.invite_account` sends an invitation (`"invited"`; asking again within the cooldown, or while another inviter's invitation is open, answers 409). 404 unknown person, 409 when the person already has an account or has no address. Registering a person with an address that has no account invites it when `units.manage` or the platform registers (`link_account`), approved 2026-12-07; a resident registering a person never invites (it would reveal whether an address has an account). A refused invitation leaves the person waiting and the registration stands; staff can retry with the endpoint above.
+- **Invitation policy (approved 2026-12-07):** a community never replaces another inviter's open invitation and waits out a cooldown between its own (see `identity/CLAUDE.md`); both answer 409 on the endpoint above. Accepted as is: `DuplicateDocument` 409 tells a resident that a document is already registered in their own community.
+- Guards for modules below: `guard_for(permission)` in `api.py` (see `shared/CLAUDE.md`).

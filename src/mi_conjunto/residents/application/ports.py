@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -44,6 +44,23 @@ class LastAdministrator(DomainError):
     """Ending it would leave the community without an active administrator: 409."""
 
 
+class AccountAlreadyLinked(DomainError):
+    """That account already has a person in this community: 409."""
+
+
+class PersonNotFound(DomainError):
+    """No such person in this community, or another community's: 404."""
+
+
+class NothingToComplete(DomainError):
+    """The person has an account or no address to invite: 409."""
+
+
+class NoAccountForAddress(DomainError):
+    """The address has no account yet: invite it first (`POST /identity/invitations`), then
+    register the person. Only a person with an account holds a role: 409."""
+
+
 class UnitNotFound(DomainError):
     """The unit does not exist in this community (or is another community's): 404."""
 
@@ -54,6 +71,44 @@ class PersonRepository(Protocol):
         ...
 
     def get(self, community_id: CommunityId, person_id: PersonId) -> Person | None: ...
+
+    def link(self, person: Person) -> bool:
+        """Stores the account of a person that had none and clears their address. `False` if
+        the account already has a person in the community."""
+        ...
+
+    def names(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, str]:
+        """Full names of those persons (not their documents), for lists a member may read."""
+        ...
+
+    def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
+        """The persons invited at that address who have no account yet."""
+        ...
+
+
+class MembershipRepository(Protocol):
+    def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None: ...
+
+
+class AccountDirectory(Protocol):
+    def lock(self, email: str) -> None:
+        """Until the transaction ends, an activation of that address and a registration at it
+        take turns, so whichever is second sees the first (see `Links`)."""
+        ...
+
+    def id_for_email(self, email: str) -> UUID | None:
+        """The active account with that address, if any. Whoever may ask is the caller's
+        decision: the answer says whether an address has an account anywhere."""
+        ...
+
+
+class Inviter(Protocol):
+    def invite(self, email: str, full_name: str, community_id: CommunityId) -> None:
+        """Sends the address an invitation to open an account (the caller holds the address
+        lock)."""
+        ...
 
 
 class RelationRepository(Protocol):
@@ -92,6 +147,10 @@ class RoleRepository(Protocol):
 
     def get(self, community_id: CommunityId, role_id: RoleId) -> Role | None: ...
 
+    def all(self, community_id: CommunityId) -> list[Role]:
+        """Every role of the community, by name."""
+        ...
+
     def by_name(self, community_id: CommunityId, name: str) -> Role | None:
         """The role with that name, in any case."""
         ...
@@ -116,6 +175,10 @@ class AssignmentRepository(Protocol):
     def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
         """Writes the new `valid_until` and who ended it, only if the assignment is still open
         at `now`: `False` when someone ended it first, so the first record stands."""
+        ...
+
+    def in_force(self, community_id: CommunityId, now: datetime) -> list[RoleAssignment]:
+        """The community's assignments in force at `now`, oldest first."""
         ...
 
     def active_count(self, community_id: CommunityId, role_id: RoleId, now: datetime) -> int:

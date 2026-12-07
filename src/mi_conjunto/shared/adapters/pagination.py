@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Annotated, Final
+from typing import Annotated, Any, Final
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Query, status
@@ -62,7 +62,7 @@ _PARSERS: Final[dict[type, Callable[[str], object]]] = {
 }
 
 
-def _parsers(keys: Sequence[ColumnElement[object]]) -> list[Callable[[str], object]]:
+def _parsers(keys: Sequence[ColumnElement[Any]]) -> list[Callable[[str], object]]:
     """How to read each key back from a cursor. Checked on every page, the first one included,
     so a key of an unsupported type fails in the first test instead of on a real page 2."""
     parsers = []
@@ -136,7 +136,7 @@ Pagination = Annotated[PageRequest, Depends(page_request)]
 def paginate[R](
     session: Session,
     statement: Select[R],
-    keys: Sequence[ColumnElement[object]],
+    keys: Sequence[ColumnElement[Any]],
     page: PageRequest,
     key_of: Callable[[R], Sequence[object]],
 ) -> tuple[list[R], str | None]:

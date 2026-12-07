@@ -185,6 +185,18 @@ class InvitationSettings(BaseSettings):
         return self
 
 
+class RequestLimitSettings(BaseSettings):
+    """How much body a request may carry and how long it may take to arrive (M8.4, approved
+    2026-12-04). Defaults are the approved values."""
+
+    model_config = COMMON
+
+    json_body_max_bytes: int = Field(default=1_048_576, ge=1)
+    units_csv_max_bytes: int = Field(default=2_097_152, ge=1)
+    units_csv_max_rows: int = Field(default=5_000, ge=1)
+    body_read_timeout_seconds: float = Field(default=30, gt=0)
+
+
 class NotificationSettings(BaseSettings):
     """The email provider's per-second limit and where the delivery log lives (DynamoDB).
 

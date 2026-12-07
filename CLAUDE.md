@@ -4,10 +4,10 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 ## Commands
 
-- `just check`: the full gate, backend (`just api-check`: lint, `mypy --strict src`, per-module coverage ≥ 90 %, pip-audit) and frontend (`just web-check`). CI runs only the areas the change needs (same rules as `just check-changed`).
+- `just check`: the full gate, backend (`just api-check`: lint, `mypy --strict src`, `pyright` over `src`, `tests`, `scripts` and `migrations`, per-module coverage ≥ 90 %, pip-audit) and frontend (`just web-check`). CI runs only the areas the change needs (same rules as `just check-changed`).
 - `just check-changed`: the gate for what the branch changed against master. `scripts/changed-areas.sh` decides, for the pre-push hook and for CI alike: only `web/` runs `web-check`; any backend file (or one it does not recognise) runs `api-check` and also `web-check`, since the backend can change the contract the web app is generated from; `openapi.json` runs both; documentation and tooling config (`*.md`, `.claude/`, the git hooks and devcontainer folders, `.gitignore`, `.env.example`) run nothing. The pre-push hook runs this recipe.
 - `just test` or `just test <module>`; a single test: `uv run pytest -W error::DeprecationWarning tests/<module>/unit/test_x.py::test_name`.
-- `just types`, `just lint`, `just format`, `just coverage [module]`, `just audit`.
+- `just types`, `just pyright`, `just lint`, `just format`, `just coverage [module]`, `just audit`.
 - `just api-dev` serves the API on :8000 with `uvicorn` (dev dependency, reloads on changes); `just web-dev` serves the web app on :5173 and proxies `/api` to it.
 - `just migration "<message>"` autogenerates a migration; `just migrate` applies it. Downgrades are run by the author.
 - Integration tests need the dev container's Postgres. They recreate `<POSTGRES_DB>_test` on every run.
@@ -75,6 +75,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 ## Code quality
 
 - `mypy --strict` passes clean. `# type: ignore` only with its error code and a short reason; avoid `Any` and unjustified `cast()`.
+- `just pyright` (what Pylance runs in the editor; `typeCheckingMode = "standard"` in `pyproject.toml`) is part of the gate and must report 0 errors; `mypy --strict` stays the authority for `src`. For each finding, decide: a real error is fixed (in the code, or in the test fake or annotation that drifted); a false positive, one `mypy --strict` accepts and the runtime proves correct (a stub that is too narrow, `BaseSettings` fields read from the environment), is first rewritten so the checker understands it (`isinstance`, a typed helper, `insert(Model)`), and only when that is not possible gets `# pyright: ignore[<rule>]` with a short reason. Use pyright's rule name (`reportCallIssue`), never mypy's code (`call-arg`), never a bare ignore or `# type: ignore` for pyright, and keep it on the single line. Never use it to hide a real error.
 - Use current, non-deprecated APIs for the pinned versions (native typing, Pydantic v2, SQLAlchemy 2.0). Never silence a `DeprecationWarning` (pytest turns it into an error); replace the deprecated call or dependency.
 - Formatting and lint come from ruff (`just format`).
 - Coverage is at least 90 % per module, never as a global average. Tests assert behavior, permissions, tenant boundaries, state transitions and `(C)` invariants, not just lines.

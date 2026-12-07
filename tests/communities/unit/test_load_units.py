@@ -12,6 +12,7 @@ from tests.communities.unit.fakes import FakeCommunities
 
 from mi_conjunto.communities.application.load_units import (
     MAX_REPORTED_ERRORS,
+    MAX_UNIT_ROWS,
     CommunityNotFound,
     DuplicateUnits,
     InvalidUnitsLoad,
@@ -20,6 +21,7 @@ from mi_conjunto.communities.application.load_units import (
     LoadUnits,
     SkippedRow,
     TotalAboveLimit,
+    UnitsFileTooLarge,
     stage_units,
 )
 from mi_conjunto.communities.domain.community import CommunityId
@@ -256,3 +258,24 @@ def test_a_duplicate_found_under_the_lock_rejects_the_load() -> None:
 
 def test_load_in_progress_is_a_domain_error() -> None:
     assert issubclass(LoadInProgress, Exception)
+
+
+def test_a_file_over_the_row_limit_is_refused_while_reading_it() -> None:
+    read = 0
+
+    def lines() -> Iterator[str]:
+        nonlocal read
+        yield HEADER
+        for i in range(MAX_UNIT_ROWS * 2):
+            read += 1
+            yield f"A,{i},0.001"
+
+    with pytest.raises(UnitsFileTooLarge):
+        stage_units(COMMUNITY, lines(), ManualClock(NOW))
+    assert read == MAX_UNIT_ROWS + 1  # it stops reading at the first row over the limit
+
+
+def test_a_file_exactly_at_the_row_limit_is_accepted() -> None:
+    rows = (f"A,{i},0.001" for i in range(MAX_UNIT_ROWS))
+    with stage_units(COMMUNITY, [HEADER, *rows], ManualClock(NOW)) as staged:
+        assert staged.count == MAX_UNIT_ROWS

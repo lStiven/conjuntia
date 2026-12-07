@@ -126,6 +126,9 @@ class Accounts:
     def get_by_email(self, email: Email) -> Account | None:
         raise NotImplementedError
 
+    def lock_address(self, email: Email) -> None:
+        raise NotImplementedError
+
     def update_password_hash(self, account_id: AccountId, password_hash: str) -> None:
         raise NotImplementedError
 

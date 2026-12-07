@@ -41,4 +41,5 @@ def test_models_and_migrations_agree(owner_engine: Engine) -> None:
         context = MigrationContext.configure(
             connection, opts={"include_schemas": True, "compare_type": True}
         )
-        assert compare_metadata(context, list(METADATA)) == []
+        # Alembic accepts a sequence of MetaData (one per schema); only its stub says one.
+        assert compare_metadata(context, list(METADATA)) == []  # pyright: ignore[reportArgumentType]

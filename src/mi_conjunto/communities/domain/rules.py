@@ -215,6 +215,7 @@ class RuleChange:
     new: str
     changed_by: UUID
     changed_at: datetime
+    by_platform: bool = False  # a platform administrator acted, not the community's staff
 
     def __post_init__(self) -> None:
         if self.previous == self.new:

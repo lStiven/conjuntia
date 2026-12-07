@@ -57,6 +57,10 @@ class PersonRow(Base):
     __tablename__ = "person"
     __table_args__ = (
         UniqueConstraint("community_id", "id", name="uq_person_community_id_id"),
+        # The target of `membership`'s foreign key: a membership names the person's own account.
+        UniqueConstraint(
+            "community_id", "id", "account_id", name="uq_person_community_id_id_account_id"
+        ),
         UniqueConstraint("community_id", "account_id", name="uq_person_community_account"),
         UniqueConstraint(
             "community_id", "document_type", "document_number", name="uq_person_community_document"
@@ -288,3 +292,28 @@ class RoleAssignmentRow(Base):
     ended_by: Mapped[UUID | None]
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MembershipRow(Base):
+    """Which account belongs to which community, as which person: ids only, no personal data.
+    Written when a person is linked to an account and never edited or deleted (the application
+    role has no `UPDATE` or `DELETE`): a tenant whose lease ended stays a row, and the request
+    pipeline answers 404 from the person's relations. Besides the community policy it has a
+    `SELECT` policy by the caller's account (the second approved exception of the RLS
+    meta-test), so an account finds its communities before any community context exists."""
+
+    __tablename__ = "membership"
+    __table_args__ = (
+        UniqueConstraint("community_id", "person_id", name="uq_membership_community_person"),
+        # The account is part of the key: a person's account cannot change while a membership
+        # names it, so the two never drift apart (M8.2c trusts `person_id`).
+        ForeignKeyConstraint(
+            ["community_id", "person_id", "account_id"],
+            [f"{SCHEMA}.person.community_id", f"{SCHEMA}.person.id", f"{SCHEMA}.person.account_id"],
+            name="fk_membership_person",
+        ),
+    )
+
+    account_id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    person_id: Mapped[UUID]

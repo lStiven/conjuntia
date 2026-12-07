@@ -7,7 +7,7 @@ and transaction and never commit.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
@@ -15,17 +15,23 @@ from uuid import UUID
 from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError, OperationalError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
 from mi_conjunto.residents.adapters.tables import (
     ChangeLogRow,
+    MembershipRow,
     PersonRow,
     PersonUnitRow,
     RoleAssignmentRow,
     RoleRow,
 )
-from mi_conjunto.residents.application.ports import AssignmentConflict, RoleBusy
+from mi_conjunto.residents.application.ports import (
+    AccountAlreadyLinked,
+    AssignmentConflict,
+    RoleBusy,
+)
+from mi_conjunto.residents.domain.actor import Standing, UnitRelation
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
@@ -36,7 +42,13 @@ from mi_conjunto.residents.domain.relations import (
     RelationKind,
     UnitFull,
 )
-from mi_conjunto.residents.domain.roles import AssignmentId, Role, RoleAssignment, RoleId
+from mi_conjunto.residents.domain.roles import (
+    ADMINISTRATOR,
+    AssignmentId,
+    Role,
+    RoleAssignment,
+    RoleId,
+)
 
 EXCLUSION_VIOLATION: Final = "23P01"
 LOCK_NOT_AVAILABLE: Final = "55P03"
@@ -72,22 +84,100 @@ class PostgresPersonRepository:
                 PersonRow.community_id == community_id, PersonRow.id == person_id
             )
         ).one_or_none()
-        if row is None:
-            return None
-        document = (
-            None
-            if row.document_type is None or row.document_number is None
-            else Document(DocumentType(row.document_type), row.document_number)
+        return None if row is None else _person(row)
+
+    def link(self, person: Person) -> bool:
+        """Only a person with no account yet, and only if the account has no other person in
+        the community (checked here so a refusal leaves the transaction usable; the unique
+        constraint is the backstop for two linking at once)."""
+        taken = select(PersonRow.id).where(
+            PersonRow.community_id == person.community_id,
+            PersonRow.account_id == person.account_id,
         )
-        return Person(
-            id=PersonId(row.id),
-            community_id=CommunityId(row.community_id),
-            full_name=row.full_name,
-            document=document,
-            is_minor=row.is_minor,
-            invited_email=row.invited_email,
-            created_at=row.created_at.astimezone(UTC),
-            account_id=row.account_id,
+        try:
+            linked = self._session.execute(
+                update(PersonRow)
+                .where(
+                    PersonRow.community_id == person.community_id,
+                    PersonRow.id == person.id,
+                    PersonRow.account_id.is_(None),
+                    ~taken.exists(),
+                )
+                .values(account_id=person.account_id, invited_email=None)
+                .returning(PersonRow.id)
+            )
+        except IntegrityError as error:
+            # Another transaction linked the account here after the check above.
+            if getattr(getattr(error.orig, "diag", None), "constraint_name", None) == (
+                "uq_person_community_account"
+            ):
+                raise AccountAlreadyLinked(
+                    "That account already has a person in this community"
+                ) from error
+            raise
+        return linked.scalar_one_or_none() is not None
+
+    def names(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, str]:
+        rows = self._session.execute(
+            select(PersonRow.id, PersonRow.full_name).where(
+                PersonRow.community_id == community_id, PersonRow.id.in_(person_ids)
+            )
+        )
+        return {PersonId(person_id): name for person_id, name in rows}
+
+    def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
+        rows = self._session.scalars(
+            select(PersonRow)
+            .where(
+                PersonRow.community_id == community_id,
+                PersonRow.invited_email == email,
+                PersonRow.account_id.is_(None),
+            )
+            .order_by(PersonRow.created_at, PersonRow.id)
+        )
+        return [_person(row) for row in rows]
+
+
+def _person(row: PersonRow) -> Person:
+    document = (
+        None
+        if row.document_type is None or row.document_number is None
+        else Document(DocumentType(row.document_type), row.document_number)
+    )
+    return Person(
+        id=PersonId(row.id),
+        community_id=CommunityId(row.community_id),
+        full_name=row.full_name,
+        document=document,
+        is_minor=row.is_minor,
+        invited_email=row.invited_email,
+        created_at=row.created_at.astimezone(UTC),
+        account_id=row.account_id,
+    )
+
+
+class PostgresMembershipRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def person_of(self, account_id: UUID, community_id: CommunityId) -> PersonId | None:
+        """The account's person in the community, read through the `by_account` policy (the
+        account context must be set; the community one need not be)."""
+        found = self._session.execute(
+            select(MembershipRow.person_id).where(
+                MembershipRow.account_id == account_id,
+                MembershipRow.community_id == community_id,
+            )
+        ).scalar_one_or_none()
+        return None if found is None else PersonId(found)
+
+    def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None:
+        self._session.execute(
+            insert(MembershipRow).values(
+                account_id=account_id, community_id=community_id, person_id=person_id
+            )
         )
 
 
@@ -225,6 +315,18 @@ def _role(row: RoleRow) -> Role:
     )
 
 
+def _assignment(row: RoleAssignmentRow) -> RoleAssignment:
+    return RoleAssignment(
+        id=AssignmentId(row.id),
+        community_id=CommunityId(row.community_id),
+        person_id=PersonId(row.person_id),
+        role_id=RoleId(row.role_id),
+        granted_by=row.granted_by,
+        valid_from=row.valid_from,
+        valid_until=row.valid_until,
+    )
+
+
 class PostgresRoleRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -249,6 +351,12 @@ class PostgresRoleRepository:
             select(RoleRow).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
         ).one_or_none()
         return None if row is None else _role(row)
+
+    def all(self, community_id: CommunityId) -> list[Role]:
+        rows = self._session.scalars(
+            select(RoleRow).where(RoleRow.community_id == community_id).order_by(RoleRow.name)
+        )
+        return [_role(row) for row in rows]
 
     def by_name(self, community_id: CommunityId, name: str) -> Role | None:
         row = self._session.scalars(
@@ -317,17 +425,19 @@ class PostgresAssignmentRepository:
                 RoleAssignmentRow.id == assignment_id,
             )
         ).one_or_none()
-        if row is None:
-            return None
-        return RoleAssignment(
-            id=AssignmentId(row.id),
-            community_id=CommunityId(row.community_id),
-            person_id=PersonId(row.person_id),
-            role_id=RoleId(row.role_id),
-            granted_by=row.granted_by,
-            valid_from=row.valid_from,
-            valid_until=row.valid_until,
+        return None if row is None else _assignment(row)
+
+    def in_force(self, community_id: CommunityId, now: datetime) -> list[RoleAssignment]:
+        rows = self._session.scalars(
+            select(RoleAssignmentRow)
+            .where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.valid_from <= now,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+            .order_by(RoleAssignmentRow.valid_from, RoleAssignmentRow.id)
         )
+        return [_assignment(row) for row in rows]
 
     def end(self, assignment: RoleAssignment, by: UUID, now: datetime) -> bool:
         ended = self._session.execute(
@@ -353,3 +463,57 @@ class PostgresAssignmentRepository:
                 or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
             )
         ).scalar_one()
+
+
+class PostgresStandings:
+    """What a person holds at an instant: their roles' permissions and their relations in
+    force, read on every request (no cache). Three indexed reads."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def load(self, community_id: CommunityId, person_id: PersonId, now: datetime) -> Standing:
+        granted = self._session.execute(
+            select(RoleRow.permissions, RoleRow.system, RoleRow.name)
+            .join(
+                RoleAssignmentRow,
+                (RoleAssignmentRow.community_id == RoleRow.community_id)
+                & (RoleAssignmentRow.role_id == RoleRow.id),
+            )
+            .where(
+                RoleAssignmentRow.community_id == community_id,
+                RoleAssignmentRow.person_id == person_id,
+                RoleAssignmentRow.valid_from <= now,
+                or_(RoleAssignmentRow.valid_until.is_(None), RoleAssignmentRow.valid_until > now),
+            )
+        )
+        held = granted.all()
+        permissions = frozenset(Permission(name) for names, _, _ in held for name in names)
+        administrator = any(system and name == ADMINISTRATOR for _, system, name in held)
+        tenancy = aliased(PersonUnitRow)
+        leased = (
+            select(tenancy.id)
+            .where(
+                tenancy.community_id == PersonUnitRow.community_id,
+                tenancy.unit_id == PersonUnitRow.unit_id,
+                tenancy.kind == RelationKind.TENANT.value,
+                tenancy.valid_from <= now,
+                or_(tenancy.valid_until.is_(None), tenancy.valid_until > now),
+            )
+            .exists()
+        )
+        rows = self._session.execute(
+            select(PersonUnitRow.unit_id, PersonUnitRow.kind, leased)
+            .where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.person_id == person_id,
+                PersonUnitRow.valid_from <= now,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > now),
+            )
+            .order_by(PersonUnitRow.unit_id, PersonUnitRow.kind)
+        )
+        relations = tuple(
+            UnitRelation(UnitId(unit), RelationKind(kind), is_leased)
+            for unit, kind, is_leased in rows
+        )
+        return Standing(person_id, permissions, relations, administrator)

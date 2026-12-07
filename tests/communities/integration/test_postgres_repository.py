@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
 from mi_conjunto.communities.adapters.tables import CommunityRow
+from mi_conjunto.communities.api import community_ids
 from mi_conjunto.communities.application.register_community import (
     NitAlreadyRegistered,
     RegisterCommunity,
@@ -106,3 +107,14 @@ def test_same_nit_registered_at_once_by_two_instances(
 
     assert outcomes == ["created", "rejected"]
     assert count(session_factory) == 1
+
+
+def test_community_ids_lists_every_community(session_factory: sessionmaker[Session]) -> None:
+    first, second = community("900123456-8"), community("800197268-4")
+    with session_factory.begin() as session:
+        repository = PostgresCommunityRepository(session)
+        assert repository.add(first)
+        assert repository.add(second)
+
+    with session_factory() as session:
+        assert sorted(community_ids(session)) == sorted([first.id, second.id])

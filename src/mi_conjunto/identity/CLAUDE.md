@@ -19,7 +19,7 @@ Owns accounts, login and sessions.
 | `account` | `id`, `email`, `full_name`, `password_hash`, `created_at`, `disabled_at` | `email` unique and stored in lower case (`INSERT ... ON CONFLICT`) |
 | `platform_administrator` | `account_id`, `valid_from`, `valid_until` | Partial unique index: one open grant per account. Revoked by closing `valid_until`, never deleted |
 | `login_attempt` | `email`, `ip`, `attempted_at` | Failed logins only; indexed by `(email, attempted_at)` and `(ip, attempted_at)`. Rows older than 24 hours are deleted by a recurring global job |
-| `invitation` | `id`, `email`, `full_name`, `created_at`, `expires_at`, `used_at`, `superseded_at` | Partial unique index on `email` where `used_at` and `superseded_at` are both null: one open invitation per address. `used_at` and `superseded_at` never both set. Never deleted. Holds no token |
+| `invitation` | `id`, `email`, `full_name`, `created_at`, `expires_at`, `used_at`, `superseded_at`, `origin_community` (nullable) | Partial unique index on `email` where `used_at` and `superseded_at` are both null: one open invitation per address. `used_at` and `superseded_at` never both set. Never deleted. Holds no token |
 | `refresh_token` | `id`, `family_id`, `account_id`, `token_hash`, `issued_at`, `expires_at`, `family_expires_at`, `rotated_at`, `revoked_at` | Only the SHA-256 of the token (32 bytes, unique). One family per login, indexed; the first token's `id` equals `family_id` and is the session's lock, held by a foreign key `family_id -> refresh_token(id)` (a token whose family has no first token cannot be written). A token ends rotated, revoked or expired; a family is deleted 30 days after its 30-day limit (see "Invitations"). Global like the account (no `community_id`) |
 
 ## Decisions
@@ -58,12 +58,17 @@ Owns accounts, login and sessions.
 
 - **Who invites:** community administrators too, through `residents` (which registers the person first and then asks identity to invite). The platform keeps `POST /identity/invitations` for the first administrators.
 - **`InvitationActivated(account_id, email)`:** an internal event published in the activation transaction, so `residents` links the person that was waiting for that address. Identity never imports `residents`.
+- **`identity.api.invite_account(session, clock, email=, full_name=, community_id=)` (M8.3):** the invitation from inside a community. Its email is queued as that community's job (`community_id` set): a global job cannot be written under a community context. The handler needs only the invitation id, so it runs the same. The caller holds `lock_address`.
 - **`identity.api.account_id_for_email(session, email)`:** the id of an active account with that address, or `None`; `residents` uses it to link a person at once. Only callers that are already authenticated administrators may expose its result, as with the explicit `409` above.
+
+- **Who may replace an open invitation (approved 2026-12-07):** an invitation records `origin_community` (NULL: the platform; not named `community_id`, the table is global). A community's administrator never retires an invitation another inviter left open (`InvitationRefused`, answered 409 by `residents`), and cannot re-invite the same address within `COOLDOWN` (5 minutes, a technical default) of its own open invitation, so one request cannot become a stream of emails. The platform may replace any, through `POST /identity/invitations` (a platform administrator acting inside a community route is treated as that community). An expired invitation holds nothing. The rule is the pure `check_may_replace` (domain) and runs under the address lock. Both refusals share one message. Accepted trade-offs, recommended and approved 2026-12-07: the bare 409 still tells a community that someone else holds the address, and an inviter can keep an address for 72 hours by re-inviting after each cooldown (only the platform can break it). Invitations sent from a community before `origin_community` existed read as the platform's.
+- **Address lock (M8.2b):** `lock_address(session, email)` is a transaction advisory lock per address, taken by an invitation (`replace_open`), by the activation before it consumes the invitation, and by `residents` before it looks an address up. Same order everywhere (address lock, then invitation row), so no deadlock.
 
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
+- `lock_address(session, email)`: see "Address lock" above.
 - `Email`: an address trimmed and in lower case; `Email.parse` raises `InvalidAccount` (a `DomainError`) for something that is not one. `residents` stores a person's `invited_email` in this form (M8.1), so it matches the account and the invitation later.
 - `active_account_email(session, account_id)`: the address of an account that exists and is not disabled, or `None`. Used by `notifications` to send to an account (approved 2026-11-22: until M8 a notification's recipient is an account).
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job kind of an invitation's email and what a handler needs to write it (address, name, link, deadline). Used by `notifications` and wired in `main.py`.

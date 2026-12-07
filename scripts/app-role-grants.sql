@@ -79,6 +79,10 @@ BEGIN
         EXECUTE format(
             'GRANT UPDATE (valid_until, ended_by) ON residents.role_assignment TO %I', app_role);
     END IF;
+    -- A membership is written once, never edited or deleted.
+    IF to_regclass('residents.membership') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON residents.membership FROM %I', app_role);
+    END IF;
     -- A unit is never deleted: other modules keep its id without a foreign key.
     IF to_regclass('communities.unit') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON communities.unit FROM %I', app_role);

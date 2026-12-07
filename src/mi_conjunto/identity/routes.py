@@ -43,7 +43,13 @@ from mi_conjunto.identity.application.sessions import (
 from mi_conjunto.identity.domain.account import FULL_NAME_MAX_LENGTH, InvalidAccount
 from mi_conjunto.identity.domain.invitation import InvalidInvitation
 from mi_conjunto.identity.domain.password import PASSWORD_MAX_LENGTH, WeakPassword
-from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
+from mi_conjunto.shared.api import (
+    AppClock,
+    DbSession,
+    ErrorResponse,
+    Events,
+    UnprocessableResponse,
+)
 
 INVITATION_TOKEN_MAX_LENGTH = 128
 
@@ -301,7 +307,11 @@ def invite(
     },
 )
 def activate_invitation(
-    body: ActivateRequest, session: DbSession, services: Services, clock: AppClock
+    body: ActivateRequest,
+    session: DbSession,
+    services: Services,
+    clock: AppClock,
+    events: Events,
 ) -> ActivatedAccountResponse:
     """Open the account by choosing a password. An invitation works once."""
     try:
@@ -311,6 +321,7 @@ def activate_invitation(
             PostgresAccountRepository(session),
             services.hasher,
             clock,
+            events,
         )(ActivateCommand(invitation_id, body.password.get_secret_value()))
     except InvalidInvitation as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Invitation not found") from error

@@ -87,7 +87,9 @@ class _Auditor:
         self._clock = clock
         self._new_id = new_id
 
-    def change(self, unit: Unit, coefficient: Decimal, account_id: UUID) -> Unit:
+    def change(
+        self, unit: Unit, coefficient: Decimal, account_id: UUID, *, by_platform: bool = False
+    ) -> Unit:
         updated = replace(unit, coefficient=coefficient)  # validates it again
         self._units.set_coefficient(unit.community_id, unit.id, coefficient)
         self._changes.add(
@@ -99,6 +101,7 @@ class _Auditor:
                 new=coefficient,
                 changed_by=account_id,
                 changed_at=self._clock.now(),
+                by_platform=by_platform,
             )
         )
         return updated
@@ -131,7 +134,12 @@ class UpdateCoefficients:
             raise CommunityNotFound("Community not found")
 
     def __call__(
-        self, community_id: CommunityId, staged: StagedUnits, account_id: UUID
+        self,
+        community_id: CommunityId,
+        staged: StagedUnits,
+        account_id: UUID,
+        *,
+        by_platform: bool = False,
     ) -> CoefficientsUpdateReport:
         """Phase 2. Raises `LoadInProgress` if the community lock cannot be had in time."""
         if not self._communities.lock(community_id):
@@ -169,7 +177,9 @@ class UpdateCoefficients:
         for row in staged.rows():
             unit = by_key[(row.draft.tower, row.draft.number)]
             if unit.coefficient != row.draft.coefficient:
-                self._auditor.change(unit, row.draft.coefficient, account_id)
+                self._auditor.change(
+                    unit, row.draft.coefficient, account_id, by_platform=by_platform
+                )
                 updated += 1
         return CoefficientsUpdateReport(updated, tuple(unchanged), total)
 
@@ -197,6 +207,8 @@ class UpdateUnitCoefficient:
         unit_id: UnitId,
         coefficient: Decimal,
         account_id: UUID,
+        *,
+        by_platform: bool = False,
     ) -> UnitCoefficientUpdate:
         """Raises `InvalidUnit` for a coefficient out of range, before taking the lock."""
         validate_coefficient(coefficient)
@@ -213,5 +225,7 @@ class UpdateUnitCoefficient:
         if total > limit:
             raise TotalAboveLimit(total, limit)
         return UnitCoefficientUpdate(
-            self._auditor.change(unit, coefficient, account_id), True, total
+            self._auditor.change(unit, coefficient, account_id, by_platform=by_platform),
+            True,
+            total,
         )

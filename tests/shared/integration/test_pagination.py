@@ -22,7 +22,7 @@ from mi_conjunto.shared.adapters.tables import JobRow
 from mi_conjunto.shared.api import ManualClock
 
 A = uuid4()
-KEYS = (JobRow.run_after, JobRow.id)
+KEYS = (JobRow.run_after.expression, JobRow.id.expression)
 
 
 def key_of(row: JobRow) -> tuple[object, ...]:
@@ -98,4 +98,4 @@ def test_a_key_without_a_cursor_parser_fails_on_the_first_page(
     session_factory: sessionmaker[Session], key: ColumnElement[object]
 ) -> None:
     with session_factory() as session, pytest.raises(TypeError, match="no cursor parser"):
-        paginate(session, select(JobRow), [key, JobRow.id], PageRequest(limit=2), key_of)
+        paginate(session, select(JobRow), [key, JobRow.id.expression], PageRequest(limit=2), key_of)

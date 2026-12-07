@@ -140,8 +140,8 @@ class _IdentityInvitations:
 
 
 class SendInvitationHandler:
-    """The `JobHandler` of identity's `INVITATION_EMAIL` job: a global job (no community) that
-    emails an invitation's link, built once at start-up."""
+    """The `JobHandler` of identity's `INVITATION_EMAIL` job (global, or a community's when
+    its administrator invited) that emails an invitation's link, built once at start-up."""
 
     def __init__(
         self,

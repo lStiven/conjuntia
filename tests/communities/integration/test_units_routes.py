@@ -354,7 +354,7 @@ def test_malformed_ids_are_422(client: TestClient, admin: dict[str, str]) -> Non
     assert client.get(f"/communities/{a}/units/nope", headers=admin).status_code == 422
 
 
-def test_non_administrators_get_403_and_anonymous_401(
+def test_accounts_outside_the_community_get_404_and_anonymous_401(
     client: TestClient,
     open_account: Callable[..., AccountId],
     auth_headers: Callable[..., dict[str, str]],
@@ -363,7 +363,7 @@ def test_non_administrators_get_403_and_anonymous_401(
     a = community(client, admin, "900123456-8")
     open_account("bob@example.com")
     bob = auth_headers("bob@example.com")
-    for headers, expected in ((bob, 403), ({}, 401)):
+    for headers, expected in ((bob, 404), ({}, 401)):
         assert load(client, headers, a, GOOD)[0] == expected
         assert client.get(f"/communities/{a}", headers=headers).status_code == expected
         assert client.get(f"/communities/{a}/units", headers=headers).status_code == expected
