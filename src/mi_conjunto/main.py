@@ -48,6 +48,7 @@ from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.adapters.reactions import link_waiting_persons
 from mi_conjunto.residents.routes import router as residents
+from mi_conjunto.residents.routes_people import router as residents_people
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
     AuthSettings,
@@ -65,6 +66,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     identity,
     communities,
     residents,
+    residents_people,
     account_status,
     gatehouse,
     assemblies,

@@ -7,7 +7,7 @@ and transaction and never commit.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from typing import Final
 from uuid import UUID
@@ -116,6 +116,16 @@ class PostgresPersonRepository:
                 ) from error
             raise
         return linked.scalar_one_or_none() is not None
+
+    def names(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, str]:
+        rows = self._session.execute(
+            select(PersonRow.id, PersonRow.full_name).where(
+                PersonRow.community_id == community_id, PersonRow.id.in_(person_ids)
+            )
+        )
+        return {PersonId(person_id): name for person_id, name in rows}
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
         rows = self._session.scalars(

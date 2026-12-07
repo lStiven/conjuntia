@@ -184,6 +184,24 @@ All under `/communities/{community_id}`, `responses=` declared and in `openapi.j
 - Lists are not paginated: a community has a handful of roles and assignments in force.
 - `Actor.grantor()` builds the `Grantor` of the role use cases from the request's actor; `Standing.administrator` says whether the person holds the system role.
 
+### As built in M8.2c-3: the people of a unit (technical decisions, 2026-12-07)
+
+Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every body that names a person is either `{person_id}`, only for `units.manage`, or `{person: {...}}`, which registers them and links an existing account in the same transaction, so a refusal writes nothing):
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `GET /relations` | `units.manage`, or anyone with a relation to the unit | names, kinds, dates and the "not renewing" mark; never a document or an address; 403 otherwise |
+| `POST /owners` | `units.manage` | rule 1 |
+| `POST /tenants` | an owner of the unit (not the administrator) | `start` today to +90 days, `end` a day; the lease ends at the end of that day in Bogotá |
+| `POST /household` | the owner while the unit is not leased, or the tenant, under themselves; `units.manage` names `sponsor_person_id` | rule 2; a minor needs neither document nor email |
+| `POST /relations/{id}/close` | `units.manage`, or the sponsor of that household member | ends it now (cancels it if not started) and the household it sponsored; an ended one answers 404 |
+| `POST /relations/{id}/lease-end` | an owner extends; `units.manage` also shortens | never a lease marked "not renewing" |
+| `POST /relations/{id}/not-renewing` | an owner | a successor may follow |
+| `POST /relations/{id}/lease-dates` | an owner | only a tenancy that has not started |
+
+- Domain refusals map to 404 (unit or relation not found), 422 (a rule refuses data or dates), 409 (a cap, an excluding relation, a registered document, a busy unit); the checks of who may act answer 403 before the domain runs.
+- **Technical limits to revisit with the author:** an owner who wants to cancel a tenancy that has not started cannot (only `units.manage` closes tenancies); an owner or tenant registers only new persons (a person already registered elsewhere is `units.manage`'s to attach); minors turning 18 are not modelled (approved out of M8, 2026-12-07).
+
 ### Time and expiry
 
 - A calendar date typed by a person means the end of that day in `America/Bogota`: `valid_until` is the next local midnight (`shared.domain.time.end_of_local_day`, see `shared/CLAUDE.md`).

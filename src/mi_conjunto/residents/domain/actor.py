@@ -78,6 +78,14 @@ class Actor:
     def has(self, permission: Permission) -> bool:
         return permission in self.permissions
 
+    def owns(self, unit_id: UnitId) -> bool:
+        """An owner relation in force with that unit."""
+        return any(r.kind is RelationKind.OWNER and r.unit_id == unit_id for r in self.relations)
+
+    def related_to(self, unit_id: UnitId) -> bool:
+        """Any relation in force with that unit."""
+        return any(r.unit_id == unit_id for r in self.relations)
+
     def can(
         self, capability: Capability, unit_id: UnitId, *, tenant_may_enter_lottery: bool = False
     ) -> bool:

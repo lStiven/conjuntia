@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -67,6 +67,12 @@ class PersonRepository(Protocol):
     def link(self, person: Person) -> bool:
         """Stores the account of a person that had none and clears their address. `False` if
         the account already has a person in the community."""
+        ...
+
+    def names(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, str]:
+        """Full names of those persons (not their documents), for lists a member may read."""
         ...
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
