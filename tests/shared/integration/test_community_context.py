@@ -232,3 +232,13 @@ def test_in_community_clears_the_context_even_when_the_body_raises(engine: Engin
             raise RuntimeError("boom")
         assert INFO_KEY not in session.info
         assert _count(session) == 0
+
+
+@pytest.mark.usefixtures("probe")
+def test_in_community_lets_a_database_error_of_the_body_surface_unchanged(
+    engine: Engine,
+) -> None:
+    with _factory(engine)() as session:
+        with pytest.raises(DBAPIError) as raised, in_community(session, A):
+            _insert(session, B)  # refused by the policy: aborts the transaction
+        assert "row-level security" in str(raised.value)

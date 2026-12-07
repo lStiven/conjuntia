@@ -29,6 +29,7 @@ PASSWORD = "correct horse battery staple"
 class FakeAccounts:
     def __init__(self) -> None:
         self.by_email: dict[Email, Account] = {}
+        self.locked: list[Email] = []
 
     def add(self, account: Account) -> bool:
         if account.email in self.by_email:
@@ -41,6 +42,9 @@ class FakeAccounts:
 
     def get_by_email(self, email: Email) -> Account | None:
         return self.by_email.get(email)
+
+    def lock_address(self, email: Email) -> None:
+        self.locked.append(email)
 
     def update_password_hash(self, account_id: AccountId, password_hash: str) -> None: ...
 
@@ -383,3 +387,13 @@ def test_a_refused_activation_publishes_nothing(
         activate(ActivateCommand(InvitationId(uuid4()), PASSWORD))
 
     assert events.published == []
+
+
+def test_activating_takes_the_address_lock_before_it_opens_the_account(
+    invite: Invite, activate: ActivateInvitation, accounts: FakeAccounts
+) -> None:
+    invitation = invite(InviteCommand("bea@example.com", "Bea Ruiz"))
+
+    activate(ActivateCommand(invitation.id, PASSWORD))
+
+    assert accounts.locked == [invitation.email]

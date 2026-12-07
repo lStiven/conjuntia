@@ -49,6 +49,12 @@ class ActivateInvitation:
     def __call__(self, command: ActivateCommand) -> Account:
         check_password_policy(command.password)
         now = self._clock.now()
+        # The address lock comes before the invitation row is touched, in the order an
+        # invitation to the same address takes them, so the two never wait on each other.
+        pending = self._invitations.get_open(command.invitation_id, now)
+        if pending is None:
+            raise InvalidInvitation("This invitation is not valid")
+        self._accounts.lock_address(pending.email)
         invitation = self._invitations.consume(command.invitation_id, now)
         if invitation is None:
             raise InvalidInvitation("This invitation is not valid")

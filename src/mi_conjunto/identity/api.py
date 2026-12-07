@@ -5,6 +5,8 @@
 - `active_account_email(session, account_id)`: the address of an active account, or `None`.
 - `account_id_for_email(session, email)`: the id of the active account with that address, or
   `None`. Only a caller that is an authenticated administrator may expose the answer.
+- `lock_address(session, email)`: until the transaction ends, work on that address takes turns
+  (invitations, the activation that opens its account, `residents` registering a person at it).
 - `InvitationActivated`: internal event published when an invitation opens an account.
 - `Email`: an address trimmed and in lower case (`Email.parse`), the form every module stores.
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job that asks for an
@@ -27,6 +29,7 @@ from mi_conjunto.identity.adapters.jobs import (
     PurgeLoginAttemptsHandler,
     PurgeRefreshTokensHandler,
 )
+from mi_conjunto.identity.adapters.postgres import lock_address
 from mi_conjunto.identity.adapters.web import (
     AUTHENTICATED_RESPONSES,
     PLATFORM_ADMINISTRATOR_RESPONSES,
@@ -53,4 +56,5 @@ __all__ = [
     "PurgeRefreshTokensHandler",
     "account_id_for_email",
     "active_account_email",
+    "lock_address",
 ]

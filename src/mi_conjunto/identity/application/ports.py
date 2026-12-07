@@ -20,6 +20,10 @@ class AccountRepository(Protocol):
 
     def get_by_email(self, email: Email) -> Account | None: ...
 
+    def lock_address(self, email: Email) -> None:
+        """Until the transaction ends, work on that address takes turns (see the adapter)."""
+        ...
+
     def update_password_hash(self, account_id: AccountId, password_hash: str) -> None: ...
 
 

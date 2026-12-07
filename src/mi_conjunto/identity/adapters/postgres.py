@@ -19,6 +19,13 @@ from mi_conjunto.identity.domain.invitation import Invitation, InvitationId
 from mi_conjunto.identity.domain.login_policy import RecentFailures
 
 
+def lock_address(session: Session, email: str) -> None:
+    """Until the transaction ends, whoever works on this address takes turns: invitations to
+    it, an activation that opens its account, and `residents` registering a person at it (so
+    the person is linked by exactly one of the last two, never by neither)."""
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))
+
+
 class PostgresAccountRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -42,6 +49,9 @@ class PostgresAccountRepository:
     def get(self, account_id: AccountId) -> Account | None:
         row = self._session.get(AccountRow, account_id)
         return None if row is None else _to_account(row)
+
+    def lock_address(self, email: Email) -> None:
+        lock_address(self._session, str(email))
 
     def get_by_email(self, email: Email) -> Account | None:
         row = self._session.scalars(
@@ -90,7 +100,7 @@ class PostgresInvitations:
         email = str(invitation.email)
         # Invitations to one address take turns, so the retire-then-insert below never races
         # with another one (the partial unique index would also refuse a second open one).
-        self._session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(email, 0))))
+        lock_address(self._session, email)
         self._session.execute(
             update(InvitationRow)
             .where(

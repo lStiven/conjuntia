@@ -57,6 +57,10 @@ class PersonRow(Base):
     __tablename__ = "person"
     __table_args__ = (
         UniqueConstraint("community_id", "id", name="uq_person_community_id_id"),
+        # The target of `membership`'s foreign key: a membership names the person's own account.
+        UniqueConstraint(
+            "community_id", "id", "account_id", name="uq_person_community_id_id_account_id"
+        ),
         UniqueConstraint("community_id", "account_id", name="uq_person_community_account"),
         UniqueConstraint(
             "community_id", "document_type", "document_number", name="uq_person_community_document"
@@ -301,9 +305,11 @@ class MembershipRow(Base):
     __tablename__ = "membership"
     __table_args__ = (
         UniqueConstraint("community_id", "person_id", name="uq_membership_community_person"),
+        # The account is part of the key: a person's account cannot change while a membership
+        # names it, so the two never drift apart (M8.2c trusts `person_id`).
         ForeignKeyConstraint(
-            ["community_id", "person_id"],
-            [f"{SCHEMA}.person.community_id", f"{SCHEMA}.person.id"],
+            ["community_id", "person_id", "account_id"],
+            [f"{SCHEMA}.person.community_id", f"{SCHEMA}.person.id", f"{SCHEMA}.person.account_id"],
             name="fk_membership_person",
         ),
     )

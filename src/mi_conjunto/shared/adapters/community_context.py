@@ -14,12 +14,13 @@ after authenticating (`CurrentAccountId`). It does not decide permissions (M8).
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Path
 from sqlalchemy import Connection, event, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
 from mi_conjunto.shared.adapters.web import DbSession
@@ -53,7 +54,10 @@ def in_community(session: Session, community_id: UUID) -> Iterator[None]:
         yield
     finally:
         clear_community_context(session)
-        session.connection().execute(_CLEAR_SETTING)
+        # If the body's own database error aborted the transaction, the setting dies with its
+        # rollback, and the caller must see that error, not this one.
+        with suppress(DBAPIError):
+            session.connection().execute(_CLEAR_SETTING)
 
 
 def install_community_context(factory: sessionmaker[Session]) -> None:

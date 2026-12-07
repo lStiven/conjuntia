@@ -60,10 +60,13 @@ Owns accounts, login and sessions.
 - **`InvitationActivated(account_id, email)`:** an internal event published in the activation transaction, so `residents` links the person that was waiting for that address. Identity never imports `residents`.
 - **`identity.api.account_id_for_email(session, email)`:** the id of an active account with that address, or `None`; `residents` uses it to link a person at once. Only callers that are already authenticated administrators may expose its result, as with the explicit `409` above.
 
+- **Address lock (M8.2b):** `lock_address(session, email)` is a transaction advisory lock per address, taken by an invitation (`replace_open`), by the activation before it consumes the invitation, and by `residents` before it looks an address up. Same order everywhere (address lock, then invitation row), so no deadlock.
+
 ## For other modules (`identity.api`)
 
 - `CurrentAccountId`: route parameter; 401 without a valid token for an active account.
 - `PlatformAdministratorId`: the same, plus 403 if the caller is not a platform administrator.
+- `lock_address(session, email)`: see "Address lock" above.
 - `Email`: an address trimmed and in lower case; `Email.parse` raises `InvalidAccount` (a `DomainError`) for something that is not one. `residents` stores a person's `invited_email` in this form (M8.1), so it matches the account and the invitation later.
 - `active_account_email(session, account_id)`: the address of an account that exists and is not disabled, or `None`. Used by `notifications` to send to an account (approved 2026-11-22: until M8 a notification's recipient is an account).
 - `INVITATION_EMAIL`, `InvitationDirectory`, `PendingInvitation`: the job kind of an invitation's email and what a handler needs to write it (address, name, link, deadline). Used by `notifications` and wired in `main.py`.

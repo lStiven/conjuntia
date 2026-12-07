@@ -26,7 +26,11 @@ from mi_conjunto.residents.adapters.tables import (
     RoleAssignmentRow,
     RoleRow,
 )
-from mi_conjunto.residents.application.ports import AssignmentConflict, RoleBusy
+from mi_conjunto.residents.application.ports import (
+    AccountAlreadyLinked,
+    AssignmentConflict,
+    RoleBusy,
+)
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
@@ -83,17 +87,27 @@ class PostgresPersonRepository:
             PersonRow.community_id == person.community_id,
             PersonRow.account_id == person.account_id,
         )
-        linked = self._session.execute(
-            update(PersonRow)
-            .where(
-                PersonRow.community_id == person.community_id,
-                PersonRow.id == person.id,
-                PersonRow.account_id.is_(None),
-                ~taken.exists(),
+        try:
+            linked = self._session.execute(
+                update(PersonRow)
+                .where(
+                    PersonRow.community_id == person.community_id,
+                    PersonRow.id == person.id,
+                    PersonRow.account_id.is_(None),
+                    ~taken.exists(),
+                )
+                .values(account_id=person.account_id, invited_email=None)
+                .returning(PersonRow.id)
             )
-            .values(account_id=person.account_id, invited_email=None)
-            .returning(PersonRow.id)
-        )
+        except IntegrityError as error:
+            # Another transaction linked the account here after the check above.
+            if getattr(getattr(error.orig, "diag", None), "constraint_name", None) == (
+                "uq_person_community_account"
+            ):
+                raise AccountAlreadyLinked(
+                    "That account already has a person in this community"
+                ) from error
+            raise
         return linked.scalar_one_or_none() is not None
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:

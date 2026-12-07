@@ -45,7 +45,7 @@ from mi_conjunto.identity.adapters.web import IdentityServices
 from mi_conjunto.identity.application.authenticate import GrantPlatformAdministrator
 from mi_conjunto.identity.application.open_account import OpenAccount, OpenAccountCommand
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.main import create_app
+from mi_conjunto.main import create_app, subscribe_reactions
 from mi_conjunto.settings import DatabaseSettings
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.api import ManualClock
@@ -216,6 +216,7 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
     app.state.session_factory = session_factory
     app.state.clock = clock
     app.state.events = EventBus()
+    subscribe_reactions(app.state.events)  # the reactions the real start-up wires
     app.state.identity = IdentityServices(
         hasher=Argon2PasswordHasher(CHEAP_ARGON2),
         tokens=JwtAccessTokens(TEST_JWT_SECRET),

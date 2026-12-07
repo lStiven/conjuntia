@@ -81,7 +81,7 @@ DETECTOR_SQL = text(
               WHERE p.polrelid = c.oid AND p.polpermissive
                 AND (
                     (p.polcmd IN ('r', 'w', 'd', '*') AND {_QUAL} IS DISTINCT FROM {_EXPECTED}
-                     AND NOT (p.polcmd = 'r' AND {_QUAL} IS NOT DISTINCT FROM {_EXTRA_SELECT}))
+                     AND NOT COALESCE(p.polcmd = 'r' AND {_QUAL} = {_EXTRA_SELECT}, false))
                     OR (p.polcmd IN ('a', 'w', '*') AND {_CHECK} IS DISTINCT FROM {_EXPECTED})
                 )
           )
@@ -382,3 +382,15 @@ def test_the_by_account_policy_cannot_be_a_write_policy(
         )
     with owner_engine.connect() as connection:
         assert unprotected_tables(connection, [scratch_schema], {table: BY_ACCOUNT}) == [table]
+
+
+def test_a_select_policy_without_a_condition_is_not_the_by_account_exception(
+    owner_engine: Engine, scratch_schema: str
+) -> None:
+    table = f"{scratch_schema}.t"
+    with owner_engine.begin() as connection:
+        _protect(connection, table)
+        connection.execute(text(f"CREATE POLICY bare ON {table} FOR INSERT WITH CHECK (true)"))
+        connection.execute(text(f"CREATE POLICY bare_read ON {table} FOR SELECT USING (true)"))
+    with owner_engine.connect() as connection:
+        assert unprotected_tables(connection, [scratch_schema]) == [table]

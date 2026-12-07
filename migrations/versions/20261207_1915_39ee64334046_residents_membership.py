@@ -26,14 +26,20 @@ BY_ACCOUNT = "account_id = NULLIF(current_setting('app.account_id', true), '')::
 
 
 def upgrade() -> None:
+    op.create_unique_constraint(
+        "uq_person_community_id_id_account_id",
+        "person",
+        ["community_id", "id", "account_id"],
+        schema="residents",
+    )
     op.create_table(
         "membership",
         sa.Column("account_id", sa.Uuid(), nullable=False),
         sa.Column("community_id", sa.Uuid(), nullable=False),
         sa.Column("person_id", sa.Uuid(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["community_id", "person_id"],
-            ["residents.person.community_id", "residents.person.id"],
+            ["community_id", "person_id", "account_id"],
+            ["residents.person.community_id", "residents.person.id", "residents.person.account_id"],
             name="fk_membership_person",
         ),
         sa.PrimaryKeyConstraint("account_id", "community_id", name=op.f("pk_membership")),
@@ -71,3 +77,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("membership", schema="residents")
+    op.drop_constraint(
+        "uq_person_community_id_id_account_id", "person", schema="residents", type_="unique"
+    )

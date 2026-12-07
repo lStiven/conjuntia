@@ -105,3 +105,24 @@ def test_every_module_has_its_structure(module: str) -> None:
 @pytest.mark.parametrize("module", MODULES)
 def test_every_module_follows_the_import_rules(module: str) -> None:
     assert violations(module) == []
+
+
+# Setting another community's context outside a request is a cross-community read: each use
+# is an approved decision, and this is the list (M8.2b: the activation walks the communities).
+IN_COMMUNITY_USERS = frozenset({"residents/adapters/reactions.py"})
+
+
+def in_community_users() -> set[str]:
+    users: set[str] = set()
+    for file in PACKAGE.rglob("*.py"):
+        relative = file.relative_to(PACKAGE).as_posix()
+        if relative.startswith("shared/"):
+            continue
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        if any(name.endswith(".in_community") for name in _imports(file, tree)):
+            users.add(relative)
+    return users
+
+
+def test_only_the_approved_callers_walk_communities() -> None:
+    assert in_community_users() == IN_COMMUNITY_USERS
