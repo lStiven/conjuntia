@@ -8,12 +8,15 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from datetime import datetime
-from uuid import UUID
+from typing import Final
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from mi_conjunto.account_status.adapters.tables import OutstandingItemRow
+from mi_conjunto.account_status.adapters.tables import CsvUploadRow, OutstandingItemRow
+from mi_conjunto.account_status.application.ports import StoredUpload, UploadInProgress
 from mi_conjunto.account_status.domain.item import ItemId, ItemKind, OutstandingItem
 from mi_conjunto.communities.api import CommunityId, UnitId, unit_coefficients, unit_ids_by_key
 
@@ -172,3 +175,73 @@ class ManualAccountStatus:
             .distinct()
         )
         return existing - {UnitId(unit_id) for unit_id in owing}
+
+
+LOCK_NOT_AVAILABLE: Final = "55P03"
+UPLOAD_LOCK_TIMEOUT_MS: Final = 5_000
+
+
+class PostgresUploadRepository:
+    """The files already applied, by idempotency key. The advisory lock makes a second request
+    with the same key wait for the first one's commit, so it then finds the stored answer."""
+
+    def __init__(self, session: Session, lock_timeout_ms: int = UPLOAD_LOCK_TIMEOUT_MS) -> None:
+        self._session = session
+        self._lock_timeout_ms = lock_timeout_ms
+
+    def lock(self, community_id: CommunityId, key: str) -> None:
+        previous = self._session.execute(
+            text("SELECT current_setting('lock_timeout')")
+        ).scalar_one()
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"),
+            {"ms": f"{self._lock_timeout_ms}ms"},
+        )
+        try:
+            self._session.execute(
+                select(
+                    func.pg_advisory_xact_lock(func.hashtextextended(f"{community_id}:{key}", 0))
+                )
+            )
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise UploadInProgress("Another upload with this key is in progress") from error
+            raise
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+        )
+
+    def find(self, community_id: CommunityId, key: str) -> StoredUpload | None:
+        row = self._session.scalars(
+            select(CsvUploadRow).where(
+                CsvUploadRow.community_id == community_id, CsvUploadRow.key == key
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return StoredUpload(row.kind, row.body_sha256, row.response)
+
+    def add(
+        self,
+        community_id: CommunityId,
+        key: str,
+        upload: StoredUpload,
+        *,
+        by: UUID,
+        by_platform: bool,
+        at: datetime,
+    ) -> None:
+        self._session.add(
+            CsvUploadRow(
+                id=uuid4(),
+                community_id=community_id,
+                key=key,
+                kind=upload.kind,
+                body_sha256=upload.body_sha256,
+                response=upload.response,
+                created_by=by,
+                created_by_platform=by_platform,
+                created_at=at,
+            )
+        )
+        self._session.flush()

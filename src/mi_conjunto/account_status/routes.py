@@ -6,25 +6,35 @@ Every route is under `/communities/{community_id}/account-status` and needs `uni
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from starlette.requests import ClientDisconnect
 
 from mi_conjunto.account_status.adapters.postgres_repositories import (
     CommunityUnits,
     PostgresItemRepository,
+    PostgresUploadRepository,
 )
 from mi_conjunto.account_status.application.items import Items
 from mi_conjunto.account_status.application.items_csv import (
+    CloseReport,
     ItemsCsv,
     ItemsFileRejected,
     ItemsFileTooLarge,
 )
-from mi_conjunto.account_status.application.ports import ItemNotFound, UnitNotFound
+from mi_conjunto.account_status.application.ports import (
+    ItemNotFound,
+    KeyReused,
+    UnitNotFound,
+    UploadInProgress,
+)
+from mi_conjunto.account_status.application.uploads import IdempotentUploads
 from mi_conjunto.account_status.domain.item import (
     REASON_MAX_LENGTH,
     InvalidItem,
@@ -280,6 +290,9 @@ _CSV_ERRORS: dict[int | str, dict[str, object]] = {
     **_NOT_FOUND,
     status.HTTP_400_BAD_REQUEST: _error("The client disconnected mid-body"),
     status.HTTP_408_REQUEST_TIMEOUT: _error("The body took too long to arrive"),
+    status.HTTP_409_CONFLICT: _error(
+        "The idempotency key was used for a different file, or its first request is still running"
+    ),
     status.HTTP_413_CONTENT_TOO_LARGE: _error("The file is too large (bytes or rows)"),
     status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: _error("The body is not text/csv in UTF-8"),
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -308,6 +321,8 @@ def _rejection(message: str, errors: list[RowErrorResponse], truncated: bool) ->
 
 
 def _csv_error(error: Exception) -> HTTPException:
+    if isinstance(error, KeyReused | UploadInProgress):
+        return HTTPException(status.HTTP_409_CONFLICT, detail=str(error))
     if isinstance(error, ItemsFileTooLarge):
         return HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail=str(error))
     if isinstance(error, ItemsFileRejected):
@@ -320,6 +335,49 @@ def _csv_error(error: Exception) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail)
 
 
+def _close_response(report: CloseReport) -> CloseReportResponse:
+    return CloseReportResponse(
+        items_closed=report.items_closed,
+        skipped=[SkippedRowResponse(line=s.line, reason=s.reason) for s in report.skipped],
+    )
+
+
+IdempotencyKey = Annotated[
+    str | None,
+    Header(
+        alias="Idempotency-Key",
+        pattern=r"^[A-Za-z0-9_-]{1,64}$",
+        description=(
+            "Optional. A file sent again with the same key answers what the first one did and "
+            "changes nothing (`Idempotent-Replayed: true`); the same key with another file is 409."
+        ),
+    ),
+]
+_CSV_FAILURES = (
+    ItemsFileRejected,
+    ItemsFileTooLarge,
+    InvalidItemsFile,
+    ClientDisconnect,
+    KeyReused,
+    UploadInProgress,
+)
+
+
+def _hashed_lines(request: Request, digest: hashlib._Hash) -> Iterator[str]:
+    """The body as lines, hashing the bytes as they pass (the file is never held whole)."""
+
+    def chunks() -> Iterator[bytes]:
+        for chunk in body_chunks(request):
+            digest.update(chunk)
+            yield chunk
+
+    return decode_lines(chunks(), InvalidItemsFile)
+
+
+def _uploads(session: DbSession, clock: AppClock) -> IdempotentUploads:
+    return IdempotentUploads(PostgresUploadRepository(session), clock)
+
+
 @router.post(
     "/items",
     status_code=status.HTTP_201_CREATED,
@@ -327,44 +385,81 @@ def _csv_error(error: Exception) -> HTTPException:
     openapi_extra=_CSV_BODY_OPEN,
 )
 def open_items(
-    request: Request, actor: Manage, session: DbSession, clock: AppClock
+    request: Request,
+    response: Response,
+    actor: Manage,
+    session: DbSession,
+    clock: AppClock,
+    idempotency_key: IdempotencyKey = None,
 ) -> OpenReportResponse:
     """Raw `text/csv` body, read as a stream: one outstanding item per row, many units at once.
     All or nothing: any unknown unit or invalid row rejects the file and records nothing."""
     require_csv(request)
     session.rollback()  # hand the connection back while the body streams in
+    digest = hashlib.sha256()
+    csv = _csv(session, clock, request)
     try:
-        report = _csv(session, clock, request).open_items(
+        rows = csv.read_open(_hashed_lines(request, digest))
+        answer, replayed = _uploads(session, clock).run(
             actor.community_id,
-            decode_lines(body_chunks(request), InvalidItemsFile),
+            idempotency_key,
+            "open",
+            digest.hexdigest(),
+            lambda: OpenReportResponse(
+                items_opened=csv.apply_open(
+                    actor.community_id, rows, by=actor.account_id, by_platform=actor.is_platform
+                ).items_opened
+            ).model_dump(),
             by=actor.account_id,
             by_platform=actor.is_platform,
         )
-    except (ItemsFileRejected, ItemsFileTooLarge, InvalidItemsFile, ClientDisconnect) as error:
+        result = OpenReportResponse.model_validate(answer)
+    except _CSV_FAILURES as error:
         raise _csv_error(error) from error
-    session.commit()
-    return OpenReportResponse(items_opened=report.items_opened)
+    if replayed:
+        session.rollback()
+        response.headers["Idempotent-Replayed"] = "true"
+    else:
+        session.commit()
+    return result
 
 
 @router.post("/items/close", responses=_CSV_ERRORS, openapi_extra=_CSV_BODY_CLOSE)
 def close_items(
-    request: Request, actor: Manage, session: DbSession, clock: AppClock
+    request: Request,
+    response: Response,
+    actor: Manage,
+    session: DbSession,
+    clock: AppClock,
+    idempotency_key: IdempotencyKey = None,
 ) -> CloseReportResponse:
     """Raw `text/csv` body: closes the open items of each listed unit (of one kind, when given).
     A unit that has nothing open is reported and skipped; an unknown unit rejects the file."""
     require_csv(request)
     session.rollback()  # hand the connection back while the body streams in
+    digest = hashlib.sha256()
+    csv = _csv(session, clock, request)
     try:
-        report = _csv(session, clock, request).close_items(
+        rows = csv.read_close(_hashed_lines(request, digest))
+        answer, replayed = _uploads(session, clock).run(
             actor.community_id,
-            decode_lines(body_chunks(request), InvalidItemsFile),
+            idempotency_key,
+            "close",
+            digest.hexdigest(),
+            lambda: _close_response(
+                csv.apply_close(
+                    actor.community_id, rows, by=actor.account_id, by_platform=actor.is_platform
+                )
+            ).model_dump(),
             by=actor.account_id,
             by_platform=actor.is_platform,
         )
-    except (ItemsFileRejected, ItemsFileTooLarge, InvalidItemsFile, ClientDisconnect) as error:
+        result = CloseReportResponse.model_validate(answer)
+    except _CSV_FAILURES as error:
         raise _csv_error(error) from error
-    session.commit()
-    return CloseReportResponse(
-        items_closed=report.items_closed,
-        skipped=[SkippedRowResponse(line=s.line, reason=s.reason) for s in report.skipped],
-    )
+    if replayed:
+        session.rollback()
+        response.headers["Idempotent-Replayed"] = "true"
+    else:
+        session.commit()
+    return result

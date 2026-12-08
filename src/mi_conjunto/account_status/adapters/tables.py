@@ -12,6 +12,7 @@ from typing import Final
 from uuid import UUID
 
 from sqlalchemy import CheckConstraint, Date, DateTime, Index, MetaData, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from mi_conjunto.account_status.domain.item import REASON_MAX_LENGTH, ItemKind
@@ -62,3 +63,27 @@ class OutstandingItemRow(Base):
     opened_by_platform: Mapped[bool]
     closed_by: Mapped[UUID | None]
     closed_by_platform: Mapped[bool]
+
+
+class CsvUploadRow(Base):
+    """A CSV file that was applied, remembered by its idempotency key so that sending it again
+    answers the same and changes nothing. Written once, in the transaction that applied the
+    file (the application role has no `UPDATE` or `DELETE`)."""
+
+    __tablename__ = "csv_upload"
+    __table_args__ = (
+        UniqueConstraint("community_id", "key", name="uq_csv_upload_community_key"),
+        CheckConstraint("kind IN ('open', 'close')", name="kind_known"),
+        CheckConstraint("key ~ '^[A-Za-z0-9_-]{1,64}$'", name="key_format"),
+        CheckConstraint("body_sha256 ~ '^[0-9a-f]{64}$'", name="body_sha256_format"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    key: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(5))
+    body_sha256: Mapped[str] = mapped_column(String(64))
+    response: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_by: Mapped[UUID]
+    created_by_platform: Mapped[bool]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

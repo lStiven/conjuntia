@@ -82,10 +82,27 @@ class ItemsCsv:
         self._max_rows = max_rows
         self._new_id = new_id
 
+    def read_open(self, lines: Iterable[str]) -> list[Row[OpenDraft]]:
+        """Phase 1: reads and validates every line, touching no database."""
+        return self._read(read_open(lines))[0]
+
+    def read_close(self, lines: Iterable[str]) -> list[Row[CloseDraft]]:
+        return self._read(read_close(lines))[0]
+
     def open_items(
         self, community_id: CommunityId, lines: Iterable[str], *, by: UUID, by_platform: bool
     ) -> OpenReport:
-        rows, errors = self._read(read_open(lines))
+        return self.apply_open(community_id, self.read_open(lines), by=by, by_platform=by_platform)
+
+    def apply_open(
+        self,
+        community_id: CommunityId,
+        rows: list[Row[OpenDraft]],
+        *,
+        by: UUID,
+        by_platform: bool,
+    ) -> OpenReport:
+        errors: list[RowError] = []
         ids = self._units.ids_by_key(community_id, {(r.draft.tower, r.draft.number) for r in rows})
         now = self._clock.now()
         today = local_date(now)
@@ -120,7 +137,19 @@ class ItemsCsv:
     def close_items(
         self, community_id: CommunityId, lines: Iterable[str], *, by: UUID, by_platform: bool
     ) -> CloseReport:
-        rows, errors = self._read(read_close(lines))
+        return self.apply_close(
+            community_id, self.read_close(lines), by=by, by_platform=by_platform
+        )
+
+    def apply_close(
+        self,
+        community_id: CommunityId,
+        rows: list[Row[CloseDraft]],
+        *,
+        by: UUID,
+        by_platform: bool,
+    ) -> CloseReport:
+        errors: list[RowError] = []
         ids = self._units.ids_by_key(community_id, {(r.draft.tower, r.draft.number) for r in rows})
         targets: list[tuple[int, UnitId, CloseDraft]] = []
         for row in rows:
@@ -145,8 +174,8 @@ class ItemsCsv:
 
     def _read[D: (OpenDraft, CloseDraft)](
         self, outcomes: Iterable[RowOutcome[D]]
-    ) -> tuple[list[_Row[D]], list[RowError]]:
-        rows: list[_Row[D]] = []
+    ) -> tuple[list[Row[D]], list[RowError]]:
+        rows: list[Row[D]] = []
         errors: list[RowError] = []
         count = 0
         for outcome in outcomes:
@@ -154,7 +183,7 @@ class ItemsCsv:
             if count > self._max_rows:
                 raise ItemsFileTooLarge(f"The file has more than {self._max_rows} rows")
             if outcome.draft is not None:
-                rows.append(_Row(outcome.line, outcome.draft))
+                rows.append(Row(outcome.line, outcome.draft))
             elif outcome.error is not None:
                 errors.append(RowError(outcome.line, outcome.error))
         if count == 0:
@@ -172,6 +201,6 @@ class ItemsCsv:
 
 
 @dataclass(frozen=True, slots=True)
-class _Row[D]:
+class Row[D]:
     line: int
     draft: D

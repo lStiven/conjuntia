@@ -3710,6 +3710,25 @@
               "format": "uuid",
               "title": "Community Id"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional. A file sent again with the same key answers what the first one did and changes nothing (`Idempotent-Replayed: true`); the same key with another file is 409.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Optional. A file sent again with the same key answers what the first one did and changes nothing (`Idempotent-Replayed: true`); the same key with another file is 409."
           }
         ],
         "responses": {
@@ -3772,6 +3791,16 @@
           },
           "408": {
             "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The idempotency key was used for a different file, or its first request is still running",
             "content": {
               "application/json": {
                 "schema": {
@@ -3848,6 +3877,25 @@
               "format": "uuid",
               "title": "Community Id"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional. A file sent again with the same key answers what the first one did and changes nothing (`Idempotent-Replayed: true`); the same key with another file is 409.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Optional. A file sent again with the same key answers what the first one did and changes nothing (`Idempotent-Replayed: true`); the same key with another file is 409."
           }
         ],
         "responses": {
@@ -3910,6 +3958,16 @@
           },
           "408": {
             "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The idempotency key was used for a different file, or its first request is still running",
             "content": {
               "application/json": {
                 "schema": {

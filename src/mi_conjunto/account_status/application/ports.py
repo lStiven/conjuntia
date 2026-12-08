@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
@@ -77,3 +78,38 @@ class AccountStatusSource(Protocol):
         """The units of `unit_ids` that exist and had no outstanding item at `at`. An unknown
         unit is never returned (fails closed)."""
         ...
+
+
+class UploadInProgress(DomainError):
+    """Another request holds the same idempotency key right now."""
+
+
+class KeyReused(DomainError):
+    """The idempotency key was used before for a different file."""
+
+
+@dataclass(frozen=True, slots=True)
+class StoredUpload:
+    kind: str
+    body_sha256: str
+    response: dict[str, object]
+
+
+class UploadRepository(Protocol):
+    def lock(self, community_id: CommunityId, key: str) -> None:
+        """Waits for any other request with this key (transaction-long); raises
+        `UploadInProgress` after a few seconds."""
+        ...
+
+    def find(self, community_id: CommunityId, key: str) -> StoredUpload | None: ...
+
+    def add(
+        self,
+        community_id: CommunityId,
+        key: str,
+        upload: StoredUpload,
+        *,
+        by: UUID,
+        by_platform: bool,
+        at: datetime,
+    ) -> None: ...

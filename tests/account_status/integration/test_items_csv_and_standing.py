@@ -305,3 +305,116 @@ def test_no_connection_is_held_while_the_file_streams_in(
             f"{base(community)}/{path}", content=body(), headers={**auth_headers(BEA), **CSV}
         )
         assert held == [0], path
+
+
+def unit_ids(session_factory: sessionmaker[Session], community: CommunityId) -> list[UUID]:
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        rows = session.execute(text("SELECT id FROM communities.unit")).scalars()
+        return list(rows)
+
+
+def keyed(headers: dict[str, str], key: str) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": key}
+
+
+def test_the_same_file_sent_again_with_its_key_answers_the_same_and_changes_nothing(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    unit = new_unit(session_factory, community)
+    administrator(session_factory, open_account, clock, community)
+    headers = auth_headers(BEA)
+    body = OPEN_HEADER + "A,101,fine,Noise,\nA,101,other,Pending,\n"
+    url = f"{base(community)}/items"
+
+    first = post_csv(client, url, body, keyed(headers, "march-1"))
+    again = post_csv(client, url, body, keyed(headers, "march-1"))
+    other_key = post_csv(client, url, body, keyed(headers, "march-2"))
+    without_key = post_csv(client, url, body, headers)
+
+    assert (first.status_code, first.json()) == (201, {"items_opened": 2})
+    assert "idempotent-replayed" not in first.headers
+    assert (again.status_code, again.json()) == (201, {"items_opened": 2})
+    assert again.headers["idempotent-replayed"] == "true"
+    assert other_key.status_code == without_key.status_code == 201
+    assert stored_items(session_factory, community) == 6  # the replay added nothing
+    del unit
+
+
+def test_a_retried_closing_file_does_not_close_the_debt_recorded_in_between(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    unit = new_unit(session_factory, community)
+    administrator(session_factory, open_account, clock, community)
+    headers = auth_headers(BEA)
+    post_csv(client, f"{base(community)}/items", OPEN_HEADER + "A,101,fine,Old,\n", headers)
+    closing = CLOSE_HEADER + "A,101,fine\n"
+    url = f"{base(community)}/items/close"
+
+    first = post_csv(client, url, closing, keyed(headers, "close-1"))
+    client.post(
+        f"{base(community)}/units/{unit}/items",
+        json={"kind": "fine", "reason": "New"},
+        headers=headers,
+    )
+    retried = post_csv(client, url, closing, keyed(headers, "close-1"))
+
+    assert first.json()["items_closed"] == 1
+    assert retried.json() == first.json()  # the answer of the first run, not a second closing
+    assert retried.headers["idempotent-replayed"] == "true"
+    standing = client.get(f"{base(community)}/units/{unit}/standing", headers=headers).json()
+    assert standing["in_good_standing"] is False  # the new fine is still open
+
+
+def test_a_key_is_for_one_file_and_a_rejected_file_does_not_consume_it(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    other = new_community(session_factory, "800197268-4")
+    new_unit(session_factory, community)
+    new_unit(session_factory, other)
+    administrator(session_factory, open_account, clock, community)
+    headers = auth_headers(BEA)
+    url = f"{base(community)}/items"
+
+    rejected = post_csv(client, url, OPEN_HEADER + "Z,9,fine,Ghost,\n", keyed(headers, "k"))
+    corrected = post_csv(client, url, OPEN_HEADER + "A,101,fine,Real,\n", keyed(headers, "k"))
+    different = post_csv(client, url, OPEN_HEADER + "A,101,other,Else,\n", keyed(headers, "k"))
+    as_closing = post_csv(client, f"{url}/close", CLOSE_HEADER + "A,101,\n", keyed(headers, "k"))
+    bad_key = post_csv(client, url, OPEN_HEADER + "A,101,fine,Real,\n", keyed(headers, "no good!"))
+
+    assert rejected.status_code == 422
+    assert corrected.status_code == 201  # the rejected attempt left the key free
+    assert different.status_code == 409
+    assert different.json() == {"detail": "This key was used for a different file"}
+    assert as_closing.status_code == 409
+    assert as_closing.json() == different.json()
+    # The refused closing file did not run: the unit still has its open item.
+    unit_id = next(iter(unit_ids(session_factory, community)))
+    standing = client.get(f"{base(community)}/units/{unit_id}/standing", headers=headers).json()
+    assert standing["in_good_standing"] is False
+    assert bad_key.status_code == 422
+    assert stored_items(session_factory, community) == 1
+    # Keys belong to a community: the same key elsewhere is a new one.
+    open_account("root@example.com", administrator=True)
+    elsewhere = post_csv(
+        client,
+        f"{base(other)}/items",
+        OPEN_HEADER + "A,101,fine,Real,\n",
+        keyed(auth_headers("root@example.com"), "k"),
+    )
+    assert elsewhere.status_code == 201

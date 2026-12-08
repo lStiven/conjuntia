@@ -86,6 +86,10 @@ BEGIN
             'GRANT UPDATE (valid_until, closed_by, closed_by_platform) '
             'ON account_status.outstanding_item TO %I', app_role);
     END IF;
+    -- A file applied under an idempotency key is written once, never edited or deleted.
+    IF to_regclass('account_status.csv_upload') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON account_status.csv_upload FROM %I', app_role);
+    END IF;
     -- A membership is written once, never edited or deleted.
     IF to_regclass('residents.membership') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON residents.membership FROM %I', app_role);

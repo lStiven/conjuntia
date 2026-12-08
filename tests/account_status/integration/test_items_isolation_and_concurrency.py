@@ -6,7 +6,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import timedelta
-from threading import Barrier, BrokenBarrierError, Event
+from threading import Barrier, BrokenBarrierError, Event, Timer
 from uuid import UUID, uuid4
 
 import pytest
@@ -18,14 +18,18 @@ from tests.residents.integration.support import NOW, new_community, new_unit
 from mi_conjunto.account_status.adapters.postgres_repositories import (
     CommunityUnits,
     PostgresItemRepository,
+    PostgresUploadRepository,
 )
 from mi_conjunto.account_status.application.items_csv import ItemsCsv
+from mi_conjunto.account_status.application.ports import UploadInProgress
+from mi_conjunto.account_status.application.uploads import IdempotentUploads
 from mi_conjunto.account_status.domain.item import ItemId, ItemKind, OutstandingItem
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
 WHO = UUID(int=7)
+SHA = "a" * 64
 RELEASE_AFTER = 1.0  # seconds the first closing holds its transaction open
 
 
@@ -180,3 +184,114 @@ def test_two_closing_files_listing_the_same_units_in_opposite_orders_never_deadl
         closed = ab.result(timeout=20) + ba.result(timeout=20)
 
     assert closed == 2  # every item is closed exactly once, by whichever file got there first
+
+
+def test_two_requests_with_one_key_at_once_apply_the_file_once(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """(C) Both requests run the real order (wait for the key, replay or apply, remember). The
+    first holds its transaction open after applying the file, so without the lock the second
+    would decide the key is new and apply the file again."""
+    community = new_community(session_factory)
+    unit = new_unit(session_factory, community)
+    applied = Event()
+    release = Event()
+    outcomes: dict[str, tuple[dict[str, object], bool]] = {}
+    rows = [
+        "tower,number,kind,reason,incurred_on",
+        "A,101,fine,Noise,",
+    ]
+
+    def request(name: str, wait: bool) -> None:
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            csv = ItemsCsv(
+                PostgresItemRepository(session), CommunityUnits(session), ManualClock(NOW)
+            )
+
+            def apply() -> dict[str, object]:
+                done = csv.apply_open(community, csv.read_open(rows), by=WHO, by_platform=False)
+                if wait:
+                    applied.set()
+                    assert release.wait(5)
+                return {"items_opened": done.items_opened}
+
+            outcomes[name] = IdempotentUploads(
+                PostgresUploadRepository(session), ManualClock(NOW)
+            ).run(community, "key", "open", SHA, apply, by=WHO, by_platform=False)
+
+    def first() -> None:
+        request("first", wait=True)
+
+    def second() -> None:
+        assert applied.wait(5)
+        Timer(RELEASE_AFTER, release.set).start()
+        request("second", wait=False)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for future in [pool.submit(first), pool.submit(second)]:
+            future.result(timeout=15)
+
+    assert outcomes["first"] == ({"items_opened": 1}, False)
+    assert outcomes["second"] == ({"items_opened": 1}, True)  # replayed, not applied again
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        assert len(PostgresItemRepository(session).of_unit(community, unit)) == 1
+
+
+def test_a_key_held_by_a_slow_request_makes_the_next_one_give_up_and_restores_the_timeout(
+    session_factory: sessionmaker[Session],
+) -> None:
+    community = new_community(session_factory)
+    held = Event()
+    release = Event()
+
+    def holder() -> None:
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            PostgresUploadRepository(session).lock(community, "key")
+            held.set()
+            assert release.wait(5)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(holder)
+        assert held.wait(5)
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            repository = PostgresUploadRepository(session, lock_timeout_ms=200)
+            before = session.execute(text("SELECT current_setting('lock_timeout')")).scalar_one()
+            with pytest.raises(UploadInProgress):
+                repository.lock(community, "key")
+        release.set()
+        running.result(timeout=10)
+
+    with session_factory.begin() as session:  # free again, and the setting comes back
+        set_community_context(session, community)
+        repository = PostgresUploadRepository(session, lock_timeout_ms=200)
+        repository.lock(community, "key")
+        after = session.execute(text("SELECT current_setting('lock_timeout')")).scalar_one()
+    assert after == before
+
+
+def test_an_applied_file_is_remembered_once_and_never_rewritten(
+    session_factory: sessionmaker[Session],
+) -> None:
+    community = new_community(session_factory)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        uploads = IdempotentUploads(PostgresUploadRepository(session), ManualClock(NOW))
+        uploads.remember(
+            community, "k", "close", SHA, {"items_closed": 0}, by=WHO, by_platform=True
+        )
+
+    for statement in (
+        "DELETE FROM account_status.csv_upload",
+        "UPDATE account_status.csv_upload SET response = '{}'::jsonb",
+    ):
+        with session_factory() as session:
+            set_community_context(session, community)
+            with pytest.raises(ProgrammingError):
+                session.execute(text(statement))
+    with session_factory.begin() as session:  # another community sees nothing
+        set_community_context(session, new_community(session_factory, "800197268-4"))
+        assert PostgresUploadRepository(session).find(community, "k") is None
