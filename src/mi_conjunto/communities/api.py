@@ -20,6 +20,7 @@
 - `unit_ids_by_key`: the unit of each `(tower, number)` asked for (a tower may be empty), keyed
   as asked; surrounding and repeated spaces are ignored, as people type them in a file. Keys
   with no unit in that community are absent.
+- `unit_labels`: the `(tower, number)` of each unit asked for; unknown ids are absent.
 - `community_names`: the name of each community asked for, for a picker of communities.
 """
 
@@ -58,6 +59,12 @@ def lock_unit(session: Session, community_id: CommunityId, unit_id: UnitId) -> b
     return PostgresUnitRepository(session).lock(community_id, unit_id)
 
 
+def unit_labels(
+    session: Session, community_id: CommunityId, unit_ids: Collection[UnitId]
+) -> dict[UnitId, tuple[str, str]]:
+    return PostgresUnitRepository(session).labels(community_id, unit_ids)
+
+
 def community_exists(session: Session, community_id: CommunityId) -> bool:
     return PostgresCommunityRepository(session).get(community_id) is not None
 
@@ -86,4 +93,5 @@ __all__ = [
     "lock_unit",
     "unit_coefficients",
     "unit_ids_by_key",
+    "unit_labels",
 ]

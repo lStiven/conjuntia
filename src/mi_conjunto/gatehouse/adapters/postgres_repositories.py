@@ -1,0 +1,250 @@
+"""Postgres adapters of gatehouse.
+
+Row-level security is the first isolation layer; every query also filters by community. They
+work inside the caller's session and transaction and never commit.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date, datetime
+from uuid import UUID, uuid4
+
+from sqlalchemy import ColumnElement, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from mi_conjunto.communities.api import (
+    CommunityId,
+    UnitId,
+    community_rules,
+    lock_unit,
+    unit_labels,
+)
+from mi_conjunto.gatehouse.adapters.tables import GateRow, VisitorRow, VisitQrRow
+from mi_conjunto.gatehouse.domain.visit import (
+    Gate,
+    GateId,
+    QrId,
+    QrStatus,
+    QrView,
+    VisitorId,
+    VisitQr,
+)
+from mi_conjunto.residents.api import PersonId, is_titular
+
+
+def _gate(row: GateRow) -> Gate:
+    return Gate(GateId(row.id), CommunityId(row.community_id), row.name)
+
+
+class PostgresGateRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, gate: Gate) -> bool:
+        inserted = self._session.execute(
+            insert(GateRow)
+            .values(id=gate.id, community_id=gate.community_id, name=gate.name)
+            .on_conflict_do_nothing(constraint="uq_gate_community_name")
+            .returning(GateRow.id)
+        ).scalar_one_or_none()
+        return inserted is not None
+
+    def get(self, community_id: CommunityId, gate_id: GateId) -> Gate | None:
+        row = self._session.scalars(
+            select(GateRow).where(GateRow.community_id == community_id, GateRow.id == gate_id)
+        ).one_or_none()
+        return None if row is None else _gate(row)
+
+    def list(self, community_id: CommunityId) -> Sequence[Gate]:
+        rows = self._session.scalars(
+            select(GateRow).where(GateRow.community_id == community_id).order_by(GateRow.name)
+        )
+        return [_gate(row) for row in rows]
+
+
+def _qr(row: VisitQrRow) -> VisitQr:
+    return VisitQr(
+        id=QrId(row.id),
+        community_id=CommunityId(row.community_id),
+        unit_id=UnitId(row.unit_id),
+        visitor_id=VisitorId(row.visitor_id),
+        issued_by=row.issued_by,
+        valid_on=row.valid_on,
+        status=QrStatus(row.status),
+        issued_at=row.issued_at,
+        voided_at=row.voided_at,
+        void_reason=row.void_reason,
+    )
+
+
+class PostgresQrRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, qr: VisitQr, visitor_name: str, issued_ip: str | None) -> None:
+        self._session.add(
+            VisitorRow(id=qr.visitor_id, community_id=qr.community_id, name=visitor_name)
+        )
+        self._session.flush()  # the visitor first: the code's foreign key points to it
+        self._session.add(
+            VisitQrRow(
+                id=qr.id,
+                community_id=qr.community_id,
+                unit_id=qr.unit_id,
+                visitor_id=qr.visitor_id,
+                issued_by=qr.issued_by,
+                valid_on=qr.valid_on,
+                status=qr.status.value,
+                issued_at=qr.issued_at,
+                issued_ip=issued_ip,
+            )
+        )
+        self._session.flush()
+
+    def _views(self, community_id: CommunityId, *conditions: ColumnElement[bool]) -> list[QrView]:
+        rows = self._session.execute(
+            select(VisitQrRow, VisitorRow.name)
+            .join(
+                VisitorRow,
+                (VisitorRow.community_id == VisitQrRow.community_id)
+                & (VisitorRow.id == VisitQrRow.visitor_id),
+            )
+            .where(VisitQrRow.community_id == community_id, *conditions)
+            .order_by(VisitQrRow.valid_on.desc(), VisitQrRow.issued_at.desc())
+        )
+        return [QrView(_qr(row), name) for row, name in rows]
+
+    def get(self, community_id: CommunityId, qr_id: QrId) -> QrView | None:
+        views = self._views(community_id, VisitQrRow.id == qr_id)
+        return views[0] if views else None
+
+    def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrView]:
+        return self._views(community_id, VisitQrRow.unit_id == unit_id)
+
+    def count_active(self, community_id: CommunityId, unit_id: UnitId, today: date) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(VisitQrRow)
+                .where(
+                    VisitQrRow.community_id == community_id,
+                    VisitQrRow.unit_id == unit_id,
+                    VisitQrRow.status == QrStatus.ACTIVE.value,
+                    VisitQrRow.valid_on >= today,
+                )
+            )
+            or 0
+        )
+
+    def count_issued_by(self, community_id: CommunityId, person_id: UUID, since: datetime) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(VisitQrRow)
+                .where(
+                    VisitQrRow.community_id == community_id,
+                    VisitQrRow.issued_by == person_id,
+                    VisitQrRow.issued_at >= since,
+                )
+            )
+            or 0
+        )
+
+    def count_issued_from(self, community_id: CommunityId, issued_ip: str, since: datetime) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(VisitQrRow)
+                .where(
+                    VisitQrRow.community_id == community_id,
+                    VisitQrRow.issued_ip == issued_ip,
+                    VisitQrRow.issued_at >= since,
+                )
+            )
+            or 0
+        )
+
+    def void(self, community_id: CommunityId, qr_id: QrId, at: datetime, reason: str) -> bool:
+        # One conditional statement: of two voids at once, one matches the active row.
+        voided = self._session.execute(
+            update(VisitQrRow)
+            .where(
+                VisitQrRow.community_id == community_id,
+                VisitQrRow.id == qr_id,
+                VisitQrRow.status == QrStatus.ACTIVE.value,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(VisitQrRow.id)
+        ).scalar_one_or_none()
+        return voided is not None
+
+    def claim_entry(
+        self, community_id: CommunityId, qr_id: QrId, gate_id: GateId, at: datetime
+    ) -> bool:
+        # The row lock (`FOR SHARE`) orders a void racing this scan; the unique constraint
+        # with ON CONFLICT DO NOTHING gives two simultaneous scans exactly one winner.
+        claimed = self._session.execute(
+            text(
+                """
+                INSERT INTO gatehouse.qr_entry (id, community_id, qr_id, gate_id, entered_at)
+                SELECT :id, community_id, id, :gate_id, :at
+                FROM gatehouse.visit_qr
+                WHERE community_id = :community_id AND id = :qr_id AND status = 'active'
+                FOR SHARE
+                ON CONFLICT ON CONSTRAINT uq_qr_entry_community_qr DO NOTHING
+                RETURNING qr_id
+                """
+            ),
+            {
+                "id": uuid4(),
+                "community_id": community_id,
+                "qr_id": qr_id,
+                "gate_id": gate_id,
+                "at": at,
+            },
+        ).first()
+        return claimed is not None
+
+    def take_document(
+        self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
+    ) -> None:
+        self._session.execute(
+            update(VisitorRow)
+            .where(
+                VisitorRow.community_id == community_id,
+                VisitorRow.id == visitor_id,
+                VisitorRow.erased_at.is_(None),
+            )
+            .values(document=document, document_hmac=document_hmac)
+        )
+
+
+class CommunityUnits:
+    """`communities.api` as the gatehouse `Units` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def lock(self, community_id: CommunityId, unit_id: UnitId) -> bool:
+        return lock_unit(self._session, community_id, unit_id)
+
+    def caps(self, community_id: CommunityId) -> tuple[int, int]:
+        rules = community_rules(self._session, community_id)
+        return rules.max_active_visitor_qr_per_unit, rules.max_active_passes_per_unit
+
+    def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]:
+        return unit_labels(self._session, community_id, [unit_id]).get(unit_id, ("", ""))
+
+
+class ResidentsAccess:
+    """`residents.api` as the gatehouse `Residency` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def is_titular(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return is_titular(self._session, community_id, PersonId(person_id), unit_id, at)

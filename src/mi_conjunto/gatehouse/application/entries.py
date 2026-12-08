@@ -1,0 +1,90 @@
+"""Validating an entry with a visitor QR code (M10.1).
+
+No external call: one indexed read, one check of the issuer's access, one insert of the claim.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.gatehouse.application.ports import (
+    GateNotFound,
+    GateRepository,
+    QrNotFound,
+    QrRepository,
+    Residency,
+    Units,
+)
+from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
+from mi_conjunto.gatehouse.domain.visit import (
+    GateId,
+    QrId,
+    QrStatus,
+    Refusal,
+    clean_document,
+)
+from mi_conjunto.shared.api import Clock, DomainError
+
+
+class EntryRefused(DomainError):
+    def __init__(self, reason: Refusal) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
+
+
+@dataclass(frozen=True, slots=True)
+class Admitted:
+    """What the gate sees: where the person goes and their name, never a resident's data."""
+
+    tower: str
+    number: str
+    visitor_name: str | None
+
+
+class QrEntries:
+    def __init__(
+        self,
+        qrs: QrRepository,
+        gates: GateRepository,
+        units: Units,
+        residency: Residency,
+        keys: GatehouseKeys,
+        clock: Clock,
+    ) -> None:
+        self._qrs = qrs
+        self._gates = gates
+        self._units = units
+        self._residency = residency
+        self._keys = keys
+        self._tokens = QrTokens(keys)
+        self._clock = clock
+
+    def admit(
+        self, community_id: CommunityId, gate_id: GateId, token: str, document: str | None
+    ) -> Admitted:
+        qr_id = self._tokens.parse(community_id, token)
+        view = None if qr_id is None else self._qrs.get(community_id, QrId(qr_id))
+        if view is None:
+            raise QrNotFound("Code not found")
+        if self._gates.get(community_id, gate_id) is None:
+            raise GateNotFound("Gate not found")
+        clean = None if document is None else clean_document(document)
+        qr = view.qr
+        now = self._clock.now()
+        if (reason := qr.refusal(now)) is not None:
+            raise EntryRefused(reason)
+        if not self._residency.is_titular(community_id, qr.issued_by, qr.unit_id, now):
+            raise EntryRefused(Refusal.ISSUER_LOST_ACCESS)
+        if not self._qrs.claim_entry(community_id, qr.id, gate_id, now):
+            # Nothing inserted: another scan won, or a void got there first.
+            current = self._qrs.get(community_id, qr.id)
+            if current is not None and current.qr.status is QrStatus.VOID:
+                raise EntryRefused(Refusal.VOID)
+            raise EntryRefused(Refusal.USED)
+        if clean is not None:
+            self._qrs.take_document(
+                community_id, qr.visitor_id, clean, self._keys.hash_document(clean)
+            )
+        tower, number = self._units.label(community_id, qr.unit_id)
+        return Admitted(tower, number, view.visitor_name)

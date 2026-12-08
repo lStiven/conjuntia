@@ -45,6 +45,8 @@ class RuleName(StrEnum):
     MAX_TENANTS_PER_UNIT = "max_tenants_per_unit"
     LOTTERY_FREQUENCY = "lottery_frequency"
     COEFFICIENT_TOLERANCE = "coefficient_tolerance"
+    MAX_ACTIVE_VISITOR_QR_PER_UNIT = "max_active_visitor_qr_per_unit"
+    MAX_ACTIVE_PASSES_PER_UNIT = "max_active_passes_per_unit"
 
 
 # Inclusive ranges of the numeric rules (approved 2026-11-22). The database repeats them.
@@ -55,6 +57,9 @@ INT_RANGES: Final[dict[RuleName, tuple[int, int]]] = {
     RuleName.MAX_PEOPLE_PER_TENANT: (0, 4),
     # Approved 2026-12-04 (M8): a design default, not the project document's; residents reads it.
     RuleName.MAX_TENANTS_PER_UNIT: (1, 6),
+    # Approved 2026-12-08 (M10): the gatehouse caps per unit.
+    RuleName.MAX_ACTIVE_VISITOR_QR_PER_UNIT: (1, 50),
+    RuleName.MAX_ACTIVE_PASSES_PER_UNIT: (1, 10),
 }
 # The coefficient tolerance, a percentage with at most three decimals (approved 2026-11-30:
 # 0 to 1 %, default 0.05 %). Always kept at three decimals, so the audit text is stable.
@@ -83,6 +88,8 @@ class CommunityRules:
     max_tenants_per_unit: int = 2
     lottery_frequency: LotteryFrequency = LotteryFrequency.YEARLY
     coefficient_tolerance: Decimal = DEFAULT_TOLERANCE
+    max_active_visitor_qr_per_unit: int = 10
+    max_active_passes_per_unit: int = 3
 
     def __post_init__(self) -> None:
         for name in RuleName:
@@ -132,6 +139,13 @@ class CommunityRules:
             ),
             lottery_frequency=_as_frequency(pick(RuleName.LOTTERY_FREQUENCY)),
             coefficient_tolerance=_as_tolerance(pick(RuleName.COEFFICIENT_TOLERANCE)),
+            max_active_visitor_qr_per_unit=_as_int(
+                RuleName.MAX_ACTIVE_VISITOR_QR_PER_UNIT,
+                pick(RuleName.MAX_ACTIVE_VISITOR_QR_PER_UNIT),
+            ),
+            max_active_passes_per_unit=_as_int(
+                RuleName.MAX_ACTIVE_PASSES_PER_UNIT, pick(RuleName.MAX_ACTIVE_PASSES_PER_UNIT)
+            ),
         )
 
     def differences(self, other: CommunityRules) -> list[tuple[RuleName, RuleValue, RuleValue]]:

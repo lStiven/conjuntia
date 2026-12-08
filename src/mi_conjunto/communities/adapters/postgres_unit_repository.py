@@ -117,6 +117,17 @@ class PostgresUnitRepository:
         )
         return found is not None
 
+    def labels(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, tuple[str, str]]:
+        """`(tower, number)` of each unit asked for; unknown ids are absent."""
+        rows = self._session.execute(
+            select(UnitRow.id, UnitRow.tower, UnitRow.number).where(
+                UnitRow.community_id == community_id, UnitRow.id.in_(unit_ids)
+            )
+        )
+        return {UnitId(row.id): (row.tower, row.number) for row in rows}
+
     def list(self, community_id: CommunityId) -> list[Unit]:
         rows = self._session.scalars(
             select(UnitRow)

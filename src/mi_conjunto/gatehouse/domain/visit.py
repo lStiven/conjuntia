@@ -1,0 +1,117 @@
+"""Gates, visitors and single-entry QR codes (M10.1). Pure: no clock, no I/O.
+
+A visitor QR code is valid for one whole day in `America/Bogota`, chosen by the resident, up to
+7 days ahead and never in the past, and lets one person in once.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from enum import StrEnum
+from typing import Final, NewType
+from uuid import UUID
+
+from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.shared.api import DomainError, end_of_local_day, start_of_local_day
+
+GateId = NewType("GateId", UUID)
+VisitorId = NewType("VisitorId", UUID)
+QrId = NewType("QrId", UUID)
+
+NAME_MAX_LENGTH: Final = 100
+DOCUMENT_MIN_LENGTH: Final = 4
+DOCUMENT_MAX_LENGTH: Final = 20
+MAX_DAYS_AHEAD: Final = 7
+
+
+class InvalidGatehouseInput(DomainError):
+    """A name, document or date that breaks a rule."""
+
+
+class QrStatus(StrEnum):
+    ACTIVE = "active"
+    VOID = "void"
+
+
+class Refusal(StrEnum):
+    """Why an entry is refused; the gate shows it as is."""
+
+    USED = "used"
+    VOID = "void"
+    EXPIRED = "expired"
+    NOT_YET = "not_yet"
+    ISSUER_LOST_ACCESS = "issuer_lost_access"
+
+
+def clean_name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not 1 <= len(name) <= NAME_MAX_LENGTH:
+        raise InvalidGatehouseInput(f"The name must have 1 to {NAME_MAX_LENGTH} characters")
+    return name
+
+
+def clean_document(raw: str) -> str:
+    document = raw.strip().upper()
+    if not (
+        DOCUMENT_MIN_LENGTH <= len(document) <= DOCUMENT_MAX_LENGTH
+        and document.isascii()
+        and document.isalnum()
+    ):
+        raise InvalidGatehouseInput(
+            f"The document must have {DOCUMENT_MIN_LENGTH} to {DOCUMENT_MAX_LENGTH} "
+            "letters or digits"
+        )
+    return document
+
+
+def check_valid_on(today: date, valid_on: date) -> None:
+    """The chosen day: today or later, at most `MAX_DAYS_AHEAD` days ahead."""
+    if valid_on < today:
+        raise InvalidGatehouseInput("The day cannot be in the past")
+    if valid_on > today + timedelta(days=MAX_DAYS_AHEAD):
+        raise InvalidGatehouseInput(f"The day is at most {MAX_DAYS_AHEAD} days ahead")
+
+
+@dataclass(frozen=True, slots=True)
+class Gate:
+    id: GateId
+    community_id: CommunityId
+    name: str
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.name) <= NAME_MAX_LENGTH or self.name != self.name.strip():
+            raise InvalidGatehouseInput(f"The name must have 1 to {NAME_MAX_LENGTH} characters")
+
+
+@dataclass(frozen=True, slots=True)
+class VisitQr:
+    id: QrId
+    community_id: CommunityId
+    unit_id: UnitId
+    visitor_id: VisitorId
+    issued_by: UUID  # a person of the community
+    valid_on: date
+    status: QrStatus
+    issued_at: datetime
+    voided_at: datetime | None = None
+    void_reason: str | None = None
+
+    def refusal(self, now: datetime) -> Refusal | None:
+        """Why this QR cannot let anyone in at `now` (used and issuer access are checked
+        elsewhere: they need the database)."""
+        if self.status is QrStatus.VOID:
+            return Refusal.VOID
+        if now < start_of_local_day(self.valid_on):
+            return Refusal.NOT_YET
+        if now >= end_of_local_day(self.valid_on):
+            return Refusal.EXPIRED
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class QrView:
+    """A QR with the visitor's name (`None` once erased on request)."""
+
+    qr: VisitQr
+    visitor_name: str | None

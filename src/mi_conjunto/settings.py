@@ -21,6 +21,7 @@ POSTGRES_PORT: Final = 5432
 JWT_SECRET_MIN_LENGTH: Final = 32
 JOB_RUNNER_SECRET_MIN_LENGTH: Final = 32
 INVITATION_SECRET_MIN_LENGTH: Final = 32
+GATEHOUSE_SECRET_MIN_LENGTH: Final = 32
 
 COMMON = SettingsConfigDict(
     env_file=ENV_FILE,
@@ -180,6 +181,25 @@ class InvitationSettings(BaseSettings):
         if len(self.invitation_secret.get_secret_value()) < INVITATION_SECRET_MIN_LENGTH:
             raise ValueError(
                 f"INVITATION_SECRET needs at least {INVITATION_SECRET_MIN_LENGTH} characters. "
+                'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            )
+        return self
+
+
+class GatehouseSettings(BaseSettings):
+    """The key behind visitor QR tokens, the address hashes and the document index (M10).
+    Required: a default would sign every code with a key everyone knows. Rotating it voids
+    the codes already issued."""
+
+    model_config = COMMON
+
+    gatehouse_secret: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def _is_long_enough(self) -> Self:
+        if len(self.gatehouse_secret.get_secret_value()) < GATEHOUSE_SECRET_MIN_LENGTH:
+            raise ValueError(
+                f"GATEHOUSE_SECRET needs at least {GATEHOUSE_SECRET_MIN_LENGTH} characters. "
                 'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
             )
         return self

@@ -82,6 +82,13 @@ class Actor:
         """An owner relation in force with that unit."""
         return any(r.kind is RelationKind.OWNER and r.unit_id == unit_id for r in self.relations)
 
+    def is_titular(self, unit_id: UnitId) -> bool:
+        """An owner or tenant relation in force with that unit (not household)."""
+        return any(
+            r.kind in (RelationKind.OWNER, RelationKind.TENANT) and r.unit_id == unit_id
+            for r in self.relations
+        )
+
     def related_to(self, unit_id: UnitId) -> bool:
         """Any relation in force with that unit."""
         return any(r.unit_id == unit_id for r in self.relations)

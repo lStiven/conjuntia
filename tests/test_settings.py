@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings
 from mi_conjunto.settings import (
     AuthSettings,
     DatabaseSettings,
+    GatehouseSettings,
     InvitationSettings,
     JobRunnerSettings,
     SessionSettings,
@@ -275,3 +276,19 @@ def test_a_long_invitation_secret_loads_and_is_hidden(monkeypatch: pytest.Monkey
     settings = load(InvitationSettings)
     assert settings.invitation_secret.get_secret_value() == "s" * 40
     assert "s" * 40 not in repr(settings)
+
+
+def test_gatehouse_settings_need_a_long_secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GATEHOUSE_SECRET", raising=False)
+    with pytest.raises(ValidationError, match="GATEHOUSE_SECRET needs at least 32 characters"):
+        load(GatehouseSettings)
+    monkeypatch.setenv("GATEHOUSE_SECRET", "short")
+    with pytest.raises(ValidationError, match="GATEHOUSE_SECRET needs at least 32 characters"):
+        load(GatehouseSettings)
+
+
+def test_a_long_gatehouse_secret_loads_and_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATEHOUSE_SECRET", "g" * 40)
+    settings = load(GatehouseSettings)
+    assert settings.gatehouse_secret.get_secret_value() == "g" * 40
+    assert "g" * 40 not in repr(settings)

@@ -52,6 +52,8 @@ DEFAULTS = {
     "max_tenants_per_unit": 2,
     "lottery_frequency": "yearly",
     "coefficient_tolerance": "0.050",
+    "max_active_visitor_qr_per_unit": 10,
+    "max_active_passes_per_unit": 3,
 }
 
 
@@ -296,6 +298,10 @@ def test_domain_rejections_name_the_rule_and_its_range(
         {"max_tenants_per_unit": 7},
         {"temporary_pass_days": 3},
         {"temporary_pass_days": 0},
+        {"max_active_visitor_qr_per_unit": 0},
+        {"max_active_visitor_qr_per_unit": 51},
+        {"max_active_passes_per_unit": 0},
+        {"max_active_passes_per_unit": 11},
         {"lottery_frequency": "monthly"},
         {"max_proxies_per_person": "3"},
         {"max_proxies_per_person": 3.0},
