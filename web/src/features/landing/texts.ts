@@ -5,7 +5,7 @@
  */
 import type { IconName } from "./Icon";
 
-export const STATUS_MEASURED_ON = "30 de noviembre de 2026";
+export const STATUS_MEASURED_ON = "8 de diciembre de 2026";
 
 export const texts = {
   sections: [
@@ -201,12 +201,12 @@ export const texts = {
       "Registro de conjuntos",
       "Unidades, coeficientes y reglas de cada conjunto",
       "Avisos por correo con reintentos",
+      "Personas de cada unidad, roles y permisos",
     ],
     available: "Disponible",
     nextTitle: "En camino",
     next: [
-      { name: "Personas, roles y permisos", when: "Hito 8, el siguiente" },
-      { name: "Estado de cuenta de cada unidad", when: "Hito 9" },
+      { name: "Estado de cuenta de cada unidad", when: "Hito 9, el siguiente" },
       { name: "Portería: visitantes y paquetes", when: "Hito 10" },
       { name: "Asambleas y votaciones", when: "Hito 11" },
       { name: "Sorteos, reservas y solicitudes", when: "Hitos 12 a 14" },
