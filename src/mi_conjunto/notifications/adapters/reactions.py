@@ -16,7 +16,7 @@ from mi_conjunto.notifications.adapters.jobs import SharedEmailQueue
 from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.application.notify import Notify
 from mi_conjunto.notifications.domain.notification import Message
-from mi_conjunto.residents.api import LeaseEnding
+from mi_conjunto.residents.api import LeaseEnding, LeaseNotRenewing
 from mi_conjunto.shared.api import Clock
 
 BOGOTA: Final = ZoneInfo("America/Bogota")
@@ -81,6 +81,29 @@ class NoticeOfLeaseEnding:
                 (
                     f"Su contrato de arriendo termina el {end}. {decision} "
                     "Al terminar, usted y su hogar dejan de tener acceso al conjunto."
+                ),
+            ),
+        )
+
+
+class NoticeOfNotRenewing:
+    """`LeaseNotRenewing` reaction: the tenant is told the moment the owner decides not to
+    renew (author, 2026-12-08). Runs in the owner's request, inside the community."""
+
+    def __init__(self, clock: Clock) -> None:
+        self._clock = clock
+
+    def __call__(self, session: Session, event: LeaseNotRenewing) -> None:
+        notify = Notify(PostgresNotifications(session), SharedEmailQueue(session), self._clock)
+        notify(
+            event.community_id,
+            [event.tenant_id],
+            Message(
+                "Su contrato de arriendo no se renovará",
+                (
+                    "El propietario indicó que su contrato de arriendo no se renovará. "
+                    f"Termina el {_day(event.ends_at - _ONE_MICROSECOND)}. "
+                    "Ese día usted y su hogar dejan de tener acceso al conjunto."
                 ),
             ),
         )

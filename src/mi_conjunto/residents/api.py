@@ -19,6 +19,7 @@
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
+- `LeaseNotRenewing`: published when an owner marks a lease "not renewing".
 - `audience` arrives with M11, its first caller.
 """
 
@@ -37,7 +38,12 @@ from mi_conjunto.residents.adapters.jobs import ANNOUNCE_EXPIRY, AnnounceExpiryH
 from mi_conjunto.residents.adapters.postgres_repositories import PostgresAccess, PostgresStandings
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.capabilities import Capability
-from mi_conjunto.residents.domain.change_log import LeaseEnding, OwnerRemoved, TenancyEnded
+from mi_conjunto.residents.domain.change_log import (
+    LeaseEnding,
+    LeaseNotRenewing,
+    OwnerRemoved,
+    TenancyEnded,
+)
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.residents.domain.relations import RelationKind
@@ -86,6 +92,7 @@ __all__ = [
     "Capability",
     "CommunityAccess",
     "LeaseEnding",
+    "LeaseNotRenewing",
     "OwnerRemoved",
     "Permission",
     "PersonId",

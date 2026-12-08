@@ -13,7 +13,7 @@ from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.main import subscribe_reactions
 from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.adapters.reactions import NoticeOfLeaseEnding
-from mi_conjunto.residents.api import LeaseEnding, PersonId
+from mi_conjunto.residents.api import LeaseEnding, LeaseNotRenewing, PersonId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.api import ManualClock
@@ -110,3 +110,21 @@ def test_the_composition_root_subscribes_the_reaction(
         bus.publisher(session).publish(event([], tenant))
 
     assert len(queued(session_factory)) == 1
+
+
+def test_marking_not_renewing_tells_the_tenant_at_once(
+    open_resident: Callable[..., UUID], session_factory: sessionmaker[Session]
+) -> None:
+    tenant = open_resident(COMMUNITY, "inquilino@example.com")
+    bus = EventBus()
+    subscribe_reactions(bus, ManualClock(ENDS))
+
+    with session_factory.begin() as session:
+        set_community_context(session, COMMUNITY)
+        bus.publisher(session).publish(
+            LeaseNotRenewing(CommunityId(COMMUNITY), UnitId(uuid4()), PersonId(tenant), ENDS)
+        )
+
+    [only] = queued(session_factory)
+    assert only.startswith("Su contrato de arriendo no se renovará")
+    assert "10 de marzo de 2026" in only

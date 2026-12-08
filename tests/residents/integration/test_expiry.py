@@ -26,6 +26,7 @@ from mi_conjunto.residents.adapters.postgres_repositories import (
 )
 from mi_conjunto.residents.api import (
     LeaseEnding,
+    LeaseNotRenewing,
     Permission,
     TenancyEnded,
     has_permission,
@@ -460,3 +461,20 @@ def test_two_runs_at_once_notice_each_lease_once(
         results = list(pool.map(run, [lease.community, lease.community]))
 
     assert sum(len(r) for r in results) == 1
+
+
+def test_marking_not_renewing_publishes_it_for_the_tenant(
+    session_factory: sessionmaker[Session],
+) -> None:
+    lease = Lease(session_factory)
+    assert lease.tenancy.valid_until is not None
+    published = Published()
+    with session_factory.begin() as session:
+        set_community_context(session, lease.community)
+        people(session, events=published).confirm_not_renewing(
+            lease.community, lease.unit, lease.tenancy.id, owner_id=lease.owner.id, by=ADMIN
+        )
+
+    assert published.events == [
+        LeaseNotRenewing(lease.community, lease.unit, lease.tenant.id, lease.tenancy.valid_until)
+    ]

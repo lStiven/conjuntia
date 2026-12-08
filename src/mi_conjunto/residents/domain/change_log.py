@@ -123,6 +123,17 @@ class TenancyEnded:
 
 
 @dataclass(frozen=True, slots=True)
+class LeaseNotRenewing:
+    """Published in the transaction where an owner marks a tenancy "not renewing": the tenant
+    is told at once, whether or not the 90-day notice went out already (author, 2026-12-08)."""
+
+    community_id: CommunityId
+    unit_id: UnitId
+    tenant_id: PersonId
+    ends_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class LeaseEnding:
     """Published by the expiry job once, 90 days before a tenancy ends (at once if it is
     registered with less left), and again if the lease is extended and the new end comes within

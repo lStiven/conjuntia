@@ -47,6 +47,7 @@ from mi_conjunto.notifications.adapters.simulated_email import SimulatedEmailPro
 from mi_conjunto.notifications.api import (
     SEND_EMAIL,
     NoticeOfLeaseEnding,
+    NoticeOfNotRenewing,
     SendEmailHandler,
     SendInvitationHandler,
 )
@@ -54,7 +55,13 @@ from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.adapters.reactions import link_waiting_persons
-from mi_conjunto.residents.api import ANNOUNCE_EXPIRY, AnnounceExpiryHandler, LeaseEnding, guard_for
+from mi_conjunto.residents.api import (
+    ANNOUNCE_EXPIRY,
+    AnnounceExpiryHandler,
+    LeaseEnding,
+    LeaseNotRenewing,
+    guard_for,
+)
 from mi_conjunto.residents.routes import router as residents
 from mi_conjunto.residents.routes_me import router as residents_me
 from mi_conjunto.residents.routes_people import router as residents_people
@@ -140,6 +147,7 @@ def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     """Every module's reactions to other modules' internal events."""
     bus.subscribe(InvitationActivated, link_waiting_persons)
     bus.subscribe(LeaseEnding, NoticeOfLeaseEnding(clock))
+    bus.subscribe(LeaseNotRenewing, NoticeOfNotRenewing(clock))
 
 
 class Health(BaseModel):
