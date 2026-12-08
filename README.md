@@ -213,7 +213,9 @@ makes it hold, and a test that fires the requests concurrently.
   whole session is revoked. Refresh and **`POST /identity/logout`** require a
   custom header and the web app's `Origin` (CSRF).
 - **Invitations by email**: **`POST /identity/invitations`** (platform
-  administrators or community administrators) queues the email in the same transaction;
+  administrators only; a community's administrators with `units.manage` invite
+  through **`POST /communities/{community_id}/people/{person_id}/invitation`**)
+  queues the email in the same transaction;
   the link carries a stateless, HMAC-signed token in the URL fragment, valid for
   72 hours and usable once. **`POST /identity/invitations/activate`** sets the
   password and opens the account. A new invitation retires the open one for that
@@ -272,8 +274,12 @@ makes it hold, and a test that fires the requests concurrently.
   created by the platform, no self-granting, and a guard that keeps at least one
   administrator. Permissions are re-checked on every request and an expired one
   does not pass even with a valid token.
-- **Linking to accounts**: a person registered at an address with an account is
-  linked at once; otherwise they are invited and linked on activation.
+- **Linking to accounts**: when staff (`units.manage`) or the platform register
+  a person at an address with an account, they are linked at once; otherwise
+  they are invited and linked on activation. A resident registering someone
+  never links or invites (the answer would reveal whether the address has an
+  account): the person waits, and staff complete the link with
+  `POST /communities/{community_id}/people/{person_id}/invitation`.
 - **`GET /me/communities`** lists the communities the account belongs to.
 
 </details>
