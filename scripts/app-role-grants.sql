@@ -128,6 +128,12 @@ BEGIN
         EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.gate_event FROM %I', app_role);
         EXECUTE format('GRANT UPDATE (delivered_at) ON gatehouse.gate_event TO %I', app_role);
     END IF;
+    IF to_regclass('gatehouse.package') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.package FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (delivered_at, delivered_to, delivered_by) ON gatehouse.package TO %I',
+            app_role);
+    END IF;
     IF to_regclass('gatehouse.qr_entry') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.qr_entry FROM %I', app_role);
     END IF;

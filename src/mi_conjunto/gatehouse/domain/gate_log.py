@@ -23,6 +23,7 @@ RETENTION: Final = timedelta(days=365)
 class EventKind(StrEnum):
     ENTRY = "entry"
     EXIT = "exit"
+    PACKAGE = "package"  # a package received at the gate
 
 
 class Via(StrEnum):
@@ -32,6 +33,7 @@ class Via(StrEnum):
     PASS = "pass"
     AUTHORIZED = "authorized"  # no code: authorised by intercom by a resident of the unit
     HOUSEHOLD = "household"  # a person of the unit, without authorisation
+    PACKAGE = "package"
 
 
 @dataclass(frozen=True, slots=True)
