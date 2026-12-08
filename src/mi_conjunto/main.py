@@ -27,7 +27,12 @@ from mi_conjunto.database import (
     create_worker_db_engine,
     make_session_factory,
 )
-from mi_conjunto.gatehouse.api import GatehouseKeys
+from mi_conjunto.gatehouse.api import (
+    SHIP_GATE_EVENT,
+    DynamoDbGateLog,
+    GatehouseKeys,
+    gate_event_handler,
+)
 from mi_conjunto.gatehouse.routes import router as gatehouse
 from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
@@ -122,7 +127,8 @@ def job_handlers(
     email = SimulatedEmailProvider(per_second=settings.email_per_second, now=clock.now)
     rate = SendRate(settings.email_per_second)
     slots = PostgresSendSlots(sessions)
-    log = DynamoDbDeliveryLog(create_dynamodb_client(settings), settings.delivery_log_table)
+    dynamodb = create_dynamodb_client(settings)
+    log = DynamoDbDeliveryLog(dynamodb, settings.delivery_log_table)
     return {
         SEND_EMAIL: SendEmailHandler(
             provider=email, rate=rate, slots=slots, log=log, clock=clock, pause=_pause
@@ -142,6 +148,9 @@ def job_handlers(
         PURGE_LOGIN_ATTEMPTS: PurgeLoginAttemptsHandler(clock),
         PURGE_REFRESH_TOKENS: PurgeRefreshTokensHandler(clock),
         ANNOUNCE_EXPIRY: AnnounceExpiryHandler(events.publisher, clock),
+        SHIP_GATE_EVENT: gate_event_handler(
+            DynamoDbGateLog(dynamodb, settings.gate_log_table), clock
+        ),
     }
 
 
@@ -208,6 +217,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.identity = identity_services
     app.state.gatehouse_keys = GatehouseKeys.derive(gatehouse_key)
+    app.state.gate_log = DynamoDbGateLog(
+        create_dynamodb_client(notification_settings), notification_settings.gate_log_table
+    )
     app.state.jobs = JobRunner.build(
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,

@@ -232,3 +232,5 @@ class NotificationSettings(BaseSettings):
     aws_access_key_id: SecretStr | None = None
     aws_secret_access_key: SecretStr | None = None
     delivery_log_table: str = Field(default="mi_conjunto_delivery_log", min_length=3)
+    # The gatehouse log (M10.3) lives in the same DynamoDB, in its own table.
+    gate_log_table: str = Field(default="mi_conjunto_gate_log", min_length=3)

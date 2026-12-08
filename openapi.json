@@ -4879,7 +4879,7 @@
           "gatehouse"
         ],
         "summary": "Validate Entry",
-        "description": "Lets one person in with a visitor code (once) or a temporary pass (many times). It says\nwhich unit they go to.",
+        "description": "Lets one person in: with a visitor code (once), a temporary pass (many times), as a\nperson of the unit, or authorised by intercom. It says which unit they go to, and writes\nthe entry to the gate log in the same transaction.",
         "operationId": "validate_entry_communities__community_id__gate_entries_post",
         "security": [
           {
@@ -4947,7 +4947,7 @@
             }
           },
           "404": {
-            "description": "Community, gate, code or pass not found",
+            "description": "Community, gate, unit, code or pass not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -4957,11 +4957,463 @@
             }
           },
           "409": {
-            "description": "Entry refused: used, void, expired, not_yet or issuer_lost_access",
+            "description": "Refused: used, void, expired, not_yet, issuer_lost_access or not_inside",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EntryRefusedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, document or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/gate/exits": {
+      "post": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Record Exit",
+        "description": "Records that a visitor (with their code or pass) or a person of the unit left. A code\nin any state works: a person must always be able to leave.",
+        "operationId": "record_exit_communities__community_id__gate_exits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExitResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, gate, unit, code or pass not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused: used, void, expired, not_yet, issuer_lost_access or not_inside",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryRefusedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, document or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/units/{unit_id}/movements": {
+      "get": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Unit Movements",
+        "description": "A unit's entries and exits, newest first: its owners and tenants, and the gate staff.",
+        "operationId": "unit_movements_communities__community_id__units__unit_id__movements_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovementResponse"
+                  },
+                  "title": "Response Unit Movements Communities  Community Id  Units  Unit Id  Movements Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, document or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/gates/{gate_id}/movements": {
+      "get": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Gate Movements",
+        "description": "What happened at one gate on one local day (`America/Bogota`), newest first.",
+        "operationId": "gate_movements_communities__community_id__gates__gate_id__movements_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "gate_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Gate Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovementResponse"
+                  },
+                  "title": "Response Gate Movements Communities  Community Id  Gates  Gate Id  Movements Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, document or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/gate/movements/by-document": {
+      "post": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Movements By Document",
+        "description": "A person's movements by their identity document, newest first. A `POST` so the\ndocument never travels in a URL.",
+        "operationId": "movements_by_document_communities__community_id__gate_movements_by_document_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MovementResponse"
+                  },
+                  "title": "Response Movements By Document Communities  Community Id  Gate Movements By Document Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -5349,6 +5801,21 @@
         ],
         "title": "CreateRoleRequest"
       },
+      "DocumentQuery": {
+        "properties": {
+          "document": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 4,
+            "title": "Document"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "title": "DocumentQuery"
+      },
       "DocumentType": {
         "type": "string",
         "enum": [
@@ -5381,9 +5848,16 @@
             "title": "Gate Id"
           },
           "token": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Token"
           },
           "document": {
@@ -5398,14 +5872,63 @@
               }
             ],
             "title": "Document"
+          },
+          "unit_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "visitor_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitor Name"
+          },
+          "authorised_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authorised By"
           }
         },
         "type": "object",
         "required": [
-          "gate_id",
-          "token"
+          "gate_id"
         ],
-        "title": "EntryRequest"
+        "title": "EntryRequest",
+        "description": "Three ways in, exactly one per request:\n\n- `token`: a visitor code or a pass (with the `document` typed at the gate, optional);\n- `unit_id` and `person_id`: a person of the unit, without authorisation;\n- `unit_id`, `visitor_name`, `document` and `authorised_by`: no code, authorised by\n  intercom by a resident of the unit."
       },
       "EntryResponse": {
         "properties": {
@@ -5450,6 +5973,89 @@
         ],
         "title": "ErrorResponse",
         "description": "The body of every error a route raises itself (`HTTPException` with a text detail)."
+      },
+      "ExitRequest": {
+        "properties": {
+          "gate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Gate Id"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20,
+                "minLength": 4
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "unit_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Id"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gate_id"
+        ],
+        "title": "ExitRequest",
+        "description": "A visitor leaves with their `token`, or a person of the unit with `unit_id` and\n`person_id`."
+      },
+      "ExitResponse": {
+        "properties": {
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tower",
+          "number"
+        ],
+        "title": "ExitResponse"
       },
       "FirstAdministratorRequest": {
         "properties": {
@@ -5857,6 +6463,49 @@
         ],
         "title": "MarkItemRequest"
       },
+      "MovementResponse": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "gate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Gate Id"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "gate_id",
+          "unit_id",
+          "kind",
+          "via",
+          "occurred_at"
+        ],
+        "title": "MovementResponse",
+        "description": "One entry or exit of the gate log. Opaque ids only: no name, no document."
+      },
       "MyCommunities": {
         "properties": {
           "communities": {
@@ -6176,7 +6825,8 @@
           "void",
           "expired",
           "not_yet",
-          "issuer_lost_access"
+          "issuer_lost_access",
+          "not_inside"
         ],
         "title": "Refusal",
         "description": "Why an entry is refused; the gate shows it as is."

@@ -90,6 +90,10 @@ class QrRepository(Protocol):
         no longer active. Decided by the database, never by reading first."""
         ...
 
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        """Whether this code already let someone in (only then can they leave)."""
+        ...
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
@@ -139,7 +143,26 @@ class Units(Protocol):
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]: ...
 
 
+class Visitors(Protocol):
+    def add(
+        self,
+        community_id: CommunityId,
+        visitor_id: VisitorId,
+        name: str,
+        document: str,
+        document_hmac: str,
+    ) -> None:
+        """A visitor who came with no code: name and document typed at the gate."""
+        ...
+
+
 class Residency(Protocol):
     def is_titular(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...
+
+    def has_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        """Any relation with the unit at `at`: owner, tenant or household."""
+        ...

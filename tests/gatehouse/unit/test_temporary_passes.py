@@ -15,6 +15,7 @@ from tests.gatehouse.unit.test_use_cases import (
     PERSON,
     TODAY,
     UNIT,
+    FakeEvents,
     FakeGates,
     FakeQrs,
     FakeResidency,
@@ -243,9 +244,10 @@ def entries_setup(
     view = issue(TemporaryPasses(passes, FakeUnits(), clock))
     residency = FakeResidency(titular)
     units = FakeUnits()
+    events = FakeEvents()
     entries = GateEntries(
-        QrEntries(FakeQrs(), gates, units, residency, KEYS, clock),
-        PassEntries(passes, gates, units, residency, KEYS, clock),
+        QrEntries(FakeQrs(), gates, units, residency, KEYS, events, clock),
+        PassEntries(passes, gates, units, residency, KEYS, events, clock),
         KEYS,
     )
     return (

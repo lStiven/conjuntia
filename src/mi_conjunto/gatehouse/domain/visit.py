@@ -43,6 +43,7 @@ class Refusal(StrEnum):
     EXPIRED = "expired"
     NOT_YET = "not_yet"
     ISSUER_LOST_ACCESS = "issuer_lost_access"
+    NOT_INSIDE = "not_inside"  # an exit with a code that never let anyone in
 
 
 def clean_name(raw: str) -> str:

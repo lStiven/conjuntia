@@ -22,11 +22,15 @@ from mi_conjunto.communities.api import (
     unit_labels,
 )
 from mi_conjunto.gatehouse.adapters.tables import (
+    GateEventRow,
     GateRow,
+    QrEntryRow,
     TemporaryPassRow,
     VisitorRow,
     VisitQrRow,
 )
+from mi_conjunto.gatehouse.application.gate_log import SHIP_GATE_EVENT
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEventId, Via
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
@@ -39,7 +43,8 @@ from mi_conjunto.gatehouse.domain.visit import (
     VisitorId,
     VisitQr,
 )
-from mi_conjunto.residents.api import PersonId, is_titular
+from mi_conjunto.residents.api import PersonId, has_unit_access, is_titular
+from mi_conjunto.shared.api import Clock, enqueue_job
 
 
 def _gate(row: GateRow) -> Gate:
@@ -215,6 +220,16 @@ class PostgresQrRepository:
         ).first()
         return claimed is not None
 
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(QrEntryRow)
+                .where(QrEntryRow.community_id == community_id, QrEntryRow.qr_id == qr_id)
+            )
+            or 0
+        ) > 0
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
@@ -348,6 +363,100 @@ class PostgresPassRepository:
         )
 
 
+class PostgresVisitorRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(
+        self,
+        community_id: CommunityId,
+        visitor_id: VisitorId,
+        name: str,
+        document: str,
+        document_hmac: str,
+    ) -> None:
+        self._session.add(
+            VisitorRow(
+                id=visitor_id,
+                community_id=community_id,
+                name=name,
+                document=document,
+                document_hmac=document_hmac,
+            )
+        )
+        self._session.flush()
+
+
+class PostgresGateEventRepository:
+    """The pending gate log: the event and its shipping job are written together, so a rolled
+    back entry leaves neither."""
+
+    def __init__(self, session: Session, clock: Clock) -> None:
+        self._session = session
+        self._clock = clock
+
+    def add(self, event: GateEvent) -> None:
+        self._session.add(
+            GateEventRow(
+                id=event.id,
+                community_id=event.community_id,
+                gate_id=event.gate_id,
+                kind=event.kind.value,
+                via=event.via.value,
+                unit_id=event.unit_id,
+                visitor_ref=event.visitor_ref,
+                document_hmac=event.document_hmac,
+                authorised_by=event.authorised_by,
+                occurred_at=event.occurred_at,
+            )
+        )
+        self._session.flush()
+        enqueue_job(
+            self._session,
+            community_id=event.community_id,
+            kind=SHIP_GATE_EVENT,
+            payload={"event_id": str(event.id)},
+            now=self._clock.now(),
+        )
+
+    def get(self, community_id: CommunityId, event_id: GateEventId) -> GateEvent | None:
+        row = self._session.scalars(
+            select(GateEventRow).where(
+                GateEventRow.community_id == community_id, GateEventRow.id == event_id
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return GateEvent(
+            id=GateEventId(row.id),
+            community_id=CommunityId(row.community_id),
+            gate_id=GateId(row.gate_id),
+            kind=EventKind(row.kind),
+            via=Via(row.via),
+            unit_id=UnitId(row.unit_id),
+            occurred_at=row.occurred_at,
+            visitor_ref=row.visitor_ref,
+            document_hmac=row.document_hmac,
+            authorised_by=row.authorised_by,
+            delivered_at=row.delivered_at,
+        )
+
+    def mark_delivered(
+        self, community_id: CommunityId, event_id: GateEventId, at: datetime
+    ) -> bool:
+        marked = self._session.execute(
+            update(GateEventRow)
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.id == event_id,
+                GateEventRow.delivered_at.is_(None),
+            )
+            .values(delivered_at=at)
+            .returning(GateEventRow.id)
+        ).scalar_one_or_none()
+        return marked is not None
+
+
 class CommunityUnits:
     """`communities.api` as the gatehouse `Units` port."""
 
@@ -378,3 +487,8 @@ class ResidentsAccess:
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return is_titular(self._session, community_id, PersonId(person_id), unit_id, at)
+
+    def has_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return has_unit_access(self._session, community_id, PersonId(person_id), unit_id, at)

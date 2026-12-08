@@ -124,6 +124,10 @@ BEGIN
             'GRANT UPDATE (status, voided_at, void_reason) ON gatehouse.temporary_pass TO %I',
             app_role);
     END IF;
+    IF to_regclass('gatehouse.gate_event') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.gate_event FROM %I', app_role);
+        EXECUTE format('GRANT UPDATE (delivered_at) ON gatehouse.gate_event TO %I', app_role);
+    END IF;
     IF to_regclass('gatehouse.qr_entry') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.qr_entry FROM %I', app_role);
     END IF;

@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.gatehouse.application.gate_log import GateEventRepository
 from mi_conjunto.gatehouse.application.ports import (
     GateNotFound,
     GateRepository,
@@ -17,6 +18,7 @@ from mi_conjunto.gatehouse.application.ports import (
     Residency,
     Units,
 )
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, Via, new_event
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     GateId,
@@ -52,8 +54,10 @@ class QrEntries:
         units: Units,
         residency: Residency,
         keys: GatehouseKeys,
+        events: GateEventRepository,
         clock: Clock,
     ) -> None:
+        self._events = events
         self._qrs = qrs
         self._gates = gates
         self._units = units
@@ -84,10 +88,21 @@ class QrEntries:
             if current is not None and current.qr.status is QrStatus.VOID:
                 raise EntryRefused(Refusal.VOID)
             raise EntryRefused(Refusal.USED)
-        if clean is not None:
-            self._qrs.take_document(
-                community_id, qr.visitor_id, clean, self._keys.hash_document(clean)
+        document_hmac = None if clean is None else self._keys.hash_document(clean)
+        if clean is not None and document_hmac is not None:
+            self._qrs.take_document(community_id, qr.visitor_id, clean, document_hmac)
+        self._events.add(
+            new_event(
+                community_id,
+                gate_id,
+                EventKind.ENTRY,
+                Via.QR,
+                qr.unit_id,
+                now,
+                visitor_ref=qr.visitor_id,
+                document_hmac=document_hmac,
             )
+        )
         tower, number = self._units.label(community_id, qr.unit_id)
         return Admitted(tower, number, view.visitor_name)
 
@@ -103,8 +118,10 @@ class PassEntries:
         units: Units,
         residency: Residency,
         keys: GatehouseKeys,
+        events: GateEventRepository,
         clock: Clock,
     ) -> None:
+        self._events = events
         self._passes = passes
         self._gates = gates
         self._units = units
@@ -129,10 +146,21 @@ class PassEntries:
             raise EntryRefused(reason)
         if not self._residency.is_titular(community_id, issued.issued_by, issued.unit_id, now):
             raise EntryRefused(Refusal.ISSUER_LOST_ACCESS)
-        if clean is not None:
-            self._passes.take_document(
-                community_id, issued.visitor_id, clean, self._keys.hash_document(clean)
+        document_hmac = None if clean is None else self._keys.hash_document(clean)
+        if clean is not None and document_hmac is not None:
+            self._passes.take_document(community_id, issued.visitor_id, clean, document_hmac)
+        self._events.add(
+            new_event(
+                community_id,
+                gate_id,
+                EventKind.ENTRY,
+                Via.PASS,
+                issued.unit_id,
+                now,
+                visitor_ref=issued.visitor_id,
+                document_hmac=document_hmac,
             )
+        )
         tower, number = self._units.label(community_id, issued.unit_id)
         return Admitted(tower, number, view.visitor_name)
 

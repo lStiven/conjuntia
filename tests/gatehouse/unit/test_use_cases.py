@@ -26,6 +26,7 @@ from mi_conjunto.gatehouse.application.visitor_qrs import (
     PERSON_LIMIT_PER_HOUR,
     VisitorQrs,
 )
+from mi_conjunto.gatehouse.domain.gate_log import GateEvent, GateEventId
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
@@ -118,10 +119,29 @@ class FakeQrs:
         self.entered.add(qr_id)
         return True
 
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        return qr_id in self.entered
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
         self.documents[visitor_id] = document_hmac
+
+
+class FakeEvents:
+    def __init__(self) -> None:
+        self.added: list[GateEvent] = []
+
+    def add(self, event: GateEvent) -> None:
+        self.added.append(event)
+
+    def get(self, community_id: CommunityId, event_id: GateEventId) -> GateEvent | None:
+        return next((e for e in self.added if e.id == event_id), None)
+
+    def mark_delivered(
+        self, community_id: CommunityId, event_id: GateEventId, at: datetime
+    ) -> bool:
+        return True
 
 
 class FakeUnits:
@@ -139,7 +159,7 @@ class FakeUnits:
         return 2
 
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]:
-        return "A", "101"
+        return ("A", "101") if self.exists else ("", "")
 
 
 class FakeGates:
@@ -164,6 +184,11 @@ class FakeResidency:
         self.titular = titular
 
     def is_titular(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return self.titular
+
+    def has_access(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return self.titular
@@ -246,10 +271,21 @@ def test_who_may_void_a_code() -> None:
 
 
 def entries(
-    qrs: FakeQrs, gates: FakeGates, *, titular: bool = True, clock: ManualClock | None = None
+    qrs: FakeQrs,
+    gates: FakeGates,
+    *,
+    titular: bool = True,
+    clock: ManualClock | None = None,
+    events: FakeEvents | None = None,
 ) -> QrEntries:
     return QrEntries(
-        qrs, gates, FakeUnits(), FakeResidency(titular), KEYS, clock or ManualClock(NOW)
+        qrs,
+        gates,
+        FakeUnits(),
+        FakeResidency(titular),
+        KEYS,
+        events or FakeEvents(),
+        clock or ManualClock(NOW),
     )
 
 
