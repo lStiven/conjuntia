@@ -74,6 +74,7 @@ class PostgresPersonRepository:
                 is_minor=person.is_minor,
                 invited_email=person.invited_email,
                 created_at=person.created_at,
+                link_on_activation=person.link_on_activation,
             )
             .on_conflict_do_nothing(constraint="uq_person_community_document")
             .returning(PersonRow.id)
@@ -105,7 +106,7 @@ class PostgresPersonRepository:
                     PersonRow.account_id.is_(None),
                     ~taken.exists(),
                 )
-                .values(account_id=person.account_id, invited_email=None)
+                .values(account_id=person.account_id, invited_email=None, link_on_activation=False)
                 .returning(PersonRow.id)
             )
         except IntegrityError as error:
@@ -136,10 +137,22 @@ class PostgresPersonRepository:
                 PersonRow.community_id == community_id,
                 PersonRow.invited_email == email,
                 PersonRow.account_id.is_(None),
+                PersonRow.link_on_activation.is_(True),
             )
             .order_by(PersonRow.created_at, PersonRow.id)
         )
         return [_person(row) for row in rows]
+
+    def vouch(self, community_id: CommunityId, person_id: PersonId) -> None:
+        self._session.execute(
+            update(PersonRow)
+            .where(
+                PersonRow.community_id == community_id,
+                PersonRow.id == person_id,
+                PersonRow.account_id.is_(None),
+            )
+            .values(link_on_activation=True)
+        )
 
 
 def _person(row: PersonRow) -> Person:
@@ -155,6 +168,7 @@ def _person(row: PersonRow) -> Person:
         document=document,
         is_minor=row.is_minor,
         invited_email=row.invited_email,
+        link_on_activation=row.link_on_activation,
         created_at=row.created_at.astimezone(UTC),
         account_id=row.account_id,
     )

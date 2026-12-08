@@ -51,11 +51,19 @@ class Login:
         self._clock = clock
 
     def __call__(self, email: str, password: str, ip: str) -> Session | LoginRejected:
-        now = self._clock.now()
         address = Email.parse(email)
 
-        if self._attempts.recent_failures(address, ip, since=now - WINDOW).blocked:
+        # A refusal that is already certain never queues: a flood at one address, once it is
+        # blocked, costs counts and no waiting for the lock (and no pooled connection held).
+        if self._blocked(address, ip):
             return LoginRejected(LoginRejection.TOO_MANY_ATTEMPTS, retry_after=WINDOW)
+
+        # Attempts at one address take turns until the commit, so the count below includes
+        # every failure already decided: simultaneous guesses cannot all read "no failures".
+        self._accounts.lock_address(address)
+        if self._blocked(address, ip):  # read again: the wait may have let others fail first
+            return LoginRejected(LoginRejection.TOO_MANY_ATTEMPTS, retry_after=WINDOW)
+        now = self._clock.now()  # the instant the lock was won, as activation does
 
         account = self._accounts.get_by_email(address)
         matches = self._hasher.verify(account.password_hash if account else None, password)
@@ -66,3 +74,7 @@ class Login:
         if self._hasher.needs_rehash(account.password_hash):
             self._accounts.update_password_hash(account.id, self._hasher.hash(password))
         return self._start_session(account.id)
+
+    def _blocked(self, address: Email, ip: str) -> bool:
+        since = self._clock.now() - WINDOW
+        return self._attempts.recent_failures(address, ip, since=since).blocked

@@ -50,6 +50,8 @@ class CompleteLink:
             raise NothingToComplete("The person has no address waiting for an account")
         address = person.invited_email
         self._accounts.lock(address)
+        # Staff asking for this vouches for the address: its activation links the person.
+        self._persons.vouch(community_id, person_id)
         # An activation that held the lock may have linked the person meanwhile.
         person = self._persons.get(community_id, person_id) or person
         if person.account_id is not None:

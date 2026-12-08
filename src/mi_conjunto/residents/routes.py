@@ -251,8 +251,9 @@ def assign_role(
 def end_role_assignment(
     assignment_id: UUID, actor: Configure, session: DbSession, clock: AppClock
 ) -> AssignmentResponse:
-    """Ends an assignment now. A community keeps at least one active administrator (409), and
-    only an administrator ends `administrator` (403)."""
+    """Ends an assignment now. A community keeps at least one active administrator (409). Ending
+    needs what granting needs (403): every permission of the role, and being an administrator to
+    end `administrator`."""
     try:
         ended = _roles(session, clock).end(
             actor.community_id, actor.grantor(), AssignmentId(assignment_id)
@@ -360,7 +361,13 @@ def complete_link(
         outcome = use_case(actor.community_id, PersonId(person_id))
     except PersonNotFound as error:
         raise _refused(error, status.HTTP_404_NOT_FOUND) from error
-    except (NothingToComplete, AccountAlreadyLinked) as error:
+    except NothingToComplete as error:
+        # An invitation the rules refuse (another inviter's is open) still leaves the staff's
+        # vouch for the address: keep it, so the activation of that address links the person.
+        # Nothing else was written before this error, so committing changes nothing more.
+        session.commit()
+        raise _refused(error, status.HTTP_409_CONFLICT) from error
+    except AccountAlreadyLinked as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return CompletionResponse(outcome=outcome)

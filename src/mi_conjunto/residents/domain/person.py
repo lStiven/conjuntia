@@ -71,6 +71,10 @@ class Person:
     invited_email: str | None
     created_at: datetime
     account_id: UUID | None = None
+    # Staff (`units.manage` or the platform) vouched for this address, either by registering the
+    # person or by completing the link. Only then does an activation of the address link the
+    # person (author, 2026-12-08): a resident's registration alone attaches nobody's account.
+    link_on_activation: bool = False
 
     def __post_init__(self) -> None:
         name = self.full_name
@@ -96,4 +100,4 @@ class Person:
             raise InvalidPerson("A minor has no account")
         if self.account_id is not None:
             raise InvalidPerson("This person already has an account")
-        return replace(self, account_id=account_id, invited_email=None)
+        return replace(self, account_id=account_id, invited_email=None, link_on_activation=False)

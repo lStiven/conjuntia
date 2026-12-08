@@ -121,6 +121,7 @@ class People:
             is_minor=is_minor,
             invited_email=address,
             created_at=now,
+            link_on_activation=link_account,  # only staff vouch for an address
         )
         if not self._persons.add(person):
             raise DuplicateDocument("A person with that document is already registered")

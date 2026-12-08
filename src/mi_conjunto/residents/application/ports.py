@@ -85,7 +85,12 @@ class PersonRepository(Protocol):
         ...
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
-        """The persons invited at that address who have no account yet."""
+        """The persons invited at that address who have no account yet and whom staff vouched
+        for (`link_on_activation`): an activation links only those."""
+        ...
+
+    def vouch(self, community_id: CommunityId, person_id: PersonId) -> None:
+        """Staff vouch for a waiting person's address, so its activation links them."""
         ...
 
 

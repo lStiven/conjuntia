@@ -1982,7 +1982,7 @@
           "residents"
         ],
         "summary": "End Role Assignment",
-        "description": "Ends an assignment now. A community keeps at least one active administrator (409), and\nonly an administrator ends `administrator` (403).",
+        "description": "Ends an assignment now. A community keeps at least one active administrator (409). Ending\nneeds what granting needs (403): every permission of the role, and being an administrator to\nend `administrator`.",
         "operationId": "end_role_assignment_communities__community_id__role_assignments__assignment_id__end_post",
         "security": [
           {

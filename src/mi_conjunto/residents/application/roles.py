@@ -111,8 +111,10 @@ class Roles:
         role = self._roles.get(community_id, found.role_id)
         assert role is not None  # a composite foreign key holds it
         now = self._clock.now()
-        if role.is_administrator and not grantor.administrator:
-            raise RoleForbidden("Only an administrator ends an administrator")
+        if not grantor.may_grant(role):
+            # Ending revokes access, so it needs what granting needs: every permission of the
+            # role, and being an administrator to end `administrator` (author, 2026-12-08).
+            raise RoleForbidden("Only someone who may grant a role may end it")
         if role.is_administrator:
             self._roles.lock(community_id, role.id)
             current = self._assignments.get(community_id, assignment_id)

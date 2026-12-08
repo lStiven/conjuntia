@@ -4,6 +4,7 @@ when an invitation is activated (M8.2b)."""
 from __future__ import annotations
 
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
@@ -24,7 +25,10 @@ COMMUNITY = CommunityId(uuid4())
 NOW = datetime(2026, 3, 2, 15, tzinfo=UTC)
 
 
-def person(email: str | None = "ana@example.com", minor: bool = False) -> Person:
+def person(
+    email: str | None = "ana@example.com", minor: bool = False, vouched: bool = True
+) -> Person:
+    """`vouched`: staff registered the address, so an activation links the person."""
     return Person(
         id=PersonId(uuid4()),
         community_id=COMMUNITY,
@@ -33,6 +37,7 @@ def person(email: str | None = "ana@example.com", minor: bool = False) -> Person
         is_minor=minor,
         invited_email=None if minor else email,
         created_at=NOW,
+        link_on_activation=vouched,
     )
 
 
@@ -61,7 +66,12 @@ class FakePersons:
         return True
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
-        return [p for p in self.people.values() if p.invited_email == email]
+        return [
+            p for p in self.people.values() if p.invited_email == email and p.link_on_activation
+        ]
+
+    def vouch(self, community_id: CommunityId, person_id: PersonId) -> None:
+        self.people[person_id] = replace(self.people[person_id], link_on_activation=True)
 
 
 class FakeMemberships:
@@ -126,6 +136,18 @@ def test_an_activation_links_everyone_waiting_for_that_address_and_nobody_else()
     assert [p.id for p in done] == [ana.id]
     assert persons.people[other.id].account_id is None
     assert memberships.rows == [(account, COMMUNITY, ana.id)]
+
+
+def test_an_activation_never_links_a_person_staff_did_not_vouch_for() -> None:
+    """A resident's registration only leaves the address waiting: the neighbour who activates
+    it is not attached to someone a resident made up."""
+    unvouched = person("ana@example.com", vouched=False)
+    links, persons, memberships = build(unvouched)
+
+    done = links.link_waiting(COMMUNITY, "ana@example.com", uuid4())
+
+    assert done == [] and memberships.rows == []
+    assert persons.people[unvouched.id].account_id is None
 
 
 def test_an_activation_leaves_waiting_a_person_whose_account_is_already_linked_here() -> None:

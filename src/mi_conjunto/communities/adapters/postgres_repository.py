@@ -20,6 +20,24 @@ LOCK_TIMEOUT_MS = 5_000
 LOCK_NOT_AVAILABLE = "55P03"
 
 
+def set_lock_timeout(session: Session, milliseconds: int) -> str:
+    """Sets the transaction's `lock_timeout` and returns the one it had, for
+    `restore_lock_timeout`."""
+    previous = str(session.execute(text("SELECT current_setting('lock_timeout')")).scalar_one())
+    session.execute(
+        text("SELECT set_config('lock_timeout', :ms, true)"), {"ms": f"{milliseconds}ms"}
+    )
+    return previous
+
+
+def restore_lock_timeout(session: Session, previous: str) -> None:
+    """Gives the transaction back its own timeout, so a later wait is not cut short by the one
+    meant for a single lock. After a failed lock the transaction is aborted anyway."""
+    session.execute(
+        text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+    )
+
+
 class PostgresCommunityRepository:
     """Works inside the caller's session and transaction; it never commits."""
 
@@ -58,17 +76,16 @@ class PostgresCommunityRepository:
 
     def lock(self, community_id: CommunityId) -> bool:
         # The community table is global (no row-level security), so FOR UPDATE sees every row.
-        self._session.execute(
-            text("SELECT set_config('lock_timeout', :ms, true)"),
-            {"ms": f"{self._lock_timeout_ms}ms"},
-        )
+        previous = set_lock_timeout(self._session, self._lock_timeout_ms)
         try:
-            return (
+            found = (
                 self._session.execute(
                     select(CommunityRow.id).where(CommunityRow.id == community_id).with_for_update()
                 ).scalar_one_or_none()
                 is not None
             )
+            restore_lock_timeout(self._session, previous)
+            return found
         except OperationalError as error:
             if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
                 raise LoadInProgress(
