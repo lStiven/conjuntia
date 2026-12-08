@@ -16,6 +16,7 @@
 - `is_owner`, `has_unit_access`, `has_permission`: what other modules ask at request time, at
   the instant given, read from PostgreSQL every time (no cache, so a revocation or an expiry
   is effective at once). The session must already be inside the community.
+- `is_titular`: an owner or tenant relation in force (not household), for what only they may do.
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
@@ -67,6 +68,14 @@ def has_unit_access(
     return PostgresAccess(session).has_relation(community_id, person_id, unit_id, at, None)
 
 
+def is_titular(
+    session: Session, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+) -> bool:
+    """Whether the person is an owner or a tenant of the unit at `at` (a household member is
+    not); read every time, so an ended lease refuses at once."""
+    return PostgresAccess(session).is_titular(community_id, person_id, unit_id, at)
+
+
 def account_of(session: Session, community_id: CommunityId, person_id: PersonId) -> UUID | None:
     """The identity account a person is linked to; `None` for a minor or someone not linked
     yet. For the module that sends to persons, which then asks identity for the address."""
@@ -102,4 +111,5 @@ __all__ = [
     "has_permission",
     "has_unit_access",
     "is_owner",
+    "is_titular",
 ]

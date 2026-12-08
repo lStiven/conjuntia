@@ -676,3 +676,11 @@ class PostgresAccess:
         if kind is not None:
             query = query.where(PersonUnitRow.kind == kind.value)
         return self._session.scalars(query.limit(1)).first() is not None
+
+    def is_titular(
+        self, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+    ) -> bool:
+        """An owner or tenant relation in force at `at` (not a household member)."""
+        return self.has_relation(
+            community_id, person_id, unit_id, at, RelationKind.OWNER
+        ) or self.has_relation(community_id, person_id, unit_id, at, RelationKind.TENANT)

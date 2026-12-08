@@ -545,6 +545,8 @@ class RulesResponse(BaseModel):
     max_tenants_per_unit: int
     lottery_frequency: LotteryFrequency
     coefficient_tolerance: Decimal
+    max_active_visitor_qr_per_unit: int
+    max_active_passes_per_unit: int
 
 
 class RulesChangeRequest(BaseModel):
@@ -563,6 +565,8 @@ class RulesChangeRequest(BaseModel):
     lottery_frequency: LotteryFrequency | None = None
     # A string like every coefficient in the API, never a JSON number.
     coefficient_tolerance: StrictStr | None = Field(default=None, max_length=20)
+    max_active_visitor_qr_per_unit: StrictInt | None = None
+    max_active_passes_per_unit: StrictInt | None = None
 
     @model_validator(mode="after")
     def _no_nulls(self) -> RulesChangeRequest:

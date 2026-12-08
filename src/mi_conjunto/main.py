@@ -27,6 +27,7 @@ from mi_conjunto.database import (
     create_worker_db_engine,
     make_session_factory,
 )
+from mi_conjunto.gatehouse.api import GatehouseKeys
 from mi_conjunto.gatehouse.routes import router as gatehouse
 from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
@@ -68,6 +69,7 @@ from mi_conjunto.residents.routes_people import router as residents_people
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
     AuthSettings,
+    GatehouseSettings,
     InvitationSettings,
     JobRunnerSettings,
     NotificationSettings,
@@ -175,6 +177,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     }:
         # One key must not unlock another's purpose: a leaked invitation key would sign tokens.
         raise ValueError("INVITATION_SECRET must differ from JWT_SECRET and JOB_RUNNER_SECRET.")
+    gatehouse_key = GatehouseSettings().gatehouse_secret.get_secret_value()
+    if gatehouse_key in {
+        auth.jwt_secret.get_secret_value(),
+        jobs.job_runner_secret.get_secret_value(),
+        invitation_key,
+    }:
+        raise ValueError(
+            "GATEHOUSE_SECRET must differ from JWT_SECRET, JOB_RUNNER_SECRET and INVITATION_SECRET."
+        )
     engine = create_app_db_engine()
     worker_engine = create_worker_db_engine()
     sessions = make_session_factory(engine)
@@ -196,6 +207,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         web_base_url=session_settings.web_base_url,
     )
     app.state.identity = identity_services
+    app.state.gatehouse_keys = GatehouseKeys.derive(gatehouse_key)
     app.state.jobs = JobRunner.build(
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,

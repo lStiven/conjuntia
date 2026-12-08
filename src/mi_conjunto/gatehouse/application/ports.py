@@ -1,0 +1,101 @@
+"""What the gatehouse use cases need from the outside (ports); adapters implement them."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from datetime import date, datetime
+from typing import Protocol
+from uuid import UUID
+
+from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.gatehouse.domain.visit import Gate, GateId, QrId, QrView, VisitorId, VisitQr
+from mi_conjunto.shared.api import DomainError
+
+
+class UnitNotFound(DomainError):
+    """The unit does not exist in this community (or is not visible)."""
+
+
+class GateNotFound(DomainError):
+    pass
+
+
+class QrNotFound(DomainError):
+    """Unknown id, wrong unit, forged token: all look the same."""
+
+
+class GateNameTaken(DomainError):
+    pass
+
+
+class TooManyActive(DomainError):
+    """The unit already holds its cap of active codes."""
+
+
+class RateLimited(DomainError):
+    """Too many issued in the last hour by this person or from this address."""
+
+
+class NotAllowedToVoid(DomainError):
+    pass
+
+
+class GateRepository(Protocol):
+    def add(self, gate: Gate) -> bool:
+        """`False` when the name is taken in this community."""
+        ...
+
+    def get(self, community_id: CommunityId, gate_id: GateId) -> Gate | None: ...
+
+    def list(self, community_id: CommunityId) -> Sequence[Gate]: ...
+
+
+class QrRepository(Protocol):
+    def add(self, qr: VisitQr, visitor_name: str, issued_ip: str | None) -> None:
+        """Writes the visitor and the code."""
+        ...
+
+    def get(self, community_id: CommunityId, qr_id: QrId) -> QrView | None: ...
+
+    def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrView]: ...
+
+    def count_active(self, community_id: CommunityId, unit_id: UnitId, today: date) -> int: ...
+
+    def count_issued_by(
+        self, community_id: CommunityId, person_id: UUID, since: datetime
+    ) -> int: ...
+
+    def count_issued_from(
+        self, community_id: CommunityId, issued_ip: str, since: datetime
+    ) -> int: ...
+
+    def void(self, community_id: CommunityId, qr_id: QrId, at: datetime, reason: str) -> bool:
+        """One conditional update: `False` when it was not active."""
+        ...
+
+    def claim_entry(
+        self, community_id: CommunityId, qr_id: QrId, gate_id: GateId, at: datetime
+    ) -> bool:
+        """The one entry of this code: `False` when another already took it or the code is
+        no longer active. Decided by the database, never by reading first."""
+        ...
+
+    def take_document(
+        self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
+    ) -> None: ...
+
+
+class Units(Protocol):
+    def lock(self, community_id: CommunityId, unit_id: UnitId) -> bool: ...
+
+    def caps(self, community_id: CommunityId) -> tuple[int, int]:
+        """`(max active visitor QR codes, max active passes)` of the community's rules."""
+        ...
+
+    def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]: ...
+
+
+class Residency(Protocol):
+    def is_titular(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool: ...

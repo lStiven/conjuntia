@@ -9,9 +9,11 @@ test would not isolate them.
 
 from __future__ import annotations
 
+import fcntl
 import os
 import resource
 import sys
+import tempfile
 import threading
 import traceback
 from collections.abc import Callable, Iterator
@@ -33,6 +35,7 @@ from mi_conjunto.database import (
     create_worker_db_engine,
     make_session_factory,
 )
+from mi_conjunto.gatehouse.api import GatehouseKeys
 from mi_conjunto.identity.adapters.argon2_hasher import Argon2PasswordHasher
 from mi_conjunto.identity.adapters.invitation_tokens import InvitationTokens
 from mi_conjunto.identity.adapters.jwt_tokens import JwtAccessTokens
@@ -51,6 +54,7 @@ from mi_conjunto.shared.adapters.events import EventBus
 from mi_conjunto.shared.api import ManualClock
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+LOCK_FILE = Path(tempfile.gettempdir()) / "mi_conjunto_test_database.lock"
 GRANTS_SQL = Path(__file__).resolve().parents[1] / "scripts" / "app-role-grants.sql"
 
 # The whole suite peaks near 0.6 GiB of address space. A runaway test (a loop that
@@ -127,7 +131,23 @@ def alembic_config() -> Callable[[Connection], Config]:
 
 
 @pytest.fixture(scope="session")
-def test_database_url() -> URL:
+def test_database_lock() -> Iterator[None]:
+    """One run at a time on `<POSTGRES_DB>_test`: it is recreated and truncated, so two runs at
+    once (two sessions, or a hook and a manual run) wipe each other's data and fail at random.
+    The second run waits here, with a note, until the first ends; the operating system releases
+    the lock if that run dies."""
+    with LOCK_FILE.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.write(2, b"\nAnother test run holds the test database; waiting for it to end...\n")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+        fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+@pytest.fixture(scope="session")
+def test_database_url(test_database_lock: None) -> URL:
     base = DatabaseSettings().sqlalchemy_url()
     name = f"{base.database}_test"
     admin = create_engine(base, isolation_level="AUTOCOMMIT")
@@ -217,6 +237,7 @@ def client(session_factory: sessionmaker[Session], clock: ManualClock) -> TestCl
     app.state.clock = clock
     app.state.events = EventBus()
     subscribe_reactions(app.state.events, app.state.clock)  # the reactions the real start-up wires
+    app.state.gatehouse_keys = GatehouseKeys.derive("g" * 40)
     app.state.identity = IdentityServices(
         hasher=Argon2PasswordHasher(CHEAP_ARGON2),
         tokens=JwtAccessTokens(TEST_JWT_SECRET),

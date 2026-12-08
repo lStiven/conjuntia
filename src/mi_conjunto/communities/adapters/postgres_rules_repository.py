@@ -44,6 +44,8 @@ def _values(rules: CommunityRules) -> dict[str, object]:
         "max_tenants_per_unit": rules.max_tenants_per_unit,
         "lottery_frequency": rules.lottery_frequency.value,
         "coefficient_tolerance": rules.coefficient_tolerance,
+        "max_active_visitor_qr_per_unit": rules.max_active_visitor_qr_per_unit,
+        "max_active_passes_per_unit": rules.max_active_passes_per_unit,
     }
 
 
@@ -58,6 +60,8 @@ def _to_domain(row: CommunityRulesRow) -> CommunityRules:
         max_tenants_per_unit=row.max_tenants_per_unit,
         lottery_frequency=LotteryFrequency(row.lottery_frequency),
         coefficient_tolerance=row.coefficient_tolerance,
+        max_active_visitor_qr_per_unit=row.max_active_visitor_qr_per_unit,
+        max_active_passes_per_unit=row.max_active_passes_per_unit,
     )
 
 

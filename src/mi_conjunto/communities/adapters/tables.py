@@ -169,6 +169,9 @@ class CommunityRulesRow(Base):
     coefficient_tolerance: Mapped[Decimal] = mapped_column(
         Numeric(4, 3), server_default=str(DEFAULT_TOLERANCE)
     )
+    # Server defaults, so the previous version of the code keeps working (M10).
+    max_active_visitor_qr_per_unit: Mapped[int] = mapped_column(SmallInteger, server_default="10")
+    max_active_passes_per_unit: Mapped[int] = mapped_column(SmallInteger, server_default="3")
 
 
 class RuleChangeRow(Base):

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.account_status.adapters.tables import metadata as account_status
 from mi_conjunto.communities.adapters.tables import metadata as communities
+from mi_conjunto.gatehouse.adapters.tables import metadata as gatehouse
 from mi_conjunto.identity.adapters.tables import metadata as identity
 from mi_conjunto.notifications.adapters.tables import metadata as notifications
 from mi_conjunto.residents.adapters.tables import metadata as residents
@@ -32,6 +33,7 @@ METADATA: Final[tuple[MetaData, ...]] = (
     residents,
     account_status,
     notifications,
+    gatehouse,
 )
 
 # Every DynamoDB call has its own timeouts, so a job never hangs on it (shared/CLAUDE.md).

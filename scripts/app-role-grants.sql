@@ -105,5 +105,21 @@ BEGIN
     IF to_regclass('identity.invitation') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON identity.invitation FROM %I', app_role);
     END IF;
+    -- Gatehouse: a gate is never edited or deleted; a visitor is erased by an update, never
+    -- deleted; a QR code is only voided (three columns); an entry is written once.
+    IF to_regclass('gatehouse.gate') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.gate FROM %I', app_role);
+    END IF;
+    IF to_regclass('gatehouse.visitor') IS NOT NULL THEN
+        EXECUTE format('REVOKE DELETE ON gatehouse.visitor FROM %I', app_role);
+    END IF;
+    IF to_regclass('gatehouse.visit_qr') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.visit_qr FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, voided_at, void_reason) ON gatehouse.visit_qr TO %I', app_role);
+    END IF;
+    IF to_regclass('gatehouse.qr_entry') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.qr_entry FROM %I', app_role);
+    END IF;
 END
 $grants$;
