@@ -31,6 +31,7 @@ from mi_conjunto.residents.domain.change_log import (
     Action,
     ChangeLogEntry,
     ChangeLogId,
+    LeaseNotRenewing,
     OwnerRemoved,
     changed,
     started,
@@ -241,6 +242,11 @@ class People:
         unit = self._owned(community_id, unit_id, owner_id)
         change = unit.confirm_not_renewing(relation_id)
         self._saved(unit, [change], Action.LEASE_NOT_RENEWING, by)
+        tenancy = change.relation
+        assert tenancy.valid_until is not None  # a tenancy always ends
+        self._events.publish(
+            LeaseNotRenewing(community_id, unit_id, tenancy.person_id, tenancy.valid_until)
+        )
         return change
 
     def change_dates(

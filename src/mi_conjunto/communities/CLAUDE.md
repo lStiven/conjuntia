@@ -120,6 +120,7 @@ Only the coefficient changes; tower and number identify the unit (approved 2026-
 
 ## For other modules (`communities.api`)
 
+- `community_names(session, community_ids)`: the name of each community asked for (the table is global; unknown ids are absent), for `GET /me/communities`.
 - `unit_coefficients(session, community_id, unit_ids) -> dict[UnitId, Decimal]`: each requested unit's coefficient (a percentage). Unknown ids and ids of other communities are absent from the answer; callers treat a missing entry as an error, never as 0. The caller's session must already carry the community context.
 - `community_rules(session, community_id) -> CommunityRules`: the rules in force (the default for any rule never changed). The module that owns an event copies them when it opens it (rule 16). The caller's session must carry that community's context: when no row is visible and the context is missing or another community's, it raises `RuntimeError` instead of answering the defaults (fail closed).
 - `CommunityId`, `UnitId`, `CommunityRules`, `LotteryFrequency`.

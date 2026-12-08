@@ -1,7 +1,7 @@
 """Notifications on the `shared` queue: how a send becomes a job and how a job sends.
 
 One job per recipient and channel (approved 2026-11-22). The payload carries only the
-notification and account ids; the text is stored once in `notifications.notification`.
+notification and person ids; the text is stored once in `notifications.notification`.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
+from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.api import InvitationDirectory, active_account_email
 from mi_conjunto.notifications.adapters.postgres_notifications import PostgresNotifications
 from mi_conjunto.notifications.application.notify import EmailJob
@@ -29,6 +30,7 @@ from mi_conjunto.notifications.application.send_invitation import (
     SendInvitation,
 )
 from mi_conjunto.notifications.domain.send_rate import SendRate
+from mi_conjunto.residents.api import PersonId, account_of
 from mi_conjunto.shared.api import Clock, Job, PermanentJobError, enqueue_job
 
 SEND_EMAIL: Final = "notifications.send_email"
@@ -39,7 +41,7 @@ class _EmailPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     notification_id: UUID
-    account_id: UUID
+    person_id: UUID
 
 
 class SharedEmailQueue:
@@ -51,7 +53,7 @@ class SharedEmailQueue:
     def enqueue(self, job: EmailJob, *, now: datetime, run_after: datetime) -> UUID:
         payload = _EmailPayload(
             notification_id=job.notification_id,
-            account_id=job.account_id,
+            person_id=job.person_id,
         )
         return enqueue_job(
             self._session,
@@ -67,7 +69,10 @@ class _SessionDirectory:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def email_of(self, account_id: UUID) -> str | None:
+    def email_of(self, community_id: UUID, person_id: UUID) -> str | None:
+        account_id = account_of(self._session, CommunityId(community_id), PersonId(person_id))
+        if account_id is None:
+            return None
         return active_account_email(self._session, account_id)
 
 
@@ -110,7 +115,7 @@ class SendEmailHandler:
             raise PermanentJobError(MALFORMED)  # a notification email always has a community
         send(
             job.id,
-            EmailJob(job.community_id, payload.notification_id, payload.account_id),
+            EmailJob(job.community_id, payload.notification_id, payload.person_id),
         )
 
 

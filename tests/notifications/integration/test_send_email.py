@@ -9,7 +9,12 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
-from tests.notifications.integration.conftest import drain, jobs_of, make_handler
+from tests.notifications.integration.conftest import (
+    account_of_person,
+    drain,
+    jobs_of,
+    make_handler,
+)
 
 from mi_conjunto.identity.api import AccountId, active_account_email
 from mi_conjunto.notifications.adapters.dynamodb_delivery_log import DynamoDbDeliveryLog
@@ -35,7 +40,7 @@ def disable(session_factory: sessionmaker[Session], account_id: UUID, clock: Man
 
 
 def test_each_recipient_gets_the_email_once_in_order_and_it_is_logged(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     send_notification: Callable[..., UUID],
     make_runner: Callable[..., RunJobs],
     send_slots: PostgresSendSlots,
@@ -43,8 +48,8 @@ def test_each_recipient_gets_the_email_once_in_order_and_it_is_logged(
     session_factory: sessionmaker[Session],
     clock: ManualClock,
 ) -> None:
-    accounts = [open_account(f"vecino{n}@example.com") for n in range(3)]
-    ordered = [accounts[2], accounts[0], accounts[1]]  # e.g. unit order
+    persons = [open_resident(COMMUNITY, f"vecino{n}@example.com") for n in range(3)]
+    ordered = [persons[2], persons[0], persons[1]]  # e.g. unit order
     provider = SimulatedEmailProvider(per_second=10, now=clock.now)
     notification = send_notification(COMMUNITY, ordered)
     clock.advance(timedelta(milliseconds=1))  # recipients are queued 1 µs apart, in order
@@ -67,13 +72,13 @@ def test_each_recipient_gets_the_email_once_in_order_and_it_is_logged(
     ]
     assert {job["status"] for job in jobs_of(session_factory, COMMUNITY)} == {"done"}
     log = delivery_log.of_notification(COMMUNITY, notification)
-    assert sorted(d.account_id for d in log) == sorted(accounts)
+    assert sorted(d.person_id for d in log) == sorted(persons)
     assert {d.result for d in log} == {DeliveryResult.SENT}
     assert {email.idempotency_key for email in sent} == {d.job_id for d in log}
 
 
 def test_a_disabled_account_is_rejected_for_good_and_logged(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     send_notification: Callable[..., UUID],
     make_runner: Callable[..., RunJobs],
     send_slots: PostgresSendSlots,
@@ -81,10 +86,10 @@ def test_a_disabled_account_is_rejected_for_good_and_logged(
     session_factory: sessionmaker[Session],
     clock: ManualClock,
 ) -> None:
-    account = open_account()
-    disable(session_factory, account, clock)
+    person = open_resident(COMMUNITY)
+    disable(session_factory, account_of_person(session_factory, COMMUNITY, person), clock)
     provider = SimulatedEmailProvider(per_second=10, now=clock.now)
-    notification = send_notification(COMMUNITY, [account])
+    notification = send_notification(COMMUNITY, [person])
 
     drain(
         make_runner(
@@ -106,14 +111,14 @@ def test_a_disabled_account_is_rejected_for_good_and_logged(
 
 
 def test_the_job_is_saved_with_the_fact_or_not_at_all(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     session_factory: sessionmaker[Session],
     clock: ManualClock,
 ) -> None:
-    account = open_account()
+    person = open_resident(COMMUNITY)
     with session_factory() as session:
         set_community_context(session, COMMUNITY)
-        notify(session, clock, community_id=COMMUNITY, recipients=[account], subject="s", body="b")
+        notify(session, clock, community_id=COMMUNITY, recipients=[person], subject="s", body="b")
         session.rollback()
     assert jobs_of(session_factory, COMMUNITY) == []
 
@@ -130,11 +135,11 @@ def test_notify_rejects_an_invalid_message_before_queueing(
 
 
 def test_another_community_never_sees_the_jobs(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     send_notification: Callable[..., UUID],
     session_factory: sessionmaker[Session],
 ) -> None:
-    send_notification(COMMUNITY, [open_account()])
+    send_notification(COMMUNITY, [open_resident(COMMUNITY)])
     other = uuid4()
     assert jobs_of(session_factory, other) == []
     with session_factory() as session:

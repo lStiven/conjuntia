@@ -38,8 +38,9 @@ class NotificationTexts(Protocol):
 
 
 class RecipientDirectory(Protocol):
-    def email_of(self, account_id: UUID) -> str | None:
-        """The address of an active account; `None` if it does not exist or is disabled."""
+    def email_of(self, community_id: UUID, person_id: UUID) -> str | None:
+        """The address of the person's active account; `None` if the person has no account
+        (a minor, someone not invited yet) or it is disabled."""
         ...
 
 
@@ -91,7 +92,7 @@ class SendEmail:
         message = self._texts.message_of(email.community_id, email.notification_id)
         if message is None:
             raise PermanentJobError(NO_NOTIFICATION)
-        address = self._directory.email_of(email.account_id)
+        address = self._directory.email_of(email.community_id, email.person_id)
         if address is None:
             self._record(job_id, email, DeliveryResult.REJECTED)
             raise PermanentJobError(NO_ACTIVE_ACCOUNT)
@@ -119,7 +120,7 @@ class SendEmail:
             Delivery(
                 community_id=email.community_id,
                 notification_id=email.notification_id,
-                account_id=email.account_id,
+                person_id=email.person_id,
                 channel=Channel.EMAIL,
                 result=result,
                 at=self._clock.now(),

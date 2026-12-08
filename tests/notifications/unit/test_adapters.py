@@ -82,9 +82,9 @@ class Unreachable:
     "payload",
     [
         {},
-        {"notification_id": "x", "account_id": "y"},
+        {"notification_id": "x", "person_id": "y"},
         {"notification_id": str(uuid4())},
-        {"notification_id": str(uuid4()), "account_id": str(uuid4()), "subject": "s"},
+        {"notification_id": str(uuid4()), "person_id": str(uuid4()), "subject": "s"},
     ],
 )
 def test_a_malformed_payload_fails_for_good(payload: dict[str, object]) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC
 
 from sqlalchemy import select, text
@@ -48,6 +49,12 @@ class PostgresCommunityRepository:
 
     def ids(self) -> list[CommunityId]:
         return [CommunityId(i) for i in self._session.scalars(select(CommunityRow.id))]
+
+    def names(self, community_ids: Collection[CommunityId]) -> dict[CommunityId, str]:
+        rows = self._session.execute(
+            select(CommunityRow.id, CommunityRow.name).where(CommunityRow.id.in_(community_ids))
+        )
+        return {CommunityId(id_): name for id_, name in rows}
 
     def lock(self, community_id: CommunityId) -> bool:
         # The community table is global (no row-level security), so FOR UPDATE sees every row.

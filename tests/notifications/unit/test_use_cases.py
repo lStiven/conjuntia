@@ -60,7 +60,7 @@ def test_notify_queues_one_job_per_recipient_in_the_order_given() -> None:
 
     assert store.saved == {(COMMUNITY, notification_id): MESSAGE}  # the text, once
 
-    assert [job.account_id for job, _, _ in queue.jobs] == recipients
+    assert [job.person_id for job, _, _ in queue.jobs] == recipients
     assert [run_after for _, _, run_after in queue.jobs] == [
         NOW,
         NOW + ORDER_STEP,
@@ -75,7 +75,7 @@ def test_notify_never_queues_the_same_recipient_twice() -> None:
     queue = FakeQueue()
     a, b = uuid4(), uuid4()
     Notify(FakeStore(), queue, ManualClock(NOW))(COMMUNITY, [a, b, a], MESSAGE)
-    assert [job.account_id for job, _, _ in queue.jobs] == [a, b]
+    assert [job.person_id for job, _, _ in queue.jobs] == [a, b]
 
 
 def test_notify_needs_a_recipient() -> None:
@@ -117,8 +117,8 @@ class Directory:
     def __init__(self, addresses: dict[UUID, str]) -> None:
         self._addresses = addresses
 
-    def email_of(self, account_id: UUID) -> str | None:
-        return self._addresses.get(account_id)
+    def email_of(self, community_id: UUID, person_id: UUID) -> str | None:
+        return self._addresses.get(person_id)
 
 
 ACCOUNT = uuid4()
@@ -154,7 +154,7 @@ def test_a_send_uses_the_job_id_as_idempotency_key_and_logs_it() -> None:
 
     assert provider.sent == [(JOB, "ana@example.com")]
     [delivery] = log.deliveries
-    assert (delivery.result, delivery.job_id, delivery.account_id) == (
+    assert (delivery.result, delivery.job_id, delivery.person_id) == (
         DeliveryResult.SENT,
         JOB,
         ACCOUNT,

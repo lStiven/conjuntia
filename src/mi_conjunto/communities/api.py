@@ -17,6 +17,7 @@
 - `community_ids`: every community's id. The table is global, so a caller outside any
   community (`residents`, linking a person when an invitation is activated) can walk them
   and set each one's context in turn.
+- `community_names`: the name of each community asked for, for a picker of communities.
 """
 
 from collections.abc import Collection
@@ -50,6 +51,13 @@ def community_exists(session: Session, community_id: CommunityId) -> bool:
     return PostgresCommunityRepository(session).get(community_id) is not None
 
 
+def community_names(
+    session: Session, community_ids: Collection[CommunityId]
+) -> dict[CommunityId, str]:
+    """The name of each community asked for (the table is global); unknown ids are absent."""
+    return PostgresCommunityRepository(session).names(community_ids)
+
+
 def community_ids(session: Session) -> list[CommunityId]:
     return PostgresCommunityRepository(session).ids()
 
@@ -62,6 +70,7 @@ __all__ = [
     "UnitId",
     "community_exists",
     "community_ids",
+    "community_names",
     "community_rules",
     "lock_unit",
     "unit_coefficients",

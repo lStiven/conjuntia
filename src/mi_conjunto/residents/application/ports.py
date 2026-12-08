@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -183,4 +184,42 @@ class AssignmentRepository(Protocol):
 
     def active_count(self, community_id: CommunityId, role_id: RoleId, now: datetime) -> int:
         """The assignments of the role in force at `now`."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class EndedRelation:
+    """A tenancy, or a household member that followed one, that has ended and was not
+    announced yet."""
+
+    unit_id: UnitId
+    person_id: PersonId
+    ended_at: datetime
+    follows_tenancy: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DueNotice:
+    unit_id: UnitId
+    tenant_id: PersonId
+    ends_at: datetime
+    owner_ids: tuple[PersonId, ...]
+    not_renewing: bool
+
+
+class Expiry(Protocol):
+    """What the expiry job reads and marks, inside one community's context."""
+
+    def claim_ended(
+        self, community_id: CommunityId, now: datetime, limit: int
+    ) -> list[EndedRelation]:
+        """Marks up to `limit` ended tenancies and household as announced and returns them.
+        `FOR UPDATE SKIP LOCKED`: two runs never claim the same row."""
+        ...
+
+    def claim_due_notices(
+        self, community_id: CommunityId, now: datetime, notice: timedelta, limit: int
+    ) -> list[DueNotice]:
+        """Marks up to `limit` tenancies ending within `notice` as noticed for their current
+        end and returns them with the unit's owners. Same locking."""
         ...
