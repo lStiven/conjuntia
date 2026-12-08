@@ -1,4 +1,5 @@
-"""FastAPI endpoints of gatehouse (M10.1): gates, visitor QR codes and the entry check.
+"""FastAPI endpoints of gatehouse (M10.1, M10.2): gates, visitor QR codes, temporary passes and
+the entry check.
 
 Residents issue and void codes for their unit (an owner or tenant, never a household member);
 the gate staff (`gatehouse.operate`) create gates and validate entries. A domain error is
@@ -18,10 +19,16 @@ from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
     PostgresGateRepository,
+    PostgresPassRepository,
     PostgresQrRepository,
     ResidentsAccess,
 )
-from mi_conjunto.gatehouse.application.entries import EntryRefused, QrEntries
+from mi_conjunto.gatehouse.application.entries import (
+    EntryRefused,
+    GateEntries,
+    PassEntries,
+    QrEntries,
+)
 from mi_conjunto.gatehouse.application.gates import Gates
 from mi_conjunto.gatehouse.application.ports import (
     GateNameTaken,
@@ -32,13 +39,16 @@ from mi_conjunto.gatehouse.application.ports import (
     TooManyActive,
     UnitNotFound,
 )
+from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
 from mi_conjunto.gatehouse.application.visitor_qrs import VisitorQrs
-from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
+from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     NAME_MAX_LENGTH,
     Gate,
     GateId,
     InvalidGatehouseInput,
+    PassId,
+    PassView,
     QrId,
     QrView,
     Refusal,
@@ -97,6 +107,27 @@ class QrResponse(BaseModel):
     token: str | None = Field(repr=False)
 
 
+class IssuePassRequest(BaseModel):
+    visitor_name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
+    # The first day, in Colombia: today or up to 7 days ahead. It lasts the community's
+    # `temporary_pass_days` (1 or 2).
+    first_day: date
+
+
+class PassResponse(BaseModel):
+    id: UUID
+    unit_id: UUID
+    visitor_name: str | None
+    valid_from: datetime
+    valid_until: datetime
+    days: int
+    status: str
+    issued_at: datetime
+    voided_at: datetime | None
+    # Only for the unit's owners and tenants: the token is the whole credential.
+    token: str | None = Field(repr=False)
+
+
 class EntryRequest(BaseModel):
     gate_id: UUID
     token: str = Field(min_length=1, max_length=200, repr=False)
@@ -145,6 +176,22 @@ def _qr(view: QrView, tokens: QrTokens, *, show_token: bool = True) -> QrRespons
         issued_at=qr.issued_at,
         voided_at=qr.voided_at,
         token=tokens.issue(qr.community_id, qr.id) if show_token else None,
+    )
+
+
+def _pass(view: PassView, tokens: PassTokens, *, show_token: bool = True) -> PassResponse:
+    issued = view.temporary_pass
+    return PassResponse(
+        id=issued.id,
+        unit_id=issued.unit_id,
+        visitor_name=view.visitor_name,
+        valid_from=issued.valid_from,
+        valid_until=issued.valid_until,
+        days=issued.days,
+        status=issued.status.value,
+        issued_at=issued.issued_at,
+        voided_at=issued.voided_at,
+        token=tokens.issue(issued.community_id, issued.id) if show_token else None,
     )
 
 
@@ -280,11 +327,113 @@ def void_qr(
     return _qr(view, QrTokens(keys), show_token=actor.is_titular(unit))
 
 
+def _passes(session: DbSession, clock: AppClock) -> TemporaryPasses:
+    return TemporaryPasses(PostgresPassRepository(session), CommunityUnits(session), clock)
+
+
+@router.post(
+    "/units/{unit_id}/passes",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **_QR_ERRORS,
+        status.HTTP_409_CONFLICT: _error("The unit has its cap of active passes, or is busy"),
+        status.HTTP_429_TOO_MANY_REQUESTS: _error("Too many passes issued in the last hour"),
+        **_UNPROCESSABLE,
+    },
+)
+def issue_pass(
+    unit_id: UUID,
+    body: IssuePassRequest,
+    request: Request,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
+) -> PassResponse:
+    """A visitor's pass for 1 or 2 days, many entries. Only an owner or tenant of the unit."""
+    unit = UnitId(unit_id)
+    if (
+        actor.person_id is None
+        or not actor.is_titular(unit)
+        or not actor.can(Capability.AUTHORISE_VISITORS, unit)
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Only an owner or tenant of the unit can issue passes"
+        )
+    address = None if request.client is None else keys.hash_address(request.client.host)
+    try:
+        view = _passes(session, clock).issue(
+            actor.community_id, unit, actor.person_id, body.visitor_name, body.first_day, address
+        )
+    except InvalidGatehouseInput as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except UnitNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except (TooManyActive, UnitBusy) as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except RateLimited as error:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=str(error)) from error
+    session.commit()
+    return _pass(view, PassTokens(keys))
+
+
+@router.get("/units/{unit_id}/passes", responses=_QR_ERRORS)
+def list_passes(
+    unit_id: UUID,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
+) -> list[PassResponse]:
+    """A unit's passes, newest first: its owners and tenants, and `units.manage` (who never
+    see the working token)."""
+    unit = UnitId(unit_id)
+    if not (actor.is_titular(unit) or actor.has(Permission.UNITS_MANAGE)):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's passes"
+        )
+    tokens = PassTokens(keys)
+    show = actor.is_titular(unit)
+    return [
+        _pass(view, tokens, show_token=show)
+        for view in _passes(session, clock).list(actor.community_id, unit)
+    ]
+
+
+@router.post("/units/{unit_id}/passes/{pass_id}/void", responses=_QR_ERRORS)
+def void_pass(
+    unit_id: UUID,
+    pass_id: UUID,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
+) -> PassResponse:
+    """Voids a pass: its issuer, any owner or tenant of the unit, or `units.manage`. Voiding
+    a void pass answers the same."""
+    unit = UnitId(unit_id)
+    try:
+        view = _passes(session, clock).void(
+            actor.community_id,
+            unit,
+            PassId(pass_id),
+            person_id=actor.person_id,
+            is_titular=actor.is_titular(unit),
+            can_manage=actor.has(Permission.UNITS_MANAGE),
+        )
+    except QrNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except NotAllowedToVoid as error:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error)) from error
+    session.commit()
+    return _pass(view, PassTokens(keys), show_token=actor.is_titular(unit))
+
+
 @router.post(
     "/gate/entries",
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
-        status.HTTP_404_NOT_FOUND: _error("Community, gate or code not found"),
+        status.HTTP_404_NOT_FOUND: _error("Community, gate, code or pass not found"),
         status.HTTP_409_CONFLICT: {
             "model": EntryRefusedResponse,
             "description": "Entry refused: used, void, expired, not_yet or issuer_lost_access",
@@ -299,14 +448,15 @@ def validate_entry(
     clock: AppClock,
     keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
 ) -> EntryResponse:
-    """Lets one person in with a visitor code, once. It says which unit they go to."""
-    entries = QrEntries(
-        PostgresQrRepository(session),
-        PostgresGateRepository(session),
-        CommunityUnits(session),
-        ResidentsAccess(session),
+    """Lets one person in with a visitor code (once) or a temporary pass (many times). It says
+    which unit they go to."""
+    gates = PostgresGateRepository(session)
+    units = CommunityUnits(session)
+    residency = ResidentsAccess(session)
+    entries = GateEntries(
+        QrEntries(PostgresQrRepository(session), gates, units, residency, keys, clock),
+        PassEntries(PostgresPassRepository(session), gates, units, residency, keys, clock),
         keys,
-        clock,
     )
     try:
         admitted = entries.admit(

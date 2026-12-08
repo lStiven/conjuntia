@@ -135,6 +135,9 @@ class FakeUnits:
     def caps(self, community_id: CommunityId) -> tuple[int, int]:
         return self.cap, 3
 
+    def pass_days(self, community_id: CommunityId) -> int:
+        return 2
+
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]:
         return "A", "101"
 

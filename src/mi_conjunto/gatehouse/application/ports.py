@@ -8,7 +8,17 @@ from typing import Protocol
 from uuid import UUID
 
 from mi_conjunto.communities.api import CommunityId, UnitId
-from mi_conjunto.gatehouse.domain.visit import Gate, GateId, QrId, QrView, VisitorId, VisitQr
+from mi_conjunto.gatehouse.domain.visit import (
+    Gate,
+    GateId,
+    PassId,
+    PassView,
+    QrId,
+    QrView,
+    TemporaryPass,
+    VisitorId,
+    VisitQr,
+)
 from mi_conjunto.shared.api import DomainError
 
 
@@ -85,11 +95,45 @@ class QrRepository(Protocol):
     ) -> None: ...
 
 
+class PassRepository(Protocol):
+    def add(self, issued: TemporaryPass, visitor_name: str, issued_ip: str | None) -> None:
+        """Writes the visitor and the pass."""
+        ...
+
+    def get(self, community_id: CommunityId, pass_id: PassId) -> PassView | None: ...
+
+    def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassView]: ...
+
+    def count_active(self, community_id: CommunityId, unit_id: UnitId, now: datetime) -> int:
+        """Passes still `active` and not past their end."""
+        ...
+
+    def count_issued_by(
+        self, community_id: CommunityId, person_id: UUID, since: datetime
+    ) -> int: ...
+
+    def count_issued_from(
+        self, community_id: CommunityId, issued_ip: str, since: datetime
+    ) -> int: ...
+
+    def void(self, community_id: CommunityId, pass_id: PassId, at: datetime, reason: str) -> bool:
+        """One conditional update: `False` when it was not active."""
+        ...
+
+    def take_document(
+        self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
+    ) -> None: ...
+
+
 class Units(Protocol):
     def lock(self, community_id: CommunityId, unit_id: UnitId) -> bool: ...
 
     def caps(self, community_id: CommunityId) -> tuple[int, int]:
         """`(max active visitor QR codes, max active passes)` of the community's rules."""
+        ...
+
+    def pass_days(self, community_id: CommunityId) -> int:
+        """The community's rule `temporary_pass_days` (1 or 2)."""
         ...
 
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]: ...
