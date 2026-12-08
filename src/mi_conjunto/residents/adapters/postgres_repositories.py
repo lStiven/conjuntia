@@ -677,6 +677,22 @@ class PostgresAccess:
             query = query.where(PersonUnitRow.kind == kind.value)
         return self._session.scalars(query.limit(1)).first() is not None
 
+    def titulars(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> list[PersonId]:
+        """The owners and tenants of the unit at `at`, each once, in a stable order."""
+        rows = self._session.scalars(
+            select(PersonUnitRow.person_id)
+            .where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.unit_id == unit_id,
+                PersonUnitRow.kind.in_([RelationKind.OWNER.value, RelationKind.TENANT.value]),
+                PersonUnitRow.valid_from <= at,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+            )
+            .distinct()
+            .order_by(PersonUnitRow.person_id)
+        )
+        return [PersonId(person) for person in rows]
+
     def is_titular(
         self, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
     ) -> bool:

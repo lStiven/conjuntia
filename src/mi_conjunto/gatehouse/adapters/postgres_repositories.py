@@ -24,6 +24,7 @@ from mi_conjunto.communities.api import (
 from mi_conjunto.gatehouse.adapters.tables import (
     GateEventRow,
     GateRow,
+    PackageRow,
     QrEntryRow,
     TemporaryPassRow,
     VisitorRow,
@@ -34,6 +35,8 @@ from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEven
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
@@ -43,7 +46,8 @@ from mi_conjunto.gatehouse.domain.visit import (
     VisitorId,
     VisitQr,
 )
-from mi_conjunto.residents.api import PersonId, has_unit_access, is_titular
+from mi_conjunto.notifications.api import notify
+from mi_conjunto.residents.api import PersonId, has_unit_access, is_titular, titulars_of_unit
 from mi_conjunto.shared.api import Clock, enqueue_job
 
 
@@ -455,6 +459,115 @@ class PostgresGateEventRepository:
             .returning(GateEventRow.id)
         ).scalar_one_or_none()
         return marked is not None
+
+
+def _package(row: PackageRow) -> Package:
+    return Package(
+        id=PackageId(row.id),
+        community_id=CommunityId(row.community_id),
+        unit_id=UnitId(row.unit_id),
+        gate_id=GateId(row.gate_id),
+        description=row.description,
+        received_by=row.received_by,
+        received_at=row.received_at,
+        delivered_at=row.delivered_at,
+        delivered_to=row.delivered_to,
+        delivered_by=row.delivered_by,
+    )
+
+
+class PostgresPackageRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, package: Package) -> None:
+        self._session.add(
+            PackageRow(
+                id=package.id,
+                community_id=package.community_id,
+                unit_id=package.unit_id,
+                gate_id=package.gate_id,
+                description=package.description,
+                received_by=package.received_by,
+                received_at=package.received_at,
+            )
+        )
+        self._session.flush()
+
+    def get(self, community_id: CommunityId, package_id: PackageId) -> Package | None:
+        row = self._session.scalars(
+            select(PackageRow).where(
+                PackageRow.community_id == community_id, PackageRow.id == package_id
+            )
+        ).one_or_none()
+        return None if row is None else _package(row)
+
+    def list_for_unit(
+        self, community_id: CommunityId, unit_id: UnitId, limit: int
+    ) -> Sequence[Package]:
+        rows = self._session.scalars(
+            select(PackageRow)
+            .where(PackageRow.community_id == community_id, PackageRow.unit_id == unit_id)
+            .order_by(PackageRow.received_at.desc(), PackageRow.id)
+            .limit(limit)
+        )
+        return [_package(row) for row in rows]
+
+    def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
+        rows = self._session.scalars(
+            select(PackageRow)
+            .where(PackageRow.community_id == community_id, PackageRow.delivered_at.is_(None))
+            .order_by(PackageRow.received_at, PackageRow.id)
+            .limit(limit)
+        )
+        return [_package(row) for row in rows]
+
+    def deliver(
+        self,
+        community_id: CommunityId,
+        package_id: PackageId,
+        person_id: UUID,
+        by: UUID,
+        at: datetime,
+    ) -> bool:
+        # One conditional statement: of two deliveries at once, one matches the open row.
+        delivered = self._session.execute(
+            update(PackageRow)
+            .where(
+                PackageRow.community_id == community_id,
+                PackageRow.id == package_id,
+                PackageRow.delivered_at.is_(None),
+            )
+            .values(delivered_at=at, delivered_to=person_id, delivered_by=by)
+            .returning(PackageRow.id)
+        ).scalar_one_or_none()
+        return delivered is not None
+
+
+class NotificationsNotices:
+    """`notifications.api` as the gatehouse `Notices` port: the email goes through the queue."""
+
+    def __init__(self, session: Session, clock: Clock) -> None:
+        self._session = session
+        self._clock = clock
+
+    def package_arrived(
+        self, community_id: CommunityId, unit_id: UnitId, description: str, at: datetime
+    ) -> None:
+        recipients = titulars_of_unit(self._session, community_id, unit_id, at)
+        if not recipients:
+            return
+        notify(
+            self._session,
+            self._clock,
+            community_id=community_id,
+            recipients=list(recipients),
+            subject="Llegó un paquete para tu unidad",
+            body=(
+                "En la portería hay un paquete para tu unidad: "
+                f"{description}.\n\nPuedes pasar a recogerlo."
+            ),
+        )
 
 
 class CommunityUnits:

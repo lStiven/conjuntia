@@ -18,8 +18,10 @@ from pydantic import BaseModel, Field, model_validator
 from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
+    NotificationsNotices,
     PostgresGateEventRepository,
     PostgresGateRepository,
+    PostgresPackageRepository,
     PostgresPassRepository,
     PostgresQrRepository,
     PostgresVisitorRepository,
@@ -39,10 +41,13 @@ from mi_conjunto.gatehouse.application.gate_movements import (
     NotAResident,
 )
 from mi_conjunto.gatehouse.application.gates import Gates
+from mi_conjunto.gatehouse.application.packages import Packages
 from mi_conjunto.gatehouse.application.ports import (
+    AlreadyDelivered,
     GateNameTaken,
     GateNotFound,
     NotAllowedToVoid,
+    PackageNotFound,
     QrNotFound,
     RateLimited,
     TooManyActive,
@@ -54,9 +59,12 @@ from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     NAME_MAX_LENGTH,
+    PACKAGE_DESCRIPTION_MAX_LENGTH,
     Gate,
     GateId,
     InvalidGatehouseInput,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
@@ -715,3 +723,142 @@ def movements_by_document(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     events = store.of_document(CommunityId(actor.community_id), keys.hash_document(document), limit)
     return [_movement(e) for e in events]
+
+
+class PackageRequest(BaseModel):
+    gate_id: UUID
+    unit_id: UUID
+    description: str = Field(min_length=1, max_length=PACKAGE_DESCRIPTION_MAX_LENGTH)
+
+
+class DeliverRequest(BaseModel):
+    person_id: UUID  # who took it: a person related to the package's unit
+
+
+class PackageResponse(BaseModel):
+    id: UUID
+    unit_id: UUID
+    gate_id: UUID
+    description: str
+    received_at: datetime
+    delivered_at: datetime | None
+    delivered_to: UUID | None
+
+
+def _package_response(package: Package) -> PackageResponse:
+    return PackageResponse(
+        id=package.id,
+        unit_id=package.unit_id,
+        gate_id=package.gate_id,
+        description=package.description,
+        received_at=package.received_at,
+        delivered_at=package.delivered_at,
+        delivered_to=package.delivered_to,
+    )
+
+
+def _packages(session: DbSession, clock: AppClock) -> Packages:
+    return Packages(
+        PostgresPackageRepository(session),
+        PostgresGateRepository(session),
+        CommunityUnits(session),
+        ResidentsAccess(session),
+        NotificationsNotices(session, clock),
+        PostgresGateEventRepository(session, clock),
+        clock,
+    )
+
+
+_PACKAGE_ERRORS: Final[dict[int | str, dict[str, object]]] = {
+    **COMMUNITY_ACCESS_RESPONSES,
+    status.HTTP_404_NOT_FOUND: _error("Community, gate, unit or package not found"),
+    **_UNPROCESSABLE,
+}
+
+
+@router.post(
+    "/gate/packages",
+    status_code=status.HTTP_201_CREATED,
+    responses=_PACKAGE_ERRORS,
+)
+def receive_package(
+    body: PackageRequest, actor: Operate, session: DbSession, clock: AppClock
+) -> PackageResponse:
+    """Registers a package left at the gate. The unit's owners and tenants are notified
+    through the queue, and the arrival goes into the gate log, in this same transaction."""
+    try:
+        package = _packages(session, clock).receive(
+            CommunityId(actor.community_id),
+            GateId(body.gate_id),
+            UnitId(body.unit_id),
+            body.description,
+            actor.account_id,
+        )
+    except InvalidGatehouseInput as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except (GateNotFound, UnitNotFound) as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    session.commit()
+    return _package_response(package)
+
+
+@router.post(
+    "/gate/packages/{package_id}/deliver",
+    responses={
+        **_PACKAGE_ERRORS,
+        status.HTTP_409_CONFLICT: _error("The package was already delivered"),
+    },
+)
+def deliver_package(
+    package_id: UUID,
+    body: DeliverRequest,
+    actor: Operate,
+    session: DbSession,
+    clock: AppClock,
+) -> PackageResponse:
+    """Hands a package to a person related to its unit. Only the first delivery succeeds."""
+    try:
+        package = _packages(session, clock).deliver(
+            CommunityId(actor.community_id),
+            PackageId(package_id),
+            body.person_id,
+            actor.account_id,
+        )
+    except PackageNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except NotAResident as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except AlreadyDelivered as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _package_response(package)
+
+
+@router.get("/gate/packages", responses=_QUERY_ERRORS)
+def pending_packages(
+    actor: Operate,
+    session: DbSession,
+    clock: AppClock,
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[PackageResponse]:
+    """What the gate still holds, oldest first."""
+    found = _packages(session, clock).list_pending(CommunityId(actor.community_id), limit)
+    return [_package_response(p) for p in found]
+
+
+@router.get("/units/{unit_id}/packages", responses=_QUERY_ERRORS)
+def unit_packages(
+    unit_id: UUID,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[PackageResponse]:
+    """A unit's packages, newest first: whoever is related to the unit, and the gate staff."""
+    unit = UnitId(unit_id)
+    if not (actor.related_to(unit) or actor.has(Permission.GATEHOUSE_OPERATE)):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's packages"
+        )
+    found = _packages(session, clock).list_for_unit(CommunityId(actor.community_id), unit, limit)
+    return [_package_response(p) for p in found]

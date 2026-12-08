@@ -11,6 +11,8 @@ from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
@@ -48,6 +50,14 @@ class RateLimited(DomainError):
 
 class NotAllowedToVoid(DomainError):
     pass
+
+
+class PackageNotFound(DomainError):
+    pass
+
+
+class AlreadyDelivered(DomainError):
+    """The package was already handed over (or a simultaneous delivery won)."""
 
 
 class GateRepository(Protocol):
@@ -127,6 +137,43 @@ class PassRepository(Protocol):
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
+
+
+class PackageRepository(Protocol):
+    def add(self, package: Package) -> None: ...
+
+    def get(self, community_id: CommunityId, package_id: PackageId) -> Package | None: ...
+
+    def list_for_unit(
+        self, community_id: CommunityId, unit_id: UnitId, limit: int
+    ) -> Sequence[Package]:
+        """Newest first."""
+        ...
+
+    def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
+        """Not yet delivered, oldest first: what the gate still holds."""
+        ...
+
+    def deliver(
+        self,
+        community_id: CommunityId,
+        package_id: PackageId,
+        person_id: UUID,
+        by: UUID,
+        at: datetime,
+    ) -> bool:
+        """One conditional update (`WHERE delivered_at IS NULL`): `False` when it was already
+        delivered, so two simultaneous deliveries have one winner."""
+        ...
+
+
+class Notices(Protocol):
+    def package_arrived(
+        self, community_id: CommunityId, unit_id: UnitId, description: str, at: datetime
+    ) -> None:
+        """Queues one notification per owner and tenant of the unit, in the caller's
+        transaction (never an external call)."""
+        ...
 
 
 class Units(Protocol):

@@ -114,3 +114,13 @@ def test_no_derived_key_appears_in_a_repr() -> None:
     assert KEYS.qr.hex() not in shown
     assert repr(KEYS.qr) not in shown
     assert "qr=" not in shown
+
+
+@pytest.mark.parametrize("bad", ["Caja\x00", "Caja\x07", "Caja\x7f", "Caja\ud800"])
+def test_a_name_or_description_with_a_control_character_is_refused(bad: str) -> None:
+    from mi_conjunto.gatehouse.domain.visit import clean_description
+
+    with pytest.raises(InvalidGatehouseInput):
+        clean_description(bad)
+    with pytest.raises(InvalidGatehouseInput):
+        clean_name(bad)
