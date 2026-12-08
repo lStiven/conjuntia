@@ -41,12 +41,50 @@ No question is answered by scanning the whole table.
 
 ## Decisions approved by the author (2026-12-08)
 
-- **Who issues:** owners and tenants of the unit (through `residents.api`); household members do not.
+- **Who issues:** owners and tenants of the unit; household members do not. This overrides the household's `access.authorize` in the capability matrix of `residents` (approved 2026-12-07): `gatehouse` asks `residents.api` for the capability **and** for an owner or tenant relation. The matrix keeps the capability for now; retiring it is a separate decision of the author.
 - **Limit per unit:** 10 active visitor QR codes and 3 active temporary passes, both configurable per community rules and audited.
 - **Visitor data:** only the name when issuing; the document is typed at the gate when the person enters and feeds the HMAC index.
+- **Validity of a QR (day):** a date chosen by the resident, the whole day in `America/Bogota`, up to 7 days ahead and never in the past.
+- **Entry without QR or pass:** the gate staff may register an entry authorised by intercom: the unit, the visitor's name and document, and which resident of the unit authorised it. It is logged like any other entry.
+- **Packages:** the owners and tenants of the unit are notified through the queue; the gate staff marks the package delivered to a resident.
+- **Erasure on request:** the visitor or the resident who invited them asks the administration, who executes it: name and document are erased, and the gate log keeps only the opaque `visitor_ref`.
 - **Arrears do not affect the gate:** a unit in arrears issues and receives like any other; `gatehouse` does not import `account_status`. Confirm with the lawyer consulted for M11.
+
+## Design (M10, technical decisions 2026-12-08)
+
+Built in slices: **M10.1** gates, visitors, QR codes, validation and the one-entry rule; **M10.2** temporary passes; **M10.3** gate log (pending table, worker, DynamoDB), exits and household entries; **M10.4** packages; **M10.5** reactions (`OwnerRemoved`, `TenancyEnded`) and erasure. Each slice has its own review; the module's tables arrive with the slice that needs them.
+
+**Tables (schema `gatehouse`, every one with `community_id`, RLS forced and the approved policy, composite foreign keys `(community_id, id)`):**
+
+- `gate` (`id`, `name` unique per community). Created and listed with `gatehouse.operate`.
+- `visitor` (`id`, `name` 1 to 100 characters, `document` and `document_hmac` NULL until the gate takes them, `erased_at`). The `id` is the opaque `visitor_ref` of the log. Erasing sets `name`, `document` and `document_hmac` to NULL and `erased_at`; the row stays (history is not hard-deleted), the application role has no `DELETE`.
+- `visit_qr` (`id`, `unit_id`, `visitor_id`, `issued_by` person, `valid_on` date, `status` `active` or `void`, `voided_at`, `void_reason`, `issued_at`).
+- `qr_entry` (`qr_id`, `gate_id`, `entered_at`, `UNIQUE (community_id, qr_id)`): one entry per QR. The claim is `INSERT INTO qr_entry SELECT ... FROM visit_qr WHERE ... AND status = 'active' FOR SHARE ... ON CONFLICT DO NOTHING RETURNING`, so a void racing an entry is ordered by the row lock and two simultaneous scans have one winner. No row inserted means 409 `used`.
+- `temporary_pass` (`id`, `unit_id`, `visitor_id`, `issued_by`, `valid_from`, `valid_until` instants, `days` copied from the rule at issue, `status`, `voided_at`). Valid on `[valid_from, valid_until)`: whole days in `America/Bogota`, starting on a date up to 7 days ahead. It admits many entries.
+- `gate_event` (the pending gate log: `id` = the event id, `gate_id`, `kind` `entry`, `exit` or `package`, `via` `qr`, `pass`, `authorized`, `household` or `package`, `unit_id`, `visitor_ref` NULL, `document_hmac` NULL, `occurred_at`, `delivered_at` NULL). Insert-only: the application role may `UPDATE` only `delivered_at`.
+- `package` (`id`, `unit_id`, `description` up to 100 characters, `received_by` account, `received_at`, `delivered_at`, `delivered_to` person, `delivered_by` account).
+- Unit caps: `visit_qr` and `temporary_pass` rows count while `active` and not past their validity.
+
+**The token** is `base64url(id || HMAC-SHA256(key, community_id || id)[:16])`, so nothing secret is stored and a resident can show the QR again. A bad signature or an unknown id answers 404 with no hint. `key` derives from a new `GATEHOUSE_SECRET` setting (`SecretStr`, at least 32 characters; the app refuses to start without it; `.env.example`, compose and CI get it). The document index uses a second key derived from it with another label, never the same bytes.
+
+**Validation** (`POST /communities/{community_id}/gate/entries`, `gatehouse.operate`): body `{gate_id, token}` for a QR or a pass, or `{gate_id, unit_id, visitor_name, document, authorised_by}` for an authorised entry. It makes no external call: one indexed read, `residents.api` checks that the issuer is still an owner or tenant of the unit at `now` (a lease that ended refuses it at once), one insert of the claim and one of `gate_event` plus its job. Answer: the unit (tower and number), the visitor's name, never a resident's data. Errors in a structured `detail` `{reason}`: `used`, `void`, `expired`, `not_yet`, `issuer_lost_access`; 404 for an unknown token. A test checks the p95 under 300 ms with the real database.
+
+**Issuing** (`POST /communities/{community_id}/units/{unit_id}/visitor-qrs` and `.../passes`; a resident, never staff-only): the caller must hold `access.authorize` and an owner or tenant relation (`residents.api`, two new questions: `is_titular`, and the persons who are owners or tenants of a unit, for packages). The route takes `communities.api.lock_unit` and counts before inserting, so two issues at once never pass the cap (`(C)`). The caps are two new community rules, `max_active_visitor_qr_per_unit` (default 10, 1 to 50) and `max_active_passes_per_unit` (default 3, 1 to 10), audited like the rest; the pass length is the existing `temporary_pass_days`. Rate limit: 20 issues per hour per person, counted over the rows written, and 60 per hour per IP counted over an HMAC of the address stored with the row; both answer 429 and neither is a correctness invariant (the unit cap is). `GET` lists a unit's QR codes and passes, `POST .../{id}/void` voids one (the issuer, or any owner or tenant of the unit, or `units.manage`), a conditional `UPDATE ... WHERE status = 'active'`.
+
+**Gate log delivery:** the entry's transaction inserts the `gate_event` and enqueues a job `gatehouse.ship_gate_event` with its id. The handler writes DynamoDB with `attribute_not_exists` on the event id (a retry never duplicates), then sets `delivered_at`; permanent errors are not retried, the shared retry rules apply. One item per question of the table above (unit, gate and day, document hash), with `expires_at` one year after `occurred_at` as the TTL. The table is created with a `just` recipe in development like the delivery log's; production's comes with M15. Exits: `POST .../gate/exits` records one with the same pipeline. Household members: `POST .../gate/entries` with a person of the unit, checked with `residents.api.has_unit_access`; no QR.
+
+**Packages:** `POST .../gate/packages` (`gatehouse.operate`) stores the package, queues one notification to the unit's owners and tenants in the same transaction, and writes the log event. `POST .../packages/{id}/deliver` is a conditional `UPDATE ... WHERE delivered_at IS NULL RETURNING` (a second delivery is 409). A resident reads their unit's packages.
+
+**Reactions:** `OwnerRemoved` voids the active QR codes and passes that owner issued in that unit, in the same transaction; `TenancyEnded` does the same for that person's passes. Correctness never waits for them: the request-time check already refuses.
+
+**Erasure:** `POST .../visitors/{id}/erase`, permission `units.manage`; idempotent. The gate log is not edited. **Flagged for review:** the document index in DynamoDB keeps `HMAC(document)` for a year; it is pseudonymous, not reversible without the key, but a lawyer has not confirmed it satisfies Ley 1581 deletion.
+
+**Never logged:** names, documents, tokens and the HMACs.
 
 ## Tests (C)
 
 - Double QR: the same QR code scanned at 2 gates at once lets one person in, once.
 - A 1-day pass stops working the next day (with the test clock).
+- Two issues at once never pass the unit's cap of QR codes or passes.
+- Two deliveries of one package at once have one winner.
+- A void and a scan of the same QR at once: if the scan wins the void still answers, if the void wins the scan is refused; never both entering and being void without order.
