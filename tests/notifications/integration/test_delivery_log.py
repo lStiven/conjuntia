@@ -22,7 +22,7 @@ def delivery(clock: ManualClock, **changes: object) -> Delivery:
     values: dict[str, object] = {
         "community_id": uuid4(),
         "notification_id": uuid4(),
-        "account_id": uuid4(),
+        "person_id": uuid4(),
         "channel": Channel.EMAIL,
         "result": DeliveryResult.SENT,
         "at": clock.now(),
@@ -46,24 +46,24 @@ def test_who_received_a_notification(delivery_log: DynamoDbDeliveryLog, clock: M
         delivery_log.record(item)
 
     found = delivery_log.of_notification(community, notification)
-    assert sorted(found, key=lambda d: str(d.account_id)) == sorted(
-        [sent, rejected], key=lambda d: str(d.account_id)
+    assert sorted(found, key=lambda d: str(d.person_id)) == sorted(
+        [sent, rejected], key=lambda d: str(d.person_id)
     )
 
 
-def test_which_notifications_an_account_received_in_one_community_oldest_first(
+def test_which_notifications_a_person_received_in_one_community_oldest_first(
     delivery_log: DynamoDbDeliveryLog, clock: ManualClock
 ) -> None:
-    account, community = uuid4(), uuid4()
-    first = delivery(clock, account_id=account, community_id=community)
+    person, community = uuid4(), uuid4()
+    first = delivery(clock, person_id=person, community_id=community)
     clock.advance(timedelta(minutes=1))
-    second = delivery(clock, account_id=account, community_id=community)
+    second = delivery(clock, person_id=person, community_id=community)
     delivery_log.record(second)
     delivery_log.record(first)
     delivery_log.record(delivery(clock))  # someone else
-    delivery_log.record(delivery(clock, account_id=account))  # the same account elsewhere
+    delivery_log.record(delivery(clock, person_id=person))  # the same person elsewhere
 
-    assert delivery_log.received_by(community, account) == [first, second]
+    assert delivery_log.received_by(community, person) == [first, second]
 
 
 def test_recording_the_same_delivery_twice_keeps_one_item(
@@ -87,7 +87,7 @@ def test_items_expire_after_90_days_and_hold_no_address(
         TableName=table,
         IndexName=BY_RECIPIENT,
         KeyConditionExpression="recipient = :r",
-        ExpressionAttributeValues={":r": {"S": f"ACCOUNT#{item.account_id}"}},
+        ExpressionAttributeValues={":r": {"S": f"PERSON#{item.person_id}"}},
     )["Items"]
     assert stored[TTL_ATTRIBUTE] == {"N": str(int((clock.now() + timedelta(days=90)).timestamp()))}
     assert not any("@" in str(value) for value in stored.values())

@@ -106,3 +106,33 @@ class OwnerRemoved:
     unit_id: UnitId
     person_id: PersonId
     at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class TenancyEnded:
+    """Published by the expiry job once a tenancy, or a household member that followed one,
+    has ended (by its date or because it was closed). `gatehouse` and `reservations` void that
+    person's passes and future reservations in the unit when they react. Correctness never waits
+    for it: their request-time check, `residents.api.has_unit_access`, already refuses the
+    person."""
+
+    community_id: CommunityId
+    unit_id: UnitId
+    person_id: PersonId
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class LeaseEnding:
+    """Published by the expiry job once, 90 days before a tenancy ends (at once if it is
+    registered with less left), and again if the lease is extended and the new end comes within
+    those 90 days: the owners are asked to confirm the renewal and the tenant is told when the
+    lease ends (approved 2026-12-04, tenant included by the author 2026-12-08). `notifications`
+    reacts. Nothing renews by itself."""
+
+    community_id: CommunityId
+    unit_id: UnitId
+    tenant_id: PersonId
+    owner_ids: tuple[PersonId, ...]
+    ends_at: datetime
+    not_renewing: bool

@@ -13,27 +13,86 @@
 - `OwnerRemoved`: published in the transaction that closes an owner's relation with a unit;
   subscribe in `main.subscribe_reactions` to void what that owner created there.
 
-More arrives with M8.5 (`has_unit_access`, `audience`, `TenancyEnded`; see `CLAUDE.md`).
+- `is_owner`, `has_unit_access`, `has_permission`: what other modules ask at request time, at
+  the instant given, read from PostgreSQL every time (no cache, so a revocation or an expiry
+  is effective at once). The session must already be inside the community.
+- `account_of`: the account a person is linked to (notifications resolves addresses with it).
+- `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
+  recurring expiry job and the job itself, for the composition root.
+- `audience` arrives with M11, its first caller.
 """
 
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.adapters.access import (
     COMMUNITY_ACCESS_RESPONSES,
     CommunityAccess,
     guard_for,
 )
+from mi_conjunto.residents.adapters.jobs import ANNOUNCE_EXPIRY, AnnounceExpiryHandler
+from mi_conjunto.residents.adapters.postgres_repositories import PostgresAccess, PostgresStandings
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.capabilities import Capability
-from mi_conjunto.residents.domain.change_log import OwnerRemoved
+from mi_conjunto.residents.domain.change_log import LeaseEnding, OwnerRemoved, TenancyEnded
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import PersonId
+from mi_conjunto.residents.domain.relations import RelationKind
+
+
+def is_owner(
+    session: Session, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+) -> bool:
+    """Whether the person is an owner of the unit at `at`."""
+    return PostgresAccess(session).has_relation(
+        community_id, person_id, unit_id, at, RelationKind.OWNER
+    )
+
+
+def has_unit_access(
+    session: Session, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+) -> bool:
+    """Whether the person holds any relation with the unit at `at` (owner, tenant or
+    household). A tenant whose lease ended, and their household, are refused here the instant
+    it ends, whether or not the expiry job has run."""
+    return PostgresAccess(session).has_relation(community_id, person_id, unit_id, at, None)
+
+
+def account_of(session: Session, community_id: CommunityId, person_id: PersonId) -> UUID | None:
+    """The identity account a person is linked to; `None` for a minor or someone not linked
+    yet. For the module that sends to persons, which then asks identity for the address."""
+    return PostgresAccess(session).account_of(community_id, person_id)
+
+
+def has_permission(
+    session: Session,
+    community_id: CommunityId,
+    person_id: PersonId,
+    permission: Permission,
+    at: datetime,
+) -> bool:
+    """Whether a role in force at `at` gives the person the permission."""
+    return permission in PostgresStandings(session).load(community_id, person_id, at).permissions
+
 
 __all__ = [
+    "ANNOUNCE_EXPIRY",
     "COMMUNITY_ACCESS_RESPONSES",
     "Actor",
+    "AnnounceExpiryHandler",
     "Capability",
     "CommunityAccess",
+    "LeaseEnding",
     "OwnerRemoved",
     "Permission",
     "PersonId",
+    "TenancyEnded",
+    "account_of",
     "guard_for",
+    "has_permission",
+    "has_unit_access",
+    "is_owner",
 ]

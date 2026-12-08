@@ -18,7 +18,6 @@ from uuid import UUID, uuid4
 from sqlalchemy.orm import Session, sessionmaker
 from tests.notifications.integration.conftest import drain, jobs_of, make_handler
 
-from mi_conjunto.identity.api import AccountId
 from mi_conjunto.notifications.adapters.dynamodb_delivery_log import DynamoDbDeliveryLog
 from mi_conjunto.notifications.adapters.postgres_send_slots import PostgresSendSlots
 from mi_conjunto.notifications.adapters.simulated_email import SimulatedEmailProvider
@@ -91,7 +90,7 @@ def run_at_once(runner: RunJobs) -> None:
 
 
 def test_an_interrupted_notice_reaches_everyone_exactly_once(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     send_notification: Callable[..., UUID],
     make_runner: Callable[..., RunJobs],
     send_slots: PostgresSendSlots,
@@ -100,8 +99,8 @@ def test_an_interrupted_notice_reaches_everyone_exactly_once(
     clock: ManualClock,
 ) -> None:
     addresses = [f"vecino{n}@example.com" for n in range(PEOPLE)]
-    accounts = [open_account(address) for address in addresses]
-    notification = send_notification(COMMUNITY, accounts)
+    persons = [open_resident(COMMUNITY, address) for address in addresses]
+    notification = send_notification(COMMUNITY, persons)
     email = SimulatedEmailProvider(per_second=1000, now=clock.now)
     provider = FlakyProvider(email, up_for=PEOPLE // 2)
     dying = DyingAfterSend(delivery_log)
@@ -119,12 +118,12 @@ def test_an_interrupted_notice_reaches_everyone_exactly_once(
     assert dying._died  # some attempts really died after sending
     assert {job["status"] for job in jobs_of(session_factory, COMMUNITY)} == {"done"}
     log = delivery_log.of_notification(COMMUNITY, notification)
-    assert sorted(d.account_id for d in log) == sorted(accounts)
+    assert sorted(d.person_id for d in log) == sorted(persons)
     assert {d.result for d in log} == {DeliveryResult.SENT}
 
 
 def test_a_job_that_fails_5_times_stays_failed_and_is_not_retried(
-    open_account: Callable[..., AccountId],
+    open_resident: Callable[..., UUID],
     send_notification: Callable[..., UUID],
     make_runner: Callable[..., RunJobs],
     send_slots: PostgresSendSlots,
@@ -132,8 +131,8 @@ def test_a_job_that_fails_5_times_stays_failed_and_is_not_retried(
     session_factory: sessionmaker[Session],
     clock: ManualClock,
 ) -> None:
-    accounts = [open_account(f"vecino{n}@example.com") for n in range(3)]
-    send_notification(COMMUNITY, accounts)
+    persons = [open_resident(COMMUNITY, f"vecino{n}@example.com") for n in range(3)]
+    send_notification(COMMUNITY, persons)
     down = FlakyProvider(SimulatedEmailProvider(per_second=1000, now=clock.now), up_for=0)
     runner = make_runner(
         make_handler(provider=down, log=delivery_log, slots=send_slots, clock=clock)
@@ -147,4 +146,4 @@ def test_a_job_that_fails_5_times_stays_failed_and_is_not_retried(
     assert [(job["status"], job["attempts"]) for job in jobs] == [("failed", 5)] * 3
     assert {job["last_error"] for job in jobs} == {"ProviderUnavailable"}
     assert down.calls == 5 * 3
-    assert delivery_log.received_by(COMMUNITY, accounts[0]) == []
+    assert delivery_log.received_by(COMMUNITY, persons[0]) == []

@@ -44,13 +44,19 @@ from mi_conjunto.lottery.routes import router as lottery
 from mi_conjunto.notifications.adapters.dynamodb_delivery_log import DynamoDbDeliveryLog
 from mi_conjunto.notifications.adapters.postgres_send_slots import PostgresSendSlots
 from mi_conjunto.notifications.adapters.simulated_email import SimulatedEmailProvider
-from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler, SendInvitationHandler
+from mi_conjunto.notifications.api import (
+    SEND_EMAIL,
+    NoticeOfLeaseEnding,
+    SendEmailHandler,
+    SendInvitationHandler,
+)
 from mi_conjunto.notifications.domain.send_rate import SendRate
 from mi_conjunto.notifications.routes import router as notifications
 from mi_conjunto.reservations.routes import router as reservations
 from mi_conjunto.residents.adapters.reactions import link_waiting_persons
-from mi_conjunto.residents.api import guard_for
+from mi_conjunto.residents.api import ANNOUNCE_EXPIRY, AnnounceExpiryHandler, LeaseEnding, guard_for
 from mi_conjunto.residents.routes import router as residents
+from mi_conjunto.residents.routes_me import router as residents_me
 from mi_conjunto.residents.routes_people import router as residents_people
 from mi_conjunto.service_requests.routes import router as service_requests
 from mi_conjunto.settings import (
@@ -79,6 +85,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     communities,
     residents,
     residents_people,
+    residents_me,
     account_status,
     gatehouse,
     assemblies,
@@ -98,6 +105,7 @@ def job_handlers(
     clock: Clock,
     settings: NotificationSettings,
     identity_services: IdentityServices,
+    events: EventBus,
 ) -> Mapping[str, JobHandler]:
     """Each kind of job and the handler that runs it; modules export their handlers from api.py.
 
@@ -124,12 +132,14 @@ def job_handlers(
         ),
         PURGE_LOGIN_ATTEMPTS: PurgeLoginAttemptsHandler(clock),
         PURGE_REFRESH_TOKENS: PurgeRefreshTokensHandler(clock),
+        ANNOUNCE_EXPIRY: AnnounceExpiryHandler(events.publisher, clock),
     }
 
 
-def subscribe_reactions(bus: EventBus) -> None:
+def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     """Every module's reactions to other modules' internal events."""
     bus.subscribe(InvitationActivated, link_waiting_persons)
+    bus.subscribe(LeaseEnding, NoticeOfLeaseEnding(clock))
 
 
 class Health(BaseModel):
@@ -162,7 +172,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     sessions = make_session_factory(engine)
     clock = SystemClock()
     events = EventBus()
-    subscribe_reactions(events)
+    subscribe_reactions(events, clock)
     app.state.session_factory = sessions
     app.state.clock = clock
     app.state.events = events
@@ -182,10 +192,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,
         sessions=sessions,
-        handlers=job_handlers(sessions, clock, notification_settings, identity_services),
+        handlers=job_handlers(sessions, clock, notification_settings, identity_services, events),
         clock=clock,
         # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
-        recurring=(PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS),
+        recurring=(PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS, ANNOUNCE_EXPIRY),
     )
     try:
         yield

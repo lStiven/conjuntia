@@ -110,7 +110,13 @@ def test_every_module_follows_the_import_rules(module: str) -> None:
 # Setting another community's context outside a request is a cross-community read: each use
 # is an approved decision, and this is the list (M8.2b: the activation walks the communities;
 # M8.2c: `CommunityAccess` sets the community of a request after checking the membership).
-IN_COMMUNITY_USERS = frozenset({"residents/adapters/reactions.py", "residents/adapters/access.py"})
+IN_COMMUNITY_USERS = frozenset(
+    {
+        "residents/adapters/reactions.py",
+        "residents/adapters/access.py",
+        "residents/adapters/jobs.py",
+    }
+)
 
 
 def in_community_users() -> set[str]:

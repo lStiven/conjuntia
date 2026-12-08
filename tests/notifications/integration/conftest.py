@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.database import create_dynamodb_client
 from mi_conjunto.notifications.adapters.dynamodb_delivery_log import (
     DynamoDbDeliveryLog,
@@ -26,6 +27,9 @@ from mi_conjunto.notifications.adapters.postgres_send_slots import PostgresSendS
 from mi_conjunto.notifications.api import SEND_EMAIL, SendEmailHandler, notify
 from mi_conjunto.notifications.application.send_email import DeliveryLog, EmailProvider
 from mi_conjunto.notifications.domain.send_rate import SendRate
+from mi_conjunto.residents.adapters.postgres_repositories import PostgresPersonRepository
+from mi_conjunto.residents.api import PersonId, account_of
+from mi_conjunto.residents.domain.person import Document, DocumentType, Person
 from mi_conjunto.settings import NotificationSettings
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.adapters.job_queue import PostgresJobExecutor, PostgresJobQueue
@@ -129,12 +133,49 @@ def send_notification(
     return send
 
 
+@pytest.fixture
+def open_resident(
+    open_account: Callable[..., UUID], session_factory: sessionmaker[Session]
+) -> Callable[..., UUID]:
+    """A person of the community linked to a fresh account (the recipient of a notification);
+    returns the person's id. `account_of(person)` finds the account again."""
+
+    def open_(community_id: UUID, email: str = "ana@example.com") -> UUID:
+        account = open_account(email)
+        person = Person(
+            id=PersonId(uuid4()),
+            community_id=CommunityId(community_id),
+            full_name="Ana Gómez",
+            document=Document(DocumentType.CC, str(uuid4().int)[:10]),
+            is_minor=False,
+            invited_email=None,
+            created_at=datetime.now(UTC),
+            account_id=account,
+        )
+        with session_factory.begin() as session:
+            set_community_context(session, community_id)
+            assert PostgresPersonRepository(session).add(person)
+        return person.id
+
+    return open_
+
+
+def account_of_person(
+    session_factory: sessionmaker[Session], community_id: UUID, person_id: UUID
+) -> UUID:
+    with session_factory() as session:
+        set_community_context(session, community_id)
+        account = account_of(session, CommunityId(community_id), PersonId(person_id))
+    assert account is not None
+    return account
+
+
 def jobs_of(session_factory: sessionmaker[Session], community_id: UUID) -> list[dict[str, object]]:
     with session_factory() as session:
         set_community_context(session, community_id)
         rows = session.execute(
             text(
-                "SELECT id, status, attempts, last_error, payload->>'account_id' AS account_id "
+                "SELECT id, status, attempts, last_error, payload->>'person_id' AS person_id "
                 "FROM shared.job WHERE community_id = :c ORDER BY run_after"
             ),
             {"c": community_id},

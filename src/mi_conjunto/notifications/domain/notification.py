@@ -1,8 +1,9 @@
 """A notification: what is said, to whom, through which channel, and what came of it.
 
 Whoever asks for a notification gives only the recipients and the message; the channel and
-the provider are this module's business. Until M8 brings people and units, a recipient is
-an identity account (approved 2026-11-22).
+the provider are this module's business. A recipient is a person of the
+community (M8, approved 2026-12-04); the person's account and address are resolved when the job
+runs.
 """
 
 from __future__ import annotations
@@ -72,7 +73,7 @@ class Delivery:
 
     community_id: UUID
     notification_id: UUID
-    account_id: UUID
+    person_id: UUID
     channel: Channel
     result: DeliveryResult
     at: datetime

@@ -3,11 +3,11 @@
 Every question is a `Query` on a key, never a `Scan` (module CLAUDE.md):
 
 - Who received a notification and who did not: partition `COMMUNITY#<c>#NOTIFICATION#<n>`,
-  sort `ACCOUNT#<a>#<channel>`.
-- Which notifications an account received (index `by_recipient`): partition `ACCOUNT#<a>`,
+  sort `PERSON#<p>#<channel>`.
+- Which notifications a person received (index `by_recipient`): partition `PERSON#<p>`,
   sort `<at ISO>#<job id>`.
 
-Until M8 the recipient is an account (approved 2026-11-22); people and units replace it then.
+The recipient is a person (M8.6, 2026-12-08); the key names the notification, not a unit.
 An item never holds the address or the text. Each one expires after 90 days (`expires_at`, the
 table's TTL attribute). Writing the same delivery twice leaves one item: the key is the same.
 DynamoDB has no row-level security: whoever reads the index `by_recipient` must filter by
@@ -40,8 +40,8 @@ def _notification_key(community_id: UUID, notification_id: UUID) -> str:
     return f"COMMUNITY#{community_id}#NOTIFICATION#{notification_id}"
 
 
-def _recipient_key(account_id: UUID) -> str:
-    return f"ACCOUNT#{account_id}"
+def _recipient_key(person_id: UUID) -> str:
+    return f"PERSON#{person_id}"
 
 
 class DynamoDbDeliveryLog:
@@ -107,8 +107,8 @@ class DynamoDbDeliveryLog:
             )
         )
 
-    def received_by(self, community_id: UUID, account_id: UUID) -> list[Delivery]:
-        """Every delivery to one account within one community, oldest first.
+    def received_by(self, community_id: UUID, person_id: UUID) -> list[Delivery]:
+        """Every delivery to one person within one community, oldest first.
 
         The index spans communities and DynamoDB has no row-level security, so the community
         is a required filter here: no cross-community read without an approved decision."""
@@ -120,7 +120,7 @@ class DynamoDbDeliveryLog:
                     "KeyConditionExpression": "recipient = :r",
                     "FilterExpression": "community_id = :c",
                     "ExpressionAttributeValues": {
-                        ":r": {"S": _recipient_key(account_id)},
+                        ":r": {"S": _recipient_key(person_id)},
                         ":c": {"S": str(community_id)},
                     },
                 }
@@ -171,12 +171,12 @@ def create_delivery_log_table(client: DynamoDBClient, table: str) -> None:
 def _to_item(delivery: Delivery) -> dict[str, AttributeValueTypeDef]:
     return {
         "pk": {"S": _notification_key(delivery.community_id, delivery.notification_id)},
-        "sk": {"S": f"{_recipient_key(delivery.account_id)}#{delivery.channel.value}"},
-        "recipient": {"S": _recipient_key(delivery.account_id)},
+        "sk": {"S": f"{_recipient_key(delivery.person_id)}#{delivery.channel.value}"},
+        "recipient": {"S": _recipient_key(delivery.person_id)},
         "sent": {"S": f"{delivery.at.isoformat()}#{delivery.job_id}"},
         "community_id": {"S": str(delivery.community_id)},
         "notification_id": {"S": str(delivery.notification_id)},
-        "account_id": {"S": str(delivery.account_id)},
+        "person_id": {"S": str(delivery.person_id)},
         "channel": {"S": delivery.channel.value},
         "result": {"S": delivery.result.value},
         "at": {"S": delivery.at.isoformat()},
@@ -199,7 +199,7 @@ def _from_item(item: Mapping[str, AttributeValueTypeDef]) -> Delivery:
     return Delivery(
         community_id=UUID(text("community_id")),
         notification_id=UUID(text("notification_id")),
-        account_id=UUID(text("account_id")),
+        person_id=UUID(text("person_id")),
         channel=Channel(text("channel")),
         result=DeliveryResult(text("result")),
         at=datetime.fromisoformat(text("at")),

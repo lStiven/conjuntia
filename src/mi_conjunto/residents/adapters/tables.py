@@ -26,6 +26,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ExcludeConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -165,6 +166,15 @@ class PersonUnitRow(Base):
             deferrable=True,
             initially="IMMEDIATE",
         ),
+        Index(
+            "ix_person_unit_unannounced_end",
+            "community_id",
+            "valid_until",
+            postgresql_where=text(
+                "ended_published_at IS NULL AND valid_until IS NOT NULL "
+                "AND kind IN ('tenant', 'household')"
+            ),
+        ),
         Index("ix_person_unit_community_id_unit_id", "community_id", "unit_id"),
         Index("ix_person_unit_community_id_person_id", "community_id", "person_id"),
     )
@@ -180,6 +190,12 @@ class PersonUnitRow(Base):
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The owner marked the tenancy "not renewing" (approved 2026-12-04).
     ending_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the expiry job announced that this tenancy (or the household that followed it) is
+    # over, so each is announced once (`TenancyEnded`).
+    ended_published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The end date the 90-day notice was sent for: an extension makes it differ, so the new
+    # end gets its own notice (`LeaseEnding`).
+    renewal_notice_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ChangeLogRow(Base):

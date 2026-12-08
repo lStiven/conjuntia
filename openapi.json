@@ -3237,6 +3237,49 @@
           }
         }
       }
+    },
+    "/me/communities": {
+      "get": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "My Communities",
+        "operationId": "my_communities_me_communities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCommunities"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -3768,6 +3811,47 @@
           "yearly"
         ],
         "title": "LotteryFrequency"
+      },
+      "MyCommunities": {
+        "properties": {
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/MyCommunity"
+            },
+            "type": "array",
+            "title": "Communities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "communities"
+        ],
+        "title": "MyCommunities"
+      },
+      "MyCommunity": {
+        "properties": {
+          "community_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Community Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "community_id",
+          "name",
+          "person_id"
+        ],
+        "title": "MyCommunity"
       },
       "Permission": {
         "type": "string",

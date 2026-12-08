@@ -27,7 +27,7 @@ ORDER_STEP: Final = timedelta(microseconds=1)
 class EmailJob:
     community_id: UUID
     notification_id: UUID
-    account_id: UUID
+    person_id: UUID
 
 
 class NotificationStore(Protocol):
@@ -65,9 +65,9 @@ class Notify:
         notification_id = self._new_id()
         now = self._clock.now()
         self._store.save(community_id, notification_id, message, now)
-        for position, account_id in enumerate(unique):
+        for position, person_id in enumerate(unique):
             self._queue.enqueue(
-                EmailJob(community_id, notification_id, account_id),
+                EmailJob(community_id, notification_id, person_id),
                 now=now,
                 run_after=now + position * ORDER_STEP,
             )

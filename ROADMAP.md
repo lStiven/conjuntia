@@ -59,7 +59,7 @@ Each one needs the author before its milestone starts.
 | --- | --- |
 | M15 | The real email provider: the only paid service. It must accept an idempotency key (the job id), so a retried job never sends the same email twice (decision of 2026-11-22 on the M5 worker). M6 is built against a simulated provider (approved 2026-11-22); the real adapter is chosen before production. |
 | M11 | Lawyer review (2026-11-30): owners in arrears and quorum, second-call meetings (art. 41) and sentence C-522 de 2002 on voting by coefficient (rule 7). Nothing legal in `assemblies/CLAUDE.md` is confirmed until then. |
-| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Approved defaults (2026-12-04): visible until the administrator archives it; no email copy; the administrator sees aggregate read counts only; inbox rows kept 1 year. Still pending: the WhatsApp text. Needs M8 for the permission and `residents.api.audience`, which M8 provides; the announcements themselves are not part of M8. |
+| M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Approved defaults (2026-12-04): visible until the administrator archives it; no email copy; the administrator sees aggregate read counts only; inbox rows kept 1 year. Still pending: the WhatsApp text. Needs M8 for the permission and `residents.api.audience`, which is built with its first caller (M11's notice of meeting, or these announcements if they come first); the announcements themselves are not part of M8. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
 ### Cross-cutting questions to validate (not approved decisions)
@@ -208,7 +208,7 @@ Needs: M4, M5 and M7.
 3. M8.2 access: permission catalogue, roles and assignments, `membership` and its RLS exception, `CommunityAccess`, the first-administrator endpoint, the last-administrator guard.
 4. M8.3: move M4's endpoints to community permissions (platform administrators keep access); invitations by community administrators.
 5. M8.4: request size and time limits (values in `communities/CLAUDE.md`).
-6. M8.5 expiry: the `TenancyEnded` job and `residents.api`.
+6. M8.5 expiry: the `TenancyEnded` job and `residents.api` (`is_owner`, `has_unit_access`, `has_permission`; `audience` moves to M11, its first caller). Includes the 90-day lease notice to owners **and the tenant** (author, 2026-12-08).
 7. M8.6: notifications address persons; `GET /me/communities`.
 
 - [ ] `person_unit` (person, unit, kind, `valid_from`, `valid_until`) with kinds owner, tenant and household; removing someone closes `valid_until`

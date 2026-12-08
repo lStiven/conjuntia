@@ -8,7 +8,7 @@ and transaction and never commit.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Final
 from uuid import UUID
 
@@ -29,6 +29,8 @@ from mi_conjunto.residents.adapters.tables import (
 from mi_conjunto.residents.application.ports import (
     AccountAlreadyLinked,
     AssignmentConflict,
+    DueNotice,
+    EndedRelation,
     RoleBusy,
 )
 from mi_conjunto.residents.domain.actor import Standing, UnitRelation
@@ -173,6 +175,16 @@ class PostgresMembershipRepository:
         ).scalar_one_or_none()
         return None if found is None else PersonId(found)
 
+    def communities_of(self, account_id: UUID) -> list[tuple[CommunityId, PersonId]]:
+        """Every community the account has a person in, through the `by_account` policy (the
+        account context must be set)."""
+        rows = self._session.execute(
+            select(MembershipRow.community_id, MembershipRow.person_id).where(
+                MembershipRow.account_id == account_id
+            )
+        )
+        return [(CommunityId(community), PersonId(person)) for community, person in rows]
+
     def add(self, account_id: UUID, community_id: CommunityId, person_id: PersonId) -> None:
         self._session.execute(
             insert(MembershipRow).values(
@@ -239,6 +251,9 @@ class PostgresRelationRepository:
                         valid_from=relation.valid_from,
                         valid_until=relation.valid_until,
                         ending_confirmed_at=relation.ending_confirmed_at,
+                        # A change of dates starts the expiry announcement over: an extension
+                        # that raced the job's claim must be announced at its new end.
+                        ended_published_at=None,
                     )
                 )
             self._session.execute(text(f"SET CONSTRAINTS {_EXCLUSIONS} IMMEDIATE"))
@@ -517,3 +532,133 @@ class PostgresStandings:
             for unit, kind, is_leased in rows
         )
         return Standing(person_id, permissions, relations, administrator)
+
+
+_CLAIM_ENDED: Final = text(
+    """
+    WITH due AS (
+        SELECT p.id,
+               p.valid_until > p.valid_from AND (
+                   p.kind = 'tenant' OR EXISTS (
+                       SELECT 1 FROM residents.person_unit t
+                       WHERE t.community_id = p.community_id AND t.unit_id = p.unit_id
+                         AND t.person_id = p.sponsor_person_id AND t.kind = 'tenant'
+                         AND t.valid_from <= p.valid_from AND t.valid_until >= p.valid_until)
+               ) AS follows_tenancy
+        FROM residents.person_unit p
+        WHERE p.community_id = :community_id AND p.ended_published_at IS NULL
+          AND p.valid_until IS NOT NULL AND p.valid_until <= :now
+          AND p.kind IN ('tenant', 'household')
+        ORDER BY p.valid_until, p.id
+        LIMIT :limit
+        FOR UPDATE OF p SKIP LOCKED
+    )
+    UPDATE residents.person_unit u SET ended_published_at = :now
+    FROM due WHERE u.id = due.id
+    RETURNING u.unit_id, u.person_id, u.valid_until, due.follows_tenancy
+    """
+)
+
+_CLAIM_NOTICES: Final = text(
+    """
+    WITH due AS (
+        SELECT id FROM residents.person_unit
+        WHERE community_id = :community_id AND kind = 'tenant'
+          AND valid_until > :now AND valid_until > valid_from AND valid_until <= :horizon
+          AND renewal_notice_for IS DISTINCT FROM valid_until
+        ORDER BY valid_until, id
+        LIMIT :limit
+        FOR UPDATE SKIP LOCKED
+    )
+    UPDATE residents.person_unit u SET renewal_notice_for = u.valid_until
+    FROM due WHERE u.id = due.id
+    RETURNING u.unit_id, u.person_id, u.valid_until, u.ending_confirmed_at IS NOT NULL
+    """
+)
+
+
+class PostgresExpiry:
+    """What the expiry job claims, inside one community's context. A claimed row is marked in
+    the same statement, so a competing run (`SKIP LOCKED`) never announces it twice."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def claim_ended(
+        self, community_id: CommunityId, now: datetime, limit: int
+    ) -> list[EndedRelation]:
+        rows = self._session.execute(
+            _CLAIM_ENDED, {"community_id": community_id, "now": now, "limit": limit}
+        )
+        return [
+            EndedRelation(UnitId(unit), PersonId(person), ended_at, follows)
+            for unit, person, ended_at, follows in rows
+        ]
+
+    def claim_due_notices(
+        self, community_id: CommunityId, now: datetime, notice: timedelta, limit: int
+    ) -> list[DueNotice]:
+        rows = self._session.execute(
+            _CLAIM_NOTICES,
+            {"community_id": community_id, "now": now, "horizon": now + notice, "limit": limit},
+        ).all()
+        return [
+            DueNotice(
+                UnitId(unit),
+                PersonId(tenant),
+                ends_at,
+                self._owners(community_id, UnitId(unit), now),
+                not_renewing,
+            )
+            for unit, tenant, ends_at, not_renewing in rows
+        ]
+
+    def _owners(
+        self, community_id: CommunityId, unit_id: UnitId, now: datetime
+    ) -> tuple[PersonId, ...]:
+        owners = self._session.scalars(
+            select(PersonUnitRow.person_id)
+            .where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.unit_id == unit_id,
+                PersonUnitRow.kind == RelationKind.OWNER.value,
+                PersonUnitRow.valid_from <= now,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > now),
+            )
+            .order_by(PersonUnitRow.slot)
+        )
+        return tuple(PersonId(owner) for owner in owners)
+
+
+class PostgresAccess:
+    """Questions other modules ask at request time (`residents.api`), read at the instant given
+    and never cached. The session is already inside the community."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def account_of(self, community_id: CommunityId, person_id: PersonId) -> UUID | None:
+        return self._session.scalar(
+            select(PersonRow.account_id).where(
+                PersonRow.community_id == community_id, PersonRow.id == person_id
+            )
+        )
+
+    def has_relation(
+        self,
+        community_id: CommunityId,
+        person_id: PersonId,
+        unit_id: UnitId,
+        at: datetime,
+        kind: RelationKind | None,
+    ) -> bool:
+        query = select(PersonUnitRow.id).where(
+            PersonUnitRow.community_id == community_id,
+            PersonUnitRow.person_id == person_id,
+            PersonUnitRow.unit_id == unit_id,
+            PersonUnitRow.valid_from <= at,
+            or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+        )
+        if kind is not None:
+            query = query.where(PersonUnitRow.kind == kind.value)
+        return self._session.scalars(query.limit(1)).first() is not None
