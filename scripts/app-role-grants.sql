@@ -86,9 +86,12 @@ BEGIN
             'GRANT UPDATE (valid_until, closed_by, closed_by_platform) '
             'ON account_status.outstanding_item TO %I', app_role);
     END IF;
-    -- A file applied under an idempotency key is written once, never edited or deleted.
+    -- A file applied under an idempotency key is written once and never edited. The application
+    -- role may delete it, but only through the retention clean-up of the upload repository
+    -- (keys older than 30 days of the same community, under row-level security): approved
+    -- 2026-12-08 so the table does not grow without end and nobody has to run a job.
     IF to_regclass('account_status.csv_upload') IS NOT NULL THEN
-        EXECUTE format('REVOKE UPDATE, DELETE ON account_status.csv_upload FROM %I', app_role);
+        EXECUTE format('REVOKE UPDATE ON account_status.csv_upload FROM %I', app_role);
     END IF;
     -- A membership is written once, never edited or deleted.
     IF to_regclass('residents.membership') IS NOT NULL THEN

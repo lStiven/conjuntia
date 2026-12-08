@@ -7,11 +7,11 @@ work inside the caller's session and transaction and never commit.
 from __future__ import annotations
 
 from collections.abc import Collection
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -179,6 +179,9 @@ class ManualAccountStatus:
 
 LOCK_NOT_AVAILABLE: Final = "55P03"
 UPLOAD_LOCK_TIMEOUT_MS: Final = 5_000
+# How long an idempotency key is remembered at least: a retry of a file after this long, with the
+# same key, may be applied again (approved 2026-12-08: a technical default, not a legal figure).
+RETENTION: Final = timedelta(days=30)
 
 
 class PostgresUploadRepository:
@@ -231,6 +234,14 @@ class PostgresUploadRepository:
         by_platform: bool,
         at: datetime,
     ) -> None:
+        # Keys are kept for at least RETENTION: each new upload of a community clears that
+        # community's older ones, so the table is bounded by its own activity and no job, no
+        # cross-community read and no work for anyone is needed (author delegated, 2026-12-08).
+        self._session.execute(
+            delete(CsvUploadRow).where(
+                CsvUploadRow.community_id == community_id, CsvUploadRow.created_at < at - RETENTION
+            )
+        )
         self._session.add(
             CsvUploadRow(
                 id=uuid4(),

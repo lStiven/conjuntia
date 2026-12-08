@@ -25,6 +25,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
 )
@@ -101,6 +102,8 @@ class PersonRow(Base):
     is_minor: Mapped[bool] = mapped_column(Boolean)
     invited_email: Mapped[str | None] = mapped_column(String(EMAIL_MAX_LENGTH))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Staff vouched for `invited_email`: only then does an activation link the person.
+    link_on_activation: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
 
 def _slot_ranges() -> str:

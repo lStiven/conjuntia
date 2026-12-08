@@ -15,9 +15,10 @@ from mi_conjunto.shared.api import in_community
 
 
 def link_waiting_persons(session: Session, event: InvitationActivated) -> None:
-    """The invitation opened an account: every person any community invited at that address is
-    linked to it, in the activation's transaction. An activation has no community, so this
-    visits each one in turn and reads only the persons waiting for that very address."""
+    """The invitation opened an account: every person waiting at that address whom staff vouched
+    for (`link_on_activation`) is linked to it, in any community, in the activation's
+    transaction. An activation has no community, so this visits each one in turn and reads only
+    the vouched persons waiting for that very address."""
     links = Links(PostgresPersonRepository(session), PostgresMembershipRepository(session))
     for community_id in community_ids(session):
         with in_community(session, community_id):

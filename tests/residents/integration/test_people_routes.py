@@ -11,8 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
+from tests.conftest import INVITATION_TOKENS, PASSWORD
 
 from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.identity.domain.invitation import InvitationId
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock, local_date
@@ -380,3 +382,66 @@ def test_another_communitys_real_unit_looks_like_a_missing_one(
 
     assert listing.status_code == owner.status_code == 404
     assert listing.json() == {"detail": "Unit not found"}
+
+
+def test_a_residents_waiting_person_is_not_linked_to_the_address_owner_on_activation(
+    world: Setup,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+) -> None:
+    """A resident registers someone at the address of a neighbour with no account. When that
+    neighbour activates an invitation they are NOT attached to the person the resident made up
+    (author, 2026-12-08, option A): only persons staff vouched for are linked. Staff can then
+    register the neighbour properly."""
+    victim = "victim@example.com"
+    world.make_owner()
+    made_up = world.post(
+        OWNER_EMAIL,
+        "/household",
+        {
+            "person": {
+                "full_name": "Nombre Inventado",
+                "document_type": "CC",
+                "document_number": "9999999",
+                "email": victim,
+            }
+        },
+    )
+    assert made_up.status_code == 201  # a resident's registration: the person only waits
+    open_account("root@example.com", administrator=True)
+    invited = world.client.post(
+        "/identity/invitations",
+        json={"email": victim, "full_name": "Vecino Real"},
+        headers=world.headers("root@example.com"),
+    )
+    token = INVITATION_TOKENS.issue(InvitationId(UUID(invited.json()["id"])))
+
+    activated = world.client.post(
+        "/identity/invitations/activate", json={"token": token, "password": PASSWORD}
+    )
+
+    assert activated.status_code == 201
+    with session_factory() as session:
+        set_community_context(session, world.community)
+        account = session.execute(
+            text("SELECT account_id FROM residents.person WHERE id = :id"),
+            {"id": made_up.json()["person_id"]},
+        ).scalar_one()
+    assert account is None  # the real neighbour is not the invented person
+    registered_properly = world.post(
+        ADMIN_EMAIL,
+        "/owners",
+        {
+            "person": {
+                "full_name": "Vecino Real",
+                "document_type": "CC",
+                "document_number": "1010101",
+                "email": victim,
+            }
+        },
+    )
+    assert registered_properly.status_code == 201  # linked at once: the account exists now
+    with session_factory() as session:
+        set_community_context(session, world.community)
+        members = session.execute(text("SELECT account_id FROM residents.membership")).all()
+    assert UUID(activated.json()["id"]) in {m[0] for m in members}

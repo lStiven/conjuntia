@@ -9,12 +9,12 @@ from uuid import UUID
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
-from tests.conftest import ManualClock
+from tests.conftest import INVITATION_TOKENS, PASSWORD, ManualClock
 
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.api import INVITATION_EMAIL
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.identity.domain.invitation import COOLDOWN
+from mi_conjunto.identity.domain.invitation import COOLDOWN, InvitationId
 from mi_conjunto.residents.domain.person import DocumentType
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.adapters.tables import JobRow
@@ -76,6 +76,40 @@ def test_a_waiting_person_is_invited_then_linked_once_the_account_exists(
     done = client.post(url, headers=boss)
     assert (done.status_code, done.json()) == (200, {"outcome": "linked"})
     assert client.post(url, headers=boss).status_code == 409  # nothing left to complete
+
+
+def test_a_person_staff_invited_is_linked_when_the_address_activates(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    """Completing the link vouches for the address (a resident's registration alone does not,
+    see `test_people_routes`): the activation that follows links the person."""
+    community = new_community(session_factory)
+    _, bea = member(session_factory, open_account, clock, community)
+    make_administrator(session_factory, clock, community, bea)
+    person = waiting(session_factory, community, CAI)
+    url = f"/communities/{community}/people/{person}/invitation"
+    assert client.post(url, headers=auth_headers(BEA)).json() == {"outcome": "invited"}
+    with session_factory() as session:
+        invitation = session.execute(
+            text("SELECT id FROM identity.invitation WHERE email = :email"), {"email": CAI}
+        ).scalar_one()
+
+    activated = client.post(
+        "/identity/invitations/activate",
+        json={"token": INVITATION_TOKENS.issue(InvitationId(invitation)), "password": PASSWORD},
+    )
+
+    assert activated.status_code == 201
+    with session_factory() as session:
+        set_community_context(session, community)
+        account = session.execute(
+            text("SELECT account_id FROM residents.person WHERE id = :id"), {"id": person}
+        ).scalar_one()
+    assert account == UUID(activated.json()["id"])
 
 
 def test_only_units_manage_completes_a_link_and_unknown_people_are_404(
@@ -179,6 +213,56 @@ def test_a_community_never_retires_another_inviters_open_invitation(
         headers=auth_headers("root@example.com"),
     )
     assert platform.status_code == 201
+
+
+def test_a_refused_invitation_keeps_the_staffs_vouch_so_the_activation_links_both_communities(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    """Community B's staff ask for the invitation and are refused (A's is open). Their vouch for
+    the address must survive that 409: when Cai activates A's invitation, B's person is linked
+    too, as it was before vouching existed."""
+    first, second = new_community(session_factory), new_community(session_factory, "800197268-4")
+    _, bea = member(session_factory, open_account, clock, first)
+    make_administrator(session_factory, clock, first, bea)
+    _, dan = member(session_factory, open_account, clock, second, "dan@example.com")
+    make_administrator(session_factory, clock, second, dan)
+    mine = waiting(session_factory, first, CAI)
+    theirs = waiting(session_factory, second, CAI, document="55667788")
+    assert (
+        client.post(
+            f"/communities/{first}/people/{mine}/invitation", headers=auth_headers(BEA)
+        ).status_code
+        == 200
+    )
+    clock.advance(COOLDOWN + timedelta(seconds=1))
+    refused = client.post(
+        f"/communities/{second}/people/{theirs}/invitation",
+        headers=auth_headers("dan@example.com"),
+    )
+    assert refused.status_code == 409
+    with session_factory() as session:
+        invitation = session.execute(
+            text("SELECT id FROM identity.invitation WHERE email = :email AND used_at IS NULL"),
+            {"email": CAI},
+        ).scalar_one()
+
+    activated = client.post(
+        "/identity/invitations/activate",
+        json={"token": INVITATION_TOKENS.issue(InvitationId(invitation)), "password": PASSWORD},
+    )
+
+    assert activated.status_code == 201
+    for community, person in ((first, mine), (second, theirs)):
+        with session_factory() as session:
+            set_community_context(session, community)
+            account = session.execute(
+                text("SELECT account_id FROM residents.person WHERE id = :id"), {"id": person}
+            ).scalar_one()
+        assert account == UUID(activated.json()["id"])
 
 
 def test_staff_registering_an_address_without_account_sends_the_invitation(

@@ -33,8 +33,9 @@ class Links:
         return linked
 
     def link_waiting(self, community_id: CommunityId, email: str, account_id: UUID) -> list[Person]:
-        """Links everyone of the community invited at `email`. One whose account already has
-        a person here stays waiting: an activation must never fail because of it."""
+        """Links everyone of the community waiting at `email` whom staff vouched for. One whose
+        account already has a person here stays waiting: an activation must never fail because
+        of it."""
         done: list[Person] = []
         for person in self._persons.waiting_for(community_id, email):
             try:

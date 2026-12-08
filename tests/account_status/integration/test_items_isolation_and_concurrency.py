@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.residents.integration.support import NOW, new_community, new_unit
 
 from mi_conjunto.account_status.adapters.postgres_repositories import (
+    RETENTION,
     CommunityUnits,
     PostgresItemRepository,
     PostgresUploadRepository,
@@ -273,6 +274,64 @@ def test_a_key_held_by_a_slow_request_makes_the_next_one_give_up_and_restores_th
     assert after == before
 
 
+def test_a_new_upload_clears_only_its_own_communitys_keys_older_than_the_retention(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Keys are kept for at least 30 days; each new upload of a community clears that community's
+    older ones, so the table is bounded without a job (author delegated, 2026-12-08)."""
+    mine, theirs = new_community(session_factory), new_community(session_factory, "800197268-4")
+    clock = ManualClock(NOW)
+
+    def remember(community: CommunityId, key: str) -> None:
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            IdempotentUploads(PostgresUploadRepository(session), clock).remember(
+                community, key, "open", SHA, {"items_opened": 1}, by=WHO, by_platform=False
+            )
+
+    def keys(community: CommunityId) -> set[str]:
+        with session_factory() as session:
+            set_community_context(session, community)
+            return set(session.scalars(text("SELECT key FROM account_status.csv_upload")))
+
+    remember(mine, "old")
+    remember(theirs, "theirs-old")
+    clock.advance(RETENTION - timedelta(days=1))
+    remember(mine, "recent")  # 29 days later: "old" is still remembered
+    assert keys(mine) == {"old", "recent"}
+
+    clock.advance(timedelta(days=2))  # 31 days after "old", 2 after "recent"
+    remember(mine, "newest")
+
+    assert keys(mine) == {"recent", "newest"}  # "old" is gone, the recent ones stay
+    assert keys(theirs) == {"theirs-old"}  # another community's keys are not touched
+
+
+def test_a_bare_delete_of_the_keys_reaches_only_the_callers_community(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """The application role may delete keys (retention), but row-level security alone, not the
+    repository's filter, confines a `DELETE` to its community; without a context it deletes
+    nothing."""
+    mine, theirs = new_community(session_factory), new_community(session_factory, "800197268-4")
+    for community in (mine, theirs):
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            IdempotentUploads(PostgresUploadRepository(session), ManualClock(NOW)).remember(
+                community, "k", "open", SHA, {"items_opened": 1}, by=WHO, by_platform=False
+            )
+
+    delete_all = text("DELETE FROM account_status.csv_upload RETURNING id")
+    with session_factory.begin() as session:  # no community context
+        assert session.execute(delete_all).all() == []
+    with session_factory.begin() as session:
+        set_community_context(session, mine)
+        assert len(session.execute(delete_all).all()) == 1
+    with session_factory() as session:
+        set_community_context(session, theirs)
+        assert session.execute(text("SELECT count(*) FROM account_status.csv_upload")).scalar() == 1
+
+
 def test_an_applied_file_is_remembered_once_and_never_rewritten(
     session_factory: sessionmaker[Session],
 ) -> None:
@@ -284,14 +343,10 @@ def test_an_applied_file_is_remembered_once_and_never_rewritten(
             community, "k", "close", SHA, {"items_closed": 0}, by=WHO, by_platform=True
         )
 
-    for statement in (
-        "DELETE FROM account_status.csv_upload",
-        "UPDATE account_status.csv_upload SET response = '{}'::jsonb",
-    ):
-        with session_factory() as session:
-            set_community_context(session, community)
-            with pytest.raises(ProgrammingError):
-                session.execute(text(statement))
+    with session_factory() as session:  # rewriting is refused; clearing is the retention's job
+        set_community_context(session, community)
+        with pytest.raises(ProgrammingError):
+            session.execute(text("UPDATE account_status.csv_upload SET response = '{}'::jsonb"))
     with session_factory.begin() as session:  # another community sees nothing
         set_community_context(session, new_community(session_factory, "800197268-4"))
         assert PostgresUploadRepository(session).find(community, "k") is None

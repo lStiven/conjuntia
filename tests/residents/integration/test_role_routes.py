@@ -246,6 +246,52 @@ def test_ending_assignments_keeps_an_administrator_and_takes_effect_at_once(
     )
 
 
+def test_a_delegate_cannot_end_an_assignment_of_a_role_with_permissions_they_do_not_hold(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    """A delegate with only `community.configure` answers 403 when ending someone's
+    `units.manage` assignment, and the assignment stays in force (author, 2026-12-08)."""
+    community = new_community(session_factory)
+    _, bea = member(session_factory, open_account, clock, community)
+    _, cai = member(session_factory, open_account, clock, community, CAI)
+    _, dan = member(session_factory, open_account, clock, community, "dan@example.com")
+    make_administrator(session_factory, clock, community, bea)
+    base = f"/communities/{community}"
+    boss = auth_headers(BEA)
+
+    def create(name: str, permission: str) -> str:
+        made = client.post(
+            f"{base}/roles", json={"name": name, "permissions": [permission]}, headers=boss
+        )
+        assert made.status_code == 201, made.text
+        return made.json()["id"]
+
+    def assign(person: UUID, role: str) -> str:
+        done = client.post(
+            f"{base}/role-assignments",
+            json={"person_id": str(person), "role_id": role},
+            headers=boss,
+        )
+        assert done.status_code == 201, done.text
+        return done.json()["id"]
+
+    assign(cai, create("Configurador", "community.configure"))
+    staff = assign(dan, create("Gestor", "units.manage"))
+
+    refused = client.post(f"{base}/role-assignments/{staff}/end", headers=auth_headers(CAI))
+
+    assert refused.status_code == 403
+    assert "may grant" in refused.json()["detail"]
+    in_force = client.get(f"{base}/role-assignments", headers=boss).json()
+    assert staff in {a["id"] for a in in_force}  # still in force
+    # Someone who may grant it (the administrator) ends it.
+    assert client.post(f"{base}/role-assignments/{staff}/end", headers=boss).status_code == 200
+
+
 def test_only_an_administrator_assigns_the_administrator_role(
     client: TestClient,
     session_factory: sessionmaker[Session],

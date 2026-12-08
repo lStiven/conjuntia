@@ -90,6 +90,10 @@ def test_the_same_name_in_two_communities_is_fine(session_factory: sessionmaker[
         with session_factory.begin() as session:
             set_community_context(session, c)
             roles(session).create_role(c, GRANTOR, "Tesorero", [Permission.UNITS_MANAGE])
+        with session_factory() as session:
+            set_community_context(session, c)
+            names = session.scalars(select(RoleRow.name)).all()
+        assert names == ["Tesorero"]  # written in this community, and only here
 
 
 def test_a_role_is_assigned_and_ended(
@@ -161,6 +165,12 @@ def test_a_guard_may_always_be_ended(
     with session_factory.begin() as session:
         set_community_context(session, community)
         roles(session).end(community, GRANTOR, assignment.id)
+    with session_factory() as session:
+        set_community_context(session, community)
+        row = session.scalars(
+            select(RoleAssignmentRow).where(RoleAssignmentRow.id == assignment.id)
+        ).one()
+    assert row.ended_by == GRANTOR.account_id and row.valid_until is not None
 
 
 # Isolation between communities.
@@ -470,3 +480,36 @@ def test_nobody_assigns_a_role_to_themselves(
         roles(session).assign(
             community, holder(person, Permission.GATEHOUSE_OPERATE), person.id, ids[GUARD], None
         )
+
+
+def test_a_delegate_cannot_end_the_assignment_of_a_role_with_permissions_they_do_not_hold(
+    session_factory: sessionmaker[Session], community: CommunityId
+) -> None:
+    """Ending revokes access, so it needs what granting needs (author, 2026-12-08): a delegate
+    with only `community.configure` cannot end someone's `units.manage` assignment (the route
+    runs the same `Roles.end` and answers 403), while one who holds the permissions can."""
+    seed(session_factory, community)
+    delegate = holder(linked(session_factory, community), Permission.COMMUNITY_CONFIGURE)
+    target = linked(session_factory, community)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        staff = use.create_role(community, GRANTOR, "Staff", [Permission.UNITS_MANAGE])
+        assignment = use.assign(community, GRANTOR, target.id, staff.id, None)
+    assert not delegate.may_grant(staff)  # they could not have granted it
+
+    with session_factory.begin() as session, pytest.raises(RoleForbidden):
+        set_community_context(session, community)
+        roles(session).end(community, delegate, assignment.id)
+    with session_factory() as session:  # nothing changed
+        set_community_context(session, community)
+        row = session.scalars(
+            select(RoleAssignmentRow).where(RoleAssignmentRow.id == assignment.id)
+        ).one()
+    assert row.valid_until is None and row.ended_by is None
+
+    equal = holder(linked(session_factory, community), Permission.UNITS_MANAGE)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        ended = roles(session).end(community, equal, assignment.id)
+    assert ended.valid_until is not None

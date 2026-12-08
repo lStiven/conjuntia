@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from mi_conjunto.communities.adapters.postgres_repository import (
     LOCK_NOT_AVAILABLE,
     LOCK_TIMEOUT_MS,
+    restore_lock_timeout,
+    set_lock_timeout,
 )
 from mi_conjunto.communities.adapters.tables import CommunityRulesRow, RuleChangeRow
 from mi_conjunto.communities.application.change_rules import RulesChangeInProgress
@@ -83,10 +85,7 @@ class PostgresRulesRepository:
         return CommunityRules()
 
     def lock(self, community_id: CommunityId) -> CommunityRules:
-        self._session.execute(
-            text("SELECT set_config('lock_timeout', :ms, true)"),
-            {"ms": f"{self._lock_timeout_ms}ms"},
-        )
+        previous = set_lock_timeout(self._session, self._lock_timeout_ms)
         try:
             # A simultaneous first change waits here on the primary key until the other
             # commits, then inserts nothing and locks the row the other one wrote.
@@ -107,6 +106,7 @@ class PostgresRulesRepository:
                     "Another change to this community's rules is in progress"
                 ) from error
             raise
+        restore_lock_timeout(self._session, previous)
         return _to_domain(row)
 
     def save(self, community_id: CommunityId, rules: CommunityRules) -> None:
