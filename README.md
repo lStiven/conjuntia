@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-1128-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-1165-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-9_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-10_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -33,10 +33,10 @@
 
 > [!NOTE]
 > **A backend under construction**, built in the open as practice and interview
-> preparation. Milestones M0 to M8 are done: the foundation, persistence,
+> preparation. Milestones M0 to M9 are done: the foundation, persistence,
 > accounts, login and sessions, invitations, communities with their units and
-> rules, the job queue, email notifications, and people with their roles and
-> permissions. Everything else in this file
+> rules, the job queue, email notifications, people with their roles and
+> permissions, and each unit's outstanding items. Everything else in this file
 > is marked as planned. Mi Conjunto **handles no money** and is designed to run
 > on free tiers, with one exception: sending email.
 
@@ -86,7 +86,7 @@ the five product areas, not the whole product.
 | **Foundation** | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login, refresh-token sessions, invitations by email |
 | | **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
 | | **residents** | Owners, tenants and household members of each unit; roles and permissions | ✅ People and relations, roles and permissions, lease expiry, `GET /me/communities` |
-| | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
+| | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ✅ Outstanding items, CSV open and close with idempotency keys, standing at an instant |
 | | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email through the queue, per-second limit and delivery log · ⏳ WhatsApp, Telegram, push; a real email provider (M15) |
 | | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
 | **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
@@ -285,6 +285,23 @@ makes it hold, and a test that fires the requests concurrently.
 </details>
 
 <details>
+<summary><b>📋 Outstanding items</b> · <code>account_status</code></summary>
+<br/>
+
+- **No money**: only whether a unit has outstanding items (administration fee,
+  fine, other), with a reason and a date. Items are closed, never deleted.
+- **The past never changes**: the standing at any instant is answered from
+  `valid_from` and `valid_until`, so an item recorded late does not alter an
+  earlier answer.
+- **One at a time or by CSV**: one file opens items and another closes them,
+  all or nothing, with an optional `Idempotency-Key` so a retried upload applies
+  once.
+- **Residents** see whether their unit is in arrears (kind and date), never the
+  reason or an amount.
+
+</details>
+
+<details>
 <summary><b>✉️ Notifications</b> · <code>notifications</code></summary>
 <br/>
 
@@ -439,7 +456,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 1128, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 1165, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -462,8 +479,9 @@ disabled to make something pass.
 | M6 notifications: port, email and delivery log | ✅ Done |
 | M7 identity: invitations and sessions | ✅ Done |
 | M8 residents: people, units, roles and permissions | ✅ Done |
-| **M9 account_status: outstanding items** | 🔜 **Next** |
-| M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
+| M9 account_status: outstanding items | ✅ Done |
+| **M10 gatehouse** | 🔜 **Next** |
+| M11–M14 Assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
 The detail of each milestone, its open decisions and its definition of done

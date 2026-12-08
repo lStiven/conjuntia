@@ -88,8 +88,8 @@ describe("public page", () => {
     renderAt("/");
     const status = within(await screen.findByRole("region", { name: "Qué funciona y qué viene" }));
     expect(status.getByText(/Medido el 8 de diciembre de 2026/)).toBeInTheDocument();
-    expect(status.getAllByText("Disponible")).toHaveLength(5);
-    expect(status.getByText("Hito 9, el siguiente")).toBeInTheDocument();
+    expect(status.getAllByText("Disponible")).toHaveLength(6);
+    expect(status.getByText("Hito 10, el siguiente")).toBeInTheDocument();
     expect(status.getByText("Portería: visitantes y paquetes")).toBeInTheDocument();
   });
 

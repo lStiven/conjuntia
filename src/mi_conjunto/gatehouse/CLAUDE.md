@@ -39,6 +39,13 @@ Owns visitors, temporary passes, QR codes, packages and the gate log.
 
 No question is answered by scanning the whole table.
 
+## Decisions approved by the author (2026-12-08)
+
+- **Who issues:** owners and tenants of the unit (through `residents.api`); household members do not.
+- **Limit per unit:** 10 active visitor QR codes and 3 active temporary passes, both configurable per community rules and audited.
+- **Visitor data:** only the name when issuing; the document is typed at the gate when the person enters and feeds the HMAC index.
+- **Arrears do not affect the gate:** a unit in arrears issues and receives like any other; `gatehouse` does not import `account_status`. Confirm with the lawyer consulted for M11.
+
 ## Tests (C)
 
 - Double QR: the same QR code scanned at 2 gates at once lets one person in, once.

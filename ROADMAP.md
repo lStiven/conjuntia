@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M9, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M10, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -41,8 +41,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M6 notifications: port, email and delivery log | Done |
 | M7 identity: invitations and sessions | Done |
 | M8 residents: people, units, roles and permissions | Done |
-| **M9 account_status: outstanding items** | **Next** |
-| M10 gatehouse | Pending |
+| M9 account_status: outstanding items | Done |
+| **M10 gatehouse** | **Next** |
 | M11 assemblies | Pending |
 | M12 lottery | Pending |
 | M13 reservations | Pending |
@@ -227,15 +227,15 @@ Needs: M4, M5 and M7.
 - [x] (C) Fifth household member added by both owners at once: there are never 5
 - [x] (C) Expired lease: tenant, household and passes stop working in under 1 minute
 
-### M9 account_status: outstanding items
+### M9 account_status: outstanding items (done)
 
 Needs: M4 and M8.
 
-- [ ] Outstanding items with kind (administration fee, fine, other), reason, date and validity; closed, never deleted
-- [ ] H8: mark one unit at a time or upload a CSV
-- [ ] The source of the account status is a port, with a manual adapter (the accounting service adapter is phase 8 of the project document)
-- [ ] `account_status.api`: which units of a list were in good standing at a given instant
-- [ ] Test: a unit that gets into good standing after an instant still shows outstanding items at that instant
+- [x] Outstanding items with kind (administration fee, fine, other), reason, date and validity; closed, never deleted
+- [x] H8: mark one unit at a time or upload a CSV
+- [x] The source of the account status is a port, with a manual adapter (the accounting service adapter is phase 8 of the project document)
+- [x] `account_status.api`: which units of a list were in good standing at a given instant
+- [x] Test: a unit that gets into good standing after an instant still shows outstanding items at that instant
 
 ### M10 gatehouse
 
