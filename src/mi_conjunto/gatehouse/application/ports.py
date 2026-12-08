@@ -120,6 +120,10 @@ class QrRepository(Protocol):
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
 
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        """The HMAC of the document the visitor gave at the gate, if any."""
+        ...
+
 
 class PassRepository(Protocol):
     def add(self, issued: TemporaryPass, visitor_name: str, issued_ip: str | None) -> None:
@@ -158,9 +162,18 @@ class PassRepository(Protocol):
         """One conditional update: `False` when it was not active."""
         ...
 
+    def hold_active(self, community_id: CommunityId, pass_id: PassId) -> bool:
+        """Share-locks the pass if it is still `active`, until the transaction ends: a void
+        racing an entry waits for it, so the two are ordered. `False` when it is void."""
+        ...
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        """The HMAC of the document the visitor gave at the gate, if any."""
+        ...
 
 
 class PackageRepository(Protocol):

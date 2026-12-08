@@ -285,6 +285,13 @@ class PostgresQrRepository:
             .values(document=document, document_hmac=document_hmac)
         )
 
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return self._session.scalar(
+            select(VisitorRow.document_hmac).where(
+                VisitorRow.community_id == community_id, VisitorRow.id == visitor_id
+            )
+        )
+
 
 def _pass(row: TemporaryPassRow) -> TemporaryPass:
     return TemporaryPass(
@@ -394,6 +401,18 @@ class PostgresPassRepository:
         ).scalar_one_or_none()
         return voided is not None
 
+    def hold_active(self, community_id: CommunityId, pass_id: PassId) -> bool:
+        held = self._session.execute(
+            select(TemporaryPassRow.id)
+            .where(
+                TemporaryPassRow.community_id == community_id,
+                TemporaryPassRow.id == pass_id,
+                TemporaryPassRow.status == QrStatus.ACTIVE.value,
+            )
+            .with_for_update(read=True)
+        ).first()
+        return held is not None
+
     def void_issued_by(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
     ) -> int:
@@ -435,6 +454,9 @@ class PostgresPassRepository:
         PostgresQrRepository(self._session).take_document(
             community_id, visitor_id, document, document_hmac
         )
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return PostgresQrRepository(self._session).document_hmac_of(community_id, visitor_id)
 
 
 class PostgresVisitorRepository:

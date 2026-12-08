@@ -143,6 +143,9 @@ class FakeQrs:
     ) -> None:
         self.documents[visitor_id] = document_hmac
 
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return self.documents.get(visitor_id)
+
 
 class FakeEvents:
     def __init__(self) -> None:

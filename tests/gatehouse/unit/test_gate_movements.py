@@ -7,6 +7,7 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 import pytest
+from botocore.exceptions import ClientError
 from tests.gatehouse.unit.test_temporary_passes import FakePasses
 from tests.gatehouse.unit.test_use_cases import (
     COMMUNITY,
@@ -23,6 +24,7 @@ from tests.gatehouse.unit.test_use_cases import (
 )
 
 from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.gatehouse.adapters.dynamodb_gate_log import ALREADY_THERE, DynamoDbGateLog
 from mi_conjunto.gatehouse.adapters.ship_gate_event import ShipGateEventHandler
 from mi_conjunto.gatehouse.application.entries import EntryRefused
 from mi_conjunto.gatehouse.application.gate_movements import GateMovements, NotAResident
@@ -43,6 +45,8 @@ from mi_conjunto.gatehouse.domain.visit import (
     InvalidGatehouseInput,
     Refusal,
     VisitorId,
+    clean_description,
+    clean_name,
 )
 from mi_conjunto.shared.api import Job, ManualClock, PermanentJobError
 
@@ -267,3 +271,69 @@ def test_the_job_skips_a_delivered_event_and_fails_for_good_without_one() -> Non
         ShipGateEventHandler(lambda _s: Repo(None), store, ManualClock(NOW))(
             session, a_job(str(uuid4()))
         )
+
+
+def test_an_exit_with_another_persons_document_is_refused_and_a_matching_one_is_logged() -> None:
+    s = Setup()
+    view = issue(VisitorQrs(s.qrs, s.units, s.clock))
+    token = QrTokens(KEYS).issue(COMMUNITY, view.qr.id)
+    s.qrs.entered.add(view.qr.id)
+    s.qrs.documents[view.qr.visitor_id] = KEYS.hash_document("AB1234")
+
+    with pytest.raises(InvalidGatehouseInput):
+        s.use.exit_with_token(COMMUNITY, s.gate.id, token, "ZZ9999")
+    assert s.events.added == []
+
+    s.use.exit_with_token(COMMUNITY, s.gate.id, token, "ab1234")
+    assert s.events.added[0].document_hmac == KEYS.hash_document("AB1234")
+
+
+@pytest.mark.parametrize("text", ["Caja\nX", "Caja\u2028X", "Caja\tX", "\nCaja"])
+def test_names_and_descriptions_refuse_line_breaks_before_spaces_are_normalised(
+    text: str,
+) -> None:
+    for clean in (clean_name, clean_description):
+        with pytest.raises(InvalidGatehouseInput):
+            clean(text)
+
+
+class FailingSecondPut:
+    """A DynamoDB client whose second write fails once, like a lost connection."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, dict[str, object]] = {}
+        self.calls = 0
+        self.fail_at = 2
+
+    def put_item(self, **kwargs: dict[str, dict[str, str]]) -> None:
+        self.calls += 1
+        if self.calls == self.fail_at:
+            raise ClientError({"Error": {"Code": "InternalServerError"}}, "PutItem")
+        item = kwargs["Item"]
+        key = item["pk"]["S"]
+        if key in self.items:
+            raise ClientError({"Error": {"Code": ALREADY_THERE}}, "PutItem")
+        self.items[key] = {"sk": item["sk"]["S"]}
+
+
+def test_a_failure_between_the_copies_is_not_delivered_and_the_retry_completes_them() -> None:
+    from sqlalchemy.orm import Session
+
+    event = an_event(document_hmac="h" * 64)
+    client = FailingSecondPut()
+    repo = Repo(event)
+    handler = ShipGateEventHandler(
+        lambda _s: repo,
+        DynamoDbGateLog(client, "table"),  # type: ignore[arg-type]  # a fake of the client
+        ManualClock(NOW),
+    )
+    session = Session()
+
+    with pytest.raises(ClientError):
+        handler(session, a_job(str(event.id)))
+    assert repo.delivered == [] and len(client.items) == 1  # the unit copy only
+
+    handler(session, a_job(str(event.id)))
+
+    assert len(repo.delivered) == 1
+    assert len(client.items) == 3  # unit, gate and document: no copy twice

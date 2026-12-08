@@ -146,6 +146,10 @@ class PassEntries:
             raise EntryRefused(reason)
         if not self._residency.is_titular(community_id, issued.issued_by, issued.unit_id, now):
             raise EntryRefused(Refusal.ISSUER_LOST_ACCESS)
+        # Orders a void racing this scan: a void that commits first refuses it, one that comes
+        # after waits for this transaction.
+        if not self._passes.hold_active(community_id, issued.id):
+            raise EntryRefused(Refusal.VOID)
         document_hmac = None if clean is None else self._keys.hash_document(clean)
         if clean is not None and document_hmac is not None:
             self._passes.take_document(community_id, issued.visitor_id, clean, document_hmac)

@@ -54,8 +54,9 @@ def _printable(text: str) -> bool:
 
 
 def clean_name(raw: str) -> str:
+    # Checked before the spaces are normalised: `split()` would turn "\n" or U+2028 into a space.
     name = " ".join(raw.split())
-    if not 1 <= len(name) <= NAME_MAX_LENGTH or not _printable(name):
+    if not 1 <= len(name) <= NAME_MAX_LENGTH or not _printable(raw):
         raise InvalidGatehouseInput(f"The name must have 1 to {NAME_MAX_LENGTH} characters")
     return name
 
@@ -175,7 +176,7 @@ PACKAGE_DESCRIPTION_MAX_LENGTH: Final = 100
 
 def clean_description(raw: str) -> str:
     description = " ".join(raw.split())
-    if not 1 <= len(description) <= PACKAGE_DESCRIPTION_MAX_LENGTH or not _printable(description):
+    if not 1 <= len(description) <= PACKAGE_DESCRIPTION_MAX_LENGTH or not _printable(raw):
         raise InvalidGatehouseInput(
             f"The description must have 1 to {PACKAGE_DESCRIPTION_MAX_LENGTH} characters"
         )

@@ -31,6 +31,7 @@ from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, Via, new
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     GateId,
+    InvalidGatehouseInput,
     PassId,
     QrId,
     Refusal,
@@ -153,6 +154,7 @@ class GateMovements:
                 raise EntryRefused(Refusal.NOT_INSIDE)
             unit_id, visitor = view.qr.unit_id, view.qr.visitor_id
             via = Via.QR
+            known = self._qrs.document_hmac_of(community_id, visitor)
         else:
             pass_id = self._pass_tokens.parse(community_id, token)
             found = None if pass_id is None else self._passes.get(community_id, PassId(pass_id))
@@ -160,6 +162,11 @@ class GateMovements:
                 raise QrNotFound("Code not found")
             unit_id, visitor = found.temporary_pass.unit_id, found.temporary_pass.visitor_id
             via = Via.PASS
+            known = self._passes.document_hmac_of(community_id, visitor)
+        document_hmac = None if clean is None else self._keys.hash_document(clean)
+        if document_hmac is not None and known is not None and document_hmac != known:
+            # The exit would be indexed under another person's document.
+            raise InvalidGatehouseInput("The document does not match the visitor's")
         self._events.add(
             new_event(
                 community_id,
@@ -169,7 +176,7 @@ class GateMovements:
                 unit_id,
                 now,
                 visitor_ref=visitor,
-                document_hmac=None if clean is None else self._keys.hash_document(clean),
+                document_hmac=document_hmac,
             )
         )
         return Left(*self._units.label(community_id, unit_id))
