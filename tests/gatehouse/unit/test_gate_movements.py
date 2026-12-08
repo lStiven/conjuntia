@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,7 +22,7 @@ from tests.gatehouse.unit.test_use_cases import (
     issue,
 )
 
-from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.gatehouse.adapters.ship_gate_event import ShipGateEventHandler
 from mi_conjunto.gatehouse.application.entries import EntryRefused
 from mi_conjunto.gatehouse.application.gate_movements import GateMovements, NotAResident
@@ -193,6 +193,19 @@ class FakeStore:
 
     def put(self, event: GateEvent) -> None:
         self.puts.append(event)
+
+    def of_unit(self, community_id: CommunityId, unit_id: UnitId, limit: int) -> list[GateEvent]:
+        return []
+
+    def of_gate(
+        self, community_id: CommunityId, gate_id: GateId, day: date, limit: int
+    ) -> list[GateEvent]:
+        return []
+
+    def of_document(
+        self, community_id: CommunityId, document_hmac: str, limit: int
+    ) -> list[GateEvent]:
+        return []
 
 
 class Repo:
