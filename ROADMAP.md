@@ -250,6 +250,7 @@ Needs: M6 and M8.
 - [ ] Minimum data for visitors and minors, with deletion on request
 - [ ] (C) The same QR scanned at 2 gates at once lets one person in, once
 - [ ] (C) A 1-day pass stops working the next day
+- [ ] **Full test round of the whole app at the close of M10 (author, 2026-12-08):** end-to-end (e2e) tests of the app, backend and web together, across M0 to M10. It also finishes a check the 2026-12-08 backend review left undone: remove the lock or constraint behind each of these `(C)` tests and confirm the test fails (`test_invitation_concurrency`, `test_sessions_concurrency`, `test_units_load_concurrency`, `test_coefficient_update_concurrency`, `test_tolerance_concurrency`, `test_rules_change_concurrency`, `test_items_isolation_and_concurrency`, `test_notice_concurrency`, `test_send_slots_concurrency`, `test_job_queue_concurrency`). Four others were checked that day (login, last administrator, unit lock, address lock).
 
 ### M11 assemblies
 
