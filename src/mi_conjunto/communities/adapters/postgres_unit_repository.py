@@ -10,7 +10,7 @@ from collections.abc import Collection
 from datetime import UTC
 from decimal import Decimal
 
-from sqlalchemy import select, text, update
+from sqlalchemy import select, text, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -67,6 +67,19 @@ class PostgresUnitRepository:
             )
         )
         return {UnitId(unit_id): coefficient for unit_id, coefficient in rows}
+
+    def ids_by_key(
+        self, community_id: CommunityId, keys: Collection[tuple[str, str]]
+    ) -> dict[tuple[str, str], UnitId]:
+        if not keys:
+            return {}
+        rows = self._session.execute(
+            select(UnitRow.tower, UnitRow.number, UnitRow.id).where(
+                UnitRow.community_id == community_id,
+                tuple_(UnitRow.tower, UnitRow.number).in_(list(keys)),
+            )
+        )
+        return {(tower, number): UnitId(unit_id) for tower, number, unit_id in rows}
 
     def get(self, community_id: CommunityId, unit_id: UnitId) -> Unit | None:
         row = self._session.scalars(

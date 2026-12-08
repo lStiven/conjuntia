@@ -114,3 +114,8 @@ def test_a_quoted_cell_spanning_lines_is_a_row_error_not_a_joined_value() -> Non
 def test_a_carriage_return_inside_a_quoted_cell_is_a_row_error() -> None:
     (outcome,) = read_units([HEADER, '"A\rB",1,50'])
     assert outcome.error == "A cell must not contain a line break"
+
+
+def test_a_nul_character_is_refused_whatever_module_reads_the_file() -> None:
+    with pytest.raises(InvalidUnitsLoad):
+        list(decode_lines([b"A\x00,1,1\n"]))

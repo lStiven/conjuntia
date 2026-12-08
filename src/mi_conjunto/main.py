@@ -213,14 +213,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 UNITS_CSV_PATH = re.compile(r"^/communities/[^/]+/units/?$")
+# The outstanding-items CSV files: `POST .../account-status/items` and `.../items/close`.
+ITEMS_CSV_PATH = re.compile(r"^/communities/[^/]+/account-status/items(/close)?/?$")
 
 
 def body_limit(settings: RequestLimitSettings) -> Callable[[str, str], int]:
-    """The units CSV (`POST` and `PATCH .../units`) has its own, larger limit; any other body
-    is JSON."""
+    """The units CSV (`POST` and `PATCH .../units`) and the outstanding-items CSV files have their
+    own, larger limit; any other body is JSON."""
 
     def limit_for(method: str, path: str) -> int:
-        csv = method in {"POST", "PATCH"} and UNITS_CSV_PATH.match(path) is not None
+        csv = (method in {"POST", "PATCH"} and UNITS_CSV_PATH.match(path) is not None) or (
+            method == "POST" and ITEMS_CSV_PATH.match(path) is not None
+        )
         return settings.units_csv_max_bytes if csv else settings.json_body_max_bytes
 
     return limit_for

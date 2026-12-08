@@ -3280,6 +3280,688 @@
           }
         ]
       }
+    },
+    "/communities/{community_id}/account-status/units/{unit_id}/items": {
+      "post": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "Mark Item",
+        "description": "Records an outstanding item: from now on the unit is not in good standing.",
+        "operationId": "mark_item_communities__community_id__account_status_units__unit_id__items_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkItemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, unit or item not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid reason or date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "List Items",
+        "description": "Every item of the unit, closed ones included, newest first. Not paginated: a unit has\na handful.",
+        "operationId": "list_items_communities__community_id__account_status_units__unit_id__items_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemResponse"
+                  },
+                  "title": "Response List Items Communities  Community Id  Account Status Units  Unit Id  Items Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, unit or item not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/account-status/items/{item_id}/close": {
+      "post": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "Close Item",
+        "description": "Closes the item: the unit counts it up to now and no longer after. Closed once.",
+        "operationId": "close_item_communities__community_id__account_status_items__item_id__close_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, unit or item not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The item was already closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/account-status/units/{unit_id}/standing": {
+      "get": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "Unit Standing",
+        "description": "Whether the unit is in arrears now, for its owner or tenant (and for `units.manage`).\nAnyone else gets 403 before the unit is looked up, so the answer reveals nothing about it.",
+        "operationId": "unit_standing_communities__community_id__account_status_units__unit_id__standing_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitStandingResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community or unit not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/account-status/items": {
+      "post": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "Open Items",
+        "description": "Raw `text/csv` body, read as a stream: one outstanding item per row, many units at once.\nAll or nothing: any unknown unit or invalid row rejects the file and records nothing.",
+        "operationId": "open_items_communities__community_id__account_status_items_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenReportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, unit or item not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client disconnected mid-body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large (bytes or rows)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not text/csv in UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid file or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemsUnprocessableResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Header `tower,number,kind,reason,incurred_on` (UTF-8); an empty date is today.",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/account-status/items/close": {
+      "post": {
+        "tags": [
+          "account_status"
+        ],
+        "summary": "Close Items",
+        "description": "Raw `text/csv` body: closes the open items of each listed unit (of one kind, when given).\nA unit that has nothing open is reported and skipped; an unknown unit rejects the file.",
+        "operationId": "close_items_communities__community_id__account_status_items_close_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseReportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community, unit or item not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The client disconnected mid-body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body took too long to arrive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is too large (bytes or rows)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body is not text/csv in UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid file or input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemsUnprocessableResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "description": "Header `tower,number,kind` (UTF-8); an empty kind closes every open item.",
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3483,6 +4165,27 @@
           "end"
         ],
         "title": "ChangeLeaseEndRequest"
+      },
+      "CloseReportResponse": {
+        "properties": {
+          "items_closed": {
+            "type": "integer",
+            "title": "Items Closed"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/mi_conjunto__account_status__routes__SkippedRowResponse"
+            },
+            "type": "array",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items_closed",
+          "skipped"
+        ],
+        "title": "CloseReportResponse"
       },
       "CoefficientConflictResponse": {
         "properties": {
@@ -3782,6 +4485,149 @@
         ],
         "title": "InviteRequest"
       },
+      "ItemKind": {
+        "type": "string",
+        "enum": [
+          "administration_fee",
+          "fine",
+          "other"
+        ],
+        "title": "ItemKind"
+      },
+      "ItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "incurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Incurred On"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          },
+          "opened_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Opened By"
+          },
+          "opened_by_platform": {
+            "type": "boolean",
+            "title": "Opened By Platform"
+          },
+          "closed_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By"
+          },
+          "closed_by_platform": {
+            "type": "boolean",
+            "title": "Closed By Platform"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "unit_id",
+          "kind",
+          "reason",
+          "incurred_on",
+          "valid_from",
+          "valid_until",
+          "opened_by",
+          "opened_by_platform",
+          "closed_by",
+          "closed_by_platform"
+        ],
+        "title": "ItemResponse"
+      },
+      "ItemsFileRejection": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/RowErrorResponse"
+            },
+            "type": "array",
+            "title": "Errors"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "errors",
+          "truncated"
+        ],
+        "title": "ItemsFileRejection",
+        "description": "A file rejected as a whole: at most 20 errors, then `truncated`."
+      },
+      "ItemsUnprocessableResponse": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ValidationIssue"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/ItemsFileRejection"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ItemsUnprocessableResponse",
+        "description": "422 of the CSV endpoints: FastAPI's validation issues or the rejected file."
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -3811,6 +4657,37 @@
           "yearly"
         ],
         "title": "LotteryFrequency"
+      },
+      "MarkItemRequest": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "incurred_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incurred On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "title": "MarkItemRequest"
       },
       "MyCommunities": {
         "properties": {
@@ -3852,6 +4729,19 @@
           "person_id"
         ],
         "title": "MyCommunity"
+      },
+      "OpenReportResponse": {
+        "properties": {
+          "items_opened": {
+            "type": "integer",
+            "title": "Items Opened"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items_opened"
+        ],
+        "title": "OpenReportResponse"
       },
       "Permission": {
         "type": "string",
@@ -4451,33 +5341,24 @@
         ],
         "title": "RulesResponse"
       },
-      "SkippedRowResponse": {
+      "StandingItemResponse": {
         "properties": {
-          "line": {
-            "type": "integer",
-            "title": "Line"
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
           },
-          "tower": {
+          "incurred_on": {
             "type": "string",
-            "title": "Tower"
-          },
-          "number": {
-            "type": "string",
-            "title": "Number"
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason"
+            "format": "date",
+            "title": "Incurred On"
           }
         },
         "type": "object",
         "required": [
-          "line",
-          "tower",
-          "number",
-          "reason"
+          "kind",
+          "incurred_on"
         ],
-        "title": "SkippedRowResponse"
+        "title": "StandingItemResponse",
+        "description": "What a resident learns about an open item: its kind and the date of the debt. Never the\nreason (free text that can name a person) and never an amount: Mi Conjunto handles no money."
       },
       "TokenResponse": {
         "properties": {
@@ -4679,6 +5560,33 @@
         ],
         "title": "UnitResponse"
       },
+      "UnitStandingResponse": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "in_good_standing": {
+            "type": "boolean",
+            "title": "In Good Standing"
+          },
+          "open_items": {
+            "items": {
+              "$ref": "#/components/schemas/StandingItemResponse"
+            },
+            "type": "array",
+            "title": "Open Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "in_good_standing",
+          "open_items"
+        ],
+        "title": "UnitStandingResponse"
+      },
       "UnitsConflictResponse": {
         "properties": {
           "detail": {
@@ -4738,7 +5646,7 @@
           },
           "skipped": {
             "items": {
-              "$ref": "#/components/schemas/SkippedRowResponse"
+              "$ref": "#/components/schemas/mi_conjunto__communities__routes__SkippedRowResponse"
             },
             "type": "array",
             "title": "Skipped"
@@ -4877,6 +5785,52 @@
         ],
         "title": "ValidationIssue",
         "description": "One problem FastAPI found while validating the request (path, query or body)."
+      },
+      "mi_conjunto__account_status__routes__SkippedRowResponse": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "reason"
+        ],
+        "title": "SkippedRowResponse"
+      },
+      "mi_conjunto__communities__routes__SkippedRowResponse": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "tower",
+          "number",
+          "reason"
+        ],
+        "title": "SkippedRowResponse"
       }
     },
     "securitySchemes": {
