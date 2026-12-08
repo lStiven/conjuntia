@@ -197,6 +197,41 @@ class PostgresQrRepository:
         ).scalar_one_or_none()
         return voided is not None
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(
+            community_id,
+            at,
+            reason,
+            VisitQrRow.issued_by == person_id,
+            VisitQrRow.unit_id == unit_id,
+        )
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(community_id, at, reason, VisitQrRow.visitor_id == visitor_id)
+
+    def _void_where(
+        self,
+        community_id: CommunityId,
+        at: datetime,
+        reason: str,
+        *conditions: ColumnElement[bool],
+    ) -> int:
+        voided = self._session.execute(
+            update(VisitQrRow)
+            .where(
+                VisitQrRow.community_id == community_id,
+                VisitQrRow.status == QrStatus.ACTIVE.value,
+                *conditions,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(VisitQrRow.id)
+        )
+        return len(voided.all())
+
     def claim_entry(
         self, community_id: CommunityId, qr_id: QrId, gate_id: GateId, at: datetime
     ) -> bool:
@@ -359,6 +394,41 @@ class PostgresPassRepository:
         ).scalar_one_or_none()
         return voided is not None
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(
+            community_id,
+            at,
+            reason,
+            TemporaryPassRow.issued_by == person_id,
+            TemporaryPassRow.unit_id == unit_id,
+        )
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(community_id, at, reason, TemporaryPassRow.visitor_id == visitor_id)
+
+    def _void_where(
+        self,
+        community_id: CommunityId,
+        at: datetime,
+        reason: str,
+        *conditions: ColumnElement[bool],
+    ) -> int:
+        voided = self._session.execute(
+            update(TemporaryPassRow)
+            .where(
+                TemporaryPassRow.community_id == community_id,
+                TemporaryPassRow.status == QrStatus.ACTIVE.value,
+                *conditions,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(TemporaryPassRow.id)
+        )
+        return len(voided.all())
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
@@ -389,6 +459,25 @@ class PostgresVisitorRepository:
             )
         )
         self._session.flush()
+
+    def erase(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime
+    ) -> datetime | None:
+        # One conditional statement: a repeat finds nothing to change and reads the first instant.
+        self._session.execute(
+            update(VisitorRow)
+            .where(
+                VisitorRow.community_id == community_id,
+                VisitorRow.id == visitor_id,
+                VisitorRow.erased_at.is_(None),
+            )
+            .values(name=None, document=None, document_hmac=None, erased_at=at)
+        )
+        return self._session.scalar(
+            select(VisitorRow.erased_at).where(
+                VisitorRow.community_id == community_id, VisitorRow.id == visitor_id
+            )
+        )
 
 
 class PostgresGateEventRepository:

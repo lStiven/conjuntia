@@ -130,6 +130,14 @@ Built in slices: **M10.1** gates, visitors, QR codes, validation and the one-ent
 - **Descriptions and names** refuse control, surrogate and line-separator characters (422), like `notifications`.
 - **Tests built:** the notice, the package row and the log event written together and none of them on a refusal; delivery to a person of the unit only, once; who reads; isolation; the grants; `(C)` two simultaneous deliveries have one winner (it fails without the `delivered_at IS NULL` condition).
 
+## As built in M10.5 (technical decisions, 2026-12-09)
+
+- **Reactions** (`VoidWhatTheyIssued`, exported from `api.py`, subscribed in `main.subscribe_reactions`): `OwnerRemoved` and `TenancyEnded` void, in the publisher's transaction and community, every `active` visitor QR code and temporary pass that person issued **for that unit** (a conditional `UPDATE`, reason `voided: ...`). What the person issued in other units is untouched. A tenant's household needs nothing: it issues nothing. Correctness never waited for it: the gate already refuses with `issuer_lost_access`.
+- **Erasure** (`POST /visitors/{visitor_id}/erase`, `units.manage`): sets `name`, `document` and `document_hmac` to NULL and `erased_at`, and voids the visitor's active codes and passes in the same transaction (an anonymous credential must not keep working; technical decision). The visitor row stays; `gate_event` and DynamoDB are not edited (they hold only the opaque `visitor_ref`). Idempotent: a repeat answers the first instant. Unknown or another community's visitor: 404. The erased visitor's name shows as `null` in lists and entries.
+- **Not covered by erasure, flagged for the lawyer:** the document's HMAC in DynamoDB's index (one year) and in `gate_event.document_hmac` (see M10.3 open question 3), the `authorised_by` person id, and `visit_qr.issued_ip` / `temporary_pass.issued_ip` (an HMAC of the issuer's address, not the visitor's).
+- **Known limits (review, 2026-12-09):** (1) `TenancyEnded` comes from the expiry job, so a code the same person issued under a *new* relation to the same unit before the job runs is voided too; the person can issue again. (2) Erase locks `visitor` then `visit_qr`; a QR entry that types a document locks them in the opposite order, so a deadlock (one request aborted, no corruption) is possible in that narrow overlap. (3) Open question for the author: voiding when the person still holds another owner or tenant relation to the unit (a tenant who buys it); the gate accepts them, the codes are voided anyway.
+- **Tests built:** an owner removed voids their codes and passes; a tenancy that ended voids only the tenant's; erasure clears the data, voids codes and passes, leaves the log identical, is idempotent and 404 across communities; only `units.manage` may erase.
+
 ## Tests (C)
 
 - Double QR: the same QR code scanned at 2 gates at once lets one person in, once.

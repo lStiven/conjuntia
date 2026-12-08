@@ -110,6 +110,22 @@ class FakePasses:
         self.views[pass_id] = PassView(voided, view.visitor_name)
         return True
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        ids = [
+            p
+            for p, v in self.views.items()
+            if v.temporary_pass.issued_by == person_id and v.temporary_pass.unit_id == unit_id
+        ]
+        return sum(self.void(community_id, p, at, reason) for p in ids)
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        ids = [p for p, v in self.views.items() if v.temporary_pass.visitor_id == visitor_id]
+        return sum(self.void(community_id, p, at, reason) for p in ids)
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:

@@ -119,6 +119,22 @@ class FakeQrs:
         self.entered.add(qr_id)
         return True
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        ids = [
+            q
+            for q, v in self.views.items()
+            if v.qr.issued_by == person_id and v.qr.unit_id == unit_id
+        ]
+        return sum(self.void(community_id, q, at, reason) for q in ids)
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        ids = [q for q, v in self.views.items() if v.qr.visitor_id == visitor_id]
+        return sum(self.void(community_id, q, at, reason) for q in ids)
+
     def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
         return qr_id in self.entered
 

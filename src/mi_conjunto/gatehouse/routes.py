@@ -34,6 +34,7 @@ from mi_conjunto.gatehouse.application.entries import (
     PassEntries,
     QrEntries,
 )
+from mi_conjunto.gatehouse.application.erasure import ErasedVisitors
 from mi_conjunto.gatehouse.application.gate_log import GateLogStore
 from mi_conjunto.gatehouse.application.gate_movements import (
     GateMovements,
@@ -70,6 +71,7 @@ from mi_conjunto.gatehouse.domain.visit import (
     QrId,
     QrView,
     Refusal,
+    VisitorId,
     clean_document,
 )
 from mi_conjunto.residents.api import (
@@ -862,3 +864,32 @@ def unit_packages(
         )
     found = _packages(session, clock).list_for_unit(CommunityId(actor.community_id), unit, limit)
     return [_package_response(p) for p in found]
+
+
+class ErasedResponse(BaseModel):
+    visitor_id: UUID
+    erased_at: datetime
+
+
+@router.post("/visitors/{visitor_id}/erase", responses=_PACKAGE_ERRORS)
+def erase_visitor(
+    visitor_id: UUID,
+    actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)],
+    session: DbSession,
+    clock: AppClock,
+) -> ErasedResponse:
+    """Erases a visitor's name and document on request (the administration executes it) and
+    voids their active codes and passes. The gate log is not edited: it only holds an opaque
+    reference. Erasing again answers the same."""
+    erased = ErasedVisitors(
+        PostgresVisitorRepository(session),
+        PostgresQrRepository(session),
+        PostgresPassRepository(session),
+        clock,
+    )
+    try:
+        erased_at = erased.erase(CommunityId(actor.community_id), VisitorId(visitor_id))
+    except QrNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    session.commit()
+    return ErasedResponse(visitor_id=visitor_id, erased_at=erased_at)

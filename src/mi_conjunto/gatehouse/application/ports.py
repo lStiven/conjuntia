@@ -100,6 +100,18 @@ class QrRepository(Protocol):
         no longer active. Decided by the database, never by reading first."""
         ...
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active code this person issued for the unit; how many."""
+        ...
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active code of one visitor; how many."""
+        ...
+
     def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
         """Whether this code already let someone in (only then can they leave)."""
         ...
@@ -129,6 +141,18 @@ class PassRepository(Protocol):
     def count_issued_from(
         self, community_id: CommunityId, issued_ip: str, since: datetime
     ) -> int: ...
+
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active pass this person issued for the unit; how many."""
+        ...
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active pass of one visitor; how many."""
+        ...
 
     def void(self, community_id: CommunityId, pass_id: PassId, at: datetime, reason: str) -> bool:
         """One conditional update: `False` when it was not active."""
@@ -188,6 +212,16 @@ class Units(Protocol):
         ...
 
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]: ...
+
+
+class VisitorErasure(Protocol):
+    def erase(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime
+    ) -> datetime | None:
+        """Clears name, document and its HMAC and sets `erased_at` (the row stays). Returns
+        when the visitor was erased: the first time `at`, the same instant on a repeat;
+        `None` when there is no such visitor."""
+        ...
 
 
 class Visitors(Protocol):

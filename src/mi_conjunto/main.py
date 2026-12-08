@@ -31,6 +31,7 @@ from mi_conjunto.gatehouse.api import (
     SHIP_GATE_EVENT,
     DynamoDbGateLog,
     GatehouseKeys,
+    VoidWhatTheyIssued,
     gate_event_handler,
 )
 from mi_conjunto.gatehouse.routes import router as gatehouse
@@ -66,6 +67,8 @@ from mi_conjunto.residents.api import (
     AnnounceExpiryHandler,
     LeaseEnding,
     LeaseNotRenewing,
+    OwnerRemoved,
+    TenancyEnded,
     guard_for,
 )
 from mi_conjunto.residents.routes import router as residents
@@ -159,6 +162,9 @@ def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     bus.subscribe(InvitationActivated, link_waiting_persons)
     bus.subscribe(LeaseEnding, NoticeOfLeaseEnding(clock))
     bus.subscribe(LeaseNotRenewing, NoticeOfNotRenewing(clock))
+    voids = VoidWhatTheyIssued(clock)
+    bus.subscribe(OwnerRemoved, voids.on_owner_removed)
+    bus.subscribe(TenancyEnded, voids.on_tenancy_ended)
 
 
 class Health(BaseModel):
