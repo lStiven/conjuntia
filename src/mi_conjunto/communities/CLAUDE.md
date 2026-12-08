@@ -142,6 +142,8 @@ Typed columns in `community_rules`, one per rule (approved 2026-11-22: a typed t
 | A tenant may enter the lottery | `tenant_may_enter_lottery` | No | true or false |
 | People a tenant may register | `max_people_per_tenant` | 4 | 0 to 4 (never above rule 2) |
 | Tenants a unit may have at once | `max_tenants_per_unit` | 2 | 1 to 6 (approved 2026-12-04, M8) |
+| Active visitor QR codes per unit (M10, approved 2026-12-08) | `max_active_visitor_qr_per_unit` | 10 | 1 to 50 |
+| Active temporary passes per unit (M10, approved 2026-12-08) | `max_active_passes_per_unit` | 3 | 1 to 10 |
 | Lottery frequency | `lottery_frequency` | `yearly` | `quarterly`, `semiannual`, `yearly` |
 | Coefficient tolerance (% over 100 the units may total) | `coefficient_tolerance` | 0.050 | 0 to 1, at most three decimals |
 
