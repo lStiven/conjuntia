@@ -17,6 +17,9 @@
 - `community_ids`: every community's id. The table is global, so a caller outside any
   community (`residents`, linking a person when an invitation is activated) can walk them
   and set each one's context in turn.
+- `unit_ids_by_key`: the unit of each `(tower, number)` asked for (a tower may be empty), keyed
+  as asked; surrounding and repeated spaces are ignored, as people type them in a file. Keys
+  with no unit in that community are absent.
 - `community_names`: the name of each community asked for, for a picker of communities.
 """
 
@@ -28,7 +31,7 @@ from sqlalchemy.orm import Session
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
 from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
-from mi_conjunto.communities.domain.community import CommunityId
+from mi_conjunto.communities.domain.community import CommunityId, normalize_text
 from mi_conjunto.communities.domain.rules import CommunityRules, LotteryFrequency
 from mi_conjunto.communities.domain.unit import UnitBusy, UnitId
 
@@ -37,6 +40,14 @@ def unit_coefficients(
     session: Session, community_id: CommunityId, unit_ids: Collection[UnitId]
 ) -> dict[UnitId, Decimal]:
     return PostgresUnitRepository(session).coefficients(community_id, unit_ids)
+
+
+def unit_ids_by_key(
+    session: Session, community_id: CommunityId, keys: Collection[tuple[str, str]]
+) -> dict[tuple[str, str], UnitId]:
+    normalized = {key: (normalize_text(key[0]), normalize_text(key[1])) for key in keys}
+    found = PostgresUnitRepository(session).ids_by_key(community_id, set(normalized.values()))
+    return {key: found[clean] for key, clean in normalized.items() if clean in found}
 
 
 def community_rules(session: Session, community_id: CommunityId) -> CommunityRules:
@@ -74,4 +85,5 @@ __all__ = [
     "community_rules",
     "lock_unit",
     "unit_coefficients",
+    "unit_ids_by_key",
 ]

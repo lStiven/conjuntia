@@ -13,6 +13,7 @@ from botocore.config import Config
 from sqlalchemy import URL, Engine, MetaData, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from mi_conjunto.account_status.adapters.tables import metadata as account_status
 from mi_conjunto.communities.adapters.tables import metadata as communities
 from mi_conjunto.identity.adapters.tables import metadata as identity
 from mi_conjunto.notifications.adapters.tables import metadata as notifications
@@ -24,7 +25,14 @@ from mi_conjunto.shared.api import install_community_context
 if TYPE_CHECKING:
     from types_boto3_dynamodb.client import DynamoDBClient
 
-METADATA: Final[tuple[MetaData, ...]] = (shared, identity, communities, residents, notifications)
+METADATA: Final[tuple[MetaData, ...]] = (
+    shared,
+    identity,
+    communities,
+    residents,
+    account_status,
+    notifications,
+)
 
 # Every DynamoDB call has its own timeouts, so a job never hangs on it (shared/CLAUDE.md).
 DYNAMODB_CONFIG: Final = Config(

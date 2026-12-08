@@ -1,43 +1,18 @@
-"""Turns a request body, arriving as byte chunks, into text lines without buffering it whole."""
+"""Turns a request body, arriving as byte chunks, into text lines without buffering it whole.
+
+The reading itself is shared (`shared.adapters.csv_body`); here it answers with this module's
+own rejection."""
 
 from __future__ import annotations
 
-import codecs
 from collections.abc import Iterable, Iterator
-from typing import Final
 
 from mi_conjunto.communities.application.load_units import InvalidUnitsLoad
+from mi_conjunto.shared.api import MAX_LINE_LENGTH
+from mi_conjunto.shared.api import decode_lines as _decode_lines
 
-# A technical guard against a body with no line breaks, which would grow the buffer
-# without bound. It is not a business limit: a real row is a few dozen characters.
-MAX_LINE_LENGTH: Final = 1_000
+__all__ = ["MAX_LINE_LENGTH", "decode_lines"]
 
 
 def decode_lines(chunks: Iterable[bytes]) -> Iterator[str]:
-    """UTF-8 (a leading BOM is ignored); lines come without their `\\n` or `\\r\\n`."""
-    decoder = codecs.getincrementaldecoder("utf-8-sig")()
-    pending = ""
-    try:
-        for chunk in chunks:
-            pending += decoder.decode(chunk)
-            *complete, pending = pending.split("\n")
-            for line in complete:
-                yield _checked(line)
-            if len(pending) > MAX_LINE_LENGTH:
-                raise _too_long()
-        pending += decoder.decode(b"", final=True)
-    except UnicodeDecodeError:
-        raise InvalidUnitsLoad("The file is not valid UTF-8") from None
-    if pending:
-        yield _checked(pending)
-
-
-def _checked(line: str) -> str:
-    line = line.removesuffix("\r")
-    if len(line) > MAX_LINE_LENGTH:
-        raise _too_long()
-    return line
-
-
-def _too_long() -> InvalidUnitsLoad:
-    return InvalidUnitsLoad(f"A line is longer than {MAX_LINE_LENGTH} characters")
+    return _decode_lines(chunks, InvalidUnitsLoad)

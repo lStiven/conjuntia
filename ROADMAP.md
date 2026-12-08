@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M8, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M9, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check-changed` for the final gate (the gates the branch needs; CI picks them with the same script); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-11-30)
+## Where we are (last documented: 2026-12-08)
 
 | Milestone | Status |
 | --- | --- |
@@ -40,8 +40,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M5 shared: internal events and job queue | Done |
 | M6 notifications: port, email and delivery log | Done |
 | M7 identity: invitations and sessions | Done |
-| **M8 residents: people, units, roles and permissions** | **Next** |
-| M9 account_status: outstanding items | Pending |
+| M8 residents: people, units, roles and permissions | Done |
+| **M9 account_status: outstanding items** | **Next** |
 | M10 gatehouse | Pending |
 | M11 assemblies | Pending |
 | M12 lottery | Pending |
@@ -67,7 +67,7 @@ Each one needs the author before its milestone starts.
 These are review items, **not changes to the accepted scope or milestone order**. Resolve them in the owning module/phase when relevant:
 
 - **Business rules vs configurable policies (M4, M8, M13):** distinguish product invariants, applicable legal requirements and per-community settings before hardcoding limits or eligibility.
-- **Tenant isolation (M4 onward):** strategy **approved** (PostgreSQL RLS with `FORCE`, separate owner and application roles, explicit repository filters as a second layer; see `communities/CLAUDE.md`). Still to be proven by tests as it lands: cross-community foreign-key/resource access, unscoped queries, denial responses and pool reuse. Cross-community reads are deferred to M8.
+- **Tenant isolation (M4 onward):** strategy **approved** (PostgreSQL RLS with `FORCE`, separate owner and application roles, explicit repository filters as a second layer; see `communities/CLAUDE.md`). Still to be proven by tests as it lands: cross-community foreign-key/resource access, unscoped queries, denial responses and pool reuse. Cross-community reads: decided in M8.2b (`shared.api.in_community`, two listed callers; see `residents/CLAUDE.md`).
 - **Atomicity and external delivery (M5, M6, M10):** PostgreSQL-to-DynamoDB projection and email delivery require idempotency and recovery. Evaluate which 'exactly once' claims can be guaranteed by the application versus an external provider.
 - **Retention and audit (M10, M11):** reconcile immutable audit history with deletion/privacy requirements before choosing data lifecycle behavior. Includes the append-only text of `notifications.notification` (M6), kept until this is decided (author, 2026-11-22).
 - **API contract/consumer readiness (each new module):** define permissions, response/errors, retry semantics and OpenAPI examples before integrating a UI. No frontend implementation is implied by this roadmap.
@@ -160,7 +160,7 @@ Needs: M3.
 - [ ] Per-community feature switches behind a port — _postponed by the author (2026-11-22) until the project document names the features_
 - [x] Reading endpoints: a community and its units
 - [x] Tests: a query without a filter returns no data from another community; a rejected load (malformed row, or a total that would exceed 100 %) leaves no unit
-- Until M8 brings community roles, these endpoints accept platform administrators only.
+- Since M8.3 these endpoints accept community permissions; platform administrators keep access.
 
 ### M5 shared: internal events and job queue (done)
 
@@ -177,7 +177,7 @@ Needs: M1. Notifications, invitations, the gate log and the minutes depend on it
 
 ### M6 notifications: port, email and delivery log (done)
 
-Needs: M5. Sending to a whole community waits for M8.
+Needs: M5. Notifications address persons since M8.6; `residents.api.audience` (a whole community, a tower, units) comes with its first caller, M11.
 
 - [x] One notification port; whoever asks knows neither the channel nor the provider
 - [x] Email adapter; simulated providers that misbehave as described in the module's `CLAUDE.md` (the WhatsApp message text moved to "Later" by the author, 2026-11-23)
@@ -197,7 +197,7 @@ Needs: M5 and M6.
 - [x] Old `login_attempt` rows (older than 24 hours) deleted through the queue by a recurring global job (approved 2026-11-30, supersedes the maintenance task of 2026-11-23)
 - [x] Refresh-token families ended more than 30 days ago deleted (approved 2026-11-23, mechanism 2026-11-30): a recurring global job that runs once a day
 
-### M8 residents: people, units, roles and permissions (next)
+### M8 residents: people, units, roles and permissions (done)
 
 Needs: M4, M5 and M7.
 
@@ -211,21 +211,21 @@ Needs: M4, M5 and M7.
 6. M8.5 expiry: the `TenancyEnded` job and `residents.api` (`is_owner`, `has_unit_access`, `has_permission`; `audience` moves to M11, its first caller). Includes the 90-day lease notice to owners **and the tenant** (author, 2026-12-08).
 7. M8.6: notifications address persons; `GET /me/communities`.
 
-- [ ] `person_unit` (person, unit, kind, `valid_from`, `valid_until`) with kinds owner, tenant and household; removing someone closes `valid_until`
-- [ ] Rule 1: only the administrator registers owners, at most 2 per unit (`SELECT ... FOR UPDATE` on the unit)
-- [ ] Rule 2: at most 4 household members per unit, owners not counted; a minor has no account
-- [ ] Roles: names with permissions from the catalogue, permanent or with an expiry date; the community's first administrator
-- [ ] Route dependency for `/communities/{community_id}/...`: membership and permission checked on every request; an expired permission does not pass even with a valid token
-- [ ] Request size and time limits, before community administrators reach the units endpoints (added 2026-11-22 from the M4 security reviews): a global limit on body size and upload time (ASGI middleware or proxy; FastAPI reads a JSON body whole before authentication), and a maximum size or row count for the units CSV (`POST` and `PATCH .../units`), whose report grows with the file. The values are approved (2026-12-04, in `communities/CLAUDE.md`): JSON 1 MiB, CSV 2 MiB and 5,000 rows, 30 seconds
-- [ ] `residents.api`: whether someone owns a unit; whether someone holds a permission in a community
-- [ ] Rule 3: a tenant's access ends with the lease, together with their household, passes and future reservations; the owner can extend the lease
-- [ ] Rule 6: revocations and expiries take effect in under 1 minute; shared permission cache, deleted after commit, falls back to the database, never grants by default
-- [ ] `OwnerRemoved` event
-- [ ] Decide the cross-community read mechanism (see Open decisions) before implementing it
-- [ ] Move M4's endpoints from platform administrators to community permissions
-- [ ] (C) A unit never ends up with 3 owners
-- [ ] (C) Fifth household member added by both owners at once: there are never 5
-- [ ] (C) Expired lease: tenant, household and passes stop working in under 1 minute
+- [x] `person_unit` (person, unit, kind, `valid_from`, `valid_until`) with kinds owner, tenant and household; removing someone closes `valid_until`
+- [x] Rule 1: only the administrator registers owners, at most 2 per unit (`SELECT ... FOR UPDATE` on the unit)
+- [x] Rule 2: at most 4 household members per unit, owners not counted; a minor has no account
+- [x] Roles: names with permissions from the catalogue, permanent or with an expiry date; the community's first administrator
+- [x] Route dependency for `/communities/{community_id}/...`: membership and permission checked on every request; an expired permission does not pass even with a valid token
+- [x] Request size and time limits, before community administrators reach the units endpoints (added 2026-11-22 from the M4 security reviews): a global limit on body size and upload time (ASGI middleware or proxy; FastAPI reads a JSON body whole before authentication), and a maximum size or row count for the units CSV (`POST` and `PATCH .../units`), whose report grows with the file. The values are approved (2026-12-04, in `communities/CLAUDE.md`): JSON 1 MiB, CSV 2 MiB and 5,000 rows, 30 seconds
+- [x] `residents.api`: whether someone owns a unit; whether someone holds a permission in a community
+- [x] Rule 3: a tenant's access ends with the lease, together with their household, passes and future reservations; the owner can extend the lease
+- [x] Rule 6: revocations and expiries take effect in under 1 minute; shared permission cache, deleted after commit, falls back to the database, never grants by default
+- [x] `OwnerRemoved` event
+- [x] Decide the cross-community read mechanism (see Open decisions) before implementing it
+- [x] Move M4's endpoints from platform administrators to community permissions
+- [x] (C) A unit never ends up with 3 owners
+- [x] (C) Fifth household member added by both owners at once: there are never 5
+- [x] (C) Expired lease: tenant, household and passes stop working in under 1 minute
 
 ### M9 account_status: outstanding items
 

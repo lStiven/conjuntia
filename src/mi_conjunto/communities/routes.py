@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Generator, Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from anyio import from_thread
 from fastapi import APIRouter, HTTPException, Path, Request, Response, status
 from pydantic import (
     BaseModel,
@@ -82,7 +81,9 @@ from mi_conjunto.shared.api import (
     ErrorResponse,
     UnprocessableResponse,
     ValidationIssue,
+    body_chunks,
     community_guard,
+    require_csv,
 )
 
 # Registering a community is for platform administrators; every other endpoint asks for a
@@ -294,31 +295,6 @@ def get_community(
     return _community_response(community)
 
 
-async def _next_chunk(chunks: AsyncIterator[bytes]) -> bytes | None:
-    return await anext(chunks, None)
-
-
-def _body_chunks(request: Request) -> Iterator[bytes]:
-    """The request body chunk by chunk, from this worker thread (the route is a sync `def`)."""
-    chunks = request.stream().__aiter__()
-    while (chunk := from_thread.run(_next_chunk, chunks)) is not None:
-        yield chunk
-
-
-def _require_csv(request: Request) -> None:
-    """`text/csv`, with no charset or `charset=utf-8` (approved 2026-11-22): a body announced
-    in another charset (Excel on Windows exports windows-1252) is rejected before it is read,
-    instead of failing later as invalid UTF-8 or loading a pure-ASCII file by luck."""
-    media_type, *parameters = request.headers.get("content-type", "").split(";")
-    charsets = [
-        value.strip().strip('"').lower()
-        for name, _, value in (parameter.partition("=") for parameter in parameters)
-        if name.strip().lower() == "charset"
-    ]
-    if media_type.strip().lower() != "text/csv" or any(c != "utf-8" for c in charsets):
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send text/csv in UTF-8")
-
-
 def _total_above_limit(error: TotalAboveLimit) -> HTTPException:
     rejection = TotalAboveLimitRejection(message=str(error), total_coefficient=str(error.total))
     return HTTPException(status.HTTP_409_CONFLICT, detail=rejection.model_dump())
@@ -391,7 +367,7 @@ def load_units(
     Existing units are skipped and reported; 201 when at least one unit was created,
     200 when every row already existed.
     """
-    _require_csv(request)
+    require_csv(request)
     id_ = CommunityId(community_id)
     load = LoadUnits(
         PostgresCommunityRepository(session),
@@ -405,7 +381,7 @@ def load_units(
         load.precheck(id_)
         session.rollback()
         with stage_units(
-            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+            id_, decode_lines(body_chunks(request)), clock, max_rows=_max_rows(request)
         ) as staged:
             report = load(id_, staged)
     session.commit()
@@ -435,7 +411,7 @@ def update_coefficients(
 ) -> CoefficientsUpdateResponse:
     """Raw `text/csv` body in the load's format: overwrites the coefficient of every listed
     unit. All or nothing; unknown units reject the file. See the module's CLAUDE.md."""
-    _require_csv(request)
+    require_csv(request)
     id_ = CommunityId(community_id)
     update = UpdateCoefficients(
         PostgresCommunityRepository(session),
@@ -448,7 +424,7 @@ def update_coefficients(
         update.precheck(id_)
         session.rollback()  # hold no connection while the body streams in
         with stage_units(
-            id_, decode_lines(_body_chunks(request)), clock, max_rows=_max_rows(request)
+            id_, decode_lines(body_chunks(request)), clock, max_rows=_max_rows(request)
         ) as staged:
             report = update(id_, staged, caller.account_id, by_platform=caller.is_platform)
     session.commit()

@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-762-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-1128-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-8_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-9_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -33,9 +33,10 @@
 
 > [!NOTE]
 > **A backend under construction**, built in the open as practice and interview
-> preparation. Milestones M0 to M7 are done: the foundation, persistence,
+> preparation. Milestones M0 to M8 are done: the foundation, persistence,
 > accounts, login and sessions, invitations, communities with their units and
-> rules, the job queue and email notifications. Everything else in this file
+> rules, the job queue, email notifications, and people with their roles and
+> permissions. Everything else in this file
 > is marked as planned. Mi Conjunto **handles no money** and is designed to run
 > on free tiers, with one exception: sending email.
 
@@ -84,7 +85,7 @@ the five product areas, not the whole product.
 | :--- | :--- | :--- | :--- |
 | **Foundation** | **identity** | One account per person, login, sessions, platform administrators | ✅ Accounts and login, refresh-token sessions, invitations by email |
 | | **communities** | Communities, units and coefficients, configurable rules, feature switches | ✅ Register a community, units and coefficients, configurable rules · ⏳ feature switches |
-| | **residents** | Owners, tenants and household members of each unit; roles and permissions | ⏳ |
+| | **residents** | Owners, tenants and household members of each unit; roles and permissions | ✅ People and relations, roles and permissions, lease expiry, `GET /me/communities` |
 | | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ⏳ |
 | | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email through the queue, per-second limit and delivery log · ⏳ WhatsApp, Telegram, push; a real email provider (M15) |
 | | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
@@ -176,7 +177,9 @@ makes it hold, and a test that fires the requests concurrently.
 | A community's coefficients never total more than 100 %, even with loads and updates at once | `SELECT ... FOR UPDATE` on the community row before reading the total | ✅ with its concurrency tests |
 | Simultaneous rule changes run one after the other, and each audit record holds the value really in force before it | `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT ... FOR UPDATE` on the rules row | ✅ with its concurrency test |
 | One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
-| At most 2 owners and 4 household members per unit; the proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
+| At most 2 owners and 4 household members per unit | `SELECT ... FOR UPDATE` on the unit row plus exclusion constraints | ✅ with its concurrency tests |
+| The community always keeps one administrator | Advisory lock on the role before counting | ✅ with its concurrency test |
+| The proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | One open invitation per address; simultaneous activations of one invitation have a single winner | Partial unique index plus an advisory lock on the address; a conditional `UPDATE ... RETURNING` | ✅ with its concurrency tests |
 | A rotated refresh token reused after its 30-second grace ends the whole session, even while its owner refreshes at that instant; within the grace, two refreshes of one token get two distinct tokens | One lock per session (`FOR UPDATE` on the family's first token) before any token is read | ✅ with its concurrency test |
@@ -210,7 +213,9 @@ makes it hold, and a test that fires the requests concurrently.
   whole session is revoked. Refresh and **`POST /identity/logout`** require a
   custom header and the web app's `Origin` (CSRF).
 - **Invitations by email**: **`POST /identity/invitations`** (platform
-  administrators only until M8) queues the email in the same transaction;
+  administrators only; a community's administrators with `units.manage` invite
+  through **`POST /communities/{community_id}/people/{person_id}/invitation`**)
+  queues the email in the same transaction;
   the link carries a stateless, HMAC-signed token in the URL fragment, valid for
   72 hours and usable once. **`POST /identity/invitations/activate`** sets the
   password and opens the account. A new invitation retires the open one for that
@@ -246,8 +251,36 @@ makes it hold, and a test that fires the requests concurrently.
 - **Configurable rules** with their defaults (proxies per person, days of
   notice, pass duration, lottery frequency…): `GET` and `PATCH
   /communities/{id}/rules`, every change audited (`GET .../rules/changes`).
-- Until community roles arrive (M8), these endpoints accept platform
-  administrators only.
+- These endpoints accept community permissions; platform administrators
+  keep access.
+
+</details>
+
+<details>
+<summary><b>🏠 People, roles and permissions</b> · <code>residents</code></summary>
+<br/>
+
+- **People and their relation to a unit**: owners (at most 2), tenants (with a
+  mandatory end date, at most `max_tenants_per_unit`) and household members
+  (at most 4 per unit). Removing someone closes `valid_until`; nothing is
+  deleted. Every change is recorded in a change log.
+- **Leases**: extend the end date, mark "not renewing", register a successor
+  only after that mark, change the dates of a lease that has not started.
+  Owners and the tenant get a notice 90 days before it ends.
+- **Expiry without a process awake**: a tenant's household ends with the lease,
+  and a job closes the relation; access is also computed from the dates at each
+  request.
+- **Roles and permissions** from a catalogue, with the first administrator
+  created by the platform, no self-granting, and a guard that keeps at least one
+  administrator. Permissions are re-checked on every request and an expired one
+  does not pass even with a valid token.
+- **Linking to accounts**: when staff (`units.manage`) or the platform register
+  a person at an address with an account, they are linked at once; otherwise
+  they are invited and linked on activation. A resident registering someone
+  never links or invites (the answer would reveal whether the address has an
+  account): the person waits, and staff complete the link with
+  `POST /communities/{community_id}/people/{person_id}/invitation`.
+- **`GET /me/communities`** lists the communities the account belongs to.
 
 </details>
 
@@ -330,7 +363,7 @@ makes it hold, and a test that fires the requests concurrently.
   unit order.
 - **Delivery log in DynamoDB** with a 90-day TTL, read by key and never by scan;
   it holds neither the address nor the text.
-- Until residents arrive (M8), a notification is addressed to an account.
+- Notifications are addressed to persons, resolved to their account.
   The WhatsApp message text is postponed until its rule is provided.
 
 </details>
@@ -406,7 +439,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 762, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 1128, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -414,7 +447,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 30 November 2026.</sub>
+<sub>Figures measured on 8 December 2026.</sub>
 
 ## Roadmap
 
@@ -428,8 +461,8 @@ disabled to make something pass.
 | M5 shared: internal events and job queue | ✅ Done |
 | M6 notifications: port, email and delivery log | ✅ Done |
 | M7 identity: invitations and sessions | ✅ Done |
-| **M8 residents: people, units, roles and permissions** | 🔜 **Next** |
-| M9 account_status: outstanding items | ⏳ |
+| M8 residents: people, units, roles and permissions | ✅ Done |
+| **M9 account_status: outstanding items** | 🔜 **Next** |
 | M10–M14 Gatehouse, assemblies, lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
