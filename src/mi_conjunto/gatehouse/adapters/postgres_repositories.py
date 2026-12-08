@@ -21,13 +21,21 @@ from mi_conjunto.communities.api import (
     lock_unit,
     unit_labels,
 )
-from mi_conjunto.gatehouse.adapters.tables import GateRow, VisitorRow, VisitQrRow
+from mi_conjunto.gatehouse.adapters.tables import (
+    GateRow,
+    TemporaryPassRow,
+    VisitorRow,
+    VisitQrRow,
+)
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
+    PassId,
+    PassView,
     QrId,
     QrStatus,
     QrView,
+    TemporaryPass,
     VisitorId,
     VisitQr,
 )
@@ -216,8 +224,127 @@ class PostgresQrRepository:
                 VisitorRow.community_id == community_id,
                 VisitorRow.id == visitor_id,
                 VisitorRow.erased_at.is_(None),
+                # The first document typed stays: a pass admits many entries, and a later
+                # scan with another document must not replace it.
+                VisitorRow.document.is_(None),
             )
             .values(document=document, document_hmac=document_hmac)
+        )
+
+
+def _pass(row: TemporaryPassRow) -> TemporaryPass:
+    return TemporaryPass(
+        id=PassId(row.id),
+        community_id=CommunityId(row.community_id),
+        unit_id=UnitId(row.unit_id),
+        visitor_id=VisitorId(row.visitor_id),
+        issued_by=row.issued_by,
+        valid_from=row.valid_from,
+        valid_until=row.valid_until,
+        days=row.days,
+        status=QrStatus(row.status),
+        issued_at=row.issued_at,
+        voided_at=row.voided_at,
+        void_reason=row.void_reason,
+    )
+
+
+class PostgresPassRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, issued: TemporaryPass, visitor_name: str, issued_ip: str | None) -> None:
+        self._session.add(
+            VisitorRow(id=issued.visitor_id, community_id=issued.community_id, name=visitor_name)
+        )
+        self._session.flush()  # the visitor first: the pass's foreign key points to it
+        self._session.add(
+            TemporaryPassRow(
+                id=issued.id,
+                community_id=issued.community_id,
+                unit_id=issued.unit_id,
+                visitor_id=issued.visitor_id,
+                issued_by=issued.issued_by,
+                valid_from=issued.valid_from,
+                valid_until=issued.valid_until,
+                days=issued.days,
+                status=issued.status.value,
+                issued_at=issued.issued_at,
+                issued_ip=issued_ip,
+            )
+        )
+        self._session.flush()
+
+    def _views(self, community_id: CommunityId, *conditions: ColumnElement[bool]) -> list[PassView]:
+        rows = self._session.execute(
+            select(TemporaryPassRow, VisitorRow.name)
+            .join(
+                VisitorRow,
+                (VisitorRow.community_id == TemporaryPassRow.community_id)
+                & (VisitorRow.id == TemporaryPassRow.visitor_id),
+            )
+            .where(TemporaryPassRow.community_id == community_id, *conditions)
+            .order_by(TemporaryPassRow.valid_from.desc(), TemporaryPassRow.issued_at.desc())
+        )
+        return [PassView(_pass(row), name) for row, name in rows]
+
+    def get(self, community_id: CommunityId, pass_id: PassId) -> PassView | None:
+        views = self._views(community_id, TemporaryPassRow.id == pass_id)
+        return views[0] if views else None
+
+    def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassView]:
+        return self._views(community_id, TemporaryPassRow.unit_id == unit_id)
+
+    def _count(self, community_id: CommunityId, *conditions: ColumnElement[bool]) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(TemporaryPassRow)
+                .where(TemporaryPassRow.community_id == community_id, *conditions)
+            )
+            or 0
+        )
+
+    def count_active(self, community_id: CommunityId, unit_id: UnitId, now: datetime) -> int:
+        return self._count(
+            community_id,
+            TemporaryPassRow.unit_id == unit_id,
+            TemporaryPassRow.status == QrStatus.ACTIVE.value,
+            TemporaryPassRow.valid_until > now,
+        )
+
+    def count_issued_by(self, community_id: CommunityId, person_id: UUID, since: datetime) -> int:
+        return self._count(
+            community_id,
+            TemporaryPassRow.issued_by == person_id,
+            TemporaryPassRow.issued_at >= since,
+        )
+
+    def count_issued_from(self, community_id: CommunityId, issued_ip: str, since: datetime) -> int:
+        return self._count(
+            community_id,
+            TemporaryPassRow.issued_ip == issued_ip,
+            TemporaryPassRow.issued_at >= since,
+        )
+
+    def void(self, community_id: CommunityId, pass_id: PassId, at: datetime, reason: str) -> bool:
+        voided = self._session.execute(
+            update(TemporaryPassRow)
+            .where(
+                TemporaryPassRow.community_id == community_id,
+                TemporaryPassRow.id == pass_id,
+                TemporaryPassRow.status == QrStatus.ACTIVE.value,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(TemporaryPassRow.id)
+        ).scalar_one_or_none()
+        return voided is not None
+
+    def take_document(
+        self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
+    ) -> None:
+        PostgresQrRepository(self._session).take_document(
+            community_id, visitor_id, document, document_hmac
         )
 
 
@@ -233,6 +360,9 @@ class CommunityUnits:
     def caps(self, community_id: CommunityId) -> tuple[int, int]:
         rules = community_rules(self._session, community_id)
         return rules.max_active_visitor_qr_per_unit, rules.max_active_passes_per_unit
+
+    def pass_days(self, community_id: CommunityId) -> int:
+        return community_rules(self._session, community_id).temporary_pass_days
 
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]:
         return unit_labels(self._session, community_id, [unit_id]).get(unit_id, ("", ""))

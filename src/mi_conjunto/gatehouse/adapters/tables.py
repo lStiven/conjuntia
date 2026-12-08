@@ -18,6 +18,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     MetaData,
+    SmallInteger,
     String,
     UniqueConstraint,
 )
@@ -140,3 +141,40 @@ class QrEntryRow(Base):
     qr_id: Mapped[UUID]
     gate_id: Mapped[UUID]
     entered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class TemporaryPassRow(Base):
+    """Never deleted; only voided (same three columns as a QR). It admits many entries, so
+    nothing here counts them: the gate log (M10.3) records each one."""
+
+    __tablename__ = "temporary_pass"
+    __table_args__ = (
+        UniqueConstraint("community_id", "id", name="uq_temporary_pass_community_id_id"),
+        ForeignKeyConstraint(
+            ["community_id", "visitor_id"],
+            [f"{SCHEMA}.visitor.community_id", f"{SCHEMA}.visitor.id"],
+            name="fk_temporary_pass_community_id_visitor",
+        ),
+        CheckConstraint(f"status IN ({_statuses()})", name="status_known"),
+        CheckConstraint("(status = 'void') = (voided_at IS NOT NULL)", name="void_has_instant"),
+        CheckConstraint("valid_until > valid_from", name="window_not_empty"),
+        CheckConstraint("days BETWEEN 1 AND 2", name="days_known"),
+        Index("ix_temporary_pass_community_id_unit_id", "community_id", "unit_id", "valid_until"),
+        Index("ix_temporary_pass_community_id_issued_by", "community_id", "issued_by", "issued_at"),
+        Index("ix_temporary_pass_community_id_issued_ip", "community_id", "issued_ip", "issued_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    visitor_id: Mapped[UUID]
+    issued_by: Mapped[UUID]
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    days: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[str] = mapped_column(String(8))
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    void_reason: Mapped[str | None] = mapped_column(String(100))
+    # An HMAC of the client's address, never the address itself.
+    issued_ip: Mapped[str | None] = mapped_column(String(32))

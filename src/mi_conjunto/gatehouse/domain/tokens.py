@@ -32,11 +32,17 @@ class GatehouseKeys:
     qr: bytes = field(repr=False)
     document: bytes = field(repr=False)
     address: bytes = field(repr=False)
+    temporary_pass: bytes = field(repr=False)
 
     @classmethod
     def derive(cls, secret: str) -> GatehouseKeys:
         raw = secret.encode()
-        return cls(_derive(raw, b"qr"), _derive(raw, b"document"), _derive(raw, b"address"))
+        return cls(
+            _derive(raw, b"qr"),
+            _derive(raw, b"document"),
+            _derive(raw, b"address"),
+            _derive(raw, b"pass"),
+        )
 
     def hash_address(self, address: str) -> str:
         """An opaque, stable stand-in for a client address (rate limiting only)."""
@@ -47,9 +53,12 @@ class GatehouseKeys:
         return hmac.new(self.document, document.encode(), hashlib.sha256).hexdigest()
 
 
-class QrTokens:
-    def __init__(self, keys: GatehouseKeys) -> None:
-        self._key = keys.qr
+class _Tokens:
+    """A signed id. Visitor codes and passes use different keys, so a token of one kind never
+    parses as the other."""
+
+    def __init__(self, key: bytes) -> None:
+        self._key = key
 
     def _signature(self, community_id: UUID, qr_id: UUID) -> bytes:
         message = community_id.bytes + qr_id.bytes
@@ -71,3 +80,13 @@ class QrTokens:
         if not hmac.compare_digest(raw[16:], self._signature(community_id, qr_id)):
             return None
         return qr_id
+
+
+class QrTokens(_Tokens):
+    def __init__(self, keys: GatehouseKeys) -> None:
+        super().__init__(keys.qr)
+
+
+class PassTokens(_Tokens):
+    def __init__(self, keys: GatehouseKeys) -> None:
+        super().__init__(keys.temporary_pass)

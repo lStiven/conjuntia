@@ -18,6 +18,7 @@ from mi_conjunto.shared.api import DomainError, end_of_local_day, start_of_local
 GateId = NewType("GateId", UUID)
 VisitorId = NewType("VisitorId", UUID)
 QrId = NewType("QrId", UUID)
+PassId = NewType("PassId", UUID)
 
 NAME_MAX_LENGTH: Final = 100
 DOCUMENT_MIN_LENGTH: Final = 4
@@ -114,4 +115,47 @@ class QrView:
     """A QR with the visitor's name (`None` once erased on request)."""
 
     qr: VisitQr
+    visitor_name: str | None
+
+
+def pass_window(first_day: date, days: int) -> tuple[datetime, datetime]:
+    """`[valid_from, valid_until)`: whole days in `America/Bogota`, from the start of
+    `first_day` to the end of its `days`-th day."""
+    return start_of_local_day(first_day), end_of_local_day(first_day + timedelta(days=days - 1))
+
+
+@dataclass(frozen=True, slots=True)
+class TemporaryPass:
+    """Permission for 1 or 2 days (the community's rule) to come and go: many entries."""
+
+    id: PassId
+    community_id: CommunityId
+    unit_id: UnitId
+    visitor_id: VisitorId
+    issued_by: UUID  # a person of the community
+    valid_from: datetime
+    valid_until: datetime
+    days: int
+    status: QrStatus
+    issued_at: datetime
+    voided_at: datetime | None = None
+    void_reason: str | None = None
+
+    def refusal(self, now: datetime) -> Refusal | None:
+        """Why this pass cannot let anyone in at `now` (the issuer's access is checked
+        elsewhere: it needs the database). It never refuses as used: it admits many entries."""
+        if self.status is QrStatus.VOID:
+            return Refusal.VOID
+        if now < self.valid_from:
+            return Refusal.NOT_YET
+        if now >= self.valid_until:
+            return Refusal.EXPIRED
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class PassView:
+    """A pass with the visitor's name (`None` once erased on request)."""
+
+    temporary_pass: TemporaryPass
     visitor_name: str | None

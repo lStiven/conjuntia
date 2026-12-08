@@ -1,4 +1,4 @@
-"""Validating an entry with a visitor QR code (M10.1).
+"""Validating an entry with a visitor QR code (M10.1) or a temporary pass (M10.2).
 
 No external call: one indexed read, one check of the issuer's access, one insert of the claim.
 """
@@ -11,14 +11,16 @@ from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.gatehouse.application.ports import (
     GateNotFound,
     GateRepository,
+    PassRepository,
     QrNotFound,
     QrRepository,
     Residency,
     Units,
 )
-from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
+from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     GateId,
+    PassId,
     QrId,
     QrStatus,
     Refusal,
@@ -88,3 +90,64 @@ class QrEntries:
             )
         tower, number = self._units.label(community_id, qr.unit_id)
         return Admitted(tower, number, view.visitor_name)
+
+
+class PassEntries:
+    """A pass admits many entries: nothing is claimed, so two scans at once both get in. It is
+    refused when void, outside its window, or when its issuer is no longer an owner or tenant."""
+
+    def __init__(
+        self,
+        passes: PassRepository,
+        gates: GateRepository,
+        units: Units,
+        residency: Residency,
+        keys: GatehouseKeys,
+        clock: Clock,
+    ) -> None:
+        self._passes = passes
+        self._gates = gates
+        self._units = units
+        self._residency = residency
+        self._keys = keys
+        self._tokens = PassTokens(keys)
+        self._clock = clock
+
+    def admit(
+        self, community_id: CommunityId, gate_id: GateId, token: str, document: str | None
+    ) -> Admitted:
+        pass_id = self._tokens.parse(community_id, token)
+        view = None if pass_id is None else self._passes.get(community_id, PassId(pass_id))
+        if view is None:
+            raise QrNotFound("Pass not found")
+        if self._gates.get(community_id, gate_id) is None:
+            raise GateNotFound("Gate not found")
+        clean = None if document is None else clean_document(document)
+        issued = view.temporary_pass
+        now = self._clock.now()
+        if (reason := issued.refusal(now)) is not None:
+            raise EntryRefused(reason)
+        if not self._residency.is_titular(community_id, issued.issued_by, issued.unit_id, now):
+            raise EntryRefused(Refusal.ISSUER_LOST_ACCESS)
+        if clean is not None:
+            self._passes.take_document(
+                community_id, issued.visitor_id, clean, self._keys.hash_document(clean)
+            )
+        tower, number = self._units.label(community_id, issued.unit_id)
+        return Admitted(tower, number, view.visitor_name)
+
+
+class GateEntries:
+    """Tells a visitor code from a pass by its signature and hands it to the right check."""
+
+    def __init__(self, qrs: QrEntries, passes: PassEntries, keys: GatehouseKeys) -> None:
+        self._qrs = qrs
+        self._passes = passes
+        self._qr_tokens = QrTokens(keys)
+
+    def admit(
+        self, community_id: CommunityId, gate_id: GateId, token: str, document: str | None
+    ) -> Admitted:
+        if self._qr_tokens.parse(community_id, token) is not None:
+            return self._qrs.admit(community_id, gate_id, token, document)
+        return self._passes.admit(community_id, gate_id, token, document)
