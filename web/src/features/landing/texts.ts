@@ -5,7 +5,7 @@
  */
 import type { IconName } from "./Icon";
 
-export const STATUS_MEASURED_ON = "8 de diciembre de 2026";
+export const STATUS_MEASURED_ON = "9 de diciembre de 2026";
 
 export const texts = {
   sections: [
@@ -98,7 +98,6 @@ export const texts = {
   day: {
     title: "Un día en el conjunto",
     lead: "Cuatro momentos que hoy se resuelven con llamadas, mensajes y papel.",
-    builtIn: "Se construye en el hito",
     scenes: [
       {
         id: "visitante",
@@ -106,7 +105,7 @@ export const texts = {
         period: "a. m.",
         title: "Llega un visitante y nadie tiene que llamar al apartamento",
         text: "Tu vecina genera un código desde el celular. La portería lo escanea, ve a qué unidad va y deja entrar a Camilo una sola vez.",
-        milestone: "10: portería",
+        state: "Funciona en el servidor, la pantalla llega después",
       },
       {
         id: "paquete",
@@ -114,7 +113,7 @@ export const texts = {
         period: "a. m.",
         title: "Llega un paquete y te enteras antes de bajar",
         text: "La portería lo registra al recibirlo. A ti te llega el aviso al celular, así no tienes que preguntar si ya llegó.",
-        milestone: "10: portería",
+        state: "Funciona en el servidor, la pantalla llega después",
       },
       {
         id: "reserva",
@@ -122,7 +121,7 @@ export const texts = {
         period: "p. m.",
         title: "El salón social del sábado queda reservado sin cruces",
         text: "Ves qué horarios están libres, pides el tuyo y la administración responde con su motivo. Nunca dos reservas en la misma hora.",
-        milestone: "13: reservas",
+        state: "Se construye en el hito 13: reservas",
       },
       {
         id: "asamblea",
@@ -130,7 +129,7 @@ export const texts = {
         period: "p. m.",
         title: "La asamblea se vota desde la casa y queda el acta",
         text: "Cada unidad vota una vez y su voto pesa según su coeficiente, como pide la Ley 675. Ves el resultado al momento y el acta queda lista.",
-        milestone: "11: asambleas",
+        state: "Se construye en el hito 11: asambleas",
       },
     ],
   },
@@ -203,12 +202,12 @@ export const texts = {
       "Avisos por correo con reintentos",
       "Personas de cada unidad, roles y permisos",
       "Cartera pendiente de cada unidad, sin manejar dinero",
+      "Portería en el servidor: códigos QR, pases, paquetes y registro de entradas",
     ],
     available: "Disponible",
     nextTitle: "En camino",
     next: [
-      { name: "Portería: visitantes y paquetes", when: "Hito 10, el siguiente" },
-      { name: "Asambleas y votaciones", when: "Hito 11" },
+      { name: "Asambleas y votaciones", when: "Hito 11, el siguiente" },
       { name: "Sorteos, reservas y solicitudes", when: "Hitos 12 a 14" },
     ],
   },

@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-1165-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-1321-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-10_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-11_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -33,10 +33,11 @@
 
 > [!NOTE]
 > **A backend under construction**, built in the open as practice and interview
-> preparation. Milestones M0 to M9 are done: the foundation, persistence,
+> preparation. Milestones M0 to M10 are done: the foundation, persistence,
 > accounts, login and sessions, invitations, communities with their units and
 > rules, the job queue, email notifications, people with their roles and
-> permissions, and each unit's outstanding items. Everything else in this file
+> permissions, each unit's outstanding items, and the gatehouse (visitor QR codes,
+> temporary passes, packages and the gate log). Everything else in this file
 > is marked as planned. Mi Conjunto **handles no money** and is designed to run
 > on free tiers, with one exception: sending email.
 
@@ -89,7 +90,7 @@ the five product areas, not the whole product.
 | | **account_status** | Outstanding items per unit: who is in good standing at a given instant | ✅ Outstanding items, CSV open and close with idempotency keys, standing at an instant |
 | | **notifications** | One port for every channel; email and the delivery log | ✅ Port, email through the queue, per-second limit and delivery log · ⏳ WhatsApp, Telegram, push; a real email provider (M15) |
 | | **shared** | Clock, errors, database session, community isolation, internal events and the job queue | ✅ Clock, session, community context, internal events, job queue and pagination |
-| **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ⏳ |
+| **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ✅ QR codes, temporary passes, entries and exits, packages, gate log in DynamoDB, erasure on request |
 | **Community life** | **reservations** | Common areas, time slots and administrator approval | ⏳ |
 | | **service_requests** | Requests from residents, their states and history | ⏳ |
 | **Decisions** | **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ⏳ |
@@ -176,7 +177,8 @@ makes it hold, and a test that fires the requests concurrently.
 | An email opens a single account | Unique constraint on the lower-cased email | ✅ |
 | A community's coefficients never total more than 100 %, even with loads and updates at once | `SELECT ... FOR UPDATE` on the community row before reading the total | ✅ with its concurrency tests |
 | Simultaneous rule changes run one after the other, and each audit record holds the value really in force before it | `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT ... FOR UPDATE` on the rules row | ✅ with its concurrency test |
-| One vote per unit per question; one entry per QR | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
+| One entry per QR, even scanned at two gates at once | Unique constraint and `INSERT ... ON CONFLICT` | ✅ with its concurrency test |
+| One vote per unit per question | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
 | At most 2 owners and 4 household members per unit | `SELECT ... FOR UPDATE` on the unit row plus exclusion constraints | ✅ with its concurrency tests |
 | The community always keeps one administrator | Advisory lock on the role before counting | ✅ with its concurrency test |
 | The proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
@@ -298,6 +300,34 @@ makes it hold, and a test that fires the requests concurrently.
   once.
 - **Residents** see whether their unit is in arrears (kind and date), never the
   reason or an amount.
+
+</details>
+
+<details>
+<summary><b>🚪 Gatehouse</b> · <code>gatehouse</code></summary>
+<br/>
+
+- **Visitor QR codes**: a resident issues one for a visitor, valid for one day
+  and for a single entry. Two gates scanning the same code at the same instant
+  let one person in, once. A unit has a cap of active codes, and issuing is
+  rate-limited per person and per IP.
+- **Temporary passes** of 1 or 2 days with several entries; a pass stops
+  working the next day. The exit is always allowed.
+- **Entry validation** names the unit the person is going to and never shows a
+  resident's data. A household member enters without authorization, and an
+  intercom entry is authorised by an owner or tenant of the unit. The p95 of an
+  entry is checked under 300 ms against PostgreSQL.
+- **Packages**: the gatehouse registers one and the residents are notified
+  through the queue; two simultaneous deliveries have a single winner.
+- **A gate log nobody edits**: each movement is saved in Postgres in the same
+  transaction, shipped to DynamoDB by a worker with retries and a unique event
+  id, kept one year and queried by key. A recurring job queues again whatever
+  stayed pending.
+- **Removing an owner voids what they issued**: `OwnerRemoved` and
+  `TenancyEnded` void their QR codes and passes in the same transaction, and the
+  gate checks again at the door anyway.
+- **Minimum data for visitors**, with erasure on request: name and document are
+  erased and the log keeps only an opaque reference.
 
 </details>
 
@@ -456,7 +486,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 1165, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 1321, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -464,7 +494,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 8 December 2026.</sub>
+<sub>Figures measured on 9 December 2026.</sub>
 
 ## Roadmap
 
@@ -480,8 +510,9 @@ disabled to make something pass.
 | M7 identity: invitations and sessions | ✅ Done |
 | M8 residents: people, units, roles and permissions | ✅ Done |
 | M9 account_status: outstanding items | ✅ Done |
-| **M10 gatehouse** | 🔜 **Next** |
-| M11–M14 Assemblies, lottery, reservations, service requests | ⏳ |
+| M10 gatehouse | ✅ Done |
+| **M11 assemblies** | 🔜 **Next** |
+| M12–M14 Lottery, reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
 The detail of each milestone, its open decisions and its definition of done

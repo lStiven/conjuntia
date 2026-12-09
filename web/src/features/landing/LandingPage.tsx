@@ -105,7 +105,7 @@ export function LandingPage() {
                   <p>{scene.text}</p>
                   <p className="state-tag">
                     <StateShape shape="pending" />
-                    {texts.day.builtIn} {scene.milestone}
+                    {scene.state}
                   </p>
                 </div>
                 <div className="stage">{SCENE_VISUALS[scene.id]}</div>

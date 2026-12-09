@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M10, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M11, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check-changed` for the final gate (the gates the branch needs; CI picks them with the same script); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-12-08)
+## Where we are (last documented: 2026-12-09)
 
 | Milestone | Status |
 | --- | --- |
@@ -42,8 +42,8 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M7 identity: invitations and sessions | Done |
 | M8 residents: people, units, roles and permissions | Done |
 | M9 account_status: outstanding items | Done |
-| **M10 gatehouse** | **Next** |
-| M11 assemblies | Pending |
+| M10 gatehouse | Done (the full test round of the whole app is tracked on its own, see M10) |
+| **M11 assemblies** | **Next** |
 | M12 lottery | Pending |
 | M13 reservations | Pending |
 | M14 service_requests | Pending |
@@ -237,19 +237,19 @@ Needs: M4 and M8.
 - [x] `account_status.api`: which units of a list were in good standing at a given instant
 - [x] Test: a unit that gets into good standing after an instant still shows outstanding items at that instant
 
-### M10 gatehouse
+### M10 gatehouse (done)
 
 Needs: M6 and M8.
 
-- [ ] Visitor QR code: single entry, valid for one day; one entry per QR with a unique constraint and `INSERT ... ON CONFLICT`
-- [ ] Temporary pass for 1 or 2 days, several entries (rule 4); rate limit per user and per IP when generating passes
-- [ ] Entry validation in under 300 ms (p95), naming the unit the person is going to; household members enter without authorization
-- [ ] Packages, with the resident notified through the queue
-- [ ] Gate log: append-only; pending entry saved in Postgres in the same transaction, moved to DynamoDB by a worker with retries, unique event id, 1-year TTL, queried without scans
-- [ ] Reaction to `OwnerRemoved`: void the passes and QR codes that person issued, in the same transaction
-- [ ] Minimum data for visitors and minors, with deletion on request
-- [ ] (C) The same QR scanned at 2 gates at once lets one person in, once
-- [ ] (C) A 1-day pass stops working the next day
+- [x] Visitor QR code: single entry, valid for one day; one entry per QR with a unique constraint and `INSERT ... ON CONFLICT`
+- [x] Temporary pass for 1 or 2 days, several entries (rule 4); rate limit per user and per IP when generating passes
+- [x] Entry validation in under 300 ms (p95), naming the unit the person is going to; household members enter without authorization
+- [x] Packages, with the resident notified through the queue
+- [x] Gate log: append-only; pending entry saved in Postgres in the same transaction, moved to DynamoDB by a worker with retries, unique event id, 1-year TTL, queried without scans
+- [x] Reaction to `OwnerRemoved`: void the passes and QR codes that person issued, in the same transaction
+- [x] Minimum data for visitors and minors, with deletion on request
+- [x] (C) The same QR scanned at 2 gates at once lets one person in, once
+- [x] (C) A 1-day pass stops working the next day
 - [ ] **Full test round of the whole app at the close of M10 (author, 2026-12-08):** end-to-end (e2e) tests of the app, backend and web together, across M0 to M10. It also finishes a check the 2026-12-08 backend review left undone: remove the lock or constraint behind each of these `(C)` tests and confirm the test fails (`test_invitation_concurrency`, `test_sessions_concurrency`, `test_units_load_concurrency`, `test_coefficient_update_concurrency`, `test_tolerance_concurrency`, `test_rules_change_concurrency`, `test_items_isolation_and_concurrency`, `test_notice_concurrency`, `test_send_slots_concurrency`, `test_job_queue_concurrency`). Four others were checked that day (login, last administrator, unit lock, address lock).
 
 ### M11 assemblies
