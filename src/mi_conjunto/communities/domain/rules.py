@@ -27,6 +27,14 @@ class InvalidRules(DomainError):
     """A rule value outside its range or of the wrong type."""
 
 
+class NoticeTooShort(DomainError):
+    """An event is closer than the community's minimum days of notice."""
+
+    def __init__(self, min_days: int) -> None:
+        super().__init__(f"An event needs at least {min_days} days of notice")
+        self.min_days = min_days
+
+
 class LotteryFrequency(StrEnum):
     QUARTERLY = "quarterly"
     SEMIANNUAL = "semiannual"
@@ -236,3 +244,11 @@ class RuleChange:
             raise InvalidRules("An unchanged rule is not audited")
         if self.changed_at.utcoffset() != timedelta(0):
             raise InvalidRules("changed_at must be in UTC")
+
+
+def check_notice_period(now: datetime, event_at: datetime, rules: CommunityRules) -> None:
+    """Refuses an event closer than `rules.min_notice_days` full days (exactly that many is
+    allowed). Shared by `assemblies` and `lottery` (approved 2026-12-04). Both instants are
+    timezone-aware; raises `NoticeTooShort`."""
+    if event_at < now + timedelta(days=rules.min_notice_days):
+        raise NoticeTooShort(rules.min_notice_days)

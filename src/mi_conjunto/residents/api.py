@@ -24,15 +24,17 @@
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
 - `LeaseNotRenewing`: published when an owner marks a lease "not renewing".
-- `audience` arrives with M11, its first caller.
+- `audience`: the owners of the community at an instant, in unit order (tower, then unit
+  number), each person once: who a notice of meeting goes to.
 """
 
+import re
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.communities.api import CommunityId, UnitId, unit_labels
 from mi_conjunto.residents.adapters.access import (
     COMMUNITY_ACCESS_RESPONSES,
     CommunityAccess,
@@ -87,6 +89,29 @@ def titulars_of_unit(
     return PostgresAccess(session).titulars(community_id, unit_id, at)
 
 
+def _natural(text: str) -> list[tuple[int, int, str]]:
+    """Orders "2" before "10" and "A" after both: numbers by value, the rest as text."""
+    return [
+        (0, int(part), "") if part.isdigit() else (1, 0, part.casefold())
+        for part in re.split(r"(\d+)", text)
+        if part
+    ]
+
+
+def audience(session: Session, community_id: CommunityId, at: datetime) -> list[PersonId]:
+    """The owners of the community at `at`, ordered by tower and unit number (natural order),
+    each person once, at their first unit. Owners only: a tenant does not vote and the notice of
+    meeting is the owners' (Ley 675), proposed default pending the author. Scopes narrower than
+    the whole community (a tower, given units) come with their first caller."""
+    held = PostgresAccess(session).owners(community_id, at)
+    labels = unit_labels(session, community_id, {unit for unit, _ in held})
+    ordered = sorted(
+        ((unit, person) for unit, person in held if unit in labels),
+        key=lambda pair: (_natural(labels[pair[0]][0]), _natural(labels[pair[0]][1]), str(pair[1])),
+    )
+    return list(dict.fromkeys(person for _, person in ordered))
+
+
 def relation_started(
     session: Session, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
 ) -> datetime | None:
@@ -135,6 +160,7 @@ __all__ = [
     "TenancyEnded",
     "account_of",
     "adults_of_unit",
+    "audience",
     "guard_for",
     "has_permission",
     "has_unit_access",

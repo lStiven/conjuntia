@@ -12,10 +12,12 @@ from mi_conjunto.communities.domain.rules import (
     CommunityRules,
     InvalidRules,
     LotteryFrequency,
+    NoticeTooShort,
     RuleChange,
     RuleChangeId,
     RuleName,
     RuleValue,
+    check_notice_period,
     rule_text,
 )
 
@@ -134,3 +136,13 @@ def test_a_rule_change_needs_a_different_value_and_utc() -> None:
         change("2", "2")
     with pytest.raises(InvalidRules, match="UTC"):
         change(at=NOW.astimezone(timezone(timedelta(hours=-5))))
+
+
+def test_an_event_needs_the_minimum_days_of_notice() -> None:
+    now = datetime(2026, 12, 9, 15, tzinfo=UTC)
+    rules = CommunityRules(min_notice_days=15)
+
+    check_notice_period(now, now + timedelta(days=15), rules)  # exactly 15 days: allowed
+    with pytest.raises(NoticeTooShort) as short:
+        check_notice_period(now, now + timedelta(days=15) - timedelta(seconds=1), rules)
+    assert short.value.min_days == 15

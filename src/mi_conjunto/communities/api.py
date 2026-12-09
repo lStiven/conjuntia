@@ -21,6 +21,8 @@
   as asked; surrounding and repeated spaces are ignored, as people type them in a file. Keys
   with no unit in that community are absent.
 - `unit_labels`: the `(tower, number)` of each unit asked for; unknown ids are absent.
+- `check_notice_period(now, event_at, rules)`: raises `NoticeTooShort` when an event is closer
+  than the community's minimum days of notice; shared by assemblies and lottery.
 - `community_names`: the name of each community asked for, for a picker of communities.
 """
 
@@ -33,7 +35,12 @@ from mi_conjunto.communities.adapters.postgres_repository import PostgresCommuni
 from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
 from mi_conjunto.communities.domain.community import CommunityId, normalize_text
-from mi_conjunto.communities.domain.rules import CommunityRules, LotteryFrequency
+from mi_conjunto.communities.domain.rules import (
+    CommunityRules,
+    LotteryFrequency,
+    NoticeTooShort,
+    check_notice_period,
+)
 from mi_conjunto.communities.domain.unit import UnitBusy, UnitId
 
 
@@ -84,8 +91,10 @@ __all__ = [
     "CommunityId",
     "CommunityRules",
     "LotteryFrequency",
+    "NoticeTooShort",
     "UnitBusy",
     "UnitId",
+    "check_notice_period",
     "community_exists",
     "community_ids",
     "community_names",

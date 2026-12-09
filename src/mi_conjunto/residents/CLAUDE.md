@@ -223,11 +223,11 @@ Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every b
 - **Marking "not renewing" tells the tenant at once (author, 2026-12-08, option B of the 5 questions):** `LeaseNotRenewing(community_id, unit_id, tenant_id, ends_at)` is published in the owner's request and `notifications` emails the tenant. The other four questions kept their proposed defaults and are now approved decisions (the expiry job's walk of the communities, a unit without owner, an owner's household removed by hand, a notice for every change of end date).
 - **A change of dates restarts the announcement:** `save` sets `ended_published_at` back to NULL, so an extension that raced the job's claim is announced at its new end.
 - **`GET /me/communities`** (`routes_me.py`, any signed-in account): `{communities: [{community_id, name, person_id}]}` sorted by name, read through `membership`'s `by_account` policy, never more than ids and names. It does not show lease dates: that would need a walk of the account's communities; the tenant reads them from `GET .../relations` and the 90-day email.
-- **`audience` is not built yet.** Its first caller is the notice of meeting (M11); it will be built with it, so its scope design is checked against a real use. (Moved from M8.6 by the agent, 2026-12-08; recorded in `ROADMAP.md`.)
+- **`audience` (M11.1, built 2026-12-09):** `audience(session, community_id, at)` returns the owners in force at `at`, ordered by tower then unit number in natural order (2 before 10), each person once. Only the whole community: narrower scopes (a tower, given units or persons) come with their first caller. Owners only, a proposed default pending the author (see `assemblies/CLAUDE.md`).
 
 ### `api.py`
 
-Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation; since M8.2c `Permission`, `Capability`, `Actor`, `CommunityAccess` and `COMMUNITY_ACCESS_RESPONSES`. Since M8.5: `is_owner`, `has_unit_access`, `has_permission`, `account_of`, `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY` and `AnnounceExpiryHandler`. Planned: `audience(session, community_id, scope)` (persons ordered by tower and unit number: the whole community, a tower, given units or given persons).
+Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, published in the transaction that closes an owner's relation; since M8.2c `Permission`, `Capability`, `Actor`, `CommunityAccess` and `COMMUNITY_ACCESS_RESPONSES`. Since M8.5: `is_owner`, `has_unit_access`, `has_permission`, `account_of`, `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY` and `AnnounceExpiryHandler`. Since M11.1: `audience`.
 
 ## Tests (C)
 

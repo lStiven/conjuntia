@@ -105,6 +105,10 @@ BEGIN
     IF to_regclass('identity.invitation') IS NOT NULL THEN
         EXECUTE format('REVOKE DELETE ON identity.invitation FROM %I', app_role);
     END IF;
+    -- An assembly is never deleted: a cancelled one keeps its row.
+    IF to_regclass('assemblies.assembly') IS NOT NULL THEN
+        EXECUTE format('REVOKE DELETE ON assemblies.assembly FROM %I', app_role);
+    END IF;
     -- Gatehouse: a gate is never edited or deleted; a visitor is erased by an update, never
     -- deleted; a QR code is only voided (three columns); an entry is written once.
     IF to_regclass('gatehouse.gate') IS NOT NULL THEN

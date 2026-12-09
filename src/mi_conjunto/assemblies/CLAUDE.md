@@ -41,7 +41,7 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 
 - When the assembly opens, the rules in force are copied into the event. A later change does not alter it (rule 16).
 - **Coefficients are copied too (approved 2026-12-04):** `assembly_unit (assembly, unit, coefficient)` is written when the assembly opens, and quorum, votes and results read it. A later coefficient edit changes nothing in an open or closed assembly. It needs no help from `communities`, which cannot know about assemblies. This closes the open decision on copying the coefficient.
-- **The notice of meeting (approved 2026-12-04):** the minimum days come from `CommunityRules.min_notice_days` (`communities.api.community_rules`; `check_notice_period` was never built), the recipients from `residents.api.audience` and the sending from `notifications.notify`. The votes and attendance are kept permanently (a secret vote carries no unit link).
+- **The notice of meeting (approved 2026-12-04):** the minimum days come from `CommunityRules.min_notice_days` (`communities.api.check_notice_period`, built in M11.1 as approved), the recipients from `residents.api.audience` and the sending from `notifications.notify`. The votes and attendance are kept permanently (a secret vote carries no unit link).
 - The notice respects the minimum days of notice (configurable, 15). It is sent by email and the message for the WhatsApp channel is generated.
 - Nobody receives the same notice twice, even if sending is interrupted and resumed.
 - The minutes are a PDF with attendance, quorum and the result of each question. They are generated in a separate process, through the queue: they must not slow the platform down for other communities.
@@ -53,7 +53,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 
 **Tables (schema `assemblies`):**
 
-- `assembly` (`id`, `title`, `scheduled_at` instant, `status` `convened`, `open`, `closed` or `cancelled`, `convened_by` person, `notice_sent_at`, `opened_at`, `closed_at`, `rules` jsonb copied at opening, `units_confirmed` int, `coefficient_total` numeric(9,6) written at opening). The notice check is `scheduled_at >= now + min_notice_days` at convening, read from `communities.api.community_rules` (`check_notice_period` was never built; the rule already lives in `CommunityRules.min_notice_days`).
+- `assembly` (`id`, `title`, `scheduled_at` instant, `status` `convened`, `open`, `closed` or `cancelled`, `convened_by` person, `notice_sent_at`, `opened_at`, `closed_at`, `rules` jsonb copied at opening, `units_confirmed` int, `coefficient_total` numeric(9,6) written at opening). The notice check is `scheduled_at >= now + min_notice_days` at convening, checked by `communities.api.check_notice_period` (the 2026-12-04 decision; it was built in M11.1, not before).
 - `assembly_unit` (`assembly_id`, `unit_id`, `coefficient`, `may_vote` bool; PK `(community_id, assembly_id, unit_id)`). Written once, when the assembly opens, from `communities.api.unit_coefficients` and `account_status.api.in_good_standing` at the deadline instant. Quorum, votes and results read this table and never `communities`.
 - `attendance` (`id`, `assembly_id`, `unit_id`, `person_id`, `representing_person_id` NULL, `arrived_at`; `UNIQUE (community_id, assembly_id, unit_id)`). Insert-only: no `UPDATE` grant. A unit counts once: the second owner's insert hits `ON CONFLICT DO NOTHING` and the answer is the existing row (200).
 - `proxy` (`id`, `assembly_id`, `unit_id`, `grantor_person`, `grantee_person`, `status` `granted`, `revoked` or `void`, `granted_at`, `ended_at`). One active proxy per `(assembly, unit)` (partial unique index). Counting per grantee runs under `SELECT ... FOR UPDATE` on the grantee's person row, through a new `residents.api.lock_person` (the same pattern as `communities.api.lock_unit`).
@@ -90,6 +90,17 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **WhatsApp text:** fixed Spanish text, the same content as the email in short (title, date and time in Colombian time, place or link, days of notice), generated and stored with the notification, not sent. A per-community template waits for the provider.
 - **Technical, same day:** `lottery` cannot import `assemblies`, so the shared notice is not shared code: each module builds its own notice over `residents.api.audience` and `notifications`.
 
+## As built in M11.1 (2026-12-09)
+
+- **Table `assembly`** (schema `assemblies`): `id`, `community_id`, `title` (at most 150 characters, so the notice subject fits notifications' 200), `location` (optional, added with the author's WhatsApp text), `scheduled_at`, `status`, `convened_by`, `created_at`, `notice_queued_at`, `whatsapp_text`; RLS forced, `UNIQUE (community_id, id)`, checks on title, place and status; the application role has no `DELETE`. `notice_queued_at` replaces the design's `notice_sent_at`: the notice is queued, not sent, in the convening transaction. The columns of opening and closing arrive with their slices.
+- **`whatsapp_text` lives on the assembly**, not with the notification: `notifications` has no WhatsApp channel yet, so the text is generated and stored where it is built. Revisit when the channel exists.
+- **Routes** under `/communities/{community_id}/assemblies`: `POST` (`events.convene`; 201; 422 invalid data, a date more than 5 years ahead (`MAX_SCHEDULE_AHEAD`, a technical ceiling) or less notice than the community's days; 409 no owners to notify), `GET` (a person related to a unit, or `events.convene`; staff with no unit, such as a guard, answer 403, as the design says; the latest meeting first, at most 100) and `GET /{assembly_id}` (404 for another community's, same as a missing one).
+- **The notice goes to owners only** (`residents.api.audience`: owners in force, in unit order by tower and natural unit number, each person once). A tenant does not vote and the convocation is the owners' (Ley 675); this is a proposed default pending the author. With no owners the convening is refused (409), so an assembly never exists without a notice.
+- **Nobody gets the notice twice:** the assembly and its queued sends are one transaction, so there is no resumed sending to deduplicate; `notifications` already removes repeated recipients.
+- **`convened_by` is an account id**, not a person as the design drew it: a platform administrator, who may convene, has no person. The change log of residents does the same (`by_account`).
+- **Known limit:** there is no idempotency key, so a client that repeats a convening whose answer was lost creates a second assembly and a second notice. Not decided; revisit with the author.
+- **`communities.api.check_notice_period`** was built here, as approved on 2026-12-04, and `lottery` will use the same.
+
 ## Tests (C)
 
 - Triple vote: both owners and the proxy holder vote at once against 2 instances; 1 vote, 2 clear rejections.
@@ -100,7 +111,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - Closed question: a vote arriving 1 second after closing is rejected and the result does not change.
 - Quorum: both owners of a unit register attendance; the unit counts once.
 - Proxy limit: 3 owners delegate at once to someone with a limit of 2; 2 accepted, 1 rejected.
-- Interrupted notice: everyone gets 1 notification, nobody gets 2.
+- Interrupted notice: everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py` holds the queue side; the assembly and its sends are one transaction).
 
 ## Never
 

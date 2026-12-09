@@ -1,5 +1,162 @@
-"""FastAPI endpoints of assemblies."""
+"""FastAPI endpoints of assemblies (M11.1): convening an assembly and reading it.
 
-from fastapi import APIRouter
+`events.convene` creates one; whoever is related to a unit (or convenes) reads. A domain error
+is answered with its status and message.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Annotated, Final
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException, Query, status
+from pydantic import AwareDatetime, BaseModel, Field
+
+from mi_conjunto.assemblies.adapters.postgres_repositories import (
+    CommunityRulesInForce,
+    NotificationsNotices,
+    PostgresAssemblyRepository,
+)
+from mi_conjunto.assemblies.application.convene import Assemblies
+from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
+from mi_conjunto.assemblies.domain.assembly import (
+    LOCATION_MAX_LENGTH,
+    TITLE_MAX_LENGTH,
+    Assembly,
+    AssemblyId,
+    InvalidAssembly,
+)
+from mi_conjunto.communities.api import CommunityId, NoticeTooShort
+from mi_conjunto.residents.api import (
+    COMMUNITY_ACCESS_RESPONSES,
+    Actor,
+    CommunityAccess,
+    Permission,
+)
+from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
 
 router = APIRouter(prefix="/communities/{community_id}/assemblies", tags=["assemblies"])
+
+Convener = Annotated[Actor, CommunityAccess(Permission.EVENTS_CONVENE)]
+Member = Annotated[Actor, CommunityAccess()]
+
+LIST_LIMIT: Final = 100
+
+
+class ConveneRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=TITLE_MAX_LENGTH)
+    location: str | None = Field(default=None, max_length=LOCATION_MAX_LENGTH)
+    scheduled_at: AwareDatetime  # with its time zone: the instant of the meeting
+
+
+class AssemblyResponse(BaseModel):
+    id: UUID
+    title: str
+    location: str | None
+    scheduled_at: datetime
+    status: str
+    notice_queued_at: datetime
+    whatsapp_text: str
+
+
+def _response(assembly: Assembly) -> AssemblyResponse:
+    return AssemblyResponse(
+        id=assembly.id,
+        title=assembly.title,
+        location=assembly.location,
+        scheduled_at=assembly.scheduled_at,
+        status=assembly.status.value,
+        notice_queued_at=assembly.notice_queued_at,
+        whatsapp_text=assembly.whatsapp_text,
+    )
+
+
+def _may_read(actor: Actor) -> None:
+    """Reading needs a person related to a unit (the approved design), or the convener: a staff
+    member with no unit, such as a guard, is a member but reads nothing here."""
+    if not actor.relations and not actor.has(Permission.EVENTS_CONVENE):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed in this community")
+
+
+def _assemblies(session: DbSession, clock: AppClock) -> Assemblies:
+    return Assemblies(
+        PostgresAssemblyRepository(session),
+        CommunityRulesInForce(session),
+        NotificationsNotices(session, clock),
+        clock,
+    )
+
+
+_UNPROCESSABLE: Final[dict[int | str, dict[str, object]]] = {
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {
+        "model": UnprocessableResponse,
+        "description": "Invalid title, place or date, or less notice than the community requires",
+    }
+}
+
+
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        **_UNPROCESSABLE,
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "The community has no owners to send the notice to",
+        },
+    },
+)
+def convene_assembly(
+    body: ConveneRequest, actor: Convener, session: DbSession, clock: AppClock
+) -> AssemblyResponse:
+    """Creates the assembly and queues its notice of meeting to every owner, in this same
+    transaction; the emails go out through the queue, in unit order."""
+    try:
+        assembly = _assemblies(session, clock).convene(
+            CommunityId(actor.community_id),
+            actor.account_id,
+            title=body.title,
+            location=body.location,
+            scheduled_at=body.scheduled_at,
+        )
+    except (InvalidAssembly, NoticeTooShort) as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except NoRecipients as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(assembly)
+
+
+@router.get("", responses={**COMMUNITY_ACCESS_RESPONSES})
+def list_assemblies(
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    limit: Annotated[int, Query(ge=1, le=LIST_LIMIT)] = 50,
+) -> list[AssemblyResponse]:
+    """The community's assemblies, the latest meeting first."""
+    _may_read(actor)
+    found = _assemblies(session, clock).list(CommunityId(actor.community_id), limit)
+    return [_response(a) for a in found]
+
+
+@router.get(
+    "/{assembly_id}",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+    },
+)
+def get_assembly(
+    assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
+) -> AssemblyResponse:
+    _may_read(actor)
+    try:
+        found = _assemblies(session, clock).get(
+            CommunityId(actor.community_id), AssemblyId(assembly_id)
+        )
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    return _response(found)
