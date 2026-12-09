@@ -566,10 +566,62 @@ class PostgresGateEventRepository:
                 GateEventRow.id == event_id,
                 GateEventRow.delivered_at.is_(None),
             )
-            .values(delivered_at=at)
+            # Delivered: the document's HMAC stays only in DynamoDB, with its own one-year TTL.
+            .values(delivered_at=at, document_hmac=None)
             .returning(GateEventRow.id)
         ).scalar_one_or_none()
         return marked is not None
+
+    def authorised_visitor(
+        self, community_id: CommunityId, unit_id: UnitId, document_hmac: str
+    ) -> tuple[VisitorId, UUID] | None:
+        """The visitor with that document most recently let in by intercom to the unit, and
+        who authorised it, if any (found through the visitor's own HMAC: the event's copy is
+        cleared once delivered)."""
+        found = self._session.execute(
+            select(GateEventRow.visitor_ref, GateEventRow.authorised_by)
+            .join(
+                VisitorRow,
+                (VisitorRow.community_id == GateEventRow.community_id)
+                & (VisitorRow.id == GateEventRow.visitor_ref),
+            )
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.unit_id == unit_id,
+                GateEventRow.via == Via.AUTHORIZED.value,
+                GateEventRow.kind == EventKind.ENTRY.value,
+                VisitorRow.document_hmac == document_hmac,
+            )
+            .order_by(GateEventRow.occurred_at.desc())
+            .limit(1)
+        ).first()
+        if found is None or found.visitor_ref is None or found.authorised_by is None:
+            return None
+        return VisitorId(found.visitor_ref), found.authorised_by
+
+    def requeue_stale(self, community_id: CommunityId, before: datetime, limit: int) -> int:
+        """Queues the shipping job again for events still pending since before `before`, whose
+        first jobs are long over. The job is idempotent, so a duplicate is harmless."""
+        ids = self._session.scalars(
+            select(GateEventRow.id)
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.delivered_at.is_(None),
+                GateEventRow.occurred_at < before,
+            )
+            .order_by(GateEventRow.occurred_at)
+            .limit(limit)
+        ).all()
+        now = self._clock.now()
+        for event_id in ids:
+            enqueue_job(
+                self._session,
+                community_id=community_id,
+                kind=SHIP_GATE_EVENT,
+                payload={"event_id": str(event_id)},
+                now=now,
+            )
+        return len(ids)
 
 
 def _package(row: PackageRow) -> Package:
@@ -614,11 +666,14 @@ class PostgresPackageRepository:
         return None if row is None else _package(row)
 
     def list_for_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
     ) -> Sequence[Package]:
+        conditions = [PackageRow.community_id == community_id, PackageRow.unit_id == unit_id]
+        if since is not None:
+            conditions.append(PackageRow.received_at >= since)
         rows = self._session.scalars(
             select(PackageRow)
-            .where(PackageRow.community_id == community_id, PackageRow.unit_id == unit_id)
+            .where(*conditions)
             .order_by(PackageRow.received_at.desc(), PackageRow.id)
             .limit(limit)
         )

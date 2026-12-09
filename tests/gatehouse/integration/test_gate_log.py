@@ -133,7 +133,10 @@ def test_shipping_the_same_event_twice_leaves_one_item_per_question(
     gate_log.put(event)  # a retry after a lost commit
 
     assert len(movements(w).json()) == 1
-    assert len(gate_log.of_document(w.b.community, event.document_hmac or "", 10)) == 1
+    # Delivered, the event no longer holds the HMAC in Postgres: DynamoDB keeps the only copy.
+    assert event.document_hmac is None
+    hmac = client.app.state.gatehouse_keys.hash_document("1020304050")  # type: ignore[attr-defined]  # pyright: ignore[reportAttributeAccessIssue]
+    assert len(gate_log.of_document(w.b.community, hmac, 10)) == 1
 
 
 def test_who_may_read_a_units_movements(

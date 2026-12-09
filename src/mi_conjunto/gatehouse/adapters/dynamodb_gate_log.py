@@ -76,9 +76,13 @@ class DynamoDbGateLog:
                     raise
 
     def of_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self,
+        community_id: CommunityId,
+        unit_id: UnitId,
+        limit: int,
+        since: datetime | None = None,
     ) -> Sequence[GateEvent]:
-        return self._newest(unit_key(community_id, unit_id), limit)
+        return self._newest(unit_key(community_id, unit_id), limit, since)
 
     def of_gate(
         self, community_id: CommunityId, gate_id: GateId, day: date, limit: int
@@ -90,11 +94,17 @@ class DynamoDbGateLog:
     ) -> Sequence[GateEvent]:
         return self._newest(document_key(community_id, document_hmac), limit)
 
-    def _newest(self, pk: str, limit: int) -> list[GateEvent]:
+    def _newest(self, pk: str, limit: int, since: datetime | None = None) -> list[GateEvent]:
+        values: dict[str, AttributeValueTypeDef] = {":pk": {"S": pk}}
+        condition = "pk = :pk"
+        if since is not None:
+            # The sort key starts with the UTC instant, so this is a range on the key itself.
+            condition += " AND sk >= :since"
+            values[":since"] = {"S": since.astimezone(UTC).isoformat()}
         response = self._client.query(
             TableName=self._table,
-            KeyConditionExpression="pk = :pk",
-            ExpressionAttributeValues={":pk": {"S": pk}},
+            KeyConditionExpression=condition,
+            ExpressionAttributeValues=values,
             ScanIndexForward=False,
             Limit=limit,
         )

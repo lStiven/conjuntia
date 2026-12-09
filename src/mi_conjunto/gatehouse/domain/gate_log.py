@@ -24,6 +24,7 @@ class EventKind(StrEnum):
     ENTRY = "entry"
     EXIT = "exit"
     PACKAGE = "package"  # a package received at the gate
+    HANDOVER = "handover"  # a package handed to a person of the unit
 
 
 class Via(StrEnum):

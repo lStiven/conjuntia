@@ -5091,7 +5091,7 @@
           "gatehouse"
         ],
         "summary": "Unit Movements",
-        "description": "A unit's entries and exits, newest first: its owners and tenants, and the gate staff.",
+        "description": "A unit's entries and exits, newest first: its owners and tenants, only since their own\nrelation with the unit began (author, 2026-12-09), and the gate staff, all of them.",
         "operationId": "unit_movements_communities__community_id__units__unit_id__movements_get",
         "security": [
           {
@@ -5749,7 +5749,7 @@
           "gatehouse"
         ],
         "summary": "Unit Packages",
-        "description": "A unit's packages, newest first: whoever is related to the unit, and the gate staff.",
+        "description": "A unit's packages, newest first: whoever is related to the unit, only those received\nsince their own relation began (author, 2026-12-09), and the gate staff, all of them.",
         "operationId": "unit_packages_communities__community_id__units__unit_id__packages_get",
         "security": [
           {
@@ -5801,6 +5801,106 @@
                     "$ref": "#/components/schemas/PackageResponse"
                   },
                   "title": "Response Unit Packages Communities  Community Id  Units  Unit Id  Packages Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid name, document or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/units/{unit_id}/residents": {
+      "get": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Unit Residents",
+        "description": "The adults related to a unit, for the gate staff who must name who authorises an entry\nor takes a package. No minors, no document, no address (author, 2026-12-09).",
+        "operationId": "unit_residents_communities__community_id__units__unit_id__residents_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResidentResponse"
+                  },
+                  "title": "Response Unit Residents Communities  Community Id  Units  Unit Id  Residents Get"
                 }
               }
             }
@@ -6591,7 +6691,7 @@
           "gate_id"
         ],
         "title": "ExitRequest",
-        "description": "A visitor leaves with their `token`, or a person of the unit with `unit_id` and\n`person_id`."
+        "description": "Three ways out, exactly one per request:\n\n- `token`: a visitor with their code or pass (the `document` typed is optional);\n- `unit_id` and `person_id`: a person of the unit;\n- `unit_id` and `document`: a visitor who came in authorised by intercom, found by the\n  unit and the document they typed."
       },
       "ExitResponse": {
         "properties": {
@@ -7695,6 +7795,26 @@
           "not_renewing"
         ],
         "title": "RelationResponse"
+      },
+      "ResidentResponse": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "full_name"
+        ],
+        "title": "ResidentResponse",
+        "description": "A unit's adult: the id the gate types, and the name it recognises. Nothing else."
       },
       "RoleResponse": {
         "properties": {

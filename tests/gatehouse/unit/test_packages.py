@@ -51,9 +51,13 @@ class FakePackages:
         return self.rows.get(package_id)
 
     def list_for_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
     ) -> Sequence[Package]:
-        found = [p for p in self.rows.values() if p.unit_id == unit_id]
+        found = [
+            p
+            for p in self.rows.values()
+            if p.unit_id == unit_id and (since is None or p.received_at >= since)
+        ]
         return sorted(found, key=lambda p: p.received_at, reverse=True)[:limit]
 
     def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
@@ -147,8 +151,14 @@ def test_a_package_is_delivered_once_to_a_person_of_the_unit() -> None:
         NOW,
     )
     assert s.use.list_pending(COMMUNITY, 10) == []
+    # The arrival and the hand-over are two events of the log, both at the gate it was left.
+    assert [(e.kind, e.via, e.gate_id) for e in s.events.added] == [
+        (EventKind.PACKAGE, Via.PACKAGE, s.gate.id),
+        (EventKind.HANDOVER, Via.PACKAGE, s.gate.id),
+    ]
     with pytest.raises(AlreadyDelivered):
         s.use.deliver(COMMUNITY, package.id, person, STAFF)
+    assert len(s.events.added) == 2  # the refused second delivery logs nothing
 
 
 def test_an_unknown_package_or_a_stranger_cannot_take_one() -> None:

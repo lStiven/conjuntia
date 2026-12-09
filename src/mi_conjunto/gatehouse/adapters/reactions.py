@@ -15,7 +15,7 @@ from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     PostgresPassRepository,
     PostgresQrRepository,
 )
-from mi_conjunto.residents.api import OwnerRemoved, TenancyEnded
+from mi_conjunto.residents.api import OwnerRemoved, TenancyEnded, is_titular
 from mi_conjunto.shared.api import Clock
 
 OWNER_REMOVED_REASON: Final = "voided: the owner who issued it was removed"
@@ -37,6 +37,10 @@ class VoidWhatTheyIssued:
 
     def _void(self, session: Session, event: OwnerRemoved | TenancyEnded, reason: str) -> None:
         at = self._clock.now()
+        if is_titular(session, event.community_id, event.person_id, event.unit_id, at):
+            # Still an owner or tenant of this unit (a tenant who bought it, a new lease): what
+            # they issued stays valid, and the gate keeps checking at the door.
+            return
         PostgresQrRepository(session).void_issued_by(
             event.community_id, event.person_id, event.unit_id, at, reason
         )

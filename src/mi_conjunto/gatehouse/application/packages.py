@@ -9,6 +9,7 @@ deliveries have one winner.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from mi_conjunto.communities.api import CommunityId, UnitId
@@ -98,12 +99,18 @@ class Packages:
         current = self._packages.get(community_id, package_id)
         if current is None:  # pragma: no cover - the row was just read
             raise PackageNotFound("Package not found")
+        # The hand-over is logged too, under the gate where the package was left.
+        self._events.add(
+            new_event(
+                community_id, package.gate_id, EventKind.HANDOVER, Via.PACKAGE, package.unit_id, now
+            )
+        )
         return current
 
     def list_for_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
     ) -> Sequence[Package]:
-        return self._packages.list_for_unit(community_id, unit_id, limit)
+        return self._packages.list_for_unit(community_id, unit_id, limit, since)
 
     def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
         return self._packages.list_pending(community_id, limit)

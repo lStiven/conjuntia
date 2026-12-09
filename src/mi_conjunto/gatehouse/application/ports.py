@@ -182,9 +182,9 @@ class PackageRepository(Protocol):
     def get(self, community_id: CommunityId, package_id: PackageId) -> Package | None: ...
 
     def list_for_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
     ) -> Sequence[Package]:
-        """Newest first."""
+        """Newest first; with `since`, only those received at or after it."""
         ...
 
     def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:

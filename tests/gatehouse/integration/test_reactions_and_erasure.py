@@ -111,6 +111,19 @@ def test_a_tenancy_that_ended_voids_only_what_that_person_issued(
     assert [s for s, _ in untouched["visit_qr"]] == ["active", "active"]
     assert [s for s, _ in untouched["temporary_pass"]] == ["active"]
 
+    # The person still holds a tenancy here (a renewed lease, a tenant who bought the unit): what
+    # they issued stays valid even if an event for an earlier relation arrives (2026-12-09).
+    end_tenancy(w.b.unit)
+    assert states(session_factory, w) == untouched
+
+    with session_factory.begin() as session:
+        set_community_context(session, w.b.community)
+        tenancy = session.scalar(
+            text("SELECT id FROM residents.person_unit WHERE person_id = :p AND kind = 'tenant'"),
+            {"p": tenant},
+        )
+        people(session, clock).close(w.b.community, w.b.unit, RelationId(tenancy), ADMIN)
+
     end_tenancy(w.b.unit)
     voided = states(session_factory, w)
     assert sorted(s for s, _ in voided["visit_qr"]) == ["active", "void"]  # the owner's stays

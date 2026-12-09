@@ -80,6 +80,8 @@ from mi_conjunto.residents.api import (
     Capability,
     CommunityAccess,
     Permission,
+    adults_of_unit,
+    relation_started,
 )
 from mi_conjunto.shared.api import (
     AppClock,
@@ -188,8 +190,13 @@ class EntryRequest(BaseModel):
 
 
 class ExitRequest(BaseModel):
-    """A visitor leaves with their `token`, or a person of the unit with `unit_id` and
-    `person_id`."""
+    """Three ways out, exactly one per request:
+
+    - `token`: a visitor with their code or pass (the `document` typed is optional);
+    - `unit_id` and `person_id`: a person of the unit;
+    - `unit_id` and `document`: a visitor who came in authorised by intercom, found by the
+      unit and the document they typed.
+    """
 
     gate_id: UUID
     token: str | None = Field(default=None, min_length=1, max_length=200, repr=False)
@@ -199,12 +206,16 @@ class ExitRequest(BaseModel):
 
     @model_validator(mode="after")
     def _one_way_out(self) -> Self:
-        if (self.token is not None) == (self.person_id is not None):
-            raise ValueError("Send a token or a person, only one of them")
-        if self.token is not None and self.unit_id is not None:
-            raise ValueError("A token already names the unit")
-        if self.person_id is not None and (self.unit_id is None or self.document is not None):
-            raise ValueError("A person of the unit needs unit_id and types no document")
+        if self.token is not None:
+            if self.person_id is not None:
+                raise ValueError("Send a token, a person or a visitor's document, only one")
+            if self.unit_id is not None:
+                raise ValueError("A token already names the unit")
+        elif self.person_id is not None:
+            if self.unit_id is None or self.document is not None:
+                raise ValueError("A person of the unit needs unit_id and types no document")
+        elif self.unit_id is None or self.document is None:
+            raise ValueError("Send a token, a person, or the unit and document of a visitor")
         return self
 
 
@@ -660,6 +671,8 @@ def record_exit(
                 community, gate, UnitId(body.unit_id), body.person_id, EventKind.EXIT
             )
             left = Left(moved.tower, moved.number)
+        elif body.unit_id is not None and body.document is not None:
+            left = movements.exit_authorised(community, gate, UnitId(body.unit_id), body.document)
         else:  # pragma: no cover - the request model allows no other shape
             raise InvalidGatehouseInput("Unsupported exit")
     except (InvalidGatehouseInput, NotAResident) as error:
@@ -684,16 +697,23 @@ _QUERY_ERRORS: Final[dict[int | str, dict[str, object]]] = {
 def unit_movements(
     unit_id: UUID,
     actor: Member,
+    session: DbSession,
+    clock: AppClock,
     store: Annotated[GateLogStore, Depends(gate_log_store)],
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
 ) -> list[MovementResponse]:
-    """A unit's entries and exits, newest first: its owners and tenants, and the gate staff."""
+    """A unit's entries and exits, newest first: its owners and tenants, only since their own
+    relation with the unit began (author, 2026-12-09), and the gate staff, all of them."""
     unit = UnitId(unit_id)
-    if not (actor.is_titular(unit) or actor.has(Permission.GATEHOUSE_OPERATE)):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's movements"
-        )
-    return [_movement(e) for e in store.of_unit(CommunityId(actor.community_id), unit, limit)]
+    community = CommunityId(actor.community_id)
+    since = None
+    if not actor.has(Permission.GATEHOUSE_OPERATE):
+        if not actor.is_titular(unit) or actor.person_id is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's movements"
+            )
+        since = relation_started(session, community, actor.person_id, unit, clock.now())
+    return [_movement(e) for e in store.of_unit(community, unit, limit, since)]
 
 
 @router.get("/gates/{gate_id}/movements", responses=_QUERY_ERRORS)
@@ -856,14 +876,36 @@ def unit_packages(
     clock: AppClock,
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
 ) -> list[PackageResponse]:
-    """A unit's packages, newest first: whoever is related to the unit, and the gate staff."""
+    """A unit's packages, newest first: whoever is related to the unit, only those received
+    since their own relation began (author, 2026-12-09), and the gate staff, all of them."""
     unit = UnitId(unit_id)
-    if not (actor.related_to(unit) or actor.has(Permission.GATEHOUSE_OPERATE)):
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's packages"
-        )
-    found = _packages(session, clock).list_for_unit(CommunityId(actor.community_id), unit, limit)
+    community = CommunityId(actor.community_id)
+    since = None
+    if not actor.has(Permission.GATEHOUSE_OPERATE):
+        if not actor.related_to(unit) or actor.person_id is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's packages"
+            )
+        since = relation_started(session, community, actor.person_id, unit, clock.now())
+    found = _packages(session, clock).list_for_unit(community, unit, limit, since)
     return [_package_response(p) for p in found]
+
+
+class ResidentResponse(BaseModel):
+    """A unit's adult: the id the gate types, and the name it recognises. Nothing else."""
+
+    person_id: UUID
+    full_name: str
+
+
+@router.get("/units/{unit_id}/residents", responses=_QUERY_ERRORS)
+def unit_residents(
+    unit_id: UUID, actor: Operate, session: DbSession, clock: AppClock
+) -> list[ResidentResponse]:
+    """The adults related to a unit, for the gate staff who must name who authorises an entry
+    or takes a package. No minors, no document, no address (author, 2026-12-09)."""
+    found = adults_of_unit(session, CommunityId(actor.community_id), UnitId(unit_id), clock.now())
+    return [ResidentResponse(person_id=person, full_name=name) for person, name in found]
 
 
 class ErasedResponse(BaseModel):

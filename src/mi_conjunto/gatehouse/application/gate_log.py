@@ -10,10 +10,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Final, Protocol
+from uuid import UUID
 
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.gatehouse.domain.gate_log import GateEvent, GateEventId
-from mi_conjunto.gatehouse.domain.visit import GateId
+from mi_conjunto.gatehouse.domain.visit import GateId, VisitorId
 
 SHIP_GATE_EVENT: Final = "gatehouse.ship_gate_event"
 
@@ -29,7 +30,19 @@ class GateEventRepository(Protocol):
     def mark_delivered(
         self, community_id: CommunityId, event_id: GateEventId, at: datetime
     ) -> bool:
-        """One conditional update: `False` when it was already delivered."""
+        """One conditional update: `False` when it was already delivered. It also clears the
+        event's `document_hmac`: DynamoDB keeps the only copy, with its own TTL."""
+        ...
+
+    def authorised_visitor(
+        self, community_id: CommunityId, unit_id: UnitId, document_hmac: str
+    ) -> tuple[VisitorId, UUID] | None:
+        """The visitor with that document most recently let in by intercom to the unit, and
+        the resident who authorised that entry."""
+        ...
+
+    def requeue_stale(self, community_id: CommunityId, before: datetime, limit: int) -> int:
+        """Queues the shipping job again for events pending since before `before`; how many."""
         ...
 
 
@@ -41,9 +54,13 @@ class GateLogStore(Protocol):
         ...
 
     def of_unit(
-        self, community_id: CommunityId, unit_id: UnitId, limit: int
+        self,
+        community_id: CommunityId,
+        unit_id: UnitId,
+        limit: int,
+        since: datetime | None = None,
     ) -> Sequence[GateEvent]:
-        """A unit's movements, newest first."""
+        """A unit's movements, newest first; with `since`, only those at or after it."""
         ...
 
     def of_gate(

@@ -1,9 +1,12 @@
 """Entries and exits that need no visitor code, and every exit (M10.3).
 
-- A household member (any person with a relation to the unit) enters and leaves without
-  authorisation: the unit is checked at request time.
+- A household member (any person with a relation to the unit) enters without authorisation:
+  the relation is checked at request time. Leaving needs no relation: a person must always be
+  able to leave, even when their lease ended while they were inside (author, 2026-12-09).
 - An entry authorised by intercom: the gate staff types the unit, the visitor's name and
-  document and which resident of the unit authorised it; the visitor is stored like any other.
+  document and which owner or tenant of the unit authorised it (author, 2026-12-09: a
+  household member or a minor never authorises); the visitor is stored like any other. The
+  visitor leaves by typing the same document: the exit is logged against the same visitor.
 - An exit with a visitor code or pass: allowed whatever the code's state (a person must always
   be able to leave), but a visitor code must have let someone in first.
 """
@@ -99,7 +102,9 @@ class GateMovements:
         self._gate(community_id, gate_id)
         tower, number = self._unit(community_id, unit_id)
         now = self._clock.now()
-        if not self._residency.has_access(community_id, person_id, unit_id, now):
+        if kind is EventKind.ENTRY and not self._residency.has_access(
+            community_id, person_id, unit_id, now
+        ):
             raise NotAResident("The person has no relation with the unit")
         self._events.add(new_event(community_id, gate_id, kind, Via.HOUSEHOLD, unit_id, now))
         return Admitted(tower, number, None) if kind is EventKind.ENTRY else Left(tower, number)
@@ -119,8 +124,8 @@ class GateMovements:
         clean = clean_document(document)
         tower, number = self._unit(community_id, unit_id)
         now = self._clock.now()
-        if not self._residency.has_access(community_id, authorised_by, unit_id, now):
-            raise NotAResident("The person who authorised has no relation with the unit")
+        if not self._residency.is_titular(community_id, authorised_by, unit_id, now):
+            raise NotAResident("Only an owner or tenant of the unit can authorise an entry")
         document_hmac = self._keys.hash_document(clean)
         visitor = VisitorId(uuid4())
         self._visitors.add(community_id, visitor, name, clean, document_hmac)
@@ -137,6 +142,33 @@ class GateMovements:
         )
         self._events.add(event)
         return Admitted(tower, number, name)
+
+    def exit_authorised(
+        self, community_id: CommunityId, gate_id: GateId, unit_id: UnitId, document: str
+    ) -> Left:
+        """A visitor let in by intercom leaves: found by the unit and the document they typed."""
+        self._gate(community_id, gate_id)
+        clean = clean_document(document)
+        tower, number = self._unit(community_id, unit_id)
+        document_hmac = self._keys.hash_document(clean)
+        found = self._events.authorised_visitor(community_id, unit_id, document_hmac)
+        if found is None:
+            raise EntryRefused(Refusal.NOT_INSIDE)
+        visitor, authorised_by = found
+        self._events.add(
+            new_event(
+                community_id,
+                gate_id,
+                EventKind.EXIT,
+                Via.AUTHORIZED,
+                unit_id,
+                self._clock.now(),
+                visitor_ref=visitor,
+                document_hmac=document_hmac,
+                authorised_by=authorised_by,
+            )
+        )
+        return Left(tower, number)
 
     def exit_with_token(
         self, community_id: CommunityId, gate_id: GateId, token: str, document: str | None

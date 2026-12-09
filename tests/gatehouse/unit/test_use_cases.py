@@ -26,7 +26,7 @@ from mi_conjunto.gatehouse.application.visitor_qrs import (
     PERSON_LIMIT_PER_HOUR,
     VisitorQrs,
 )
-from mi_conjunto.gatehouse.domain.gate_log import GateEvent, GateEventId
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEventId, Via
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
@@ -161,6 +161,25 @@ class FakeEvents:
         self, community_id: CommunityId, event_id: GateEventId, at: datetime
     ) -> bool:
         return True
+
+    def authorised_visitor(
+        self, community_id: CommunityId, unit_id: UnitId, document_hmac: str
+    ) -> tuple[VisitorId, UUID] | None:
+        """The latest intercom entry of the unit whose document is the one asked."""
+        for event in reversed(self.added):
+            if (
+                event.unit_id == unit_id
+                and event.via is Via.AUTHORIZED
+                and event.kind is EventKind.ENTRY
+                and event.document_hmac == document_hmac
+                and event.visitor_ref is not None
+                and event.authorised_by is not None
+            ):
+                return VisitorId(event.visitor_ref), event.authorised_by
+        return None
+
+    def requeue_stale(self, community_id: CommunityId, before: datetime, limit: int) -> int:
+        return 0
 
 
 class FakeUnits:

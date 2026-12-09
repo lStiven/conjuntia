@@ -18,6 +18,8 @@
   is effective at once). The session must already be inside the community.
 - `is_titular`: an owner or tenant relation in force (not household), for what only they may do.
 - `titulars_of_unit`: the persons who are owners or tenants of a unit at an instant.
+- `relation_started`: when a person's relation with a unit began, so a reader sees only the
+  history since then; `adults_of_unit`: the id and name of a unit's adults, for the gate staff.
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
@@ -85,6 +87,22 @@ def titulars_of_unit(
     return PostgresAccess(session).titulars(community_id, unit_id, at)
 
 
+def relation_started(
+    session: Session, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+) -> datetime | None:
+    """When the person's earliest relation in force with the unit began (`None` if they have
+    none at `at`): where what they may read of the unit's history starts."""
+    return PostgresAccess(session).relation_started(community_id, person_id, unit_id, at)
+
+
+def adults_of_unit(
+    session: Session, community_id: CommunityId, unit_id: UnitId, at: datetime
+) -> list[tuple[PersonId, str]]:
+    """Id and full name of the adults related to the unit at `at`, by name: no minors, no
+    document, no address, no kind of relation. For the gate staff, who must name a resident."""
+    return PostgresAccess(session).adults_of_unit(community_id, unit_id, at)
+
+
 def account_of(session: Session, community_id: CommunityId, person_id: PersonId) -> UUID | None:
     """The identity account a person is linked to; `None` for a minor or someone not linked
     yet. For the module that sends to persons, which then asks identity for the address."""
@@ -116,10 +134,12 @@ __all__ = [
     "PersonId",
     "TenancyEnded",
     "account_of",
+    "adults_of_unit",
     "guard_for",
     "has_permission",
     "has_unit_access",
     "is_owner",
     "is_titular",
+    "relation_started",
     "titulars_of_unit",
 ]

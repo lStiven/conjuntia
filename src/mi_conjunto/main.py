@@ -28,9 +28,11 @@ from mi_conjunto.database import (
     make_session_factory,
 )
 from mi_conjunto.gatehouse.api import (
+    REQUEUE_STALE_EVENTS,
     SHIP_GATE_EVENT,
     DynamoDbGateLog,
     GatehouseKeys,
+    RequeueStaleEventsHandler,
     VoidWhatTheyIssued,
     gate_event_handler,
 )
@@ -154,6 +156,7 @@ def job_handlers(
         SHIP_GATE_EVENT: gate_event_handler(
             DynamoDbGateLog(dynamodb, settings.gate_log_table), clock
         ),
+        REQUEUE_STALE_EVENTS: RequeueStaleEventsHandler(clock),
     }
 
 
@@ -233,7 +236,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         handlers=job_handlers(sessions, clock, notification_settings, identity_services, events),
         clock=clock,
         # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
-        recurring=(PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS, ANNOUNCE_EXPIRY),
+        recurring=(
+            PURGE_LOGIN_ATTEMPTS,
+            PURGE_REFRESH_TOKENS,
+            ANNOUNCE_EXPIRY,
+            REQUEUE_STALE_EVENTS,
+        ),
     )
     try:
         yield

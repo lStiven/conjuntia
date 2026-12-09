@@ -213,10 +213,15 @@ class GateEventRow(Base):
         CheckConstraint(
             "(via = 'authorized') = (authorised_by IS NOT NULL)", name="authorised_by_matches_via"
         ),
-        CheckConstraint("(kind = 'package') = (via = 'package')", name="package_kind_matches_via"),
+        CheckConstraint(
+            "(kind IN ('package', 'handover')) = (via = 'package')",
+            name="package_kind_matches_via",
+        ),
         CheckConstraint(
             "delivered_at IS NULL OR delivered_at >= occurred_at", name="delivered_after_event"
         ),
+        # An intercom visitor who leaves is found by unit (then by the visitor's document).
+        Index("ix_gate_event_unit", "community_id", "unit_id", "occurred_at"),
         # The worker's and the operator's question: what is still pending.
         Index(
             "ix_gate_event_pending",

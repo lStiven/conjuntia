@@ -700,3 +700,41 @@ class PostgresAccess:
         return self.has_relation(
             community_id, person_id, unit_id, at, RelationKind.OWNER
         ) or self.has_relation(community_id, person_id, unit_id, at, RelationKind.TENANT)
+
+    def relation_started(
+        self, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
+    ) -> datetime | None:
+        """When the person's earliest relation in force with the unit began; `None` if none."""
+        return self._session.scalar(
+            select(func.min(PersonUnitRow.valid_from)).where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.person_id == person_id,
+                PersonUnitRow.unit_id == unit_id,
+                PersonUnitRow.valid_from <= at,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+            )
+        )
+
+    def adults_of_unit(
+        self, community_id: CommunityId, unit_id: UnitId, at: datetime
+    ) -> list[tuple[PersonId, str]]:
+        """Id and name of the adults with a relation in force with the unit, by name. Nothing
+        else about them, and no minors."""
+        rows = self._session.execute(
+            select(PersonRow.id, PersonRow.full_name)
+            .join(
+                PersonUnitRow,
+                (PersonUnitRow.community_id == PersonRow.community_id)
+                & (PersonUnitRow.person_id == PersonRow.id),
+            )
+            .where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.unit_id == unit_id,
+                PersonUnitRow.valid_from <= at,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+                PersonRow.is_minor.is_(False),
+            )
+            .distinct()
+            .order_by(PersonRow.full_name, PersonRow.id)
+        )
+        return [(PersonId(person), name) for person, name in rows]
