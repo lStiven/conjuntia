@@ -3,8 +3,22 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import cast
+from uuid import uuid4
 
-from mi_conjunto.residents.domain.staff import STAFF_PER_HOUR, STAFF_WINDOW, staff_wait
+import pytest
+
+from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.residents.application.people import People
+from mi_conjunto.residents.application.ports import ChangeLog
+from mi_conjunto.residents.application.staff import RegisterStaff
+from mi_conjunto.residents.domain.person import DocumentType
+from mi_conjunto.residents.domain.staff import (
+    STAFF_PER_HOUR,
+    STAFF_WINDOW,
+    StaffLimitReached,
+    staff_wait,
+)
 
 NOW = datetime(2026, 12, 9, 15, tzinfo=UTC)
 
@@ -51,3 +65,51 @@ def test_one_a_moment_younger_than_an_hour_still_counts() -> None:
     recent = [*minutes_ago(*range(19)), almost]
 
     assert staff_wait(recent, NOW) == timedelta(microseconds=1)
+
+
+class _NoPeople(People):
+    """The cap refuses before anyone is registered, so nothing here is ever called."""
+
+    def __init__(self) -> None:
+        pass
+
+
+class _SlowLock:
+    """A change log whose lock takes ten minutes to be granted, as a busy community does."""
+
+    def __init__(self, clock: _Clock, recent: list[datetime]) -> None:
+        self._clock = clock
+        self._recent = recent
+
+    def lock_staff(self, community_id: CommunityId) -> None:
+        self._clock.current += timedelta(minutes=10)
+
+    def staff_registered_since(self, community_id: CommunityId, since: datetime) -> list[datetime]:
+        return self._recent
+
+
+class _Clock:
+    def __init__(self, current: datetime) -> None:
+        self.current = current
+
+    def now(self) -> datetime:
+        return self.current
+
+
+def test_the_cap_is_counted_with_the_time_after_the_lock_is_granted() -> None:
+    clock = _Clock(NOW)
+    log = _SlowLock(clock, minutes_ago(*range(20)))
+    register = RegisterStaff(_NoPeople(), cast(ChangeLog, log), clock)
+
+    with pytest.raises(StaffLimitReached) as refused:
+        register(
+            CommunityId(uuid4()),
+            uuid4(),
+            full_name="Ana",
+            document_type=DocumentType.CC,
+            document_number="123456",
+            email="ana@example.com",
+        )
+
+    # 41 minutes counted at the first instant; ten minutes passed waiting for the lock.
+    assert refused.value.wait == timedelta(minutes=31)

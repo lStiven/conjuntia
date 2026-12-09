@@ -47,12 +47,10 @@ def test_s9_bodies_over_the_limits_are_refused_and_write_nothing(
     )
     many_rows = units_csv([("Z", str(n), "0.000001") for n in range(5_001)])
     too_many = api.post(units_url, headers={**headers, **CSV}, content=many_rows)
-    filler = "\n".join(f"Y,{n},0.000001" for n in range(120_000))  # about 2.2 MiB
-    too_big = api.post(
-        units_url,
-        headers={**headers, **CSV},
-        content=f"tower,number,coefficient\n{filler}\n".encode(),
-    )
+    # One oversized field: a single record, so only the byte limit can refuse it.
+    oversized = f"tower,number,coefficient\n{'Y' * 2_097_152},1,1\n".encode()
+    assert len(oversized) > 2_097_152
+    too_big = api.post(units_url, headers={**headers, **CSV}, content=oversized)
     latin1 = api.post(
         units_url,
         headers={**headers, "Content-Type": "text/csv; charset=latin-1"},
