@@ -28,6 +28,8 @@ class Action(StrEnum):
     LEASE_END_CHANGED = "lease_end_changed"
     LEASE_NOT_RENEWING = "lease_not_renewing"
     LEASE_DATES_CHANGED = "lease_dates_changed"
+    # A person registered as staff, with no unit (2026-12-09): also what the hourly cap counts.
+    STAFF_REGISTERED = "staff_registered"
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +54,7 @@ class ChangeLogEntry:
     def __post_init__(self) -> None:
         if self.at.utcoffset() != timedelta(0):
             raise DomainError("A change is recorded in UTC")
-        about_relation = self.action is not Action.PERSON_REGISTERED
+        about_relation = self.action not in (Action.PERSON_REGISTERED, Action.STAFF_REGISTERED)
         if about_relation != (self.relation_id is not None):
             raise DomainError("Only a relation change names a relation")
 

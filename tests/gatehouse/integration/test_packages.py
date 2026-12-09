@@ -182,7 +182,9 @@ def test_another_communitys_packages_are_never_visible(
 
     # Its own community's guard sees none of ours, by either list.
     assert client.get(f"{base_b}/gate/packages", headers=guard_b).json() == []
-    assert client.get(f"{base_b}/units/{w.b.unit}/packages", headers=guard_b).json() == []
+    ours = client.get(f"{base_b}/units/{w.b.unit}/packages", headers=guard_b)
+    assert ours.status_code == 404  # our unit is not theirs: like one that does not exist
+    assert ours.json() == client.get(f"{base_b}/units/{uuid4()}/packages", headers=guard_b).json()
     assert client.get(f"{base_b}/units/{other.unit}/packages", headers=guard_b).json() == []
     # And cannot hand ours over: it is just missing there.
     delivered = client.post(

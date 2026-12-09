@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
-from tests.gatehouse.integration.support import GUARD_EMAIL, build
+from tests.gatehouse.integration.support import GUARD_EMAIL, build, day
 from tests.gatehouse.integration.test_temporary_passes import issue_pass
 from tests.gatehouse.integration.test_visitor_qrs import Login, World, world
 from tests.residents.integration.support import ADMIN, GRANTOR, member, people, roles
@@ -164,9 +164,12 @@ def test_erasing_a_visitor_clears_their_data_voids_their_codes_and_leaves_the_lo
         before = session.execute(
             text("SELECT id, visitor_ref, document_hmac FROM gatehouse.gate_event")
         ).one()
-        visitor_id = session.scalar(
+        stored = session.scalar(
             text("SELECT visitor_id FROM gatehouse.visit_qr WHERE id = :i"), {"i": issued["id"]}
         )
+    # The administration learns the id from the API, never from the database.
+    visitor_id = issued["visitor_id"]
+    assert visitor_id == str(stored)
 
     first = client.post(f"{w.base}/visitors/{visitor_id}/erase", headers=admin)
     clock.advance(timedelta(minutes=5))
@@ -206,10 +209,12 @@ def test_erasing_also_voids_a_visitors_pass(
 ) -> None:
     w = world(client, session_factory, open_account, auth_headers, clock)
     admin = staff(session_factory, open_account, auth_headers, clock, w)
-    token = issue_pass(w).json()["token"]
+    issued = issue_pass(w).json()
+    token, visitor_id = issued["token"], issued["visitor_id"]
     with session_factory() as session:
         set_community_context(session, w.b.community)
-        visitor_id = session.scalar(text("SELECT visitor_id FROM gatehouse.temporary_pass"))
+        stored = session.scalar(text("SELECT visitor_id FROM gatehouse.temporary_pass"))
+    assert visitor_id == str(stored)  # the id the API answers is the one stored
 
     assert client.post(f"{w.base}/visitors/{visitor_id}/erase", headers=admin).status_code == 200
 
@@ -226,10 +231,7 @@ def test_only_staff_with_units_manage_erase_and_nobody_reaches_another_community
 ) -> None:
     w = world(client, session_factory, open_account, auth_headers, clock)
     admin = staff(session_factory, open_account, auth_headers, clock, w)
-    w.issue()
-    with session_factory() as session:
-        set_community_context(session, w.b.community)
-        visitor_id = session.scalar(text("SELECT visitor_id FROM gatehouse.visit_qr"))
+    visitor_id = w.issue().json()["visitor_id"]
     url = f"{w.base}/visitors/{visitor_id}/erase"
     other = build(session_factory, open_account, clock, nit="900654321-0", tag="2")
     guard_b = auth_headers(GUARD_EMAIL.replace("@", "2@"))
@@ -261,3 +263,52 @@ def staff_for(
         role = use.seed_system_roles(building.community)[ADMINISTRATOR]
         use.assign(building.community, GRANTOR, boss, role.id, None)
     return auth_headers("boss2@example.com")
+
+
+def test_a_visitor_let_in_by_intercom_is_found_by_document_and_erased_through_the_api(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+    gate_log: object,
+    ship_log: Callable[[], None],
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    admin = staff(session_factory, open_account, auth_headers, clock, w)
+    entered = client.post(
+        f"{w.base}/gate/entries",
+        json={
+            "gate_id": w.gate,
+            "unit_id": str(w.b.unit),
+            "visitor_name": "Ana Gil",
+            "document": "AB1234",
+            "authorised_by": str(w.b.owner),
+        },
+        headers=w.guard,
+    )
+    assert entered.status_code == 200, entered.text
+    ship_log()
+
+    found = client.post(
+        f"{w.base}/gate/movements/by-document", json={"document": "AB1234"}, headers=admin
+    ).json()
+    at_gate = client.get(
+        f"{w.base}/gates/{w.gate}/movements", params={"day": day(clock)}, headers=w.guard
+    ).json()
+    residents_answer = client.get(f"{w.base}/units/{w.b.unit}/movements", headers=w.owner)
+    assert residents_answer.status_code == 200, residents_answer.text
+    residents_view = residents_answer.json()
+    assert residents_view, "the owner sees the entry, so the check below looks at something"
+    [visitor_id] = {m["visitor_ref"] for m in found}
+    erased = client.post(f"{w.base}/visitors/{visitor_id}/erase", headers=admin)
+
+    assert [m["visitor_ref"] for m in at_gate] == [visitor_id]
+    assert all("visitor_ref" not in m for m in residents_view)  # staff-only
+    assert erased.status_code == 200, erased.text
+    with session_factory() as session:
+        set_community_context(session, w.b.community)
+        left = session.execute(
+            text("SELECT name, document FROM gatehouse.visitor WHERE id = :v"), {"v": visitor_id}
+        ).one()
+    assert tuple(left) == (None, None)

@@ -14,8 +14,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
+from sqlalchemy.orm import Session
 
-from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId
+from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId, unit_labels
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
     NotificationsNotices,
@@ -121,6 +122,8 @@ class IssueQrRequest(BaseModel):
 class QrResponse(BaseModel):
     id: UUID
     unit_id: UUID
+    # Opaque: what the administration passes to `POST /visitors/{visitor_id}/erase`.
+    visitor_id: UUID
     visitor_name: str | None
     valid_on: date
     status: str
@@ -140,6 +143,8 @@ class IssuePassRequest(BaseModel):
 class PassResponse(BaseModel):
     id: UUID
     unit_id: UUID
+    # Opaque: what the administration passes to `POST /visitors/{visitor_id}/erase`.
+    visitor_id: UUID
     visitor_name: str | None
     valid_from: datetime
     valid_until: datetime
@@ -277,6 +282,7 @@ def _qr(view: QrView, tokens: QrTokens, *, show_token: bool = True) -> QrRespons
     return QrResponse(
         id=qr.id,
         unit_id=qr.unit_id,
+        visitor_id=qr.visitor_id,
         visitor_name=view.visitor_name,
         valid_on=qr.valid_on,
         status=qr.status.value,
@@ -291,6 +297,7 @@ def _pass(view: PassView, tokens: PassTokens, *, show_token: bool = True) -> Pas
     return PassResponse(
         id=issued.id,
         unit_id=issued.unit_id,
+        visitor_id=issued.visitor_id,
         visitor_name=view.visitor_name,
         valid_from=issued.valid_from,
         valid_until=issued.valid_until,
@@ -397,8 +404,10 @@ def list_qrs(
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's codes"
         )
-    tokens = QrTokens(keys)
     show = actor.is_titular(unit)  # staff see the codes, never the working token
+    if not show:  # a titular's relation already proves the unit; staff may name any id
+        _require_unit(session, CommunityId(actor.community_id), unit)
+    tokens = QrTokens(keys)
     return [
         _qr(view, tokens, show_token=show)
         for view in _qrs(session, clock).list(actor.community_id, unit)
@@ -499,8 +508,10 @@ def list_passes(
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's passes"
         )
-    tokens = PassTokens(keys)
     show = actor.is_titular(unit)
+    if not show:  # a titular's relation already proves the unit; staff may name any id
+        _require_unit(session, CommunityId(actor.community_id), unit)
+    tokens = PassTokens(keys)
     return [
         _pass(view, tokens, show_token=show)
         for view in _passes(session, clock).list(actor.community_id, unit)
@@ -541,6 +552,14 @@ def gate_log_store(request: Request) -> GateLogStore:
     return store
 
 
+class StaffMovementResponse(MovementResponse):
+    """The gate staff's view: also the opaque visitor id, so the administration can erase a
+    visitor who came in by intercom (no code or pass answer carries it). Never on the
+    residents' view of their unit."""
+
+    visitor_ref: UUID | None
+
+
 def _movement(event: GateEvent) -> MovementResponse:
     return MovementResponse(
         event_id=event.id,
@@ -550,6 +569,10 @@ def _movement(event: GateEvent) -> MovementResponse:
         via=event.via.value,
         occurred_at=event.occurred_at,
     )
+
+
+def _staff_movement(event: GateEvent) -> StaffMovementResponse:
+    return StaffMovementResponse(**_movement(event).model_dump(), visitor_ref=event.visitor_ref)
 
 
 def _movements(
@@ -693,6 +716,13 @@ _QUERY_ERRORS: Final[dict[int | str, dict[str, object]]] = {
 }
 
 
+def _require_unit(session: Session, community: CommunityId, unit: UnitId) -> None:
+    """A unit of another community, or none, answers the same 404 as the other unit routes
+    (technical, 2026-12-09, found by the e2e suite: these reads answered `200 []`)."""
+    if unit not in unit_labels(session, community, [unit]):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unit not found")
+
+
 @router.get("/units/{unit_id}/movements", responses=_QUERY_ERRORS)
 def unit_movements(
     unit_id: UUID,
@@ -707,7 +737,9 @@ def unit_movements(
     unit = UnitId(unit_id)
     community = CommunityId(actor.community_id)
     since = None
-    if not actor.has(Permission.GATEHOUSE_OPERATE):
+    if actor.has(Permission.GATEHOUSE_OPERATE):
+        _require_unit(session, community, unit)
+    else:  # 403 first, like every unit route: a member never learns which ids are units
         if not actor.is_titular(unit) or actor.person_id is None:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's movements"
@@ -723,10 +755,10 @@ def gate_movements(
     actor: Operate,
     store: Annotated[GateLogStore, Depends(gate_log_store)],
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
-) -> list[MovementResponse]:
+) -> list[StaffMovementResponse]:
     """What happened at one gate on one local day (`America/Bogota`), newest first."""
     events = store.of_gate(CommunityId(actor.community_id), GateId(gate_id), day, limit)
-    return [_movement(e) for e in events]
+    return [_staff_movement(e) for e in events]
 
 
 @router.post("/gate/movements/by-document", responses=_QUERY_ERRORS)
@@ -736,15 +768,15 @@ def movements_by_document(
     keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
     store: Annotated[GateLogStore, Depends(gate_log_store)],
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
-) -> list[MovementResponse]:
+) -> list[StaffMovementResponse]:
     """A person's movements by their identity document, newest first. A `POST` so the
-    document never travels in a URL."""
+    document never travels in a URL. How the administration finds the visitor to erase."""
     try:
         document = clean_document(body.document)
     except InvalidGatehouseInput as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     events = store.of_document(CommunityId(actor.community_id), keys.hash_document(document), limit)
-    return [_movement(e) for e in events]
+    return [_staff_movement(e) for e in events]
 
 
 class PackageRequest(BaseModel):
@@ -881,7 +913,9 @@ def unit_packages(
     unit = UnitId(unit_id)
     community = CommunityId(actor.community_id)
     since = None
-    if not actor.has(Permission.GATEHOUSE_OPERATE):
+    if actor.has(Permission.GATEHOUSE_OPERATE):
+        _require_unit(session, community, unit)
+    else:
         if not actor.related_to(unit) or actor.person_id is None:
             raise HTTPException(
                 status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's packages"
@@ -904,7 +938,9 @@ def unit_residents(
 ) -> list[ResidentResponse]:
     """The adults related to a unit, for the gate staff who must name who authorises an entry
     or takes a package. No minors, no document, no address (author, 2026-12-09)."""
-    found = adults_of_unit(session, CommunityId(actor.community_id), UnitId(unit_id), clock.now())
+    community, unit = CommunityId(actor.community_id), UnitId(unit_id)
+    _require_unit(session, community, unit)
+    found = adults_of_unit(session, community, unit, clock.now())
     return [ResidentResponse(person_id=person, full_name=name) for person, name in found]
 
 

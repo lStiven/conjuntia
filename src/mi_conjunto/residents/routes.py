@@ -7,6 +7,7 @@ message (domain messages never carry a document or an address).
 
 from __future__ import annotations
 
+import math
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
@@ -42,8 +43,10 @@ from mi_conjunto.residents.application.ports import (
     PersonNotFound,
     RoleBusy,
     RoleNotFound,
+    StaffBusy,
 )
 from mi_conjunto.residents.application.roles import Roles
+from mi_conjunto.residents.application.staff import RegisterStaff
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import (
@@ -61,6 +64,7 @@ from mi_conjunto.residents.domain.roles import (
     RoleId,
     RoleRefused,
 )
+from mi_conjunto.residents.domain.staff import StaffLimitReached
 from mi_conjunto.shared.api import (
     AppClock,
     CommunityContext,
@@ -323,6 +327,81 @@ def create_first_administrator(
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return FirstAdministratorResponse(person_id=person.id, assignment_id=assignment.id)
+
+
+class StaffRequest(BaseModel):
+    """Someone who works for the community without living in it (a guard, a cleaner). An
+    adult who will hold a role, so a document and an email are required."""
+
+    full_name: str = Field(min_length=1, max_length=FULL_NAME_MAX_LENGTH)
+    document_type: DocumentType
+    document_number: str = Field(min_length=1, max_length=DOCUMENT_NUMBER_MAX_LENGTH)
+    email: str = Field(min_length=3, max_length=EMAIL_MAX_LENGTH)
+
+
+class StaffResponse(BaseModel):
+    person_id: UUID
+
+
+@router.post(
+    "/staff",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_409_CONFLICT: _error(
+            "The document is registered, the address's account already has a person here, or "
+            "another staff registration is in progress"
+        ),
+        status.HTTP_422_UNPROCESSABLE_CONTENT: _unprocessable("Invalid person"),
+        status.HTTP_429_TOO_MANY_REQUESTS: _error(
+            "The community registered 20 staff in the last hour; `Retry-After` says when a "
+            "place frees"
+        ),
+    },
+)
+def register_staff(
+    body: StaffRequest,
+    actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)],
+    session: DbSession,
+    clock: AppClock,
+    events: Events,
+) -> StaffResponse:
+    """Registers a person with no unit (author, 2026-12-09): linked at once if the address has
+    an account, otherwise invited by email. They get access by being assigned a role
+    (`POST /role-assignments`, e.g. `guard`); until then they are not a member."""
+    persons = PostgresPersonRepository(session)
+    people = People(
+        persons,
+        PostgresRelationRepository(session),
+        PostgresChangeLog(session),
+        lambda community_id: community_rules(session, community_id),
+        events,
+        clock,
+        IdentityAccounts(session),
+        Links(persons, PostgresMembershipRepository(session)),
+        inviter=IdentityInviter(session, clock),
+    )
+    try:
+        person = RegisterStaff(people, PostgresChangeLog(session), clock)(
+            actor.community_id,
+            actor.account_id,
+            full_name=body.full_name,
+            document_type=body.document_type,
+            document_number=body.document_number,
+            email=body.email,
+        )
+    except StaffLimitReached as error:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(error),
+            headers={"Retry-After": str(max(1, math.ceil(error.wait.total_seconds())))},
+        ) from error
+    except InvalidPerson as error:
+        raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
+    except (DuplicateDocument, AccountAlreadyLinked, StaffBusy) as error:
+        raise _refused(error, status.HTTP_409_CONFLICT) from error
+    session.commit()
+    return StaffResponse(person_id=person.id)
 
 
 class CompletionResponse(BaseModel):

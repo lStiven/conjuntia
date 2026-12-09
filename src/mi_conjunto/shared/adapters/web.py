@@ -12,12 +12,14 @@ anything raises first, closing the session rolls everything back.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Final
 
+import psycopg
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
+from sqlalchemy.exc import DataError, DBAPIError
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.shared.domain.clock import Clock
@@ -58,9 +60,34 @@ async def _answer_validation_error(_: Request, error: Exception) -> Response:
     return JSONResponse(status_code=422, content={"detail": issues})
 
 
+NUL_ISSUE: Final = ValidationIssue(
+    loc=["body"], msg="Text must not contain a NUL character", type="nul_character"
+)
+
+
+def is_nul_refusal(error: BaseException) -> bool:
+    """psycopg refuses a NUL character in a text parameter on the client, before anything is
+    sent (PostgreSQL text cannot hold it), with a `DataError` that has no SQLSTATE."""
+    cause = error.orig if isinstance(error, DBAPIError) else error
+    return (
+        isinstance(cause, psycopg.DataError)
+        and cause.sqlstate is None
+        and "NUL (0x00)" in str(cause)
+    )
+
+
+async def _answer_nul_text(_: Request, error: Exception) -> Response:
+    if not is_nul_refusal(error):
+        raise error  # any other data error stays a 500, as before
+    return JSONResponse(status_code=422, content={"detail": [NUL_ISSUE.model_dump()]})
+
+
 def install_validation_errors(app: FastAPI) -> None:
-    """Every request validation error answers `UnprocessableResponse` without the input."""
+    """Every request validation error answers `UnprocessableResponse` without the input. So
+    does a NUL character in any text field (2026-12-09, found by the e2e suite: it reached
+    PostgreSQL and answered 500): one handler instead of a check in every request model."""
     app.add_exception_handler(RequestValidationError, _answer_validation_error)
+    app.add_exception_handler(DataError, _answer_nul_text)
 
 
 def db_session(request: Request) -> Iterator[Session]:

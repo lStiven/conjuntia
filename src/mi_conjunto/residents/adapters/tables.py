@@ -212,7 +212,8 @@ class ChangeLogRow(Base):
             "kind IS NULL OR " + _in("kind", [k.value for k in RelationKind]), name="kind_known"
         ),
         CheckConstraint(
-            "(action = 'person_registered') = (relation_id IS NULL)", name="relation_named"
+            "(action IN ('person_registered', 'staff_registered')) = (relation_id IS NULL)",
+            name="relation_named",
         ),
         ForeignKeyConstraint(
             ["community_id", "person_id"],
@@ -225,6 +226,13 @@ class ChangeLogRow(Base):
             name="fk_change_log_relation",
         ),
         Index("ix_change_log_community_id_at", "community_id", "at"),
+        # The hourly cap on staff registrations reads only these rows.
+        Index(
+            "ix_change_log_staff",
+            "community_id",
+            "at",
+            postgresql_where=text("action = 'staff_registered'"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
