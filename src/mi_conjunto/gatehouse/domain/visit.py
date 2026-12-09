@@ -6,6 +6,7 @@ A visitor QR code is valid for one whole day in `America/Bogota`, chosen by the 
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -43,11 +44,19 @@ class Refusal(StrEnum):
     EXPIRED = "expired"
     NOT_YET = "not_yet"
     ISSUER_LOST_ACCESS = "issuer_lost_access"
+    NOT_INSIDE = "not_inside"  # an exit with a code that never let anyone in
+
+
+def _printable(text: str) -> bool:
+    """No control, surrogate or line-separator character: the notification queue and the
+    database refuse them, so they are refused up front."""
+    return not any(unicodedata.category(c) in {"Cc", "Cs", "Zl", "Zp"} for c in text)
 
 
 def clean_name(raw: str) -> str:
+    # Checked before the spaces are normalised: `split()` would turn "\n" or U+2028 into a space.
     name = " ".join(raw.split())
-    if not 1 <= len(name) <= NAME_MAX_LENGTH:
+    if not 1 <= len(name) <= NAME_MAX_LENGTH or not _printable(raw):
         raise InvalidGatehouseInput(f"The name must have 1 to {NAME_MAX_LENGTH} characters")
     return name
 
@@ -159,3 +168,36 @@ class PassView:
 
     temporary_pass: TemporaryPass
     visitor_name: str | None
+
+
+PackageId = NewType("PackageId", UUID)
+PACKAGE_DESCRIPTION_MAX_LENGTH: Final = 100
+
+
+def clean_description(raw: str) -> str:
+    description = " ".join(raw.split())
+    if not 1 <= len(description) <= PACKAGE_DESCRIPTION_MAX_LENGTH or not _printable(raw):
+        raise InvalidGatehouseInput(
+            f"The description must have 1 to {PACKAGE_DESCRIPTION_MAX_LENGTH} characters"
+        )
+    return description
+
+
+@dataclass(frozen=True, slots=True)
+class Package:
+    """A package left at the gate for a unit, until it is handed to a resident."""
+
+    id: PackageId
+    community_id: CommunityId
+    unit_id: UnitId
+    gate_id: GateId
+    description: str
+    received_by: UUID  # the staff account that registered it
+    received_at: datetime
+    delivered_at: datetime | None = None
+    delivered_to: UUID | None = None  # the person who took it
+    delivered_by: UUID | None = None  # the staff account that handed it over
+
+    @property
+    def is_delivered(self) -> bool:
+        return self.delivered_at is not None

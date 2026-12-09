@@ -22,14 +22,21 @@ from mi_conjunto.communities.api import (
     unit_labels,
 )
 from mi_conjunto.gatehouse.adapters.tables import (
+    GateEventRow,
     GateRow,
+    PackageRow,
+    QrEntryRow,
     TemporaryPassRow,
     VisitorRow,
     VisitQrRow,
 )
+from mi_conjunto.gatehouse.application.gate_log import SHIP_GATE_EVENT
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEventId, Via
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
@@ -39,7 +46,9 @@ from mi_conjunto.gatehouse.domain.visit import (
     VisitorId,
     VisitQr,
 )
-from mi_conjunto.residents.api import PersonId, is_titular
+from mi_conjunto.notifications.api import notify
+from mi_conjunto.residents.api import PersonId, has_unit_access, is_titular, titulars_of_unit
+from mi_conjunto.shared.api import Clock, enqueue_job
 
 
 def _gate(row: GateRow) -> Gate:
@@ -188,6 +197,41 @@ class PostgresQrRepository:
         ).scalar_one_or_none()
         return voided is not None
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(
+            community_id,
+            at,
+            reason,
+            VisitQrRow.issued_by == person_id,
+            VisitQrRow.unit_id == unit_id,
+        )
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(community_id, at, reason, VisitQrRow.visitor_id == visitor_id)
+
+    def _void_where(
+        self,
+        community_id: CommunityId,
+        at: datetime,
+        reason: str,
+        *conditions: ColumnElement[bool],
+    ) -> int:
+        voided = self._session.execute(
+            update(VisitQrRow)
+            .where(
+                VisitQrRow.community_id == community_id,
+                VisitQrRow.status == QrStatus.ACTIVE.value,
+                *conditions,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(VisitQrRow.id)
+        )
+        return len(voided.all())
+
     def claim_entry(
         self, community_id: CommunityId, qr_id: QrId, gate_id: GateId, at: datetime
     ) -> bool:
@@ -215,6 +259,16 @@ class PostgresQrRepository:
         ).first()
         return claimed is not None
 
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(QrEntryRow)
+                .where(QrEntryRow.community_id == community_id, QrEntryRow.qr_id == qr_id)
+            )
+            or 0
+        ) > 0
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
@@ -229,6 +283,13 @@ class PostgresQrRepository:
                 VisitorRow.document.is_(None),
             )
             .values(document=document, document_hmac=document_hmac)
+        )
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return self._session.scalar(
+            select(VisitorRow.document_hmac).where(
+                VisitorRow.community_id == community_id, VisitorRow.id == visitor_id
+            )
         )
 
 
@@ -340,11 +401,338 @@ class PostgresPassRepository:
         ).scalar_one_or_none()
         return voided is not None
 
+    def hold_active(self, community_id: CommunityId, pass_id: PassId) -> bool:
+        held = self._session.execute(
+            select(TemporaryPassRow.id)
+            .where(
+                TemporaryPassRow.community_id == community_id,
+                TemporaryPassRow.id == pass_id,
+                TemporaryPassRow.status == QrStatus.ACTIVE.value,
+            )
+            .with_for_update(read=True)
+        ).first()
+        return held is not None
+
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(
+            community_id,
+            at,
+            reason,
+            TemporaryPassRow.issued_by == person_id,
+            TemporaryPassRow.unit_id == unit_id,
+        )
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        return self._void_where(community_id, at, reason, TemporaryPassRow.visitor_id == visitor_id)
+
+    def _void_where(
+        self,
+        community_id: CommunityId,
+        at: datetime,
+        reason: str,
+        *conditions: ColumnElement[bool],
+    ) -> int:
+        voided = self._session.execute(
+            update(TemporaryPassRow)
+            .where(
+                TemporaryPassRow.community_id == community_id,
+                TemporaryPassRow.status == QrStatus.ACTIVE.value,
+                *conditions,
+            )
+            .values(status=QrStatus.VOID.value, voided_at=at, void_reason=reason)
+            .returning(TemporaryPassRow.id)
+        )
+        return len(voided.all())
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
         PostgresQrRepository(self._session).take_document(
             community_id, visitor_id, document, document_hmac
+        )
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return PostgresQrRepository(self._session).document_hmac_of(community_id, visitor_id)
+
+
+class PostgresVisitorRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(
+        self,
+        community_id: CommunityId,
+        visitor_id: VisitorId,
+        name: str,
+        document: str,
+        document_hmac: str,
+    ) -> None:
+        self._session.add(
+            VisitorRow(
+                id=visitor_id,
+                community_id=community_id,
+                name=name,
+                document=document,
+                document_hmac=document_hmac,
+            )
+        )
+        self._session.flush()
+
+    def erase(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime
+    ) -> datetime | None:
+        # One conditional statement: a repeat finds nothing to change and reads the first instant.
+        self._session.execute(
+            update(VisitorRow)
+            .where(
+                VisitorRow.community_id == community_id,
+                VisitorRow.id == visitor_id,
+                VisitorRow.erased_at.is_(None),
+            )
+            .values(name=None, document=None, document_hmac=None, erased_at=at)
+        )
+        return self._session.scalar(
+            select(VisitorRow.erased_at).where(
+                VisitorRow.community_id == community_id, VisitorRow.id == visitor_id
+            )
+        )
+
+
+class PostgresGateEventRepository:
+    """The pending gate log: the event and its shipping job are written together, so a rolled
+    back entry leaves neither."""
+
+    def __init__(self, session: Session, clock: Clock) -> None:
+        self._session = session
+        self._clock = clock
+
+    def add(self, event: GateEvent) -> None:
+        self._session.add(
+            GateEventRow(
+                id=event.id,
+                community_id=event.community_id,
+                gate_id=event.gate_id,
+                kind=event.kind.value,
+                via=event.via.value,
+                unit_id=event.unit_id,
+                visitor_ref=event.visitor_ref,
+                document_hmac=event.document_hmac,
+                authorised_by=event.authorised_by,
+                occurred_at=event.occurred_at,
+            )
+        )
+        self._session.flush()
+        enqueue_job(
+            self._session,
+            community_id=event.community_id,
+            kind=SHIP_GATE_EVENT,
+            payload={"event_id": str(event.id)},
+            now=self._clock.now(),
+        )
+
+    def get(self, community_id: CommunityId, event_id: GateEventId) -> GateEvent | None:
+        row = self._session.scalars(
+            select(GateEventRow).where(
+                GateEventRow.community_id == community_id, GateEventRow.id == event_id
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return GateEvent(
+            id=GateEventId(row.id),
+            community_id=CommunityId(row.community_id),
+            gate_id=GateId(row.gate_id),
+            kind=EventKind(row.kind),
+            via=Via(row.via),
+            unit_id=UnitId(row.unit_id),
+            occurred_at=row.occurred_at,
+            visitor_ref=row.visitor_ref,
+            document_hmac=row.document_hmac,
+            authorised_by=row.authorised_by,
+            delivered_at=row.delivered_at,
+        )
+
+    def mark_delivered(
+        self, community_id: CommunityId, event_id: GateEventId, at: datetime
+    ) -> bool:
+        marked = self._session.execute(
+            update(GateEventRow)
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.id == event_id,
+                GateEventRow.delivered_at.is_(None),
+            )
+            # Delivered: the document's HMAC stays only in DynamoDB, with its own one-year TTL.
+            .values(delivered_at=at, document_hmac=None)
+            .returning(GateEventRow.id)
+        ).scalar_one_or_none()
+        return marked is not None
+
+    def authorised_visitor(
+        self, community_id: CommunityId, unit_id: UnitId, document_hmac: str
+    ) -> tuple[VisitorId, UUID] | None:
+        """The visitor with that document most recently let in by intercom to the unit, and
+        who authorised it, if any (found through the visitor's own HMAC: the event's copy is
+        cleared once delivered)."""
+        found = self._session.execute(
+            select(GateEventRow.visitor_ref, GateEventRow.authorised_by)
+            .join(
+                VisitorRow,
+                (VisitorRow.community_id == GateEventRow.community_id)
+                & (VisitorRow.id == GateEventRow.visitor_ref),
+            )
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.unit_id == unit_id,
+                GateEventRow.via == Via.AUTHORIZED.value,
+                GateEventRow.kind == EventKind.ENTRY.value,
+                VisitorRow.document_hmac == document_hmac,
+            )
+            .order_by(GateEventRow.occurred_at.desc())
+            .limit(1)
+        ).first()
+        if found is None or found.visitor_ref is None or found.authorised_by is None:
+            return None
+        return VisitorId(found.visitor_ref), found.authorised_by
+
+    def requeue_stale(self, community_id: CommunityId, before: datetime, limit: int) -> int:
+        """Queues the shipping job again for events still pending since before `before`, whose
+        first jobs are long over. The job is idempotent, so a duplicate is harmless."""
+        ids = self._session.scalars(
+            select(GateEventRow.id)
+            .where(
+                GateEventRow.community_id == community_id,
+                GateEventRow.delivered_at.is_(None),
+                GateEventRow.occurred_at < before,
+            )
+            .order_by(GateEventRow.occurred_at)
+            .limit(limit)
+        ).all()
+        now = self._clock.now()
+        for event_id in ids:
+            enqueue_job(
+                self._session,
+                community_id=community_id,
+                kind=SHIP_GATE_EVENT,
+                payload={"event_id": str(event_id)},
+                now=now,
+            )
+        return len(ids)
+
+
+def _package(row: PackageRow) -> Package:
+    return Package(
+        id=PackageId(row.id),
+        community_id=CommunityId(row.community_id),
+        unit_id=UnitId(row.unit_id),
+        gate_id=GateId(row.gate_id),
+        description=row.description,
+        received_by=row.received_by,
+        received_at=row.received_at,
+        delivered_at=row.delivered_at,
+        delivered_to=row.delivered_to,
+        delivered_by=row.delivered_by,
+    )
+
+
+class PostgresPackageRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, package: Package) -> None:
+        self._session.add(
+            PackageRow(
+                id=package.id,
+                community_id=package.community_id,
+                unit_id=package.unit_id,
+                gate_id=package.gate_id,
+                description=package.description,
+                received_by=package.received_by,
+                received_at=package.received_at,
+            )
+        )
+        self._session.flush()
+
+    def get(self, community_id: CommunityId, package_id: PackageId) -> Package | None:
+        row = self._session.scalars(
+            select(PackageRow).where(
+                PackageRow.community_id == community_id, PackageRow.id == package_id
+            )
+        ).one_or_none()
+        return None if row is None else _package(row)
+
+    def list_for_unit(
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
+    ) -> Sequence[Package]:
+        conditions = [PackageRow.community_id == community_id, PackageRow.unit_id == unit_id]
+        if since is not None:
+            conditions.append(PackageRow.received_at >= since)
+        rows = self._session.scalars(
+            select(PackageRow)
+            .where(*conditions)
+            .order_by(PackageRow.received_at.desc(), PackageRow.id)
+            .limit(limit)
+        )
+        return [_package(row) for row in rows]
+
+    def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
+        rows = self._session.scalars(
+            select(PackageRow)
+            .where(PackageRow.community_id == community_id, PackageRow.delivered_at.is_(None))
+            .order_by(PackageRow.received_at, PackageRow.id)
+            .limit(limit)
+        )
+        return [_package(row) for row in rows]
+
+    def deliver(
+        self,
+        community_id: CommunityId,
+        package_id: PackageId,
+        person_id: UUID,
+        by: UUID,
+        at: datetime,
+    ) -> bool:
+        # One conditional statement: of two deliveries at once, one matches the open row.
+        delivered = self._session.execute(
+            update(PackageRow)
+            .where(
+                PackageRow.community_id == community_id,
+                PackageRow.id == package_id,
+                PackageRow.delivered_at.is_(None),
+            )
+            .values(delivered_at=at, delivered_to=person_id, delivered_by=by)
+            .returning(PackageRow.id)
+        ).scalar_one_or_none()
+        return delivered is not None
+
+
+class NotificationsNotices:
+    """`notifications.api` as the gatehouse `Notices` port: the email goes through the queue."""
+
+    def __init__(self, session: Session, clock: Clock) -> None:
+        self._session = session
+        self._clock = clock
+
+    def package_arrived(
+        self, community_id: CommunityId, unit_id: UnitId, description: str, at: datetime
+    ) -> None:
+        recipients = titulars_of_unit(self._session, community_id, unit_id, at)
+        if not recipients:
+            return
+        notify(
+            self._session,
+            self._clock,
+            community_id=community_id,
+            recipients=list(recipients),
+            subject="Llegó un paquete para tu unidad",
+            body=(
+                "En la portería hay un paquete para tu unidad: "
+                f"{description}.\n\nPuedes pasar a recogerlo."
+            ),
         )
 
 
@@ -378,3 +766,8 @@ class ResidentsAccess:
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return is_titular(self._session, community_id, PersonId(person_id), unit_id, at)
+
+    def has_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return has_unit_access(self._session, community_id, PersonId(person_id), unit_id, at)

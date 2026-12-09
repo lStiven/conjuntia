@@ -21,10 +21,16 @@ from sqlalchemy import (
     SmallInteger,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from mi_conjunto.gatehouse.domain.visit import NAME_MAX_LENGTH, QrStatus
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, Via
+from mi_conjunto.gatehouse.domain.visit import (
+    NAME_MAX_LENGTH,
+    PACKAGE_DESCRIPTION_MAX_LENGTH,
+    QrStatus,
+)
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
 SCHEMA: Final = "gatehouse"
@@ -178,3 +184,107 @@ class TemporaryPassRow(Base):
     void_reason: Mapped[str | None] = mapped_column(String(100))
     # An HMAC of the client's address, never the address itself.
     issued_ip: Mapped[str | None] = mapped_column(String(32))
+
+
+def _values(enum: type[EventKind] | type[Via]) -> str:
+    return ", ".join(repr(member.value) for member in enum)
+
+
+class GateEventRow(Base):
+    """The pending gate log: written with the entry, moved to DynamoDB by a job. Insert-only;
+    the application role may update only `delivered_at`. `visitor_ref` is the opaque id of a
+    visitor row, so erasing a person never edits the log."""
+
+    __tablename__ = "gate_event"
+    __table_args__ = (
+        UniqueConstraint("community_id", "id", name="uq_gate_event_community_id_id"),
+        ForeignKeyConstraint(
+            ["community_id", "gate_id"],
+            [f"{SCHEMA}.gate.community_id", f"{SCHEMA}.gate.id"],
+            name="fk_gate_event_community_id_gate",
+        ),
+        ForeignKeyConstraint(
+            ["community_id", "visitor_ref"],
+            [f"{SCHEMA}.visitor.community_id", f"{SCHEMA}.visitor.id"],
+            name="fk_gate_event_community_id_visitor",
+        ),
+        CheckConstraint(f"kind IN ({_values(EventKind)})", name="kind_known"),
+        CheckConstraint(f"via IN ({_values(Via)})", name="via_known"),
+        CheckConstraint(
+            "(via = 'authorized') = (authorised_by IS NOT NULL)", name="authorised_by_matches_via"
+        ),
+        CheckConstraint(
+            "(kind IN ('package', 'handover')) = (via = 'package')",
+            name="package_kind_matches_via",
+        ),
+        CheckConstraint(
+            "delivered_at IS NULL OR delivered_at >= occurred_at", name="delivered_after_event"
+        ),
+        # An intercom visitor who leaves is found by unit (then by the visitor's document).
+        Index("ix_gate_event_unit", "community_id", "unit_id", "occurred_at"),
+        # The worker's and the operator's question: what is still pending.
+        Index(
+            "ix_gate_event_pending",
+            "community_id",
+            "occurred_at",
+            postgresql_where=text("delivered_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    gate_id: Mapped[UUID]
+    kind: Mapped[str] = mapped_column(String(8))
+    via: Mapped[str] = mapped_column(String(10))
+    unit_id: Mapped[UUID]
+    visitor_ref: Mapped[UUID | None]
+    document_hmac: Mapped[str | None] = mapped_column(String(64))
+    authorised_by: Mapped[UUID | None]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PackageRow(Base):
+    """A package left at the gate. Never deleted; the application role may update only the three
+    columns of its delivery."""
+
+    __tablename__ = "package"
+    __table_args__ = (
+        UniqueConstraint("community_id", "id", name="uq_package_community_id_id"),
+        ForeignKeyConstraint(
+            ["community_id", "gate_id"],
+            [f"{SCHEMA}.gate.community_id", f"{SCHEMA}.gate.id"],
+            name="fk_package_community_id_gate",
+        ),
+        CheckConstraint(
+            f"description = btrim(description) AND char_length(description) "
+            f"BETWEEN 1 AND {PACKAGE_DESCRIPTION_MAX_LENGTH}",
+            name="description_clean",
+        ),
+        CheckConstraint(
+            "(delivered_at IS NULL) = (delivered_to IS NULL) "
+            "AND (delivered_at IS NULL) = (delivered_by IS NULL)",
+            name="delivery_complete",
+        ),
+        CheckConstraint(
+            "delivered_at IS NULL OR delivered_at >= received_at", name="delivered_after_received"
+        ),
+        Index("ix_package_community_id_unit_id", "community_id", "unit_id", "received_at"),
+        Index(
+            "ix_package_pending",
+            "community_id",
+            "received_at",
+            postgresql_where=text("delivered_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    gate_id: Mapped[UUID]
+    description: Mapped[str] = mapped_column(String(PACKAGE_DESCRIPTION_MAX_LENGTH))
+    received_by: Mapped[UUID]
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_to: Mapped[UUID | None]
+    delivered_by: Mapped[UUID | None]

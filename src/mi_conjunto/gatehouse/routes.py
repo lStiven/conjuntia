@@ -9,31 +9,46 @@ answered with its status and its message; a refused entry answers `{detail: {rea
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Final
+from typing import Annotated, Final, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel, Field, model_validator
 
 from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
+    NotificationsNotices,
+    PostgresGateEventRepository,
     PostgresGateRepository,
+    PostgresPackageRepository,
     PostgresPassRepository,
     PostgresQrRepository,
+    PostgresVisitorRepository,
     ResidentsAccess,
 )
 from mi_conjunto.gatehouse.application.entries import (
+    Admitted,
     EntryRefused,
     GateEntries,
     PassEntries,
     QrEntries,
 )
+from mi_conjunto.gatehouse.application.erasure import ErasedVisitors
+from mi_conjunto.gatehouse.application.gate_log import GateLogStore
+from mi_conjunto.gatehouse.application.gate_movements import (
+    GateMovements,
+    Left,
+    NotAResident,
+)
 from mi_conjunto.gatehouse.application.gates import Gates
+from mi_conjunto.gatehouse.application.packages import Packages
 from mi_conjunto.gatehouse.application.ports import (
+    AlreadyDelivered,
     GateNameTaken,
     GateNotFound,
     NotAllowedToVoid,
+    PackageNotFound,
     QrNotFound,
     RateLimited,
     TooManyActive,
@@ -41,17 +56,23 @@ from mi_conjunto.gatehouse.application.ports import (
 )
 from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
 from mi_conjunto.gatehouse.application.visitor_qrs import VisitorQrs
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     NAME_MAX_LENGTH,
+    PACKAGE_DESCRIPTION_MAX_LENGTH,
     Gate,
     GateId,
     InvalidGatehouseInput,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
     QrView,
     Refusal,
+    VisitorId,
+    clean_document,
 )
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -59,6 +80,8 @@ from mi_conjunto.residents.api import (
     Capability,
     CommunityAccess,
     Permission,
+    adults_of_unit,
+    relation_started,
 )
 from mi_conjunto.shared.api import (
     AppClock,
@@ -129,16 +152,100 @@ class PassResponse(BaseModel):
 
 
 class EntryRequest(BaseModel):
+    """Three ways in, exactly one per request:
+
+    - `token`: a visitor code or a pass (with the `document` typed at the gate, optional);
+    - `unit_id` and `person_id`: a person of the unit, without authorisation;
+    - `unit_id`, `visitor_name`, `document` and `authorised_by`: no code, authorised by
+      intercom by a resident of the unit.
+    """
+
     gate_id: UUID
-    token: str = Field(min_length=1, max_length=200, repr=False)
+    token: str | None = Field(default=None, min_length=1, max_length=200, repr=False)
     # Typed at the gate when the person comes in; it feeds the document index.
     document: str | None = DOCUMENT_FIELD
+    unit_id: UUID | None = None
+    person_id: UUID | None = None
+    visitor_name: str | None = Field(default=None, min_length=1, max_length=NAME_MAX_LENGTH)
+    authorised_by: UUID | None = None
+
+    @model_validator(mode="after")
+    def _one_way_in(self) -> Self:
+        by_token = self.token is not None
+        household = self.person_id is not None
+        authorised = self.visitor_name is not None or self.authorised_by is not None
+        if [by_token, household, authorised].count(True) != 1:
+            raise ValueError("Send a token, a person or an authorised visitor, only one of them")
+        if by_token and self.unit_id is not None:
+            raise ValueError("A token already names the unit")
+        if (household or authorised) and self.unit_id is None:
+            raise ValueError("unit_id is required")
+        if authorised and (
+            self.visitor_name is None or self.document is None or self.authorised_by is None
+        ):
+            raise ValueError("visitor_name, document and authorised_by go together")
+        if household and self.document is not None:
+            raise ValueError("A person of the unit types no document")
+        return self
+
+
+class ExitRequest(BaseModel):
+    """Three ways out, exactly one per request:
+
+    - `token`: a visitor with their code or pass (the `document` typed is optional);
+    - `unit_id` and `person_id`: a person of the unit;
+    - `unit_id` and `document`: a visitor who came in authorised by intercom, found by the
+      unit and the document they typed.
+    """
+
+    gate_id: UUID
+    token: str | None = Field(default=None, min_length=1, max_length=200, repr=False)
+    document: str | None = DOCUMENT_FIELD
+    unit_id: UUID | None = None
+    person_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _one_way_out(self) -> Self:
+        if self.token is not None:
+            if self.person_id is not None:
+                raise ValueError("Send a token, a person or a visitor's document, only one")
+            if self.unit_id is not None:
+                raise ValueError("A token already names the unit")
+        elif self.person_id is not None:
+            if self.unit_id is None or self.document is not None:
+                raise ValueError("A person of the unit needs unit_id and types no document")
+        elif self.unit_id is None or self.document is None:
+            raise ValueError("Send a token, a person, or the unit and document of a visitor")
+        return self
+
+
+class ExitResponse(BaseModel):
+    tower: str
+    number: str
+
+
+class MovementResponse(BaseModel):
+    """One entry or exit of the gate log. Opaque ids only: no name, no document."""
+
+    event_id: UUID
+    gate_id: UUID
+    unit_id: UUID
+    kind: str
+    via: str
+    occurred_at: datetime
+
+
+class DocumentQuery(BaseModel):
+    document: str = Field(min_length=4, max_length=20, repr=False)
 
 
 class EntryResponse(BaseModel):
     tower: str
     number: str
     visitor_name: str | None
+
+
+MOVEMENTS_LIMIT: Final = 100
 
 
 class RefusalBody(BaseModel):
@@ -429,18 +536,52 @@ def void_pass(
     return _pass(view, PassTokens(keys), show_token=actor.is_titular(unit))
 
 
-@router.post(
-    "/gate/entries",
-    responses={
-        **COMMUNITY_ACCESS_RESPONSES,
-        status.HTTP_404_NOT_FOUND: _error("Community, gate, code or pass not found"),
-        status.HTTP_409_CONFLICT: {
-            "model": EntryRefusedResponse,
-            "description": "Entry refused: used, void, expired, not_yet or issuer_lost_access",
-        },
-        **_UNPROCESSABLE,
+def gate_log_store(request: Request) -> GateLogStore:
+    store: GateLogStore = request.app.state.gate_log
+    return store
+
+
+def _movement(event: GateEvent) -> MovementResponse:
+    return MovementResponse(
+        event_id=event.id,
+        gate_id=event.gate_id,
+        unit_id=event.unit_id,
+        kind=event.kind.value,
+        via=event.via.value,
+        occurred_at=event.occurred_at,
+    )
+
+
+def _movements(
+    session: DbSession,
+    clock: AppClock,
+    keys: GatehouseKeys,
+) -> GateMovements:
+    return GateMovements(
+        PostgresGateRepository(session),
+        CommunityUnits(session),
+        ResidentsAccess(session),
+        PostgresVisitorRepository(session),
+        PostgresQrRepository(session),
+        PostgresPassRepository(session),
+        keys,
+        PostgresGateEventRepository(session, clock),
+        clock,
+    )
+
+
+_ENTRY_ERRORS: Final[dict[int | str, dict[str, object]]] = {
+    **COMMUNITY_ACCESS_RESPONSES,
+    status.HTTP_404_NOT_FOUND: _error("Community, gate, unit, code or pass not found"),
+    status.HTTP_409_CONFLICT: {
+        "model": EntryRefusedResponse,
+        "description": ("Refused: used, void, expired, not_yet, issuer_lost_access or not_inside"),
     },
-)
+    **_UNPROCESSABLE,
+}
+
+
+@router.post("/gate/entries", responses=_ENTRY_ERRORS)
 def validate_entry(
     body: EntryRequest,
     actor: Operate,
@@ -448,23 +589,55 @@ def validate_entry(
     clock: AppClock,
     keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
 ) -> EntryResponse:
-    """Lets one person in with a visitor code (once) or a temporary pass (many times). It says
-    which unit they go to."""
+    """Lets one person in: with a visitor code (once), a temporary pass (many times), as a
+    person of the unit, or authorised by intercom. It says which unit they go to, and writes
+    the entry to the gate log in the same transaction."""
+    community = CommunityId(actor.community_id)
+    gate = GateId(body.gate_id)
+    events = PostgresGateEventRepository(session, clock)
     gates = PostgresGateRepository(session)
     units = CommunityUnits(session)
     residency = ResidentsAccess(session)
-    entries = GateEntries(
-        QrEntries(PostgresQrRepository(session), gates, units, residency, keys, clock),
-        PassEntries(PostgresPassRepository(session), gates, units, residency, keys, clock),
-        keys,
-    )
     try:
-        admitted = entries.admit(
-            CommunityId(actor.community_id), GateId(body.gate_id), body.token, body.document
-        )
+        if body.token is not None:
+            entries = GateEntries(
+                QrEntries(
+                    PostgresQrRepository(session), gates, units, residency, keys, events, clock
+                ),
+                PassEntries(
+                    PostgresPassRepository(session), gates, units, residency, keys, events, clock
+                ),
+                keys,
+            )
+            admitted = entries.admit(community, gate, body.token, body.document)
+        elif body.person_id is not None and body.unit_id is not None:
+            moved = _movements(session, clock, keys).household(
+                community, gate, UnitId(body.unit_id), body.person_id, EventKind.ENTRY
+            )
+            admitted = (
+                moved if isinstance(moved, Admitted) else Admitted(moved.tower, moved.number, None)
+            )
+        elif (
+            body.unit_id is not None
+            and body.visitor_name is not None
+            and body.document is not None
+            and body.authorised_by is not None
+        ):
+            admitted = _movements(session, clock, keys).authorised(
+                community,
+                gate,
+                UnitId(body.unit_id),
+                body.visitor_name,
+                body.document,
+                body.authorised_by,
+            )
+        else:  # pragma: no cover - the request model allows no other shape
+            raise InvalidGatehouseInput("Unsupported entry")
     except InvalidGatehouseInput as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-    except (QrNotFound, GateNotFound) as error:
+    except NotAResident as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except (QrNotFound, GateNotFound, UnitNotFound) as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except EntryRefused as error:
         # A refusal wrote nothing: nothing to commit.
@@ -475,3 +648,290 @@ def validate_entry(
     return EntryResponse(
         tower=admitted.tower, number=admitted.number, visitor_name=admitted.visitor_name
     )
+
+
+@router.post("/gate/exits", responses=_ENTRY_ERRORS)
+def record_exit(
+    body: ExitRequest,
+    actor: Operate,
+    session: DbSession,
+    clock: AppClock,
+    keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
+) -> ExitResponse:
+    """Records that a visitor (with their code or pass) or a person of the unit left. A code
+    in any state works: a person must always be able to leave."""
+    community = CommunityId(actor.community_id)
+    gate = GateId(body.gate_id)
+    movements = _movements(session, clock, keys)
+    try:
+        if body.token is not None:
+            left = movements.exit_with_token(community, gate, body.token, body.document)
+        elif body.person_id is not None and body.unit_id is not None:
+            moved = movements.household(
+                community, gate, UnitId(body.unit_id), body.person_id, EventKind.EXIT
+            )
+            left = Left(moved.tower, moved.number)
+        elif body.unit_id is not None and body.document is not None:
+            left = movements.exit_authorised(community, gate, UnitId(body.unit_id), body.document)
+        else:  # pragma: no cover - the request model allows no other shape
+            raise InvalidGatehouseInput("Unsupported exit")
+    except (InvalidGatehouseInput, NotAResident) as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except (QrNotFound, GateNotFound, UnitNotFound) as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except EntryRefused as error:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, detail={"reason": error.reason.value}
+        ) from error
+    session.commit()
+    return ExitResponse(tower=left.tower, number=left.number)
+
+
+_QUERY_ERRORS: Final[dict[int | str, dict[str, object]]] = {
+    **COMMUNITY_ACCESS_RESPONSES,
+    **_UNPROCESSABLE,
+}
+
+
+@router.get("/units/{unit_id}/movements", responses=_QUERY_ERRORS)
+def unit_movements(
+    unit_id: UUID,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    store: Annotated[GateLogStore, Depends(gate_log_store)],
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[MovementResponse]:
+    """A unit's entries and exits, newest first: its owners and tenants, only since their own
+    relation with the unit began (author, 2026-12-09), and the gate staff, all of them."""
+    unit = UnitId(unit_id)
+    community = CommunityId(actor.community_id)
+    since = None
+    if not actor.has(Permission.GATEHOUSE_OPERATE):
+        if not actor.is_titular(unit) or actor.person_id is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's movements"
+            )
+        since = relation_started(session, community, actor.person_id, unit, clock.now())
+    return [_movement(e) for e in store.of_unit(community, unit, limit, since)]
+
+
+@router.get("/gates/{gate_id}/movements", responses=_QUERY_ERRORS)
+def gate_movements(
+    gate_id: UUID,
+    day: date,
+    actor: Operate,
+    store: Annotated[GateLogStore, Depends(gate_log_store)],
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[MovementResponse]:
+    """What happened at one gate on one local day (`America/Bogota`), newest first."""
+    events = store.of_gate(CommunityId(actor.community_id), GateId(gate_id), day, limit)
+    return [_movement(e) for e in events]
+
+
+@router.post("/gate/movements/by-document", responses=_QUERY_ERRORS)
+def movements_by_document(
+    body: DocumentQuery,
+    actor: Operate,
+    keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
+    store: Annotated[GateLogStore, Depends(gate_log_store)],
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[MovementResponse]:
+    """A person's movements by their identity document, newest first. A `POST` so the
+    document never travels in a URL."""
+    try:
+        document = clean_document(body.document)
+    except InvalidGatehouseInput as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    events = store.of_document(CommunityId(actor.community_id), keys.hash_document(document), limit)
+    return [_movement(e) for e in events]
+
+
+class PackageRequest(BaseModel):
+    gate_id: UUID
+    unit_id: UUID
+    description: str = Field(min_length=1, max_length=PACKAGE_DESCRIPTION_MAX_LENGTH)
+
+
+class DeliverRequest(BaseModel):
+    person_id: UUID  # who took it: a person related to the package's unit
+
+
+class PackageResponse(BaseModel):
+    id: UUID
+    unit_id: UUID
+    gate_id: UUID
+    description: str
+    received_at: datetime
+    delivered_at: datetime | None
+    delivered_to: UUID | None
+
+
+def _package_response(package: Package) -> PackageResponse:
+    return PackageResponse(
+        id=package.id,
+        unit_id=package.unit_id,
+        gate_id=package.gate_id,
+        description=package.description,
+        received_at=package.received_at,
+        delivered_at=package.delivered_at,
+        delivered_to=package.delivered_to,
+    )
+
+
+def _packages(session: DbSession, clock: AppClock) -> Packages:
+    return Packages(
+        PostgresPackageRepository(session),
+        PostgresGateRepository(session),
+        CommunityUnits(session),
+        ResidentsAccess(session),
+        NotificationsNotices(session, clock),
+        PostgresGateEventRepository(session, clock),
+        clock,
+    )
+
+
+_PACKAGE_ERRORS: Final[dict[int | str, dict[str, object]]] = {
+    **COMMUNITY_ACCESS_RESPONSES,
+    status.HTTP_404_NOT_FOUND: _error("Community, gate, unit or package not found"),
+    **_UNPROCESSABLE,
+}
+
+
+@router.post(
+    "/gate/packages",
+    status_code=status.HTTP_201_CREATED,
+    responses=_PACKAGE_ERRORS,
+)
+def receive_package(
+    body: PackageRequest, actor: Operate, session: DbSession, clock: AppClock
+) -> PackageResponse:
+    """Registers a package left at the gate. The unit's owners and tenants are notified
+    through the queue, and the arrival goes into the gate log, in this same transaction."""
+    try:
+        package = _packages(session, clock).receive(
+            CommunityId(actor.community_id),
+            GateId(body.gate_id),
+            UnitId(body.unit_id),
+            body.description,
+            actor.account_id,
+        )
+    except InvalidGatehouseInput as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except (GateNotFound, UnitNotFound) as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    session.commit()
+    return _package_response(package)
+
+
+@router.post(
+    "/gate/packages/{package_id}/deliver",
+    responses={
+        **_PACKAGE_ERRORS,
+        status.HTTP_409_CONFLICT: _error("The package was already delivered"),
+    },
+)
+def deliver_package(
+    package_id: UUID,
+    body: DeliverRequest,
+    actor: Operate,
+    session: DbSession,
+    clock: AppClock,
+) -> PackageResponse:
+    """Hands a package to a person related to its unit. Only the first delivery succeeds."""
+    try:
+        package = _packages(session, clock).deliver(
+            CommunityId(actor.community_id),
+            PackageId(package_id),
+            body.person_id,
+            actor.account_id,
+        )
+    except PackageNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except NotAResident as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    except AlreadyDelivered as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _package_response(package)
+
+
+@router.get("/gate/packages", responses=_QUERY_ERRORS)
+def pending_packages(
+    actor: Operate,
+    session: DbSession,
+    clock: AppClock,
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[PackageResponse]:
+    """What the gate still holds, oldest first."""
+    found = _packages(session, clock).list_pending(CommunityId(actor.community_id), limit)
+    return [_package_response(p) for p in found]
+
+
+@router.get("/units/{unit_id}/packages", responses=_QUERY_ERRORS)
+def unit_packages(
+    unit_id: UUID,
+    actor: Member,
+    session: DbSession,
+    clock: AppClock,
+    limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
+) -> list[PackageResponse]:
+    """A unit's packages, newest first: whoever is related to the unit, only those received
+    since their own relation began (author, 2026-12-09), and the gate staff, all of them."""
+    unit = UnitId(unit_id)
+    community = CommunityId(actor.community_id)
+    since = None
+    if not actor.has(Permission.GATEHOUSE_OPERATE):
+        if not actor.related_to(unit) or actor.person_id is None:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's packages"
+            )
+        since = relation_started(session, community, actor.person_id, unit, clock.now())
+    found = _packages(session, clock).list_for_unit(community, unit, limit, since)
+    return [_package_response(p) for p in found]
+
+
+class ResidentResponse(BaseModel):
+    """A unit's adult: the id the gate types, and the name it recognises. Nothing else."""
+
+    person_id: UUID
+    full_name: str
+
+
+@router.get("/units/{unit_id}/residents", responses=_QUERY_ERRORS)
+def unit_residents(
+    unit_id: UUID, actor: Operate, session: DbSession, clock: AppClock
+) -> list[ResidentResponse]:
+    """The adults related to a unit, for the gate staff who must name who authorises an entry
+    or takes a package. No minors, no document, no address (author, 2026-12-09)."""
+    found = adults_of_unit(session, CommunityId(actor.community_id), UnitId(unit_id), clock.now())
+    return [ResidentResponse(person_id=person, full_name=name) for person, name in found]
+
+
+class ErasedResponse(BaseModel):
+    visitor_id: UUID
+    erased_at: datetime
+
+
+@router.post("/visitors/{visitor_id}/erase", responses=_PACKAGE_ERRORS)
+def erase_visitor(
+    visitor_id: UUID,
+    actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)],
+    session: DbSession,
+    clock: AppClock,
+) -> ErasedResponse:
+    """Erases a visitor's name and document on request (the administration executes it) and
+    voids their active codes and passes. The gate log is not edited: it only holds an opaque
+    reference. Erasing again answers the same."""
+    erased = ErasedVisitors(
+        PostgresVisitorRepository(session),
+        PostgresQrRepository(session),
+        PostgresPassRepository(session),
+        clock,
+    )
+    try:
+        erased_at = erased.erase(CommunityId(actor.community_id), VisitorId(visitor_id))
+    except QrNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    session.commit()
+    return ErasedResponse(visitor_id=visitor_id, erased_at=erased_at)

@@ -115,6 +115,8 @@ IN_COMMUNITY_USERS = frozenset(
         "residents/adapters/reactions.py",
         "residents/adapters/access.py",
         "residents/adapters/jobs.py",
+        # M10: the job that queues the pending gate log again (approved 2026-12-09).
+        "gatehouse/adapters/requeue_gate_events.py",
     }
 )
 

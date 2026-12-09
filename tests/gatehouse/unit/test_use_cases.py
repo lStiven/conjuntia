@@ -26,6 +26,7 @@ from mi_conjunto.gatehouse.application.visitor_qrs import (
     PERSON_LIMIT_PER_HOUR,
     VisitorQrs,
 )
+from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEventId, Via
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
@@ -118,10 +119,67 @@ class FakeQrs:
         self.entered.add(qr_id)
         return True
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        ids = [
+            q
+            for q, v in self.views.items()
+            if v.qr.issued_by == person_id and v.qr.unit_id == unit_id
+        ]
+        return sum(self.void(community_id, q, at, reason) for q in ids)
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        ids = [q for q, v in self.views.items() if v.qr.visitor_id == visitor_id]
+        return sum(self.void(community_id, q, at, reason) for q in ids)
+
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        return qr_id in self.entered
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
         self.documents[visitor_id] = document_hmac
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return self.documents.get(visitor_id)
+
+
+class FakeEvents:
+    def __init__(self) -> None:
+        self.added: list[GateEvent] = []
+
+    def add(self, event: GateEvent) -> None:
+        self.added.append(event)
+
+    def get(self, community_id: CommunityId, event_id: GateEventId) -> GateEvent | None:
+        return next((e for e in self.added if e.id == event_id), None)
+
+    def mark_delivered(
+        self, community_id: CommunityId, event_id: GateEventId, at: datetime
+    ) -> bool:
+        return True
+
+    def authorised_visitor(
+        self, community_id: CommunityId, unit_id: UnitId, document_hmac: str
+    ) -> tuple[VisitorId, UUID] | None:
+        """The latest intercom entry of the unit whose document is the one asked."""
+        for event in reversed(self.added):
+            if (
+                event.unit_id == unit_id
+                and event.via is Via.AUTHORIZED
+                and event.kind is EventKind.ENTRY
+                and event.document_hmac == document_hmac
+                and event.visitor_ref is not None
+                and event.authorised_by is not None
+            ):
+                return VisitorId(event.visitor_ref), event.authorised_by
+        return None
+
+    def requeue_stale(self, community_id: CommunityId, before: datetime, limit: int) -> int:
+        return 0
 
 
 class FakeUnits:
@@ -139,7 +197,7 @@ class FakeUnits:
         return 2
 
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]:
-        return "A", "101"
+        return ("A", "101") if self.exists else ("", "")
 
 
 class FakeGates:
@@ -164,6 +222,11 @@ class FakeResidency:
         self.titular = titular
 
     def is_titular(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return self.titular
+
+    def has_access(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return self.titular
@@ -246,10 +309,21 @@ def test_who_may_void_a_code() -> None:
 
 
 def entries(
-    qrs: FakeQrs, gates: FakeGates, *, titular: bool = True, clock: ManualClock | None = None
+    qrs: FakeQrs,
+    gates: FakeGates,
+    *,
+    titular: bool = True,
+    clock: ManualClock | None = None,
+    events: FakeEvents | None = None,
 ) -> QrEntries:
     return QrEntries(
-        qrs, gates, FakeUnits(), FakeResidency(titular), KEYS, clock or ManualClock(NOW)
+        qrs,
+        gates,
+        FakeUnits(),
+        FakeResidency(titular),
+        KEYS,
+        events or FakeEvents(),
+        clock or ManualClock(NOW),
     )
 
 

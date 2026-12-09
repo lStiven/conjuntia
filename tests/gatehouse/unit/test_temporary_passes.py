@@ -15,6 +15,7 @@ from tests.gatehouse.unit.test_use_cases import (
     PERSON,
     TODAY,
     UNIT,
+    FakeEvents,
     FakeGates,
     FakeQrs,
     FakeResidency,
@@ -109,10 +110,33 @@ class FakePasses:
         self.views[pass_id] = PassView(voided, view.visitor_name)
         return True
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        ids = [
+            p
+            for p, v in self.views.items()
+            if v.temporary_pass.issued_by == person_id and v.temporary_pass.unit_id == unit_id
+        ]
+        return sum(self.void(community_id, p, at, reason) for p in ids)
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        ids = [p for p, v in self.views.items() if v.temporary_pass.visitor_id == visitor_id]
+        return sum(self.void(community_id, p, at, reason) for p in ids)
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None:
         self.documents[visitor_id] = document_hmac
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        return self.documents.get(visitor_id)
+
+    def hold_active(self, community_id: CommunityId, pass_id: PassId) -> bool:
+        view = self.views.get(pass_id)
+        return view is not None and view.temporary_pass.status is QrStatus.ACTIVE
 
 
 def test_a_window_is_whole_local_days_and_lasts_the_rule() -> None:
@@ -243,9 +267,10 @@ def entries_setup(
     view = issue(TemporaryPasses(passes, FakeUnits(), clock))
     residency = FakeResidency(titular)
     units = FakeUnits()
+    events = FakeEvents()
     entries = GateEntries(
-        QrEntries(FakeQrs(), gates, units, residency, KEYS, clock),
-        PassEntries(passes, gates, units, residency, KEYS, clock),
+        QrEntries(FakeQrs(), gates, units, residency, KEYS, events, clock),
+        PassEntries(passes, gates, units, residency, KEYS, events, clock),
         KEYS,
     )
     return (
@@ -302,3 +327,12 @@ def test_unknown_tokens_and_gates_and_bad_documents_spend_nothing() -> None:
     with pytest.raises(InvalidGatehouseInput):
         entries.admit(COMMUNITY, gate, token, "1")
     assert passes.documents == {}
+
+
+def test_a_pass_voided_after_it_was_read_as_active_is_still_refused() -> None:
+    passes, gate, entries, token, _ = entries_setup()
+    # The admission read the pass as active; the void commits before it takes the lock.
+    passes.hold_active = lambda community_id, pass_id: False  # type: ignore[method-assign]  # test double
+    with pytest.raises(EntryRefused) as refused:
+        entries.admit(COMMUNITY, gate, token, None)
+    assert refused.value.reason is Refusal.VOID

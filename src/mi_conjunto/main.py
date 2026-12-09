@@ -27,7 +27,15 @@ from mi_conjunto.database import (
     create_worker_db_engine,
     make_session_factory,
 )
-from mi_conjunto.gatehouse.api import GatehouseKeys
+from mi_conjunto.gatehouse.api import (
+    REQUEUE_STALE_EVENTS,
+    SHIP_GATE_EVENT,
+    DynamoDbGateLog,
+    GatehouseKeys,
+    RequeueStaleEventsHandler,
+    VoidWhatTheyIssued,
+    gate_event_handler,
+)
 from mi_conjunto.gatehouse.routes import router as gatehouse
 from mi_conjunto.identity.adapters.session_cookie import RefreshCookie
 from mi_conjunto.identity.adapters.web import IdentityServices
@@ -61,6 +69,8 @@ from mi_conjunto.residents.api import (
     AnnounceExpiryHandler,
     LeaseEnding,
     LeaseNotRenewing,
+    OwnerRemoved,
+    TenancyEnded,
     guard_for,
 )
 from mi_conjunto.residents.routes import router as residents
@@ -122,7 +132,8 @@ def job_handlers(
     email = SimulatedEmailProvider(per_second=settings.email_per_second, now=clock.now)
     rate = SendRate(settings.email_per_second)
     slots = PostgresSendSlots(sessions)
-    log = DynamoDbDeliveryLog(create_dynamodb_client(settings), settings.delivery_log_table)
+    dynamodb = create_dynamodb_client(settings)
+    log = DynamoDbDeliveryLog(dynamodb, settings.delivery_log_table)
     return {
         SEND_EMAIL: SendEmailHandler(
             provider=email, rate=rate, slots=slots, log=log, clock=clock, pause=_pause
@@ -142,6 +153,10 @@ def job_handlers(
         PURGE_LOGIN_ATTEMPTS: PurgeLoginAttemptsHandler(clock),
         PURGE_REFRESH_TOKENS: PurgeRefreshTokensHandler(clock),
         ANNOUNCE_EXPIRY: AnnounceExpiryHandler(events.publisher, clock),
+        SHIP_GATE_EVENT: gate_event_handler(
+            DynamoDbGateLog(dynamodb, settings.gate_log_table), clock
+        ),
+        REQUEUE_STALE_EVENTS: RequeueStaleEventsHandler(clock),
     }
 
 
@@ -150,6 +165,9 @@ def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     bus.subscribe(InvitationActivated, link_waiting_persons)
     bus.subscribe(LeaseEnding, NoticeOfLeaseEnding(clock))
     bus.subscribe(LeaseNotRenewing, NoticeOfNotRenewing(clock))
+    voids = VoidWhatTheyIssued(clock)
+    bus.subscribe(OwnerRemoved, voids.on_owner_removed)
+    bus.subscribe(TenancyEnded, voids.on_tenancy_ended)
 
 
 class Health(BaseModel):
@@ -208,6 +226,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     )
     app.state.identity = identity_services
     app.state.gatehouse_keys = GatehouseKeys.derive(gatehouse_key)
+    app.state.gate_log = DynamoDbGateLog(
+        create_dynamodb_client(notification_settings), notification_settings.gate_log_table
+    )
     app.state.jobs = JobRunner.build(
         secret=jobs.job_runner_secret,
         worker_engine=worker_engine,
@@ -215,7 +236,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         handlers=job_handlers(sessions, clock, notification_settings, identity_services, events),
         clock=clock,
         # Recurring global jobs: each run queues the next; the runner restarts a broken chain.
-        recurring=(PURGE_LOGIN_ATTEMPTS, PURGE_REFRESH_TOKENS, ANNOUNCE_EXPIRY),
+        recurring=(
+            PURGE_LOGIN_ATTEMPTS,
+            PURGE_REFRESH_TOKENS,
+            ANNOUNCE_EXPIRY,
+            REQUEUE_STALE_EVENTS,
+        ),
     )
     try:
         yield

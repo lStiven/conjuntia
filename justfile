@@ -60,6 +60,10 @@ create-admin email full_name:
 delivery-log-table:
     uv run python scripts/create_delivery_log_table.py
 
+# Create the gatehouse log table in DynamoDB Local (once per fresh container)
+gate-log-table:
+    uv run python scripts/create_gate_log_table.py
+
 downgrade revision="-1":
     uv run alembic downgrade {{ revision }}
 

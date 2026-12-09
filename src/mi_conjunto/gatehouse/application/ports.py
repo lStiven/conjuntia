@@ -11,6 +11,8 @@ from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
+    Package,
+    PackageId,
     PassId,
     PassView,
     QrId,
@@ -48,6 +50,14 @@ class RateLimited(DomainError):
 
 class NotAllowedToVoid(DomainError):
     pass
+
+
+class PackageNotFound(DomainError):
+    pass
+
+
+class AlreadyDelivered(DomainError):
+    """The package was already handed over (or a simultaneous delivery won)."""
 
 
 class GateRepository(Protocol):
@@ -90,9 +100,29 @@ class QrRepository(Protocol):
         no longer active. Decided by the database, never by reading first."""
         ...
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active code this person issued for the unit; how many."""
+        ...
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active code of one visitor; how many."""
+        ...
+
+    def has_entered(self, community_id: CommunityId, qr_id: QrId) -> bool:
+        """Whether this code already let someone in (only then can they leave)."""
+        ...
+
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        """The HMAC of the document the visitor gave at the gate, if any."""
+        ...
 
 
 class PassRepository(Protocol):
@@ -116,13 +146,71 @@ class PassRepository(Protocol):
         self, community_id: CommunityId, issued_ip: str, since: datetime
     ) -> int: ...
 
+    def void_issued_by(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active pass this person issued for the unit; how many."""
+        ...
+
+    def void_of_visitor(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime, reason: str
+    ) -> int:
+        """Voids every active pass of one visitor; how many."""
+        ...
+
     def void(self, community_id: CommunityId, pass_id: PassId, at: datetime, reason: str) -> bool:
         """One conditional update: `False` when it was not active."""
+        ...
+
+    def hold_active(self, community_id: CommunityId, pass_id: PassId) -> bool:
+        """Share-locks the pass if it is still `active`, until the transaction ends: a void
+        racing an entry waits for it, so the two are ordered. `False` when it is void."""
         ...
 
     def take_document(
         self, community_id: CommunityId, visitor_id: VisitorId, document: str, document_hmac: str
     ) -> None: ...
+
+    def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
+        """The HMAC of the document the visitor gave at the gate, if any."""
+        ...
+
+
+class PackageRepository(Protocol):
+    def add(self, package: Package) -> None: ...
+
+    def get(self, community_id: CommunityId, package_id: PackageId) -> Package | None: ...
+
+    def list_for_unit(
+        self, community_id: CommunityId, unit_id: UnitId, limit: int, since: datetime | None = None
+    ) -> Sequence[Package]:
+        """Newest first; with `since`, only those received at or after it."""
+        ...
+
+    def list_pending(self, community_id: CommunityId, limit: int) -> Sequence[Package]:
+        """Not yet delivered, oldest first: what the gate still holds."""
+        ...
+
+    def deliver(
+        self,
+        community_id: CommunityId,
+        package_id: PackageId,
+        person_id: UUID,
+        by: UUID,
+        at: datetime,
+    ) -> bool:
+        """One conditional update (`WHERE delivered_at IS NULL`): `False` when it was already
+        delivered, so two simultaneous deliveries have one winner."""
+        ...
+
+
+class Notices(Protocol):
+    def package_arrived(
+        self, community_id: CommunityId, unit_id: UnitId, description: str, at: datetime
+    ) -> None:
+        """Queues one notification per owner and tenant of the unit, in the caller's
+        transaction (never an external call)."""
+        ...
 
 
 class Units(Protocol):
@@ -139,7 +227,36 @@ class Units(Protocol):
     def label(self, community_id: CommunityId, unit_id: UnitId) -> tuple[str, str]: ...
 
 
+class VisitorErasure(Protocol):
+    def erase(
+        self, community_id: CommunityId, visitor_id: VisitorId, at: datetime
+    ) -> datetime | None:
+        """Clears name, document and its HMAC and sets `erased_at` (the row stays). Returns
+        when the visitor was erased: the first time `at`, the same instant on a repeat;
+        `None` when there is no such visitor."""
+        ...
+
+
+class Visitors(Protocol):
+    def add(
+        self,
+        community_id: CommunityId,
+        visitor_id: VisitorId,
+        name: str,
+        document: str,
+        document_hmac: str,
+    ) -> None:
+        """A visitor who came with no code: name and document typed at the gate."""
+        ...
+
+
 class Residency(Protocol):
     def is_titular(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...
+
+    def has_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        """Any relation with the unit at `at`: owner, tenant or household."""
+        ...
