@@ -90,6 +90,12 @@ web-format:
 web-check:
     pnpm --dir web check
 
+# End-to-end suite: starts a real uvicorn over its own `<POSTGRES_DB>_e2e` database (recreated on
+# every run) and drives it over HTTP. Not part of `check`; never run it from two sessions at once.
+# Optionally a path or -k expression: just e2e tests/e2e/api -k login
+e2e *args="tests/e2e":
+    E2E=1 uv run pytest -W error::DeprecationWarning {{ args }}
+
 # Backend gate: lint + types + pyright + coverage + audit
 api-check: lint types pyright coverage audit
 

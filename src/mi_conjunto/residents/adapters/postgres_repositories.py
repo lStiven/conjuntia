@@ -32,9 +32,10 @@ from mi_conjunto.residents.application.ports import (
     DueNotice,
     EndedRelation,
     RoleBusy,
+    StaffBusy,
 )
 from mi_conjunto.residents.domain.actor import Standing, UnitRelation
-from mi_conjunto.residents.domain.change_log import ChangeLogEntry
+from mi_conjunto.residents.domain.change_log import Action, ChangeLogEntry
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Document, DocumentType, Person, PersonId
 from mi_conjunto.residents.domain.relations import (
@@ -332,6 +333,37 @@ class PostgresChangeLog:
                 new_until=entry.new_until,
             )
         )
+
+    def lock_staff(self, community_id: CommunityId) -> None:
+        # A transaction advisory lock: the count and the insert run one community at a time.
+        # Bounded like the role lock, so a stuck registration never holds the rest forever.
+        key = f"residents.staff:{community_id}"
+        previous = self._session.execute(
+            text("SELECT current_setting('lock_timeout')")
+        ).scalar_one()
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"),
+            {"ms": f"{ROLE_LOCK_TIMEOUT_MS}ms"},
+        )
+        try:
+            self._session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise StaffBusy("Another staff registration is in progress") from error
+            raise
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+        )
+
+    def staff_registered_since(self, community_id: CommunityId, since: datetime) -> list[datetime]:
+        found = self._session.execute(
+            select(ChangeLogRow.at).where(
+                ChangeLogRow.community_id == community_id,
+                ChangeLogRow.action == Action.STAFF_REGISTERED.value,
+                ChangeLogRow.at > since,
+            )
+        )
+        return list(found.scalars())
 
 
 def _role(row: RoleRow) -> Role:

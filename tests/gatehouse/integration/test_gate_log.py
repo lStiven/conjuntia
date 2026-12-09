@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -190,7 +191,10 @@ def test_another_communitys_log_is_never_read(
     guard_b = auth_headers(GUARD_EMAIL.replace("@", "2@"))
     base_b = f"/communities/{other.community}"
 
-    assert client.get(f"{base_b}/units/{w.b.unit}/movements", headers=guard_b).json() == []
+    foreign_unit = client.get(f"{base_b}/units/{w.b.unit}/movements", headers=guard_b)
+    missing_unit = client.get(f"{base_b}/units/{uuid4()}/movements", headers=guard_b)
+    assert foreign_unit.status_code == 404  # like a unit that does not exist, no hint
+    assert foreign_unit.json() == missing_unit.json()
     assert (
         client.get(
             f"{base_b}/gates/{w.gate}/movements", params={"day": day(clock)}, headers=guard_b

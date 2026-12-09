@@ -33,6 +33,11 @@ class RoleBusy(DomainError):
     409, try again."""
 
 
+class StaffBusy(DomainError):
+    """Another staff registration of this community is in progress and did not finish in
+    time: 409, try again."""
+
+
 class RoleNotFound(DomainError):
     """No such role in this community, or another community's: 404."""
 
@@ -140,6 +145,15 @@ class RelationRepository(Protocol):
 
 class ChangeLog(Protocol):
     def add(self, entry: ChangeLogEntry) -> None: ...
+
+    def lock_staff(self, community_id: CommunityId) -> None:
+        """Serialize the community's staff registrations until the transaction ends, so two at
+        once never pass the hourly cap. Raises `StaffBusy` when the wait runs out."""
+        ...
+
+    def staff_registered_since(self, community_id: CommunityId, since: datetime) -> list[datetime]:
+        """The instants of the community's staff registrations after `since`."""
+        ...
 
 
 class Rules(Protocol):

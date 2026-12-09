@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.gatehouse.integration.support import build
 from tests.gatehouse.integration.test_gate_log import jobs, pending
 from tests.gatehouse.integration.test_packages import count, deliver, receive
+from tests.gatehouse.integration.test_reactions_and_erasure import staff
 from tests.gatehouse.integration.test_visitor_qrs import Login, World, world
 from tests.residents.integration.support import ADMIN, member, people
 
@@ -101,7 +102,35 @@ def test_the_gate_lists_the_adults_of_a_unit_and_nothing_else_about_them(
     assert all(set(r) == {"person_id", "full_name"} for r in found.json())
     assert client.get(f"{w.base}/units/{w.b.unit}/residents", headers=w.owner).status_code == 403
     nobody = client.get(f"{w.base}/units/{uuid4()}/residents", headers=w.guard)
-    assert nobody.status_code == 200 and nobody.json() == []
+    assert nobody.status_code == 404  # like every unit route: unknown or another community's
+
+
+UNIT_READS = ("movements", "residents", "visitor-qrs", "passes", "packages")
+
+
+def test_every_unit_read_answers_staff_404_for_a_unit_it_lacks_and_a_member_403_first(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+    gate_log: DynamoDbGateLog,  # the movements read the gate log
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    admin = staff(session_factory, open_account, auth_headers, clock, w)  # every permission
+    elsewhere = build(session_factory, open_account, clock, nit="900654321-0", tag="2")
+
+    for read in UNIT_READS:
+        own = client.get(f"{w.base}/units/{w.b.unit}/{read}", headers=admin)
+        foreign = client.get(f"{w.base}/units/{elsewhere.unit}/{read}", headers=admin)
+        missing = client.get(f"{w.base}/units/{uuid4()}/{read}", headers=admin)
+        assert own.status_code == 200, (read, own.text)
+        assert foreign.status_code == missing.status_code == 404, read
+        assert foreign.json() == missing.json() == {"detail": "Unit not found"}, read
+        # A member with no relation to the id is refused before the unit is looked up, so
+        # they never learn whether an id is a unit of their community.
+        stranger = client.get(f"{w.base}/units/{uuid4()}/{read}", headers=w.owner)
+        assert stranger.status_code == 403, (read, stranger.text)
 
 
 def test_an_intercom_visitor_leaves_by_document_even_after_the_event_was_delivered(

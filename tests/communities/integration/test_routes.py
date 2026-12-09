@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.identity.domain.account import AccountId
 
@@ -59,3 +61,30 @@ def test_a_repeated_nit_is_409_and_bad_data_is_422(
     assert client.post("/communities", json=wrong_check_digit, headers=headers).status_code == 422
     blank_name = {**COMMUNITY, "nit": "800197268-4", "name": "  "}
     assert client.post("/communities", json=blank_name, headers=headers).status_code == 422
+
+
+def test_a_nul_character_in_any_text_is_422_through_the_real_driver_and_writes_nothing(
+    client: TestClient,
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    session_factory: sessionmaker[Session],
+) -> None:
+    open_account(administrator=True)
+    nul = {**COMMUNITY, "name": "Torres\x00del Parque"}
+
+    response = client.post("/communities", json=nul, headers=auth_headers())
+
+    # psycopg refuses it before sending; without the handler this was a 500 with a traceback.
+    assert response.status_code == 422, response.text
+    assert response.json() == {
+        "detail": [
+            {
+                "loc": ["body"],
+                "msg": "Text must not contain a NUL character",
+                "type": "nul_character",
+            }
+        ]
+    }
+    with session_factory() as session:
+        stored = session.execute(text("SELECT count(*) FROM communities.community")).scalar_one()
+    assert stored == 0

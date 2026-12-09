@@ -2188,6 +2188,122 @@
         }
       }
     },
+    "/communities/{community_id}/staff": {
+      "post": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "Register Staff",
+        "description": "Registers a person with no unit (author, 2026-12-09): linked at once if the address has\nan account, otherwise invited by email. They get access by being assigned a role\n(`POST /role-assignments`, e.g. `guard`); until then they are not a member.",
+        "operationId": "register_staff_communities__community_id__staff_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The document is registered, the address's account already has a person here, or another staff registration is in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The community registered 20 staff in the last hour; `Retry-After` says when a place frees",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/people/{person_id}/invitation": {
       "post": {
         "tags": [
@@ -5262,7 +5378,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MovementResponse"
+                    "$ref": "#/components/schemas/StaffMovementResponse"
                   },
                   "title": "Response Gate Movements Communities  Community Id  Gates  Gate Id  Movements Get"
                 }
@@ -5325,7 +5441,7 @@
           "gatehouse"
         ],
         "summary": "Movements By Document",
-        "description": "A person's movements by their identity document, newest first. A `POST` so the\ndocument never travels in a URL.",
+        "description": "A person's movements by their identity document, newest first. A `POST` so the\ndocument never travels in a URL. How the administration finds the visitor to erase.",
         "operationId": "movements_by_document_communities__community_id__gate_movements_by_document_post",
         "security": [
           {
@@ -5374,7 +5490,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/MovementResponse"
+                    "$ref": "#/components/schemas/StaffMovementResponse"
                   },
                   "title": "Response Movements By Document Communities  Community Id  Gate Movements By Document Post"
                 }
@@ -7316,6 +7432,11 @@
             "format": "uuid",
             "title": "Unit Id"
           },
+          "visitor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Visitor Id"
+          },
           "visitor_name": {
             "anyOf": [
               {
@@ -7378,6 +7499,7 @@
         "required": [
           "id",
           "unit_id",
+          "visitor_id",
           "visitor_name",
           "valid_from",
           "valid_until",
@@ -7500,6 +7622,11 @@
             "format": "uuid",
             "title": "Unit Id"
           },
+          "visitor_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Visitor Id"
+          },
           "visitor_name": {
             "anyOf": [
               {
@@ -7553,6 +7680,7 @@
         "required": [
           "id",
           "unit_id",
+          "visitor_id",
           "visitor_name",
           "valid_on",
           "status",
@@ -8139,6 +8267,110 @@
           "max_active_passes_per_unit"
         ],
         "title": "RulesResponse"
+      },
+      "StaffMovementResponse": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Event Id"
+          },
+          "gate_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Gate Id"
+          },
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "via": {
+            "type": "string",
+            "title": "Via"
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurred At"
+          },
+          "visitor_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitor Ref"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "gate_id",
+          "unit_id",
+          "kind",
+          "via",
+          "occurred_at",
+          "visitor_ref"
+        ],
+        "title": "StaffMovementResponse",
+        "description": "The gate staff's view: also the opaque visitor id, so the administration can erase a\nvisitor who came in by intercom (no code or pass answer carries it). Never on the\nresidents' view of their unit."
+      },
+      "StaffRequest": {
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Full Name"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentType"
+          },
+          "document_number": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Document Number"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 3,
+            "title": "Email"
+          }
+        },
+        "type": "object",
+        "required": [
+          "full_name",
+          "document_type",
+          "document_number",
+          "email"
+        ],
+        "title": "StaffRequest",
+        "description": "Someone who works for the community without living in it (a guard, a cleaner). An\nadult who will hold a role, so a document and an email are required."
+      },
+      "StaffResponse": {
+        "properties": {
+          "person_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id"
+        ],
+        "title": "StaffResponse"
       },
       "StandingItemResponse": {
         "properties": {
