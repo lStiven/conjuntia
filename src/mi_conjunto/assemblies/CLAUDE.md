@@ -41,11 +41,54 @@ Owns notices of meeting, attendance, proxies, questions, votes and minutes.
 
 - When the assembly opens, the rules in force are copied into the event. A later change does not alter it (rule 16).
 - **Coefficients are copied too (approved 2026-12-04):** `assembly_unit (assembly, unit, coefficient)` is written when the assembly opens, and quorum, votes and results read it. A later coefficient edit changes nothing in an open or closed assembly. It needs no help from `communities`, which cannot know about assemblies. This closes the open decision on copying the coefficient.
-- **The notice of meeting (approved 2026-12-04):** the minimum days come from `communities.api.check_notice_period`, the recipients from `residents.api.audience` and the sending from `notifications.notify`. The votes and attendance are kept permanently (a secret vote carries no unit link).
+- **The notice of meeting (approved 2026-12-04):** the minimum days come from `CommunityRules.min_notice_days` (`communities.api.community_rules`; `check_notice_period` was never built), the recipients from `residents.api.audience` and the sending from `notifications.notify`. The votes and attendance are kept permanently (a secret vote carries no unit link).
 - The notice respects the minimum days of notice (configurable, 15). It is sent by email and the message for the WhatsApp channel is generated.
 - Nobody receives the same notice twice, even if sending is interrupted and resumed.
 - The minutes are a PDF with attendance, quorum and the result of each question. They are generated in a separate process, through the queue: they must not slow the platform down for other communities.
 - With email down, the assembly and the votes keep working.
+
+## Design (M11, technical decisions 2026-12-09)
+
+Built in slices, each with its own review: **M11.1** `residents.api.audience` and the notice of meeting; **M11.2** opening (copies, confirmation) and attendance; **M11.3** proxies; **M11.4** questions, quorum at the start and votes; **M11.5** results, official result and alert; **M11.6** minutes (PDF through the queue). The module's tables arrive with the slice that needs them. Every table carries `community_id`, RLS forced with the approved policy, composite foreign keys `(community_id, id)`, and the application role has no `DELETE`.
+
+**Tables (schema `assemblies`):**
+
+- `assembly` (`id`, `title`, `scheduled_at` instant, `status` `convened`, `open`, `closed` or `cancelled`, `convened_by` person, `notice_sent_at`, `opened_at`, `closed_at`, `rules` jsonb copied at opening, `units_confirmed` int, `coefficient_total` numeric(9,6) written at opening). The notice check is `scheduled_at >= now + min_notice_days` at convening, read from `communities.api.community_rules` (`check_notice_period` was never built; the rule already lives in `CommunityRules.min_notice_days`).
+- `assembly_unit` (`assembly_id`, `unit_id`, `coefficient`, `may_vote` bool; PK `(community_id, assembly_id, unit_id)`). Written once, when the assembly opens, from `communities.api.unit_coefficients` and `account_status.api.in_good_standing` at the deadline instant. Quorum, votes and results read this table and never `communities`.
+- `attendance` (`id`, `assembly_id`, `unit_id`, `person_id`, `representing_person_id` NULL, `arrived_at`; `UNIQUE (community_id, assembly_id, unit_id)`). Insert-only: no `UPDATE` grant. A unit counts once: the second owner's insert hits `ON CONFLICT DO NOTHING` and the answer is the existing row (200).
+- `proxy` (`id`, `assembly_id`, `unit_id`, `grantor_person`, `grantee_person`, `status` `granted`, `revoked` or `void`, `granted_at`, `ended_at`). One active proxy per `(assembly, unit)` (partial unique index). Counting per grantee runs under `SELECT ... FOR UPDATE` on the grantee's person row, through a new `residents.api.lock_person` (the same pattern as `communities.api.lock_unit`).
+- `question` (`id`, `assembly_id`, `position`, `text`, `majority` `simple` or `qualified`, `ballot` `open` or `secret`, `status` `draft`, `open` or `closed`, `opened_at`, `closed_at`, `quorum_coefficient` numeric written when it opens, `result` jsonb written when it closes).
+- `vote` (open ballot: `question_id`, `unit_id`, `representative_person`, `option`; `PRIMARY KEY (community_id, question_id, unit_id)`).
+- `participation` (secret ballot: `question_id`, `unit_id`, `representative_person`; same key) and `tally` (`question_id`, `option`, `votes` int, `coefficient` numeric; no unit, no person). A secret vote is `INSERT participation ... ON CONFLICT DO NOTHING RETURNING` and, only when a row came back, `INSERT tally ... ON CONFLICT DO UPDATE SET votes = votes + 1, coefficient = coefficient + EXCLUDED.coefficient`, in one transaction. Neither table has a timestamp, so nothing orders the two.
+
+**Votes under concurrency.** The vote is `INSERT INTO vote SELECT ... FROM question q JOIN assembly_unit u ... WHERE q.status = 'open' AND u.may_vote FOR SHARE OF q ON CONFLICT DO NOTHING RETURNING`. Closing is `UPDATE question SET status = 'closed' ... WHERE status = 'open'`, which waits for the share locks of votes in flight, and later votes insert 0 rows: the same ordering as the QR claim in gatehouse. 0 rows inserted means one of: an identical earlier vote (200), a different one (409), a closed question (409 `closed`) or a unit that may not vote (403). The route tells them apart with a read after the failed insert, never before.
+
+**Who may vote.** The caller holds `assembly.vote` and either is an owner of the unit (`residents.api.is_owner`) or holds a `granted` proxy of its owner for this assembly. The vote row stores the representative. A unit with `may_vote = false` attends and counts for quorum.
+
+**Quorum.** Measured when a question opens (rule 12): the sum of `assembly_unit.coefficient` of the units with an `attendance` row, strictly more than half of `assembly.coefficient_total`. It is saved in `question.quorum_coefficient`. Opening a question without quorum answers 409 `no_quorum`. Quorum and majority are two policy classes (`QuorumPolicy`, `MajorityPolicy`) in `domain/`, so the lawyer's answers replace a class, not the flow.
+
+**Majority.** Simple: more yes than no by coefficient, blank not counted. Qualified: yes at least 70 % of the coefficients of the units present at the start. Both over `assembly_unit.coefficient`, in `Decimal`.
+
+**Results and the alert.** `GET .../questions/{id}/result` counts (open: `GROUP BY option` over `vote`; secret: reads `tally`) with a 1-second in-process cache keyed by community and question. Closing writes `question.result`. The alert compares `count(vote)` or `sum(tally.votes)` against the participation rows and logs a structured warning without any option.
+
+**Notice.** `POST /communities/{id}/assemblies` (`events.convene`) creates the assembly, checks the notice days and queues one `notifications` job per recipient from `residents.api.audience` (whole community) in unit order, in the same transaction. The WhatsApp text is generated and stored with the notification, not sent (the channel is later). A resumed sending reuses the job ids, so nobody gets it twice.
+
+**Opening** (`POST .../assemblies/{id}/open`, `events.convene`): body `{units_confirmed}` must equal the count of the community's units, and the coefficient total must be within 100 % plus or minus the tolerance, else 409 `coefficients_out_of_tolerance` with the figures. One transaction copies rules, coefficients and `may_vote` and sets `status = 'open'` with a conditional `UPDATE ... WHERE status = 'convened'`.
+
+**Reaction.** `OwnerRemoved` sets `void` on the `granted` proxies that owner granted for assemblies not yet `closed`, in the publisher's transaction. Votes and attendance are kept.
+
+**Minutes.** A queued job `assemblies.generate_minutes` builds the PDF from `assembly`, `attendance` and `question.result` and stores it in `minutes` (`assembly_id`, `content` bytea, `generated_at`). The PDF library is a new dependency: it is chosen and approved at M11.6, not before.
+
+**Permissions.** `events.convene` for staff and `assembly.vote` as a unit capability; both already exist in `residents`. Reading an assembly, one's own attendance and the results needs a person related to a unit of the community.
+
+**Never logged:** the option of a secret vote, a person's vote, names and documents.
+
+**Approved by the author (2026-12-09):**
+
+- **Second call (art. 41) is outside M11.** Without quorum no question opens and the administrator convenes another ordinary assembly; the app enforces neither the interval nor the plural quorum. Revisit after the lawyer's answer.
+- **Open ballot detail:** each resident sees their own vote and the totals; only `events.convene` sees the vote of each unit (for the minutes). Nobody sees a secret ballot's option beyond totals.
+- **WhatsApp text:** fixed Spanish text, the same content as the email in short (title, date and time in Colombian time, place or link, days of notice), generated and stored with the notification, not sent. A per-community template waits for the provider.
+- **Technical, same day:** `lottery` cannot import `assemblies`, so the shared notice is not shared code: each module builds its own notice over `residents.api.audience` and `notifications`.
 
 ## Tests (C)
 
