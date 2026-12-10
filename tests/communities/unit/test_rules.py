@@ -37,6 +37,8 @@ def test_the_defaults_are_the_approved_ones() -> None:
     assert rules.lottery_frequency is LotteryFrequency.YEARLY
     assert rules.max_active_visitor_qr_per_unit == 10
     assert rules.max_active_passes_per_unit == 3
+    assert rules.outstanding_items_deadline_days == 0  # the day of the assembly
+    assert rules.assembly_entry_limit_minutes == 0  # no limit
 
 
 @pytest.mark.parametrize(
@@ -49,6 +51,8 @@ def test_the_defaults_are_the_approved_ones() -> None:
         (RuleName.MAX_TENANTS_PER_UNIT, 1, 6),
         (RuleName.MAX_ACTIVE_VISITOR_QR_PER_UNIT, 1, 50),
         (RuleName.MAX_ACTIVE_PASSES_PER_UNIT, 1, 10),
+        (RuleName.OUTSTANDING_ITEMS_DEADLINE_DAYS, 0, 30),
+        (RuleName.ASSEMBLY_ENTRY_LIMIT_MINUTES, 0, 1440),
     ],
 )
 def test_numeric_rules_accept_their_bounds_and_nothing_beyond(

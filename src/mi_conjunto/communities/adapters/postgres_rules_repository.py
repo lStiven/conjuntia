@@ -46,6 +46,8 @@ def _values(rules: CommunityRules) -> dict[str, object]:
         "coefficient_tolerance": rules.coefficient_tolerance,
         "max_active_visitor_qr_per_unit": rules.max_active_visitor_qr_per_unit,
         "max_active_passes_per_unit": rules.max_active_passes_per_unit,
+        "outstanding_items_deadline_days": rules.outstanding_items_deadline_days,
+        "assembly_entry_limit_minutes": rules.assembly_entry_limit_minutes,
     }
 
 
@@ -62,6 +64,8 @@ def _to_domain(row: CommunityRulesRow) -> CommunityRules:
         coefficient_tolerance=row.coefficient_tolerance,
         max_active_visitor_qr_per_unit=row.max_active_visitor_qr_per_unit,
         max_active_passes_per_unit=row.max_active_passes_per_unit,
+        outstanding_items_deadline_days=row.outstanding_items_deadline_days,
+        assembly_entry_limit_minutes=row.assembly_entry_limit_minutes,
     )
 
 

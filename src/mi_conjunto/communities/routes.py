@@ -547,6 +547,8 @@ class RulesResponse(BaseModel):
     coefficient_tolerance: Decimal
     max_active_visitor_qr_per_unit: int
     max_active_passes_per_unit: int
+    outstanding_items_deadline_days: int
+    assembly_entry_limit_minutes: int
 
 
 class RulesChangeRequest(BaseModel):
@@ -567,6 +569,8 @@ class RulesChangeRequest(BaseModel):
     coefficient_tolerance: StrictStr | None = Field(default=None, max_length=20)
     max_active_visitor_qr_per_unit: StrictInt | None = None
     max_active_passes_per_unit: StrictInt | None = None
+    outstanding_items_deadline_days: StrictInt | None = None
+    assembly_entry_limit_minutes: StrictInt | None = None
 
     @model_validator(mode="after")
     def _no_nulls(self) -> RulesChangeRequest:

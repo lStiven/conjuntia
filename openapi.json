@@ -8439,7 +8439,9 @@
           "lottery_frequency",
           "coefficient_tolerance",
           "max_active_visitor_qr_per_unit",
-          "max_active_passes_per_unit"
+          "max_active_passes_per_unit",
+          "outstanding_items_deadline_days",
+          "assembly_entry_limit_minutes"
         ],
         "title": "RuleName",
         "description": "Each name is also the field of `CommunityRules`, the column and the API key."
@@ -8566,6 +8568,28 @@
               }
             ],
             "title": "Max Active Passes Per Unit"
+          },
+          "outstanding_items_deadline_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Items Deadline Days"
+          },
+          "assembly_entry_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Entry Limit Minutes"
           }
         },
         "additionalProperties": false,
@@ -8637,6 +8661,14 @@
           "max_active_passes_per_unit": {
             "type": "integer",
             "title": "Max Active Passes Per Unit"
+          },
+          "outstanding_items_deadline_days": {
+            "type": "integer",
+            "title": "Outstanding Items Deadline Days"
+          },
+          "assembly_entry_limit_minutes": {
+            "type": "integer",
+            "title": "Assembly Entry Limit Minutes"
           }
         },
         "type": "object",
@@ -8651,7 +8683,9 @@
           "lottery_frequency",
           "coefficient_tolerance",
           "max_active_visitor_qr_per_unit",
-          "max_active_passes_per_unit"
+          "max_active_passes_per_unit",
+          "outstanding_items_deadline_days",
+          "assembly_entry_limit_minutes"
         ],
         "title": "RulesResponse"
       },

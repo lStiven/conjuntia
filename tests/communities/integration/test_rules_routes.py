@@ -54,6 +54,8 @@ DEFAULTS = {
     "coefficient_tolerance": "0.050",
     "max_active_visitor_qr_per_unit": 10,
     "max_active_passes_per_unit": 3,
+    "outstanding_items_deadline_days": 0,
+    "assembly_entry_limit_minutes": 0,
 }
 
 
@@ -302,6 +304,10 @@ def test_domain_rejections_name_the_rule_and_its_range(
         {"max_active_visitor_qr_per_unit": 51},
         {"max_active_passes_per_unit": 0},
         {"max_active_passes_per_unit": 11},
+        {"outstanding_items_deadline_days": -1},
+        {"outstanding_items_deadline_days": 31},
+        {"assembly_entry_limit_minutes": -1},
+        {"assembly_entry_limit_minutes": 1441},
         {"lottery_frequency": "monthly"},
         {"max_proxies_per_person": "3"},
         {"max_proxies_per_person": 3.0},

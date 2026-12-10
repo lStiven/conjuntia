@@ -172,6 +172,9 @@ class CommunityRulesRow(Base):
     # Server defaults, so the previous version of the code keeps working (M10).
     max_active_visitor_qr_per_unit: Mapped[int] = mapped_column(SmallInteger, server_default="10")
     max_active_passes_per_unit: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    # Server defaults too (M11): both are 0, the day of the assembly and no entry limit.
+    outstanding_items_deadline_days: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    assembly_entry_limit_minutes: Mapped[int] = mapped_column(SmallInteger, server_default="0")
 
 
 class RuleChangeRow(Base):
