@@ -34,6 +34,7 @@ from mi_conjunto.assemblies.domain.assembly import (
     TITLE_MAX_LENGTH,
     AssemblyStatus,
 )
+from mi_conjunto.assemblies.domain.question import TEXT_MAX_LENGTH
 from mi_conjunto.shared.api import NAMING_CONVENTION
 
 SCHEMA: Final = "assemblies"
@@ -71,6 +72,7 @@ class AssemblyRow(Base):
             "AND attendance_seed IS NOT NULL)",
             name="open_has_its_copy",
         ),
+        CheckConstraint("status <> 'closed' OR closed_at IS NOT NULL", name="closed_has_its_end"),
         Index("ix_assembly_community_id_scheduled_at", "community_id", "scheduled_at"),
         # One assembly per key and community; rows older than the key have none.
         Index(
@@ -103,6 +105,7 @@ class AssemblyRow(Base):
     units_confirmed: Mapped[int | None]
     coefficient_total: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     attendance_seed: Mapped[bytes | None] = mapped_column(LargeBinary)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AssemblyUnitRow(Base):
@@ -125,6 +128,176 @@ class AssemblyUnitRow(Base):
     unit_id: Mapped[UUID] = mapped_column(primary_key=True)
     coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
     may_vote: Mapped[bool]
+
+
+class ProxyRow(Base):
+    """A proxy is ended (`revoked` or `void`), never deleted: the application role has no
+    `DELETE`, and `UPDATE` only on the columns that end it."""
+
+    __tablename__ = "proxy"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_proxy_community_id_assembly",
+        ),
+        UniqueConstraint("community_id", "id", name="uq_proxy_community_id_id"),
+        CheckConstraint("status IN ('granted', 'revoked', 'void')", name="status_known"),
+        CheckConstraint("grantor_person <> grantee_person", name="not_to_oneself"),
+        CheckConstraint("(status = 'granted') = (ended_at IS NULL)", name="ended_when_not_granted"),
+        # One proxy granted per unit and assembly (held by PostgreSQL under concurrency).
+        Index(
+            "uq_proxy_granted_unit",
+            "community_id",
+            "assembly_id",
+            "unit_id",
+            unique=True,
+            postgresql_where=text("status = 'granted'"),
+        ),
+        # What counts a grantee's proxies, and what an `OwnerRemoved` reaction voids.
+        Index(
+            "ix_proxy_granted_grantee",
+            "community_id",
+            "assembly_id",
+            "grantee_person",
+            postgresql_where=text("status = 'granted'"),
+        ),
+        Index(
+            "ix_proxy_granted_grantor",
+            "community_id",
+            "grantor_person",
+            "unit_id",
+            postgresql_where=text("status = 'granted'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    grantor_person: Mapped[UUID]
+    grantee_person: Mapped[UUID]
+    status: Mapped[str] = mapped_column(String(8))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    granted_by: Mapped[UUID]
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[UUID | None]
+
+
+class QuestionRow(Base):
+    """A question is opened and closed, never deleted or reopened. Only the columns that move
+    it along can be updated by the application role."""
+
+    __tablename__ = "question"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_question_community_id_assembly",
+        ),
+        UniqueConstraint("community_id", "id", name="uq_question_community_id_id"),
+        UniqueConstraint(
+            "community_id",
+            "assembly_id",
+            "position",
+            name="uq_question_community_assembly_position",
+        ),
+        CheckConstraint(
+            f"text = btrim(text) AND char_length(text) BETWEEN 1 AND {TEXT_MAX_LENGTH}",
+            name="text_clean",
+        ),
+        CheckConstraint("majority IN ('simple', 'qualified')", name="majority_known"),
+        CheckConstraint("ballot IN ('open', 'secret')", name="ballot_known"),
+        CheckConstraint("status IN ('draft', 'open', 'closed')", name="status_known"),
+        CheckConstraint(
+            "status = 'draft' OR (opened_at IS NOT NULL AND quorum_coefficient IS NOT NULL)",
+            name="started_has_its_quorum",
+        ),
+        CheckConstraint("(status = 'closed') = (closed_at IS NOT NULL)", name="closed_has_its_end"),
+        # One question open at a time in an assembly (held by PostgreSQL).
+        Index(
+            "uq_question_open",
+            "community_id",
+            "assembly_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    position: Mapped[int]
+    text: Mapped[str] = mapped_column(String(TEXT_MAX_LENGTH))
+    majority: Mapped[str] = mapped_column(String(9))
+    ballot: Mapped[str] = mapped_column(String(6))
+    status: Mapped[str] = mapped_column(String(6))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    quorum_coefficient: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    # The official result, saved when the question closes (M11.5).
+    result: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+
+
+class VoteRow(Base):
+    """An open ballot's vote: written once, never changed or deleted."""
+
+    __tablename__ = "vote"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "question_id"],
+            [f"{SCHEMA}.question.community_id", f"{SCHEMA}.question.id"],
+            name="fk_vote_community_id_question",
+        ),
+        CheckConstraint("option IN ('yes', 'no', 'blank')", name="option_known"),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    question_id: Mapped[UUID] = mapped_column(primary_key=True)
+    unit_id: Mapped[UUID] = mapped_column(primary_key=True)
+    representative_person: Mapped[UUID]
+    option: Mapped[str] = mapped_column(String(5))
+
+
+class ParticipationRow(Base):
+    """A secret ballot's participation: who voted, never what. Neither this table nor `tally`
+    has a timestamp, so nothing orders the two and nothing links a unit to an option."""
+
+    __tablename__ = "participation"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "question_id"],
+            [f"{SCHEMA}.question.community_id", f"{SCHEMA}.question.id"],
+            name="fk_participation_community_id_question",
+        ),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    question_id: Mapped[UUID] = mapped_column(primary_key=True)
+    unit_id: Mapped[UUID] = mapped_column(primary_key=True)
+    representative_person: Mapped[UUID]
+
+
+class TallyRow(Base):
+    """A secret ballot's totals per option: no unit, no person."""
+
+    __tablename__ = "tally"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "question_id"],
+            [f"{SCHEMA}.question.community_id", f"{SCHEMA}.question.id"],
+            name="fk_tally_community_id_question",
+        ),
+        CheckConstraint("option IN ('yes', 'no', 'blank')", name="option_known"),
+        CheckConstraint("votes >= 0 AND coefficient >= 0", name="not_negative"),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    question_id: Mapped[UUID] = mapped_column(primary_key=True)
+    option: Mapped[str] = mapped_column(String(5), primary_key=True)
+    votes: Mapped[int]
+    coefficient: Mapped[Decimal] = mapped_column(Numeric(12, 6))
 
 
 class AttendanceRow(Base):
@@ -165,3 +338,27 @@ class AttendanceRow(Base):
     representing_person_id: Mapped[UUID | None]
     registered_by: Mapped[UUID]
     arrived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MinutesRow(Base):
+    """The minutes of a closed assembly, written once: the application role has neither `UPDATE`
+    nor `DELETE`. One per assembly, so a repeated job writes nothing more."""
+
+    __tablename__ = "minutes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_minutes_community_id_assembly",
+        ),
+        UniqueConstraint("community_id", "assembly_id", name="uq_minutes_community_assembly"),
+        CheckConstraint("octet_length(content) > 0", name="content_not_empty"),
+        CheckConstraint("char_length(sha256) = 64", name="sha256_length"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

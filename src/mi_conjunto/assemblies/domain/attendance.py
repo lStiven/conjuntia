@@ -49,6 +49,11 @@ class InvalidCode(AttendanceRefused):
         super().__init__("The code is invalid or has expired: scan the one on the screen now")
 
 
+class UnitWithoutOwner(AttendanceRefused):
+    def __init__(self) -> None:
+        super().__init__("The unit has no owner in force, so nobody can be registered for it")
+
+
 class Method(StrEnum):
     QR = "qr"  # the owner scanned the room's code
     MANUAL = "manual"  # the administrator registered the unit

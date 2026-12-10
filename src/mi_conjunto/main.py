@@ -18,7 +18,13 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.account_status.routes import router as account_status
+from mi_conjunto.assemblies.adapters.jobs import GenerateMinutesHandler
+from mi_conjunto.assemblies.adapters.reactions import VoidProxies
+from mi_conjunto.assemblies.application.jobkinds import GENERATE_MINUTES
 from mi_conjunto.assemblies.routes import router as assemblies
+from mi_conjunto.assemblies.routes_minutes import router as assemblies_minutes
+from mi_conjunto.assemblies.routes_proxies import router as assemblies_proxies
+from mi_conjunto.assemblies.routes_questions import router as assemblies_questions
 from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
 from mi_conjunto.database import (
@@ -108,6 +114,9 @@ ROUTERS: tuple[APIRouter, ...] = (
     account_status,
     gatehouse,
     assemblies,
+    assemblies_minutes,
+    assemblies_proxies,
+    assemblies_questions,
     lottery,
     reservations,
     service_requests,
@@ -157,6 +166,7 @@ def job_handlers(
             DynamoDbGateLog(dynamodb, settings.gate_log_table), clock
         ),
         REQUEUE_STALE_EVENTS: RequeueStaleEventsHandler(clock),
+        GENERATE_MINUTES: GenerateMinutesHandler(clock),
     }
 
 
@@ -167,6 +177,7 @@ def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     bus.subscribe(LeaseNotRenewing, NoticeOfNotRenewing(clock))
     voids = VoidWhatTheyIssued(clock)
     bus.subscribe(OwnerRemoved, voids.on_owner_removed)
+    bus.subscribe(OwnerRemoved, VoidProxies(clock).on_owner_removed)
     bus.subscribe(TenancyEnded, voids.on_tenancy_ended)
 
 

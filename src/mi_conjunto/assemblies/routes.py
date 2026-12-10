@@ -18,9 +18,12 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CommunityRulesInForce,
     CopiedUnits,
     NotificationsNotices,
+    PostgresAssemblyClosings,
     PostgresAssemblyOpenings,
     PostgresAssemblyRepository,
     PostgresAttendanceRepository,
+    PostgresProxyRepository,
+    PostgresQuestionRepository,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import (
@@ -28,6 +31,7 @@ from mi_conjunto.assemblies.application.attendance import (
     NotTheOwner,
     UnitNotInAssembly,
 )
+from mi_conjunto.assemblies.application.closing import CancelAssembly, CloseAssembly
 from mi_conjunto.assemblies.application.convene import Assemblies
 from mi_conjunto.assemblies.application.opening import OpenAssembly
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
@@ -43,6 +47,7 @@ from mi_conjunto.assemblies.domain.assembly import (
 )
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceRefused, InvalidCode
 from mi_conjunto.assemblies.domain.opening import OpeningRefused
+from mi_conjunto.assemblies.domain.question import QuestionRefused
 from mi_conjunto.communities.api import CommunityId, NoticeTooShort, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -91,6 +96,7 @@ class AssemblyResponse(BaseModel):
     notice_queued_at: datetime
     whatsapp_text: str
     opened_at: datetime | None
+    closed_at: datetime | None
     units_confirmed: int | None
     coefficient_total: str | None  # a percentage as text, like every coefficient in the API
 
@@ -105,6 +111,7 @@ def _response(assembly: Assembly) -> AssemblyResponse:
         notice_queued_at=assembly.notice_queued_at,
         whatsapp_text=assembly.whatsapp_text,
         opened_at=assembly.opened_at,
+        closed_at=assembly.closed_at,
         units_confirmed=assembly.units_confirmed,
         coefficient_total=(
             None if assembly.coefficient_total is None else f"{assembly.coefficient_total:f}"
@@ -262,6 +269,63 @@ def open_assembly(
     return _response(opened)
 
 
+@router.post(
+    "/{assembly_id}/close",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "The assembly is not open, or a question is still open",
+        },
+    },
+)
+def close_assembly(
+    assembly_id: UUID, actor: Convener, session: DbSession, clock: AppClock
+) -> AssemblyResponse:
+    """Closes the assembly once no question is open. What it needs afterwards (the minutes)
+    is built from its attendance and the official result of each question."""
+    use = CloseAssembly(
+        PostgresAssemblyRepository(session),
+        PostgresAssemblyClosings(session),
+        PostgresQuestionRepository(session),
+        clock,
+    )
+    try:
+        closed = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except QuestionRefused as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(closed)
+
+
+@router.post(
+    "/{assembly_id}/cancel",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "The assembly has already opened, closed or been cancelled",
+        },
+    },
+)
+def cancel_assembly(assembly_id: UUID, actor: Convener, session: DbSession) -> AssemblyResponse:
+    """Cancels an assembly that has not opened, for instance a postponed meeting that is then
+    convened again. Its notice is not retracted."""
+    use = CancelAssembly(PostgresAssemblyRepository(session), PostgresAssemblyClosings(session))
+    try:
+        cancelled = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except QuestionRefused as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(cancelled)
+
+
 class AttendanceScanRequest(BaseModel):
     unit_id: UUID
     # What the screen in the room shows: letters and digits only.
@@ -277,6 +341,7 @@ class AttendanceResponse(BaseModel):
     method: str  # `qr`: the owner scanned the code; `manual`: the administrator registered it
     arrived_at: datetime
     registered_by: UUID  # the account that made the entry
+    representing_person_id: UUID | None  # a proxy holder's entry: the owner they stand for
 
 
 class CodeResponse(BaseModel):
@@ -290,6 +355,7 @@ def _attendance_response(attendance: Attendance) -> AttendanceResponse:
         method=attendance.method.value,
         arrived_at=attendance.arrived_at,
         registered_by=attendance.registered_by,
+        representing_person_id=attendance.representing_person_id,
     )
 
 
@@ -298,6 +364,7 @@ def _attendances(session: DbSession, clock: AppClock) -> Attendances:
         PostgresAssemblyRepository(session),
         PostgresAttendanceRepository(session),
         ResidentsOwners(session),
+        PostgresProxyRepository(session),
         CopiedUnits(session),
         clock,
     )
@@ -363,8 +430,9 @@ def register_attendance(
     clock: AppClock,
     response: Response,
 ) -> AttendanceResponse:
-    """An owner registers their unit with the code on the room's screen. A unit counts once:
-    a second owner (or a repeat) gets the first entry back with 200."""
+    """An owner, or the holder of the unit's granted proxy, registers the unit with the code on
+    the room's screen (the entry then names the owner represented). A unit counts once: a
+    second owner (or a repeat) gets the first entry back with 200."""
     if actor.person_id is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner registers a unit")
     try:
@@ -386,7 +454,13 @@ def register_attendance(
 
 @router.post(
     "/{assembly_id}/attendance/manual",
-    responses={**_ATTENDANCE_ERRORS},
+    responses={
+        **_ATTENDANCE_ERRORS,
+        status.HTTP_200_OK: {
+            "model": AttendanceResponse,
+            "description": "The unit was already registered: the earlier entry",
+        },
+    },
     status_code=status.HTTP_201_CREATED,
 )
 def register_attendance_manually(

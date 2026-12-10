@@ -10,7 +10,12 @@ from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
 from mi_conjunto.assemblies.domain.attendance import Attendance
+from mi_conjunto.assemblies.domain.minutes import StoredMinutes
 from mi_conjunto.assemblies.domain.opening import UnitCopy
+from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
+from mi_conjunto.assemblies.domain.question import Question, QuestionId
+from mi_conjunto.assemblies.domain.result import OptionTotal
+from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
 
@@ -33,8 +38,162 @@ class AssemblyRepository(Protocol):
 
     def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None: ...
 
+    def get_shared(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
+        """Like `get`, holding a share lock on the row until the transaction ends: an opening
+        (a conditional update of its status) waits for it, so what is written next is ordered
+        before the opening."""
+        ...
+
     def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
         """Newest meeting first."""
+        ...
+
+
+class ProxyRepository(Protocol):
+    def add(self, proxy: Proxy) -> bool:
+        """`False` when the unit already has a proxy granted for this assembly (a simultaneous
+        request won): nothing is written then."""
+        ...
+
+    def get(self, community_id: CommunityId, proxy_id: ProxyId) -> Proxy | None: ...
+
+    def count_granted_to(
+        self, community_id: CommunityId, assembly_id: AssemblyId, grantee: UUID
+    ) -> int: ...
+
+    def end(
+        self,
+        community_id: CommunityId,
+        proxy_id: ProxyId,
+        *,
+        status: ProxyStatus,
+        at: datetime,
+        by: UUID | None,
+    ) -> bool:
+        """One conditional update, `granted` to `revoked` or `void`. `False` when it was no
+        longer granted."""
+        ...
+
+    def granted_for_unit(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> Proxy | None: ...
+
+    def list(
+        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    ) -> Sequence[Proxy]:
+        """Every proxy of the assembly, or only those `person` granted or holds. Oldest first."""
+        ...
+
+    def void_granted_by(
+        self, community_id: CommunityId, person: UUID, unit_id: UnitId, at: datetime
+    ) -> int:
+        """Voids what the person granted for the unit at assemblies that are not closed or
+        cancelled yet; the number voided."""
+        ...
+
+
+class QuestionNotFound(DomainError):
+    """No such question in this community."""
+
+
+class QuestionRepository(Protocol):
+    def add(self, question: Question) -> Question:
+        """Writes it at the next position of its assembly (the positions are given out one at a
+        time) and returns it with that position."""
+        ...
+
+    def get(self, community_id: CommunityId, question_id: QuestionId) -> Question | None: ...
+
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Question]:
+        """In position order."""
+        ...
+
+    def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
+        """The coefficients, as copied when the assembly opened, of the units that registered
+        their attendance: each unit once."""
+        ...
+
+    def another_is_open(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool: ...
+
+    def open(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
+        """One conditional update, `draft` to `open`. `False` when it was not a draft, or when
+        another question of the assembly is open (the unique index)."""
+        ...
+
+    def save_result(
+        self, community_id: CommunityId, question_id: QuestionId, result: dict[str, object]
+    ) -> None:
+        """Writes the official result of a question that has closed, once."""
+        ...
+
+    def close(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
+        """One conditional update, `open` to `closed`: it waits for the votes in flight (they
+        hold a share lock on the question) and later votes find it closed."""
+        ...
+
+
+class AssemblyClosings(Protocol):
+    def claim(self, community_id: CommunityId, assembly_id: AssemblyId, *, at: datetime) -> bool:
+        """One conditional update: `open` becomes `closed`. `False` when it was not open."""
+        ...
+
+    def cancel(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
+        """One conditional update: `convened` becomes `cancelled`. `False` otherwise."""
+        ...
+
+
+class VoteRepository(Protocol):
+    def counted(
+        self, community_id: CommunityId, question: Question
+    ) -> tuple[dict[VoteOption, OptionTotal], int, int]:
+        """The votes added up per option and weighted by the copied coefficient, how many units
+        participated and how many votes or participations are stored."""
+        ...
+
+    def votes_of(
+        self, community_id: CommunityId, question: Question, units: Collection[UnitId] | None
+    ) -> list[tuple[UnitId, VoteOption | None]]:
+        """The units that voted and, on an open ballot, their option; `units` limits it. An
+        option is never given for a secret ballot."""
+        ...
+
+    def cast(
+        self,
+        community_id: CommunityId,
+        question: Question,
+        unit_id: UnitId,
+        representative: UUID,
+        option: VoteOption,
+    ) -> bool:
+        """The vote, in one insert that only writes if the question is open and the unit was
+        copied, may vote and is present. `False` when nothing was written. A secret ballot also
+        counts it in the tally, in the same transaction."""
+        ...
+
+    def earlier_option(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> VoteOption | None:
+        """The option of the unit's open-ballot vote, if it has one."""
+        ...
+
+    def has_participated(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> bool:
+        """Whether the unit already voted on a secret ballot."""
+        ...
+
+    def standing(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> UnitStanding: ...
+
+
+class People(Protocol):
+    def lock(self, community_id: CommunityId, person_id: UUID) -> bool:
+        """Locks the person's row until the transaction ends; `False` if there is no such person."""
+        ...
+
+    def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
+        """A resident with an account: someone who can enter the app and act."""
         ...
 
 
@@ -81,6 +240,8 @@ class Owners(Protocol):
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...
 
+    def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool: ...
+
 
 class UnitsOfAssembly(Protocol):
     def has(self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId) -> bool:
@@ -110,3 +271,35 @@ class Notices(Protocol):
     ) -> None:
         """Queue one email per recipient, in the caller's transaction."""
         ...
+
+
+class MinutesRepository(Protocol):
+    def add(self, minutes: StoredMinutes) -> bool:
+        """Writes the minutes unless the assembly already has them (`False`)."""
+        ...
+
+    def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> StoredMinutes | None: ...
+
+    def exists(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool: ...
+
+
+class MinutesQueue(Protocol):
+    def enqueue(self, community_id: CommunityId, assembly_id: AssemblyId, *, now: datetime) -> None:
+        """Queues the job that writes the minutes, in the caller's transaction."""
+        ...
+
+
+class MinutesSources(Protocol):
+    """What the minutes show that the assembly's own tables do not hold."""
+
+    def coefficients(
+        self, community_id: CommunityId, assembly_id: AssemblyId
+    ) -> dict[UnitId, Decimal]:
+        """The coefficient copied for each unit when the assembly opened."""
+        ...
+
+    def labels(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, str]: ...
+
+    def community_name(self, community_id: CommunityId) -> str: ...

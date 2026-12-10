@@ -23,6 +23,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CopiedUnits,
     PostgresAssemblyRepository,
     PostgresAttendanceRepository,
+    PostgresProxyRepository,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import Attendances
@@ -225,6 +226,35 @@ def test_the_manual_entry_and_the_screen_are_the_conveners_and_say_how_it_was_do
     assert foreign_unit.status_code == 404
 
 
+def test_a_manual_entry_is_refused_for_a_unit_with_no_owner_in_force(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = open_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    with session_factory.begin() as session:  # the owner of the first unit left after opening
+        set_community_context(session, community)
+        session.execute(
+            text(
+                "UPDATE residents.person_unit SET valid_until = valid_from "
+                "WHERE unit_id = :unit AND kind = 'owner'"
+            ),
+            {"unit": ids[0]},
+        )
+    base = f"/communities/{community}/assemblies/{assembly}"
+
+    refused = client.post(f"{base}/attendance/manual", json={"unit_id": str(ids[0])}, headers=admin)
+    allowed = client.post(f"{base}/attendance/manual", json={"unit_id": str(ids[1])}, headers=admin)
+
+    assert refused.status_code == 409 and "no owner" in refused.json()["detail"]
+    assert allowed.status_code == 201
+    assert attendance_count(session_factory, community) == 1
+
+
 def test_attendance_needs_an_open_assembly(
     client: TestClient,
     session_factory: sessionmaker[Session],
@@ -400,6 +430,7 @@ def test_two_owners_and_the_administrator_registering_one_unit_at_once_register_
             PostgresAssemblyRepository(session),
             PostgresAttendanceRepository(session),
             ResidentsOwners(session),
+            PostgresProxyRepository(session),
             CopiedUnits(session),
             clock,
         )

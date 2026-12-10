@@ -85,6 +85,7 @@ class Assembly:
     coefficient_total: Decimal | None = None
     rules: Mapping[str, object] | None = None  # the community's rules when it opened
     attendance_seed: bytes | None = field(default=None, repr=False)  # signs the rotating code
+    closed_at: datetime | None = None  # written once, when it closes (M11.5)
 
 
 @dataclass(frozen=True, slots=True)

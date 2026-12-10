@@ -16,6 +16,10 @@
 - `is_owner`, `has_unit_access`, `has_permission`: what other modules ask at request time, at
   the instant given, read from PostgreSQL every time (no cache, so a revocation or an expiry
   is effective at once). The session must already be inside the community.
+- `unit_has_owner`: whether a unit has an owner in force (a manual attendance asks).
+- `is_resident`: whether a person holds any relation with any unit (a proxy holder must be one).
+- `lock_person`, `PersonBusy`: locks a person's row so a count of what they hold (the proxies of
+  an assembly) and its write cannot interleave with another's.
 - `is_titular`: an owner or tenant relation in force (not household), for what only they may do.
 - `titulars_of_unit`: the persons who are owners or tenants of a unit at an instant.
 - `relation_started`: when a person's relation with a unit began, so a reader sees only the
@@ -41,7 +45,12 @@ from mi_conjunto.residents.adapters.access import (
     guard_for,
 )
 from mi_conjunto.residents.adapters.jobs import ANNOUNCE_EXPIRY, AnnounceExpiryHandler
-from mi_conjunto.residents.adapters.postgres_repositories import PostgresAccess, PostgresStandings
+from mi_conjunto.residents.adapters.postgres_repositories import (
+    PostgresAccess,
+    PostgresPersonRepository,
+    PostgresStandings,
+)
+from mi_conjunto.residents.application.ports import PersonBusy
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.capabilities import Capability
 from mi_conjunto.residents.domain.change_log import (
@@ -62,6 +71,22 @@ def is_owner(
     return PostgresAccess(session).has_relation(
         community_id, person_id, unit_id, at, RelationKind.OWNER
     )
+
+
+def unit_has_owner(
+    session: Session, community_id: CommunityId, unit_id: UnitId, at: datetime
+) -> bool:
+    """Whether the unit has an owner in force at `at`: a unit with none is managed by the
+    administrator and nobody can stand for it (an assembly's attendance asks)."""
+    return PostgresAccess(session).unit_has_owner(community_id, unit_id, at)
+
+
+def is_resident(
+    session: Session, community_id: CommunityId, person_id: PersonId, at: datetime
+) -> bool:
+    """Whether the person holds any relation with any unit at `at` (owner, tenant or
+    household): who can enter the community's app as a resident."""
+    return PostgresAccess(session).is_resident(community_id, person_id, at)
 
 
 def has_unit_access(
@@ -134,6 +159,13 @@ def account_of(session: Session, community_id: CommunityId, person_id: PersonId)
     return PostgresAccess(session).account_of(community_id, person_id)
 
 
+def lock_person(session: Session, community_id: CommunityId, person_id: PersonId) -> bool:
+    """Locks the person's row until the transaction ends, so whoever counts what the person
+    holds (the proxies of an assembly) counts and writes before another does the same. `False`
+    when the person is not in this community; `PersonBusy` after 5 seconds of waiting."""
+    return PostgresPersonRepository(session).lock(community_id, person_id)
+
+
 def has_permission(
     session: Session,
     community_id: CommunityId,
@@ -156,6 +188,7 @@ __all__ = [
     "LeaseNotRenewing",
     "OwnerRemoved",
     "Permission",
+    "PersonBusy",
     "PersonId",
     "TenancyEnded",
     "account_of",
@@ -165,7 +198,10 @@ __all__ = [
     "has_permission",
     "has_unit_access",
     "is_owner",
+    "is_resident",
     "is_titular",
+    "lock_person",
     "relation_started",
     "titulars_of_unit",
+    "unit_has_owner",
 ]

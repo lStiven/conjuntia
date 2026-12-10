@@ -121,10 +121,54 @@ BEGIN
                 'attendance_seed) '
                 'ON assemblies.assembly TO %I', app_role);
         END IF;
+        -- The instant an assembly closed exists from migration e8a1c4f79d20.
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'assemblies' AND table_name = 'assembly'
+                  AND column_name = 'closed_at'
+        ) THEN
+            EXECUTE format('GRANT UPDATE (closed_at) ON assemblies.assembly TO %I', app_role);
+        END IF;
     END IF;
     -- Attendance is written once: never edited, never deleted.
     IF to_regclass('assemblies.attendance') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.attendance FROM %I', app_role);
+    END IF;
+    -- The minutes are written once.
+    IF to_regclass('assemblies.minutes') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.minutes FROM %I', app_role);
+    END IF;
+    -- A proxy is never deleted; only the columns that end it are updated.
+    IF to_regclass('assemblies.proxy') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.proxy FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, ended_at, ended_by) ON assemblies.proxy TO %I', app_role);
+    END IF;
+    -- Questions only move along, votes and participations are written once, a tally only
+    -- counts up; nothing is deleted.
+    IF to_regclass('assemblies.question') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.question FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, opened_at, closed_at, quorum_coefficient) '
+            'ON assemblies.question TO %I', app_role);
+        -- The official result exists from migration e8a1c4f79d20.
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'assemblies' AND table_name = 'question'
+                  AND column_name = 'result'
+        ) THEN
+            EXECUTE format('GRANT UPDATE (result) ON assemblies.question TO %I', app_role);
+        END IF;
+    END IF;
+    IF to_regclass('assemblies.vote') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.vote FROM %I', app_role);
+    END IF;
+    IF to_regclass('assemblies.participation') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.participation FROM %I', app_role);
+    END IF;
+    IF to_regclass('assemblies.tally') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.tally FROM %I', app_role);
+        EXECUTE format('GRANT UPDATE (votes, coefficient) ON assemblies.tally TO %I', app_role);
     END IF;
     -- What an assembly copies when it opens is written once.
     IF to_regclass('assemblies.assembly_unit') IS NOT NULL THEN
