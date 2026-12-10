@@ -36,16 +36,19 @@ def _rule_known(rules: str) -> None:
 
 
 def upgrade() -> None:
-    for column in ("outstanding_items_deadline_days", "assembly_entry_limit_minutes"):
+    for column, default in (
+        ("outstanding_items_deadline_days", "1"),
+        ("assembly_entry_limit_minutes", "0"),
+    ):
         op.add_column(
             "community_rules",
-            sa.Column(column, sa.SmallInteger(), server_default="0", nullable=False),
+            sa.Column(column, sa.SmallInteger(), server_default=default, nullable=False),
             schema="communities",
         )
     op.create_check_constraint(
         "ck_community_rules_outstanding_items_deadline_days_range",
         "community_rules",
-        "outstanding_items_deadline_days BETWEEN 0 AND 30",
+        "outstanding_items_deadline_days BETWEEN 1 AND 30",
         schema="communities",
     )
     op.create_check_constraint(
