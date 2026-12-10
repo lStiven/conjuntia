@@ -109,8 +109,13 @@ BEGIN
     IF to_regclass('assemblies.assembly') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly FROM %I', app_role);
         EXECUTE format(
-            'GRANT UPDATE (status, opened_at, rules, units_confirmed, coefficient_total) '
+            'GRANT UPDATE (status, opened_at, rules, units_confirmed, coefficient_total, '
+            'attendance_seed) '
             'ON assemblies.assembly TO %I', app_role);
+    END IF;
+    -- Attendance is written once: never edited, never deleted.
+    IF to_regclass('assemblies.attendance') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.attendance FROM %I', app_role);
     END IF;
     -- What an assembly copies when it opens is written once.
     IF to_regclass('assemblies.assembly_unit') IS NOT NULL THEN

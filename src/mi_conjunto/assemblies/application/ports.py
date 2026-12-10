@@ -9,6 +9,7 @@ from typing import Protocol
 from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
+from mi_conjunto.assemblies.domain.attendance import Attendance
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
@@ -47,6 +48,7 @@ class AssemblyOpenings(Protocol):
         rules: dict[str, object],
         units_confirmed: int,
         coefficient_total: Decimal,
+        attendance_seed: bytes,
     ) -> bool:
         """One conditional update: `convened` becomes `open`. `False` when it was not
         `convened` (two simultaneous openings have one winner)."""
@@ -56,6 +58,33 @@ class AssemblyOpenings(Protocol):
         self, community_id: CommunityId, assembly_id: AssemblyId, units: Sequence[UnitCopy]
     ) -> None:
         """Insert-only: the copies are never changed."""
+        ...
+
+
+class AttendanceRepository(Protocol):
+    def add(self, attendance: Attendance) -> Attendance | None:
+        """Insert-only. `None` when the unit already has an attendance in this assembly (a
+        unit counts once, however many owners arrive): the caller reads the existing one."""
+        ...
+
+    def of_unit(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> Attendance | None: ...
+
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Attendance]:
+        """In arrival order."""
+        ...
+
+
+class Owners(Protocol):
+    def is_owner(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool: ...
+
+
+class UnitsOfAssembly(Protocol):
+    def has(self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId) -> bool:
+        """Whether the unit was copied when the assembly opened (it exists in the community)."""
         ...
 
 

@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Index,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -66,7 +67,8 @@ class AssemblyRow(Base):
         CheckConstraint(f"status IN ({_statuses()})", name="status_known"),
         CheckConstraint(
             "status <> 'open' OR (opened_at IS NOT NULL AND rules IS NOT NULL "
-            "AND units_confirmed IS NOT NULL AND coefficient_total IS NOT NULL)",
+            "AND units_confirmed IS NOT NULL AND coefficient_total IS NOT NULL "
+            "AND attendance_seed IS NOT NULL)",
             name="open_has_its_copy",
         ),
         Index("ix_assembly_community_id_scheduled_at", "community_id", "scheduled_at"),
@@ -100,6 +102,7 @@ class AssemblyRow(Base):
     rules: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     units_confirmed: Mapped[int | None]
     coefficient_total: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    attendance_seed: Mapped[bytes | None] = mapped_column(LargeBinary)
 
 
 class AssemblyUnitRow(Base):
@@ -122,3 +125,33 @@ class AssemblyUnitRow(Base):
     unit_id: Mapped[UUID] = mapped_column(primary_key=True)
     coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
     may_vote: Mapped[bool]
+
+
+class AttendanceRow(Base):
+    """Insert-only: an attendance is never edited or deleted (the application role has neither
+    `UPDATE` nor `DELETE`). One per unit and assembly, however many owners arrive."""
+
+    __tablename__ = "attendance"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_attendance_community_id_assembly",
+        ),
+        UniqueConstraint(
+            "community_id", "assembly_id", "unit_id", name="uq_attendance_community_assembly_unit"
+        ),
+        UniqueConstraint("community_id", "id", name="uq_attendance_community_id_id"),
+        CheckConstraint("method IN ('qr', 'manual')", name="method_known"),
+        CheckConstraint("(method = 'qr') = (person_id IS NOT NULL)", name="qr_has_a_person"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    method: Mapped[str] = mapped_column(String(8))
+    person_id: Mapped[UUID | None]
+    representing_person_id: Mapped[UUID | None]
+    registered_by: Mapped[UUID]
+    arrived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

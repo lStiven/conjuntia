@@ -110,6 +110,17 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Known limit:** the units and coefficients are read without locking `communities`' units, so a coefficient edit committed in the same instant as an opening may or may not be in the copy. The copy is the one in force when it was read.
 - **`communities.api.community_unit_coefficients`** (every unit with its coefficient) was added for this.
 
+## As built in M11.2: attendance (author, 2026-12-10)
+
+- **Two ways to register, both only while the assembly is open:**
+  - **Rotating code (recommended by the agent, accepted):** `GET .../assemblies/{id}/attendance/code` (`events.convene`) gives the code for the room's screen, which changes every 30 seconds; the owner scans it and sends it with their unit to `POST .../attendance` (201, or 200 with the earlier entry when the unit is already registered). Only an owner of the unit registers it (a tenant, a household member or the administrator answer 403); a wrong or stale code answers 422. The code is an HMAC of the 30-second window under a random seed kept in `assembly.attendance_seed` (written when it opens, never returned), so nothing is stored per code and no new secret setting is needed; the current and the previous window are accepted. It proves a person looked at the screen a moment ago; it does not stop someone in the room passing it on live. The attendance says how it was registered.
+  - **Manual fallback:** `POST .../attendance/manual` (`events.convene`, body `{unit_id}`) for an owner in the room with no phone or no account. The entry is marked `manual` and carries the administrator's account in `registered_by`; the minutes will show it.
+- **`GET .../attendance`** (`events.convene`): who attended, in arrival order, with the method.
+- **Table `attendance`:** `id`, `community_id`, `assembly_id`, `unit_id`, `method` (`qr` or `manual`), `person_id` (the owner who scanned; NULL for a manual entry, `CHECK`), `representing_person_id` (the proxy's grantor, M11.3), `registered_by` (account), `arrived_at`. `UNIQUE (community_id, assembly_id, unit_id)`: a unit counts once, however many owners arrive and however it was registered; `INSERT ... ON CONFLICT DO NOTHING`, the loser is answered with the entry that won. The application role has no `UPDATE` or `DELETE`. `(C)` `tests/assemblies/integration/test_attendance.py::test_two_owners_and_the_administrator_registering_one_unit_at_once_register_it_once`.
+- **Entry limit:** the community rule `assembly_entry_limit_minutes` (0, no limit, by default) counts from the opening and applies to both ways; the value is the one copied when the assembly opened, so changing it later does not affect an open assembly (rule 16).
+- **Known limits:** no rate limit on wrong codes (the code is 80 bits and changes every 30 seconds, so guessing is not practical, but a limit would cost nothing; revisit with the security review); the manual entry trusts the administrator, which the record makes visible but does not prevent; there is no remote (virtual) attendance.
+- **Voting needs attendance** (accepted proposal, applied in M11.4): a unit votes only if it has an attendance entry; an owner can register at any moment while the assembly is open.
+
 ## Tests (C)
 
 - Triple vote: both owners and the proxy holder vote at once against 2 instances; 1 vote, 2 clear rejections.

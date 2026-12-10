@@ -12,8 +12,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from mi_conjunto.account_status.api import in_good_standing
-from mi_conjunto.assemblies.adapters.tables import AssemblyRow, AssemblyUnitRow
+from mi_conjunto.assemblies.adapters.tables import AssemblyRow, AssemblyUnitRow, AttendanceRow
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
+from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.communities.api import (
     CommunityId,
@@ -23,7 +24,7 @@ from mi_conjunto.communities.api import (
     community_unit_coefficients,
 )
 from mi_conjunto.notifications.api import notify
-from mi_conjunto.residents.api import audience
+from mi_conjunto.residents.api import PersonId, audience, is_owner
 from mi_conjunto.shared.api import Clock
 
 
@@ -41,6 +42,8 @@ def _assembly(row: AssemblyRow) -> Assembly:
         whatsapp_text=row.whatsapp_text,
         idempotency_key=row.idempotency_key,
         opened_at=row.opened_at,
+        rules=row.rules,
+        attendance_seed=row.attendance_seed,
         units_confirmed=row.units_confirmed,
         coefficient_total=row.coefficient_total,
     )
@@ -113,6 +116,7 @@ class PostgresAssemblyOpenings:
         rules: dict[str, object],
         units_confirmed: int,
         coefficient_total: Decimal,
+        attendance_seed: bytes,
     ) -> bool:
         claimed = self._session.scalar(
             update(AssemblyRow)
@@ -127,6 +131,7 @@ class PostgresAssemblyOpenings:
                 rules=rules,
                 units_confirmed=units_confirmed,
                 coefficient_total=coefficient_total,
+                attendance_seed=attendance_seed,
             )
             .returning(AssemblyRow.id)
         )
@@ -147,6 +152,98 @@ class PostgresAssemblyOpenings:
                 }
                 for unit in units
             ],
+        )
+
+
+def _attendance(row: AttendanceRow) -> Attendance:
+    return Attendance(
+        id=AttendanceId(row.id),
+        community_id=CommunityId(row.community_id),
+        assembly_id=AssemblyId(row.assembly_id),
+        unit_id=UnitId(row.unit_id),
+        method=Method(row.method),
+        person_id=row.person_id,
+        registered_by=row.registered_by,
+        arrived_at=row.arrived_at,
+        representing_person_id=row.representing_person_id,
+    )
+
+
+class PostgresAttendanceRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, attendance: Attendance) -> Attendance | None:
+        row = self._session.scalars(
+            insert(AttendanceRow)
+            .values(
+                id=attendance.id,
+                community_id=attendance.community_id,
+                assembly_id=attendance.assembly_id,
+                unit_id=attendance.unit_id,
+                method=attendance.method.value,
+                person_id=attendance.person_id,
+                representing_person_id=attendance.representing_person_id,
+                registered_by=attendance.registered_by,
+                arrived_at=attendance.arrived_at,
+            )
+            .on_conflict_do_nothing(index_elements=["community_id", "assembly_id", "unit_id"])
+            .returning(AttendanceRow)
+        ).one_or_none()
+        return None if row is None else _attendance(row)
+
+    def of_unit(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> Attendance | None:
+        row = self._session.scalars(
+            select(AttendanceRow).where(
+                AttendanceRow.community_id == community_id,
+                AttendanceRow.assembly_id == assembly_id,
+                AttendanceRow.unit_id == unit_id,
+            )
+        ).one_or_none()
+        return None if row is None else _attendance(row)
+
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Attendance]:
+        rows = self._session.scalars(
+            select(AttendanceRow)
+            .where(
+                AttendanceRow.community_id == community_id,
+                AttendanceRow.assembly_id == assembly_id,
+            )
+            .order_by(AttendanceRow.arrived_at, AttendanceRow.id)
+        )
+        return [_attendance(row) for row in rows]
+
+
+class ResidentsOwners:
+    """`residents.api` as the `Owners` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def is_owner(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return is_owner(self._session, community_id, PersonId(person_id), unit_id, at)
+
+
+class CopiedUnits:
+    """The units copied when the assembly opened, as the `UnitsOfAssembly` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def has(self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId) -> bool:
+        return (
+            self._session.scalar(
+                select(AssemblyUnitRow.unit_id).where(
+                    AssemblyUnitRow.community_id == community_id,
+                    AssemblyUnitRow.assembly_id == assembly_id,
+                    AssemblyUnitRow.unit_id == unit_id,
+                )
+            )
+            is not None
         )
 
 

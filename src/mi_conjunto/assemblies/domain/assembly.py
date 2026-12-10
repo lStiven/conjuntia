@@ -8,7 +8,8 @@ WhatsApp channel, which is generated and stored but not sent yet.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -82,6 +83,8 @@ class Assembly:
     opened_at: datetime | None = None
     units_confirmed: int | None = None
     coefficient_total: Decimal | None = None
+    rules: Mapping[str, object] | None = None  # the community's rules when it opened
+    attendance_seed: bytes | None = field(default=None, repr=False)  # signs the rotating code
 
 
 @dataclass(frozen=True, slots=True)

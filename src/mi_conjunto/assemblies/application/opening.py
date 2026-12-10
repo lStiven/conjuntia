@@ -7,6 +7,9 @@ Everything runs in the caller's transaction, so a refusal leaves nothing behind.
 
 from __future__ import annotations
 
+import secrets
+from collections.abc import Callable
+
 from mi_conjunto.assemblies.application.ports import (
     AssemblyNotFound,
     AssemblyOpenings,
@@ -15,6 +18,7 @@ from mi_conjunto.assemblies.application.ports import (
     Rules,
 )
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
+from mi_conjunto.assemblies.domain.attendance import SEED_BYTES
 from mi_conjunto.assemblies.domain.opening import (
     NotConvened,
     good_standing_deadline,
@@ -32,12 +36,14 @@ class OpenAssembly:
         census: Census,
         rules: Rules,
         clock: Clock,
+        new_seed: Callable[[], bytes] = lambda: secrets.token_bytes(SEED_BYTES),
     ) -> None:
         self._assemblies = assemblies
         self._openings = openings
         self._census = census
         self._rules = rules
         self._clock = clock
+        self._new_seed = new_seed
 
     def __call__(
         self, community_id: CommunityId, assembly_id: AssemblyId, units_confirmed: int
@@ -69,6 +75,7 @@ class OpenAssembly:
             rules=opening.rules,
             units_confirmed=units_confirmed,
             coefficient_total=opening.total,
+            attendance_seed=self._new_seed(),
         ):
             raise NotConvened
         self._openings.copy_units(community_id, assembly_id, opening.units)

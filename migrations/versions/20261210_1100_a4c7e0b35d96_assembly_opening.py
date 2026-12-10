@@ -43,11 +43,17 @@ def upgrade() -> None:
         sa.Column("coefficient_total", sa.Numeric(precision=9, scale=6), nullable=True),
         schema="assemblies",
     )
+    op.add_column(
+        "assembly",
+        sa.Column("attendance_seed", sa.LargeBinary(), nullable=True),
+        schema="assemblies",
+    )
     op.create_check_constraint(
         "ck_assembly_open_has_its_copy",
         "assembly",
         "status <> 'open' OR (opened_at IS NOT NULL AND rules IS NOT NULL "
-        "AND units_confirmed IS NOT NULL AND coefficient_total IS NOT NULL)",
+        "AND units_confirmed IS NOT NULL AND coefficient_total IS NOT NULL "
+        "AND attendance_seed IS NOT NULL)",
         schema="assemblies",
     )
     op.create_table(
@@ -80,7 +86,11 @@ def upgrade() -> None:
     # The copy is written once and never changed or deleted.
     _revoke("assembly_unit", "UPDATE, DELETE", None)
     # An assembly is never deleted; only the columns of opening may be updated, so far.
-    _revoke("assembly", "UPDATE", "status, opened_at, rules, units_confirmed, coefficient_total")
+    _revoke(
+        "assembly",
+        "UPDATE",
+        "status, opened_at, rules, units_confirmed, coefficient_total, attendance_seed",
+    )
 
 
 def _revoke(table: str, revoked: str, give_back: str | None) -> None:
@@ -112,6 +122,7 @@ def _revoke(table: str, revoked: str, give_back: str | None) -> None:
 def downgrade() -> None:
     op.drop_table("assembly_unit", schema="assemblies")
     op.drop_constraint("ck_assembly_open_has_its_copy", "assembly", schema="assemblies")
+    op.drop_column("assembly", "attendance_seed", schema="assemblies")
     op.drop_column("assembly", "coefficient_total", schema="assemblies")
     op.drop_column("assembly", "units_confirmed", schema="assemblies")
     op.drop_column("assembly", "rules", schema="assemblies")
