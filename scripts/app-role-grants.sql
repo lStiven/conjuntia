@@ -121,6 +121,14 @@ BEGIN
                 'attendance_seed) '
                 'ON assemblies.assembly TO %I', app_role);
         END IF;
+        -- The instant an assembly closed exists from migration e8a1c4f79d20.
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'assemblies' AND table_name = 'assembly'
+                  AND column_name = 'closed_at'
+        ) THEN
+            EXECUTE format('GRANT UPDATE (closed_at) ON assemblies.assembly TO %I', app_role);
+        END IF;
     END IF;
     -- Attendance is written once: never edited, never deleted.
     IF to_regclass('assemblies.attendance') IS NOT NULL THEN
@@ -139,6 +147,14 @@ BEGIN
         EXECUTE format(
             'GRANT UPDATE (status, opened_at, closed_at, quorum_coefficient) '
             'ON assemblies.question TO %I', app_role);
+        -- The official result exists from migration e8a1c4f79d20.
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'assemblies' AND table_name = 'question'
+                  AND column_name = 'result'
+        ) THEN
+            EXECUTE format('GRANT UPDATE (result) ON assemblies.question TO %I', app_role);
+        END IF;
     END IF;
     IF to_regclass('assemblies.vote') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.vote FROM %I', app_role);

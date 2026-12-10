@@ -35,6 +35,7 @@ from mi_conjunto.assemblies.domain.question import (
     QuestionId,
     QuestionStatus,
 )
+from mi_conjunto.assemblies.domain.result import OptionTotal
 from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import (
     CommunityId,
@@ -76,6 +77,7 @@ def _assembly(row: AssemblyRow) -> Assembly:
         attendance_seed=row.attendance_seed,
         units_confirmed=row.units_confirmed,
         coefficient_total=row.coefficient_total,
+        closed_at=row.closed_at,
     )
 
 
@@ -139,6 +141,24 @@ class PostgresAssemblyRepository:
             .limit(limit)
         )
         return [_assembly(row) for row in rows]
+
+
+class PostgresAssemblyClosings:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def claim(self, community_id: CommunityId, assembly_id: AssemblyId, *, at: datetime) -> bool:
+        closed = self._session.scalar(
+            update(AssemblyRow)
+            .where(
+                AssemblyRow.community_id == community_id,
+                AssemblyRow.id == assembly_id,
+                AssemblyRow.status == AssemblyStatus.OPEN.value,
+            )
+            .values(status=AssemblyStatus.CLOSED.value, closed_at=at)
+            .returning(AssemblyRow.id)
+        )
+        return closed is not None
 
 
 class PostgresAssemblyOpenings:
@@ -402,6 +422,7 @@ def _question(row: QuestionRow) -> Question:
         opened_at=row.opened_at,
         closed_at=row.closed_at,
         quorum_coefficient=row.quorum_coefficient,
+        result=row.result,
     )
 
 
@@ -526,10 +547,104 @@ class PostgresQuestionRepository:
         )
         return closed is not None
 
+    def save_result(
+        self, community_id: CommunityId, question_id: QuestionId, result: dict[str, object]
+    ) -> None:
+        self._session.execute(
+            update(QuestionRow)
+            .where(
+                QuestionRow.community_id == community_id,
+                QuestionRow.id == question_id,
+                QuestionRow.status == QuestionStatus.CLOSED.value,
+                QuestionRow.result.is_(None),
+            )
+            .values(result=result)
+        )
+
 
 class PostgresVoteRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def counted(
+        self, community_id: CommunityId, question: Question
+    ) -> tuple[dict[VoteOption, OptionTotal], int, int]:
+        """What the votes add up to per option (weighted by the coefficient copied when the
+        assembly opened), how many units participated and how many votes or participations are
+        stored; the last two let the caller check that what was counted is what is stored."""
+        if question.ballot is Ballot.OPEN:
+            grouped = self._session.execute(
+                select(
+                    VoteRow.option,
+                    func.count(),
+                    func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0),
+                )
+                .select_from(VoteRow)
+                .join(
+                    AssemblyUnitRow,
+                    and_(
+                        AssemblyUnitRow.community_id == VoteRow.community_id,
+                        AssemblyUnitRow.assembly_id == question.assembly_id,
+                        AssemblyUnitRow.unit_id == VoteRow.unit_id,
+                    ),
+                )
+                .where(VoteRow.community_id == community_id, VoteRow.question_id == question.id)
+                .group_by(VoteRow.option)
+            )
+            counted = {
+                VoteOption(option): OptionTotal(int(votes), Decimal(coefficient))
+                for option, votes, coefficient in grouped
+            }
+            stored = self._session.scalar(
+                select(func.count())
+                .select_from(VoteRow)
+                .where(VoteRow.community_id == community_id, VoteRow.question_id == question.id)
+            )
+            return counted, int(stored or 0), int(stored or 0)
+        tally = self._session.execute(
+            select(TallyRow.option, TallyRow.votes, TallyRow.coefficient).where(
+                TallyRow.community_id == community_id, TallyRow.question_id == question.id
+            )
+        )
+        counted = {
+            VoteOption(option): OptionTotal(int(votes), Decimal(coefficient))
+            for option, votes, coefficient in tally
+        }
+        participated = self._session.scalar(
+            select(func.count())
+            .select_from(ParticipationRow)
+            .where(
+                ParticipationRow.community_id == community_id,
+                ParticipationRow.question_id == question.id,
+            )
+        )
+        return counted, int(participated or 0), int(participated or 0)
+
+    def votes_of(
+        self, community_id: CommunityId, question: Question, units: Collection[UnitId] | None
+    ) -> list[tuple[UnitId, VoteOption | None]]:
+        """The units that voted and, on an open ballot, what each chose; `units` limits it.
+        A secret ballot gives the units that voted and never an option."""
+        if question.ballot is Ballot.OPEN:
+            query = select(VoteRow.unit_id, VoteRow.option).where(
+                VoteRow.community_id == community_id, VoteRow.question_id == question.id
+            )
+            if units is not None:
+                query = query.where(VoteRow.unit_id.in_(units))
+            return [
+                (UnitId(unit), VoteOption(option))
+                for unit, option in self._session.execute(query.order_by(VoteRow.unit_id))
+            ]
+        participations = select(ParticipationRow.unit_id).where(
+            ParticipationRow.community_id == community_id,
+            ParticipationRow.question_id == question.id,
+        )
+        if units is not None:
+            participations = participations.where(ParticipationRow.unit_id.in_(units))
+        return [
+            (UnitId(unit), None)
+            for unit in self._session.scalars(participations.order_by(ParticipationRow.unit_id))
+        ]
 
     def cast(
         self,

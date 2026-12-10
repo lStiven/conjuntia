@@ -15,7 +15,9 @@ from mi_conjunto.assemblies.application.ports import (
     AssemblyRepository,
     QuestionNotFound,
     QuestionRepository,
+    VoteRepository,
 )
+from mi_conjunto.assemblies.application.results import count_result
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.question import (
     AnotherQuestionOpen,
@@ -39,11 +41,13 @@ class Questions:
         self,
         assemblies: AssemblyRepository,
         questions: QuestionRepository,
+        votes: VoteRepository,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._assemblies = assemblies
         self._questions = questions
+        self._votes = votes
         self._clock = clock
         self._new_id = new_id
 
@@ -105,8 +109,14 @@ class Questions:
         return self.get(community_id, question_id)
 
     def close(self, community_id: CommunityId, question_id: QuestionId) -> Question:
-        """Raises `QuestionNotFound` or `NotOpen`."""
+        """Closes it and saves the official result, in this transaction. Raises
+        `QuestionNotFound` or `NotOpen`."""
         self.get(community_id, question_id)
         if not self._questions.close(community_id, question_id, at=self._clock.now()):
             raise NotOpen
+        # Closing waited for the votes in flight and refuses the ones that come after, so what
+        # is counted now is final.
+        closed = self.get(community_id, question_id)
+        result = count_result(self._votes, community_id, closed)
+        self._questions.save_result(community_id, question_id, result.as_json())
         return self.get(community_id, question_id)

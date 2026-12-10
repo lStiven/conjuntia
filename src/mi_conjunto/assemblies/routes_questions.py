@@ -22,6 +22,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
 )
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, QuestionNotFound
 from mi_conjunto.assemblies.application.questions import Questions
+from mi_conjunto.assemblies.application.results import ResultCache, Results
 from mi_conjunto.assemblies.application.voting import Voting
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.question import (
@@ -33,6 +34,7 @@ from mi_conjunto.assemblies.domain.question import (
     QuestionId,
     QuestionRefused,
 )
+from mi_conjunto.assemblies.domain.result import OptionTotal, Result
 from mi_conjunto.assemblies.domain.vote import (
     NotYourUnit,
     UnitMayNotVote,
@@ -103,6 +105,29 @@ class QuestionResponse(BaseModel):
     quorum_coefficient: str | None  # the percentage present when it opened, as text
 
 
+class OptionTotalResponse(BaseModel):
+    votes: int
+    coefficient: str  # the percentage of the community's coefficients, as text
+
+
+class ResultResponse(BaseModel):
+    question_id: UUID
+    status: str  # `open` (counted now) or `closed` (the official result, saved at closing)
+    official: bool
+    yes: OptionTotalResponse
+    no: OptionTotalResponse
+    blank: OptionTotalResponse
+    participated: int  # units that voted
+    quorum_coefficient: str  # what was present when the question opened
+    approved: bool  # by the question's majority, over what was counted
+    consistent: bool  # what was counted is what is stored; `false` raises an alert
+
+
+class UnitVoteResponse(BaseModel):
+    unit_id: UUID
+    option: str | None  # `null` on a secret ballot: only that the unit voted
+
+
 class VoteRequest(BaseModel):
     unit_id: UUID
     option: VoteOption
@@ -129,9 +154,40 @@ def _response(question: Question) -> QuestionResponse:
     )
 
 
+_CACHE = ResultCache()  # live results, one count a second per question in this process
+
+
+def _total(total: OptionTotal) -> OptionTotalResponse:
+    return OptionTotalResponse(votes=total.votes, coefficient=f"{total.coefficient:f}")
+
+
+def _result_response(question: Question, result: Result, *, official: bool) -> ResultResponse:
+    return ResultResponse(
+        question_id=question.id,
+        status=question.status.value,
+        official=official,
+        yes=_total(result.yes),
+        no=_total(result.no),
+        blank=_total(result.blank),
+        participated=result.participated,
+        quorum_coefficient=f"{result.quorum_coefficient:f}",
+        approved=result.approved,
+        consistent=result.consistent,
+    )
+
+
+def _results(session: DbSession, clock: AppClock) -> Results:
+    return Results(
+        PostgresQuestionRepository(session), PostgresVoteRepository(session), clock, _CACHE
+    )
+
+
 def _questions(session: DbSession, clock: AppClock) -> Questions:
     return Questions(
-        PostgresAssemblyRepository(session), PostgresQuestionRepository(session), clock
+        PostgresAssemblyRepository(session),
+        PostgresQuestionRepository(session),
+        PostgresVoteRepository(session),
+        clock,
     )
 
 
@@ -234,6 +290,55 @@ def close_question(
         raise _error(error) from error
     session.commit()
     return _response(closed)
+
+
+@router.get("/{question_id}/result", responses=_ERRORS)
+def question_result(
+    assembly_id: UUID, question_id: UUID, actor: Member, session: DbSession, clock: AppClock
+) -> ResultResponse:
+    """The totals by option, weighted by coefficient: counted now while the question is open
+    (polled; at most one count a second), the official saved result once it closed. 409 for a
+    question that has not opened."""
+    _may_read(actor)
+    try:
+        _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
+        found = _results(session, clock).of(
+            CommunityId(actor.community_id), QuestionId(question_id)
+        )
+    except (QuestionNotFound, QuestionRefused) as error:
+        raise _error(error) from error
+    return _result_response(found.question, found.result, official=found.official)
+
+
+@router.get("/{question_id}/votes", responses=_ERRORS)
+def question_votes(
+    assembly_id: UUID, question_id: UUID, actor: Member, session: DbSession, clock: AppClock
+) -> list[UnitVoteResponse]:
+    """Who voted. The convener reads every unit (and, on an open ballot, what each chose, for
+    the minutes); a resident reads the units they own or hold a proxy for. A secret ballot
+    never gives an option, to anyone."""
+    _may_read(actor)
+    community = CommunityId(actor.community_id)
+    units: set[UnitId] | None = None
+    if not actor.has(Permission.EVENTS_CONVENE):
+        units = {UnitId(r.unit_id) for r in actor.relations if r.kind.value == "owner"}
+        held = PostgresProxyRepository(session).list(
+            community, AssemblyId(assembly_id), actor.person_id
+        )
+        units |= {
+            UnitId(p.unit_id)
+            for p in held
+            if p.grantee_person == actor.person_id and p.status.value == "granted"
+        }
+    try:
+        _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
+        found = _results(session, clock).votes_of(community, QuestionId(question_id), units)
+    except QuestionNotFound as error:
+        raise _error(error) from error
+    return [
+        UnitVoteResponse(unit_id=unit, option=None if option is None else option.value)
+        for unit, option in found
+    ]
 
 
 @router.post("/{question_id}/vote", status_code=status.HTTP_201_CREATED, responses=_VOTE_ERRORS)

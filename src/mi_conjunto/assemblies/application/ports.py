@@ -13,6 +13,7 @@ from mi_conjunto.assemblies.domain.attendance import Attendance
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.assemblies.domain.question import Question, QuestionId
+from mi_conjunto.assemblies.domain.result import OptionTotal
 from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
@@ -120,13 +121,39 @@ class QuestionRepository(Protocol):
         another question of the assembly is open (the unique index)."""
         ...
 
+    def save_result(
+        self, community_id: CommunityId, question_id: QuestionId, result: dict[str, object]
+    ) -> None:
+        """Writes the official result of a question that has closed, once."""
+        ...
+
     def close(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
         """One conditional update, `open` to `closed`: it waits for the votes in flight (they
         hold a share lock on the question) and later votes find it closed."""
         ...
 
 
+class AssemblyClosings(Protocol):
+    def claim(self, community_id: CommunityId, assembly_id: AssemblyId, *, at: datetime) -> bool:
+        """One conditional update: `open` becomes `closed`. `False` when it was not open."""
+        ...
+
+
 class VoteRepository(Protocol):
+    def counted(
+        self, community_id: CommunityId, question: Question
+    ) -> tuple[dict[VoteOption, OptionTotal], int, int]:
+        """The votes added up per option and weighted by the copied coefficient, how many units
+        participated and how many votes or participations are stored."""
+        ...
+
+    def votes_of(
+        self, community_id: CommunityId, question: Question, units: Collection[UnitId] | None
+    ) -> list[tuple[UnitId, VoteOption | None]]:
+        """The units that voted and, on an open ballot, their option; `units` limits it. An
+        option is never given for a secret ballot."""
+        ...
+
     def cast(
         self,
         community_id: CommunityId,

@@ -6608,6 +6608,112 @@
         }
       }
     },
+    "/communities/{community_id}/assemblies/{assembly_id}/close": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Close Assembly",
+        "description": "Closes the assembly once no question is open. What it needs afterwards (the minutes)\nis built from its attendance and the official result of each question.",
+        "operationId": "close_assembly_communities__community_id__assemblies__assembly_id__close_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not open, or a question is still open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/assemblies/{assembly_id}/attendance/code": {
       "get": {
         "tags": [
@@ -7860,6 +7966,242 @@
         }
       }
     },
+    "/communities/{community_id}/assemblies/{assembly_id}/questions/{question_id}/result": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Question Result",
+        "description": "The totals by option, weighted by coefficient: counted now while the question is open\n(polled; at most one count a second), the official saved result once it closed. 409 for a\nquestion that has not opened.",
+        "operationId": "question_result_communities__community_id__assemblies__assembly_id__questions__question_id__result_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly or the question is not in the state this needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An invalid text, majority, ballot or option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/questions/{question_id}/votes": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Question Votes",
+        "description": "Who voted. The convener reads every unit (and, on an open ballot, what each chose, for\nthe minutes); a resident reads the units they own or hold a proxy for. A secret ballot\nnever gives an option, to anyone.",
+        "operationId": "question_votes_communities__community_id__assemblies__assembly_id__questions__question_id__votes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UnitVoteResponse"
+                  },
+                  "title": "Response Question Votes Communities  Community Id  Assemblies  Assembly Id  Questions  Question Id  Votes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly or the question is not in the state this needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An invalid text, majority, ballot or option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/assemblies/{assembly_id}/questions/{question_id}/vote": {
       "post": {
         "tags": [
@@ -8128,6 +8470,18 @@
             ],
             "title": "Opened At"
           },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
           "units_confirmed": {
             "anyOf": [
               {
@@ -8161,6 +8515,7 @@
           "notice_queued_at",
           "whatsapp_text",
           "opened_at",
+          "closed_at",
           "units_confirmed",
           "coefficient_total"
         ],
@@ -9431,6 +9786,24 @@
         ],
         "title": "OpenRequest"
       },
+      "OptionTotalResponse": {
+        "properties": {
+          "votes": {
+            "type": "integer",
+            "title": "Votes"
+          },
+          "coefficient": {
+            "type": "string",
+            "title": "Coefficient"
+          }
+        },
+        "type": "object",
+        "required": [
+          "votes",
+          "coefficient"
+        ],
+        "title": "OptionTotalResponse"
+      },
       "PackageRequest": {
         "properties": {
           "gate_id": {
@@ -10201,6 +10574,62 @@
         "title": "ResidentResponse",
         "description": "A unit's adult: the id the gate types, and the name it recognises. Nothing else."
       },
+      "ResultResponse": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Question Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "official": {
+            "type": "boolean",
+            "title": "Official"
+          },
+          "yes": {
+            "$ref": "#/components/schemas/OptionTotalResponse"
+          },
+          "no": {
+            "$ref": "#/components/schemas/OptionTotalResponse"
+          },
+          "blank": {
+            "$ref": "#/components/schemas/OptionTotalResponse"
+          },
+          "participated": {
+            "type": "integer",
+            "title": "Participated"
+          },
+          "quorum_coefficient": {
+            "type": "string",
+            "title": "Quorum Coefficient"
+          },
+          "approved": {
+            "type": "boolean",
+            "title": "Approved"
+          },
+          "consistent": {
+            "type": "boolean",
+            "title": "Consistent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "status",
+          "official",
+          "yes",
+          "no",
+          "blank",
+          "participated",
+          "quorum_coefficient",
+          "approved",
+          "consistent"
+        ],
+        "title": "ResultResponse"
+      },
       "RoleResponse": {
         "properties": {
           "id": {
@@ -10908,6 +11337,32 @@
           "open_items"
         ],
         "title": "UnitStandingResponse"
+      },
+      "UnitVoteResponse": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "option": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Option"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "option"
+        ],
+        "title": "UnitVoteResponse"
       },
       "UnitsConflictResponse": {
         "properties": {

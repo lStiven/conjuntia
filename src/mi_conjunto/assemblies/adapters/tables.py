@@ -72,6 +72,7 @@ class AssemblyRow(Base):
             "AND attendance_seed IS NOT NULL)",
             name="open_has_its_copy",
         ),
+        CheckConstraint("status <> 'closed' OR closed_at IS NOT NULL", name="closed_has_its_end"),
         Index("ix_assembly_community_id_scheduled_at", "community_id", "scheduled_at"),
         # One assembly per key and community; rows older than the key have none.
         Index(
@@ -104,6 +105,7 @@ class AssemblyRow(Base):
     units_confirmed: Mapped[int | None]
     coefficient_total: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     attendance_seed: Mapped[bytes | None] = mapped_column(LargeBinary)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class AssemblyUnitRow(Base):
@@ -234,6 +236,8 @@ class QuestionRow(Base):
     opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     quorum_coefficient: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    # The official result, saved when the question closes (M11.5).
+    result: Mapped[dict[str, object] | None] = mapped_column(JSONB)
 
 
 class VoteRow(Base):

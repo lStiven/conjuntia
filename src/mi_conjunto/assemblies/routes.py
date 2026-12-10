@@ -18,10 +18,12 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CommunityRulesInForce,
     CopiedUnits,
     NotificationsNotices,
+    PostgresAssemblyClosings,
     PostgresAssemblyOpenings,
     PostgresAssemblyRepository,
     PostgresAttendanceRepository,
     PostgresProxyRepository,
+    PostgresQuestionRepository,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import (
@@ -29,6 +31,7 @@ from mi_conjunto.assemblies.application.attendance import (
     NotTheOwner,
     UnitNotInAssembly,
 )
+from mi_conjunto.assemblies.application.closing import CloseAssembly
 from mi_conjunto.assemblies.application.convene import Assemblies
 from mi_conjunto.assemblies.application.opening import OpenAssembly
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
@@ -44,6 +47,7 @@ from mi_conjunto.assemblies.domain.assembly import (
 )
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceRefused, InvalidCode
 from mi_conjunto.assemblies.domain.opening import OpeningRefused
+from mi_conjunto.assemblies.domain.question import QuestionRefused
 from mi_conjunto.communities.api import CommunityId, NoticeTooShort, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -92,6 +96,7 @@ class AssemblyResponse(BaseModel):
     notice_queued_at: datetime
     whatsapp_text: str
     opened_at: datetime | None
+    closed_at: datetime | None
     units_confirmed: int | None
     coefficient_total: str | None  # a percentage as text, like every coefficient in the API
 
@@ -106,6 +111,7 @@ def _response(assembly: Assembly) -> AssemblyResponse:
         notice_queued_at=assembly.notice_queued_at,
         whatsapp_text=assembly.whatsapp_text,
         opened_at=assembly.opened_at,
+        closed_at=assembly.closed_at,
         units_confirmed=assembly.units_confirmed,
         coefficient_total=(
             None if assembly.coefficient_total is None else f"{assembly.coefficient_total:f}"
@@ -261,6 +267,38 @@ def open_assembly(
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     session.commit()
     return _response(opened)
+
+
+@router.post(
+    "/{assembly_id}/close",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "The assembly is not open, or a question is still open",
+        },
+    },
+)
+def close_assembly(
+    assembly_id: UUID, actor: Convener, session: DbSession, clock: AppClock
+) -> AssemblyResponse:
+    """Closes the assembly once no question is open. What it needs afterwards (the minutes)
+    is built from its attendance and the official result of each question."""
+    use = CloseAssembly(
+        PostgresAssemblyRepository(session),
+        PostgresAssemblyClosings(session),
+        PostgresQuestionRepository(session),
+        clock,
+    )
+    try:
+        closed = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except QuestionRefused as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(closed)
 
 
 class AttendanceScanRequest(BaseModel):

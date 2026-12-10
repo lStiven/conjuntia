@@ -668,7 +668,12 @@ def test_votes_racing_the_closing_are_each_recorded_before_it_or_refused_after_i
     def close() -> str:
         with session_factory() as session:
             set_community_context(session, community)
-            questions = Questions(_assemblies(session), PostgresQuestionRepository(session), clock)
+            questions = Questions(
+                _assemblies(session),
+                PostgresQuestionRepository(session),
+                PostgresVoteRepository(session),
+                clock,
+            )
             start.wait()
             questions.close(community, QuestionId(UUID(question)))
             session.commit()
@@ -773,3 +778,193 @@ def test_a_stampede_of_twelve_hundred_units_counts_exactly_what_it_stored(
     assert sum(votes for votes, _ in tally.values()) == total
     assert sum(coefficient for _, coefficient in tally.values()) == Decimal("0.05") * total
     assert count(session_factory, community, "participation") == total
+
+
+def result_of(
+    client: TestClient,
+    who: dict[str, str],
+    community: CommunityId,
+    assembly: str,
+    question: str,
+) -> Any:
+    return client.get(f"{base(community, assembly)}/questions/{question}/result", headers=who)
+
+
+def test_the_live_result_is_counted_with_a_one_second_cache_and_closing_makes_it_official(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    question = open_question(client, admin, community, assembly, ids, present=4)
+    resident = auth_headers("o0@example.com")
+    for n, option in enumerate(("yes", "yes", "no")):
+        done = vote(
+            client, auth_headers(f"o{n}@example.com"), community, assembly, question, ids[n], option
+        )
+        assert done.status_code == 201
+
+    live = result_of(client, resident, community, assembly, question).json()
+    assert (live["yes"]["votes"], live["no"]["votes"]) == (2, 1)
+    assert Decimal(live["yes"]["coefficient"]) == Decimal(50)
+    assert live["official"] is False and live["approved"] is True and live["consistent"] is True
+    assert live["participated"] == 3
+
+    # The fourth vote lands inside the cache's second: the reading does not move yet.
+    fourth = vote(client, auth_headers("o3@example.com"), community, assembly, question, ids[3])
+    assert fourth.status_code == 201
+    stale = result_of(client, resident, community, assembly, question).json()
+    assert stale["participated"] == 3
+    clock.advance(timedelta(seconds=2))
+    assert result_of(client, resident, community, assembly, question).json()["participated"] == 4
+
+    closed = step(client, admin, community, assembly, question, "close")
+    assert closed.status_code == 200
+    official = result_of(client, resident, community, assembly, question).json()
+    assert official["official"] is True and official["status"] == "closed"
+    stored = rows(session_factory, community, "SELECT result FROM assemblies.question")
+    assert stored[0].result["approved"] is True
+    # Later readings never recount: the saved result is returned.
+    clock.advance(timedelta(seconds=5))
+    assert result_of(client, resident, community, assembly, question).json() == official
+
+
+def test_a_result_of_a_question_that_has_not_opened_is_409_and_of_another_assembly_404(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, _ = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    pending = draft(client, admin, community, assembly)
+    assert result_of(client, admin, community, assembly, pending).status_code == 409
+    assert result_of(client, admin, community, assembly, str(uuid4())).status_code == 404
+    assert result_of(client, admin, community, str(uuid4()), pending).status_code == 404
+
+
+def test_each_resident_reads_their_own_votes_and_only_the_convener_reads_all(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock, proxy=(3, 0)
+    )
+    question = open_question(client, admin, community, assembly, ids, present=4)
+    for n, option in enumerate(("yes", "no")):
+        done = vote(
+            client, auth_headers(f"o{n}@example.com"), community, assembly, question, ids[n], option
+        )
+        assert done.status_code == 201
+    path = f"{base(community, assembly)}/questions/{question}/votes"
+
+    everyone = client.get(path, headers=admin).json()
+    assert {(v["unit_id"], v["option"]) for v in everyone} == {
+        (str(ids[0]), "yes"),
+        (str(ids[1]), "no"),
+    }
+    mine = client.get(path, headers=auth_headers("o1@example.com")).json()
+    assert [(v["unit_id"], v["option"]) for v in mine] == [(str(ids[1]), "no")]
+    assert client.get(path, headers=auth_headers("o2@example.com")).json() == []
+    # o0 holds the proxy of unit 3 as well, and that unit has not voted: only unit 0 shows.
+    held = client.get(path, headers=auth_headers("o0@example.com")).json()
+    assert [v["unit_id"] for v in held] == [str(ids[0])]
+
+
+def test_a_secret_ballot_result_has_totals_and_its_votes_never_name_an_option(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    question = open_question(client, admin, community, assembly, ids, ballot="secret")
+    for n, option in enumerate(("yes", "no", "yes")):
+        done = vote(
+            client, auth_headers(f"o{n}@example.com"), community, assembly, question, ids[n], option
+        )
+        assert done.status_code == 201
+    result = result_of(client, admin, community, assembly, question).json()
+    assert (result["yes"]["votes"], result["no"]["votes"], result["participated"]) == (2, 1, 3)
+    assert result["consistent"] is True
+    listing = client.get(
+        f"{base(community, assembly)}/questions/{question}/votes", headers=admin
+    ).json()
+    assert len(listing) == 3 and {v["option"] for v in listing} == {None}
+
+
+def test_a_mismatch_between_votes_counted_and_stored_warns_without_any_option(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+    caplog: Any,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    question = open_question(client, admin, community, assembly, ids, ballot="secret")
+    done = vote(client, auth_headers("o0@example.com"), community, assembly, question, ids[0], "no")
+    assert done.status_code == 201
+    with session_factory.begin() as session:  # the owner role can tamper; the app cannot
+        set_community_context(session, community)
+        session.execute(text("UPDATE assemblies.tally SET votes = votes + 1"))
+    with caplog.at_level("WARNING"):
+        result = result_of(client, admin, community, assembly, question).json()
+    assert result["consistent"] is False
+    warned = [r for r in caplog.records if r.getMessage() == "assemblies.result_mismatch"]
+    assert len(warned) == 1
+    assert not any(word in str(vars(warned[0])) for word in ("'yes'", "'no'", "'blank'", "option"))
+
+
+def test_an_assembly_closes_only_when_no_question_is_open(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    question = open_question(client, admin, community, assembly, ids)
+    path = f"/communities/{community}/assemblies/{assembly}/close"
+
+    assert client.post(path, headers=auth_headers("o0@example.com")).status_code == 403
+    refused = client.post(path, headers=admin)
+    assert refused.status_code == 409
+    assert (
+        rows(session_factory, community, "SELECT status FROM assemblies.assembly")[0][0] == "open"
+    )
+
+    assert step(client, admin, community, assembly, question, "close").status_code == 200
+    closed = client.post(path, headers=admin)
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed" and closed.json()["closed_at"] is not None
+    assert client.post(path, headers=admin).status_code == 409  # already closed
+    assert (
+        client.post(
+            f"/communities/{community}/assemblies/{uuid4()}/close", headers=admin
+        ).status_code
+        == 404
+    )
+    # A closed assembly takes no more questions.
+    late = client.post(
+        f"{base(community, assembly)}/questions",
+        json={"text": "¿Otra?", "majority": "simple", "ballot": "open"},
+        headers=admin,
+    )
+    assert late.status_code == 409

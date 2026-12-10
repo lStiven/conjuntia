@@ -53,6 +53,7 @@ class Question:
     opened_at: datetime | None = None
     closed_at: datetime | None = None
     quorum_coefficient: Decimal | None = None  # what was present when it opened
+    result: dict[str, object] | None = None  # the official result, saved when it closed
 
 
 class QuestionRefused(DomainError):
@@ -86,6 +87,16 @@ class NotOpen(QuestionRefused):
 class AnotherQuestionOpen(QuestionRefused):
     def __init__(self) -> None:
         super().__init__("Another question is open: close it before opening this one")
+
+
+class NotStarted(QuestionRefused):
+    def __init__(self) -> None:
+        super().__init__("The question has not opened yet: it has no result")
+
+
+class OpenQuestionRemains(QuestionRefused):
+    def __init__(self) -> None:
+        super().__init__("A question is still open: close it before closing the assembly")
 
 
 class NoQuorum(QuestionRefused):
