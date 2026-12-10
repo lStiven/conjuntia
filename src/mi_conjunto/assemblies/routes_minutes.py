@@ -1,7 +1,7 @@
 """FastAPI endpoints of the minutes (M11.6), under an assembly.
 
 The minutes of a closed assembly are written by a queued job, so asking for them answers 202
-and the PDF is downloaded once it exists. Anyone related to a unit, or the convener, reads them.
+and the PDF is downloaded once it exists. Only the convener reads them.
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ router = APIRouter(
     prefix="/communities/{community_id}/assemblies/{assembly_id}/minutes", tags=["assemblies"]
 )
 
-Member = Annotated[Actor, CommunityAccess()]
 Convener = Annotated[Actor, CommunityAccess(Permission.EVENTS_CONVENE)]
 
 _NOT_FOUND: Final[dict[int | str, dict[str, object]]] = {
@@ -84,11 +83,10 @@ def request_minutes(
     response_class=Response,
 )
 def download_minutes(
-    assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
+    assembly_id: UUID, actor: Convener, session: DbSession, clock: AppClock
 ) -> Response:
-    """The PDF of the minutes; 404 until the queued job has written it."""
-    if not actor.relations and not actor.has(Permission.EVENTS_CONVENE):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed in this community")
+    """The PDF of the minutes; 404 until the queued job has written it. Only the convener
+    reads it: it prints each unit's vote on an open ballot, which residents do not see."""
     try:
         found = build_minutes(session, clock).get(
             CommunityId(actor.community_id), AssemblyId(assembly_id)

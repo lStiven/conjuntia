@@ -687,6 +687,10 @@ def test_votes_racing_the_closing_are_each_recorded_before_it_or_refused_after_i
     recorded = outcomes.count("recorded")
     assert set(outcomes) <= {"recorded", "QuestionClosed"}
     assert count(session_factory, community, "vote") == recorded
+    # The official result, counted at closing, holds exactly the votes that were recorded.
+    official = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
+    assert official["participated"] == recorded
+    assert official["yes"]["votes"] == recorded
     late = vote(client, auth_headers("o0@example.com"), community, assembly, question, ids[0])
     if outcomes[0] != "recorded":  # one that came after the closing stays refused
         assert late.status_code == 409
@@ -896,9 +900,14 @@ def test_a_secret_ballot_result_has_totals_and_its_votes_never_name_an_option(
             client, auth_headers(f"o{n}@example.com"), community, assembly, question, ids[n], option
         )
         assert done.status_code == 201
+    live = result_of(client, admin, community, assembly, question).json()
+    # While open, only how many voted: a total that moves would show how the last unit chose.
+    assert (live["yes"], live["no"], live["blank"], live["approved"]) == (None, None, None, None)
+    assert live["participated"] == 3 and live["consistent"] is True
+    assert step(client, admin, community, assembly, question, "close").status_code == 200
     result = result_of(client, admin, community, assembly, question).json()
     assert (result["yes"]["votes"], result["no"]["votes"], result["participated"]) == (2, 1, 3)
-    assert result["consistent"] is True
+    assert result["official"] is True and result["approved"] is True
     listing = client.get(
         f"{base(community, assembly)}/questions/{question}/votes", headers=admin
     ).json()
@@ -968,3 +977,36 @@ def test_an_assembly_closes_only_when_no_question_is_open(
         headers=admin,
     )
     assert late.status_code == 409
+
+
+def test_two_different_questions_opening_at_once_leave_one_open_and_one_clear_409(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    for unit in ids[:3]:
+        attend(client, admin, community, assembly, unit)
+    first = draft(client, admin, community, assembly)
+    second = draft(client, admin, community, assembly, text_="¿Otra pregunta?")
+    start = Barrier(2)
+
+    def open_(question: str) -> int:
+        start.wait()
+        return int(step(client, admin, community, assembly, question, "open").status_code)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        codes = sorted(pool.map(open_, [first, second]))
+    assert codes == [200, 409]  # never a 500 from the aborted transaction
+    assert [
+        r[0]
+        for r in rows(
+            session_factory,
+            community,
+            "SELECT status FROM assemblies.question WHERE status = 'open'",
+        )
+    ] == ["open"]

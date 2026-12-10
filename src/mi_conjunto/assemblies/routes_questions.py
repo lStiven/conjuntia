@@ -33,6 +33,7 @@ from mi_conjunto.assemblies.domain.question import (
     Question,
     QuestionId,
     QuestionRefused,
+    QuestionStatus,
 )
 from mi_conjunto.assemblies.domain.result import OptionTotal, Result
 from mi_conjunto.assemblies.domain.vote import (
@@ -80,10 +81,6 @@ _VOTE_ERRORS: Final[dict[int | str, dict[str, object]]] = {
             "(outstanding items); or the unit has not registered its attendance"
         ),
     },
-    status.HTTP_200_OK: {
-        "model": ErrorResponse,
-        "description": "An identical retry: the vote was already recorded",
-    },
 }
 
 
@@ -114,12 +111,14 @@ class ResultResponse(BaseModel):
     question_id: UUID
     status: str  # `open` (counted now) or `closed` (the official result, saved at closing)
     official: bool
-    yes: OptionTotalResponse
-    no: OptionTotalResponse
-    blank: OptionTotalResponse
+    # `null` on a secret ballot while it is open: a total that moves with each vote would
+    # reveal how the unit that just voted chose. They are published when it closes.
+    yes: OptionTotalResponse | None
+    no: OptionTotalResponse | None
+    blank: OptionTotalResponse | None
     participated: int  # units that voted
     quorum_coefficient: str  # what was present when the question opened
-    approved: bool  # by the question's majority, over what was counted
+    approved: bool | None  # by the question's majority, over what was counted
     consistent: bool  # what was counted is what is stored; `false` raises an alert
 
 
@@ -162,16 +161,17 @@ def _total(total: OptionTotal) -> OptionTotalResponse:
 
 
 def _result_response(question: Question, result: Result, *, official: bool) -> ResultResponse:
+    hidden = question.ballot is Ballot.SECRET and question.status is QuestionStatus.OPEN
     return ResultResponse(
         question_id=question.id,
         status=question.status.value,
         official=official,
-        yes=_total(result.yes),
-        no=_total(result.no),
-        blank=_total(result.blank),
+        yes=None if hidden else _total(result.yes),
+        no=None if hidden else _total(result.no),
+        blank=None if hidden else _total(result.blank),
         participated=result.participated,
         quorum_coefficient=f"{result.quorum_coefficient:f}",
-        approved=result.approved,
+        approved=None if hidden else result.approved,
         consistent=result.consistent,
     )
 
@@ -341,7 +341,17 @@ def question_votes(
     ]
 
 
-@router.post("/{question_id}/vote", status_code=status.HTTP_201_CREATED, responses=_VOTE_ERRORS)
+@router.post(
+    "/{question_id}/vote",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        **_VOTE_ERRORS,
+        status.HTTP_200_OK: {
+            "model": VoteResponse,
+            "description": "An identical retry: the vote was already recorded",
+        },
+    },
+)
 def cast_vote(
     assembly_id: UUID,
     question_id: UUID,

@@ -3,7 +3,7 @@ job, once, and read by anyone related to a unit."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import UUID, uuid4
@@ -33,7 +33,7 @@ def run_job(
     session_factory: sessionmaker[Session],
     clock: ManualClock,
     community: CommunityId,
-    payload: dict[str, object],
+    payload: Mapping[str, object],
 ) -> None:
     with session_factory() as session:
         set_community_context(session, community)
@@ -99,10 +99,10 @@ def test_minutes_are_queued_once_closed_written_by_the_job_and_read_as_a_pdf(
     assert [(j.kind, j.payload["assembly_id"]) for j in jobs] == [(GENERATE_MINUTES, assembly)]
 
     run_job(session_factory, clock, community, {"assembly_id": assembly})
-    for headers in (admin, resident):
-        pdf = client.get(path, headers=headers)
-        assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
-        assert pdf.content.startswith(b"%PDF-")
+    assert client.get(path, headers=resident).status_code == 403  # it prints each unit's vote
+    pdf = client.get(path, headers=admin)
+    assert pdf.status_code == 200 and pdf.headers["content-type"] == "application/pdf"
+    assert pdf.content.startswith(b"%PDF-")
     stored = rows(session_factory, community, "SELECT sha256 FROM assemblies.minutes")
     assert len(stored) == 1 and pdf.headers["etag"] == f'"{stored[0].sha256}"'
 

@@ -523,16 +523,21 @@ class PostgresQuestionRepository:
         self, community_id: CommunityId, question_id: QuestionId, *, at: datetime, quorum: Decimal
     ) -> bool:
         try:
-            opened = self._session.scalar(
-                update(QuestionRow)
-                .where(
-                    QuestionRow.community_id == community_id,
-                    QuestionRow.id == question_id,
-                    QuestionRow.status == QuestionStatus.DRAFT.value,
+            # A savepoint: the unique violation must not abort the caller's transaction, which
+            # still reads the question to say why it lost.
+            with self._session.begin_nested():
+                opened = self._session.scalar(
+                    update(QuestionRow)
+                    .where(
+                        QuestionRow.community_id == community_id,
+                        QuestionRow.id == question_id,
+                        QuestionRow.status == QuestionStatus.DRAFT.value,
+                    )
+                    .values(
+                        status=QuestionStatus.OPEN.value, opened_at=at, quorum_coefficient=quorum
+                    )
+                    .returning(QuestionRow.id)
                 )
-                .values(status=QuestionStatus.OPEN.value, opened_at=at, quorum_coefficient=quorum)
-                .returning(QuestionRow.id)
-            )
         except IntegrityError as error:
             if getattr(error.orig, "sqlstate", None) == UNIQUE_VIOLATION:
                 return False  # another question of this assembly opened first

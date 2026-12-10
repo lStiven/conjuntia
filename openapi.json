@@ -7280,7 +7280,7 @@
           "assemblies"
         ],
         "summary": "Download Minutes",
-        "description": "The PDF of the minutes; 404 until the queued job has written it.",
+        "description": "The PDF of the minutes; 404 until the queued job has written it. Only the convener\nreads it: it prints each unit's vote on an open ballot, which residents do not see.",
         "operationId": "download_minutes_communities__community_id__assemblies__assembly_id__minutes_get",
         "security": [
           {
@@ -8526,7 +8526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/VoteResponse"
                 }
               }
             }
@@ -10799,13 +10799,34 @@
             "title": "Official"
           },
           "yes": {
-            "$ref": "#/components/schemas/OptionTotalResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionTotalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "no": {
-            "$ref": "#/components/schemas/OptionTotalResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionTotalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "blank": {
-            "$ref": "#/components/schemas/OptionTotalResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OptionTotalResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "participated": {
             "type": "integer",
@@ -10816,7 +10837,14 @@
             "title": "Quorum Coefficient"
           },
           "approved": {
-            "type": "boolean",
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Approved"
           },
           "consistent": {
