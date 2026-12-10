@@ -53,10 +53,9 @@ describe("public page", () => {
   it("never presents a planned feature as working: each scene names the milestone that brings it", async () => {
     renderAt("/");
     const day = within(await screen.findByRole("region", { name: "Un día en el conjunto" }));
-    expect(day.getAllByText("Funciona en el servidor, la pantalla llega después")).toHaveLength(2);
-    expect(day.getByText("Se construye en el hito 11: asambleas")).toBeInTheDocument();
+    expect(day.getAllByText("Funciona en el servidor, la pantalla llega después")).toHaveLength(3);
     expect(day.getByText("Se construye en el hito 13: reservas")).toBeInTheDocument();
-    expect(day.getAllByText(/^Se construye en el hito/)).toHaveLength(2);
+    expect(day.getAllByText(/^Se construye en el hito/)).toHaveLength(1);
     expect(day.getAllByRole("figure")).toHaveLength(4);
   });
 
@@ -87,10 +86,10 @@ describe("public page", () => {
   it("states what works and what does not, with the date it was measured", async () => {
     renderAt("/");
     const status = within(await screen.findByRole("region", { name: "Qué funciona y qué viene" }));
-    expect(status.getByText(/Medido el 9 de diciembre de 2026/)).toBeInTheDocument();
-    expect(status.getAllByText("Disponible")).toHaveLength(7);
-    expect(status.getByText("Hito 11, el siguiente")).toBeInTheDocument();
-    expect(status.getByText("Asambleas y votaciones")).toBeInTheDocument();
+    expect(status.getByText(/Medido el 10 de diciembre de 2026/)).toBeInTheDocument();
+    expect(status.getAllByText("Disponible")).toHaveLength(8);
+    expect(status.getByText("Hitos 12 a 14")).toBeInTheDocument();
+    expect(status.getByText(/Asambleas en el servidor/)).toBeInTheDocument();
   });
 
   it("sends nothing when the demo form is submitted, and never shows a success", async () => {
