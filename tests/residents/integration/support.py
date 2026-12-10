@@ -68,14 +68,18 @@ def new_community(session_factory: sessionmaker[Session], nit: str = "900123456-
 
 
 def new_unit(
-    session_factory: sessionmaker[Session], community_id: CommunityId, number: str = "101"
+    session_factory: sessionmaker[Session],
+    community_id: CommunityId,
+    number: str = "101",
+    tower: str = "A",
+    coefficient: str = "1.5",
 ) -> UnitId:
     unit = Unit(
         id=UnitId(uuid4()),
         community_id=community_id,
-        tower="A",
+        tower=tower,
         number=number,
-        coefficient=Decimal("1.5"),
+        coefficient=Decimal(coefficient),
         created_at=NOW,
     )
     with session_factory.begin() as session:
