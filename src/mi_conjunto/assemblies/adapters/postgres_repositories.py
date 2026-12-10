@@ -24,7 +24,7 @@ from mi_conjunto.communities.api import (
     community_unit_coefficients,
 )
 from mi_conjunto.notifications.api import notify
-from mi_conjunto.residents.api import PersonId, audience, is_owner
+from mi_conjunto.residents.api import PersonId, audience, is_owner, unit_has_owner
 from mi_conjunto.shared.api import Clock
 
 
@@ -226,6 +226,9 @@ class ResidentsOwners:
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return is_owner(self._session, community_id, PersonId(person_id), unit_id, at)
+
+    def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool:
+        return unit_has_owner(self._session, community_id, unit_id, at)
 
 
 class CopiedUnits:

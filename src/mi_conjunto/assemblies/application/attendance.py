@@ -27,6 +27,7 @@ from mi_conjunto.assemblies.domain.attendance import (
     InvalidCode,
     Method,
     NotOpen,
+    UnitWithoutOwner,
     check_can_register,
     code_is_valid,
     current_code,
@@ -107,6 +108,10 @@ class Attendances:
         assembly = self._assembly(community_id, assembly_id)
         now = self._clock.now()
         check_can_register(assembly, now)
+        if not self._units.has(community_id, assembly_id, unit_id):
+            raise UnitNotInAssembly("Unit not found")
+        if not self._owners.unit_has_owner(community_id, unit_id, now):
+            raise UnitWithoutOwner
         return self._register(community_id, assembly_id, unit_id, Method.MANUAL, None, account_id)
 
     def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Attendance]:

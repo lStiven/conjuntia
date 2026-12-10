@@ -709,6 +709,23 @@ class PostgresAccess:
             query = query.where(PersonUnitRow.kind == kind.value)
         return self._session.scalars(query.limit(1)).first() is not None
 
+    def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool:
+        """Whether any owner relation of the unit is in force at `at`."""
+        return (
+            self._session.scalars(
+                select(PersonUnitRow.id)
+                .where(
+                    PersonUnitRow.community_id == community_id,
+                    PersonUnitRow.unit_id == unit_id,
+                    PersonUnitRow.kind == RelationKind.OWNER.value,
+                    PersonUnitRow.valid_from <= at,
+                    or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+                )
+                .limit(1)
+            ).first()
+            is not None
+        )
+
     def titulars(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> list[PersonId]:
         """The owners and tenants of the unit at `at`, each once, in a stable order."""
         rows = self._session.scalars(

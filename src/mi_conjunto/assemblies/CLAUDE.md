@@ -122,14 +122,12 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Known limits:** no rate limit on wrong codes (the code is 80 bits and changes every 30 seconds, so guessing is not practical, but a limit would cost nothing; revisit with the security review); the manual entry trusts the administrator, which the record makes visible but does not prevent; there is no remote (virtual) attendance.
 - **Voting needs attendance** (accepted proposal, applied in M11.4): a unit votes only if it has an attendance entry; an owner can register at any moment while the assembly is open.
 
-## Open questions for the author (M11.2 reviews, 2026-12-10)
+## Decisions on the M11.2 reviews (author, 2026-12-10)
 
-Not decided; each has a proposed default.
-
-- **When may an assembly open?** Only a lower bound exists (after the good-standing deadline). With a deadline of 30 days and 15 of notice, an assembly could open the moment it is convened. Proposed: open no earlier than the day of `scheduled_at` in Colombian time, and not after it ends.
-- **May a manual entry register a unit with no owner in force?** It would count for quorum. Proposed: refuse it.
-- **Rules frozen at convening or at opening?** Today the eligibility rules (deadline days, rule 8 switch) are read when it opens, so changing them between the notice and the opening changes who may vote. Proposed: keep it (rule 16: copied when it opens), audited in `rule_change`.
-- **The room's screen needs a session with `events.convene`:** whoever has it can register units. Proposed: accept it as an operating rule; a display-only token can come later.
+- **An assembly opens only on its scheduled day (author):** from the start of `scheduled_at`'s day in Colombian time until that day ends (`NotTheDay`, 409, after the good-standing deadline check). Earlier it would freeze the coefficients and who may vote too soon; later the meeting has passed. A postponed or advanced meeting is cancelled and convened again.
+- **A manual entry needs an owner in force (author):** `Attendances.manual` asks `residents.api.unit_has_owner` and refuses a unit with none (`UnitWithoutOwner`, 409), so an entry nobody can vouch for never counts towards quorum. The unit is checked to exist first (404).
+- **Rules frozen at opening, not at convening (technical, proposal kept):** eligibility rules are read when it opens and copied then (rule 16). Changing them between the notice and the opening changes who may vote; the change is audited in `rule_change`.
+- **The room's screen needs a session with `events.convene` (technical, accepted as an operating rule):** whoever holds it can register units; a display-only token can come later.
 
 ## Tests (C)
 

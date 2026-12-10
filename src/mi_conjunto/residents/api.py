@@ -16,6 +16,7 @@
 - `is_owner`, `has_unit_access`, `has_permission`: what other modules ask at request time, at
   the instant given, read from PostgreSQL every time (no cache, so a revocation or an expiry
   is effective at once). The session must already be inside the community.
+- `unit_has_owner`: whether a unit has an owner in force (a manual attendance asks).
 - `is_titular`: an owner or tenant relation in force (not household), for what only they may do.
 - `titulars_of_unit`: the persons who are owners or tenants of a unit at an instant.
 - `relation_started`: when a person's relation with a unit began, so a reader sees only the
@@ -62,6 +63,14 @@ def is_owner(
     return PostgresAccess(session).has_relation(
         community_id, person_id, unit_id, at, RelationKind.OWNER
     )
+
+
+def unit_has_owner(
+    session: Session, community_id: CommunityId, unit_id: UnitId, at: datetime
+) -> bool:
+    """Whether the unit has an owner in force at `at`: a unit with none is managed by the
+    administrator and nobody can stand for it (an assembly's attendance asks)."""
+    return PostgresAccess(session).unit_has_owner(community_id, unit_id, at)
 
 
 def has_unit_access(
@@ -168,4 +177,5 @@ __all__ = [
     "is_titular",
     "relation_started",
     "titulars_of_unit",
+    "unit_has_owner",
 ]

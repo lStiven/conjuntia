@@ -72,10 +72,11 @@ def opened_ready(
     clock: ManualClock,
     admin: dict[str, str],
 ) -> tuple[str, dict[str, str]]:
-    """Convenes an assembly in 20 days and moves the clock past its deadline (1 day before).
+    """Convenes an assembly in 20 days and moves the clock to its scheduled time: the deadline
+    (1 day before) has passed and it is the day it opens on.
     The administrator signs in again: the access token of before the jump has expired."""
     made = convene(client, admin, community, clock).json()["id"]
-    clock.advance(timedelta(days=19, hours=1))
+    clock.advance(timedelta(days=20))
     return str(made), auth_headers("admin@example.com")
 
 
@@ -285,6 +286,30 @@ def test_it_cannot_open_before_the_good_standing_deadline(
 
     assert early.status_code == 409, early.text
     assert "cannot open before" in early.json()["detail"]
+
+
+def test_it_opens_only_on_its_scheduled_day(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    units(session_factory, open_account, clock, community)
+    assembly = convene(client, admin, community, clock).json()["id"]  # 20 days ahead, 10:00
+
+    clock.advance(timedelta(days=19, hours=12))  # the deadline passed, the day has not come
+    admin = auth_headers("admin@example.com")
+    early = open_it(client, admin, community, assembly, 4)
+    clock.advance(timedelta(days=1, hours=2))  # past midnight: the assembly's day is over
+    admin = auth_headers("admin@example.com")
+    late = open_it(client, admin, community, assembly, 4)
+
+    assert early.status_code == 409 and "has not arrived" in early.json()["detail"]
+    assert late.status_code == 409 and "has passed" in late.json()["detail"]
+    status = rows(session_factory, community, "SELECT status FROM assemblies.assembly")[0].status
+    assert status == "convened"
 
 
 def test_an_assembly_opens_once_and_only_for_who_convenes(

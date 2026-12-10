@@ -81,6 +81,8 @@ class Owners(Protocol):
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...
 
+    def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool: ...
+
 
 class UnitsOfAssembly(Protocol):
     def has(self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId) -> bool:

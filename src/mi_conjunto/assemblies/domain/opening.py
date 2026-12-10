@@ -11,13 +11,13 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
 from typing import Final
 
 from mi_conjunto.communities.api import CommunityRules, UnitId
-from mi_conjunto.shared.api import DomainError
+from mi_conjunto.shared.api import DomainError, end_of_local_day, local_date, start_of_local_day
 
 HUNDRED: Final = Decimal(100)
 # `account_status` answers about an instant are final once it is past by more than a request
@@ -42,6 +42,18 @@ class DeadlineNotReached(OpeningRefused):
     def __init__(self, deadline: datetime) -> None:
         super().__init__(f"The assembly cannot open before {deadline.isoformat()}")
         self.deadline = deadline
+
+
+class NotTheDay(OpeningRefused):
+    """An assembly opens only on the day it was scheduled for, in Colombian time (author,
+    2026-12-10): earlier it would freeze the coefficients and who may vote too soon, later the
+    meeting has passed."""
+
+    def __init__(self, day: date, *, passed: bool) -> None:
+        when = "has passed" if passed else "has not arrived"
+        super().__init__(f"The assembly opens only on {day.isoformat()}, and that day {when}")
+        self.day = day
+        self.passed = passed
 
 
 class UnitsMismatch(OpeningRefused):
@@ -103,7 +115,7 @@ def plan_opening(
     coefficients: Mapping[UnitId, Decimal],
     in_good_standing: Collection[UnitId],
 ) -> Opening:
-    """What opening copies. Raises `DeadlineNotReached`, `UnitsMismatch` or
+    """What opening copies. Raises `DeadlineNotReached`, `NotTheDay`, `UnitsMismatch` or
     `CoefficientsOutOfTolerance`, and nothing is written then.
 
     A unit may vote when it was in good standing at the deadline, or when the community lets
@@ -111,6 +123,11 @@ def plan_opening(
     deadline = good_standing_deadline(scheduled_at, rules)
     if now <= deadline + DEADLINE_MARGIN:
         raise DeadlineNotReached(deadline + DEADLINE_MARGIN)
+    day = local_date(scheduled_at)
+    if now < start_of_local_day(day):
+        raise NotTheDay(day, passed=False)
+    if now >= end_of_local_day(day):
+        raise NotTheDay(day, passed=True)
     if units_confirmed != len(coefficients):
         raise UnitsMismatch(units_confirmed, len(coefficients))
     total = sum(coefficients.values(), Decimal(0))
