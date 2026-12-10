@@ -1,0 +1,50 @@
+# Diseño de Mi Conjunto: índice
+
+Este archivo es el único índice de los artefactos de diseño del front. Si un artefacto no está aquí, no es una referencia vigente. Las reglas de negocio no se definen aquí: viven en el documento del proyecto y en el `CLAUDE.md` de cada módulo. Los tokens de diseño en código están en `web/src/styles/`. Como dice `web/CLAUDE.md`, un mockup es un boceto, no un contrato.
+
+## Convención de nombres
+
+Todo artefacto del producto se llama `MC · <n> <Tipo> · <Nombre>`.
+
+| Tipo | Qué contiene |
+|---|---|
+| **Docs** | Documento de texto: enunciado, decisiones. |
+| **Boceto** | Exploración de una idea. No obliga a nada. |
+| **Diseño** | Lienzo con pantallas aprobadas o por aprobar. |
+| **Mockup** | Pantallas de una fase del front, en revisión hasta que se apruebe. |
+| **Código** | Página HTML funcional usada como referencia visual. |
+| **Evidencia** | Capturas de la aplicación real ya implementada. |
+
+El número ordena la lista. El estado va entre paréntesis en el título solo mientras no está cerrado (por ejemplo, `(en revisión)`).
+
+## Artefactos vigentes
+
+| Título | Qué es | Estado |
+|---|---|---|
+| MC · 0 Docs · Enunciado del proyecto | Enunciado original del proyecto. | Referencia |
+| MC · 1 Boceto · Panel interno | Panel con menú lateral. Muestra "Para ti hoy" (residente), "Por resolver" (administrador), Unidades con total de coeficientes, Reglas del conjunto e historial. Datos ficticios. | Boceto base; las pantallas se construyen a medida que existe su endpoint |
+| MC · 2 Diseño · Portada y acceso (lienzo) | Pantallas de la portada pública y del acceso. | Implementado |
+| MC · 3 Código · Portada (HTML) | La portada como página HTML. | Implementado |
+| MC · 4 Evidencia · Login y portada implementados | 10 capturas de la app real: login (normal, 401, 429, sin conexión) y portada (escritorio, celular, noche). | Evidencia |
+| MC · 5 Mockup · Fase 1 (en revisión) | Cuatro pantallas: 1.0 crear conjunto, 1.0 primer administrador, 1.1 unidades y carga CSV, 1.2 personas de la unidad. | En revisión; sin aprobar |
+
+Los enlaces no se guardan aquí porque los artefactos son privados y su dirección puede cambiar. Se buscan por el título exacto.
+
+## Estados
+
+- **Boceto**: idea sin compromiso.
+- **En revisión**: el autor está iterando con comentarios.
+- **Aprobado**: el autor lo aprobó explícitamente; se puede implementar.
+- **Implementado**: existe en `web/` y tiene su evidencia.
+- **Archivado**: sustituido; se conserva sin usarse como referencia.
+
+Una pantalla solo se implementa cuando su estado es **Aprobado**.
+
+## Regla de oro
+
+Cada pantalla tiene un solo artefacto vigente. Si se rehace, el anterior pasa a **Archivado** y se anota aquí qué lo reemplazó.
+
+## Fuera de este índice
+
+- El artefacto "Notificaciones: demo y producción" describe una arquitectura en Go y Postgres 16, que no coincide con este proyecto. No es referencia de Mi Conjunto hasta que el autor confirme lo contrario.
+- Documentos personales (CV, planes) no pertenecen a este índice.

@@ -56,7 +56,7 @@ The Mi Conjunto web application: residents, community administration and the gat
 
 ## Design system (approved 2026-11-30)
 
-- The approved dashboard mockup is the visual base. Screens are built only as their backend endpoints exist; the mockup is a sketch, not a contract.
+- The approved dashboard mockup is the visual base. Screens are built only as their backend endpoints exist; the mockup is a sketch, not a contract. `docs/design/README.md` indexes every design artifact (name, purpose, state); a screen is implemented only once its mockup is marked approved there.
 - Tokens (color, shadow, radius, motion) live in `src/styles/`. Four palettes (Señal, Petróleo, Grafito, Violeta) change only neutrals and the accent; state colors (ok, warn, bad) never change. Each palette has day and night values; the user picks day, night or system.
 - The user's appearance (theme and palette) is stored on the device (`localStorage`, every access wrapped in `try`/`catch`, falling back to system theme and Señal). It is a preference, never a token or account data. `public/appearance-boot.js`, a classic script in `<head>`, applies it before the first paint so it never flashes; it repeats the keys and values of `src/components/appearance/appearance.ts`, and a test fails if they disagree.
 - Exclusive choices (theme, palette, and any "one of N") are native radios in a `fieldset` with a `legend`, styled through their label; never toggle buttons.
