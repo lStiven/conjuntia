@@ -22,6 +22,8 @@ AssemblyId = NewType("AssemblyId", UUID)
 # The notice's subject is "Convocatoria a asamblea: " + title and `notifications` accepts 200.
 TITLE_MAX_LENGTH: Final = 150
 LOCATION_MAX_LENGTH: Final = 200
+IDEMPOTENCY_KEY_MIN_LENGTH: Final = 8
+IDEMPOTENCY_KEY_MAX_LENGTH: Final = 64
 # No meeting is convened further ahead than this: a technical ceiling so a request cannot reach a
 # date that cannot be written in local time (the author has stated no maximum).
 MAX_SCHEDULE_AHEAD: Final = timedelta(days=5 * 366)
@@ -46,6 +48,13 @@ class InvalidAssembly(DomainError):
     """A title, place or date that breaks a rule."""
 
 
+class IdempotencyKeyReused(DomainError):
+    """The key was used before for a different meeting."""
+
+    def __init__(self) -> None:
+        super().__init__("This Idempotency-Key was already used for a different assembly")
+
+
 class AssemblyStatus(StrEnum):
     CONVENED = "convened"
     OPEN = "open"
@@ -65,6 +74,9 @@ class Assembly:
     created_at: datetime
     notice_queued_at: datetime
     whatsapp_text: str
+    # The client's key for this convening: repeating the request returns this assembly instead
+    # of creating another one. `None` only for rows older than the key.
+    idempotency_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +128,24 @@ def notice_texts(
     return NoticeTexts(subject=f"Convocatoria a asamblea: {title}", body=body, whatsapp=whatsapp)
 
 
+def same_request(
+    assembly: Assembly,
+    *,
+    title: str,
+    location: str | None,
+    scheduled_at: datetime,
+    convened_by: UUID,
+) -> bool:
+    """Whether a repeated request asks for what this assembly already is: the same cleaned
+    title and place, the same instant and the same convener."""
+    return (
+        assembly.title == clean_title(title)
+        and assembly.location == clean_location(location)
+        and assembly.scheduled_at == scheduled_at
+        and assembly.convened_by == convened_by
+    )
+
+
 def convene(
     *,
     assembly_id: AssemblyId,
@@ -124,6 +154,7 @@ def convene(
     location: str | None,
     scheduled_at: datetime,
     convened_by: UUID,
+    idempotency_key: str,
     rules: CommunityRules,
     now: datetime,
 ) -> tuple[Assembly, NoticeTexts]:
@@ -146,5 +177,6 @@ def convene(
         created_at=now,
         notice_queued_at=now,
         whatsapp_text=texts.whatsapp,
+        idempotency_key=idempotency_key,
     )
     return assembly, texts

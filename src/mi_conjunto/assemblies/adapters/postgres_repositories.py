@@ -7,6 +7,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from mi_conjunto.assemblies.adapters.tables import AssemblyRow
@@ -29,6 +30,7 @@ def _assembly(row: AssemblyRow) -> Assembly:
         created_at=row.created_at,
         notice_queued_at=row.notice_queued_at,
         whatsapp_text=row.whatsapp_text,
+        idempotency_key=row.idempotency_key,
     )
 
 
@@ -36,9 +38,10 @@ class PostgresAssemblyRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def add(self, assembly: Assembly) -> None:
-        self._session.add(
-            AssemblyRow(
+    def add(self, assembly: Assembly) -> bool:
+        inserted = self._session.scalar(
+            insert(AssemblyRow)
+            .values(
                 id=assembly.id,
                 community_id=assembly.community_id,
                 title=assembly.title,
@@ -49,9 +52,23 @@ class PostgresAssemblyRepository:
                 created_at=assembly.created_at,
                 notice_queued_at=assembly.notice_queued_at,
                 whatsapp_text=assembly.whatsapp_text,
+                idempotency_key=assembly.idempotency_key,
             )
+            .on_conflict_do_nothing(
+                index_elements=["community_id", "idempotency_key"],
+                index_where=AssemblyRow.idempotency_key.is_not(None),
+            )
+            .returning(AssemblyRow.id)
         )
-        self._session.flush()
+        return inserted is not None
+
+    def by_key(self, community_id: CommunityId, key: str) -> Assembly | None:
+        row = self._session.scalars(
+            select(AssemblyRow).where(
+                AssemblyRow.community_id == community_id, AssemblyRow.idempotency_key == key
+            )
+        ).one_or_none()
+        return None if row is None else _assembly(row)
 
     def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
         row = self._session.scalars(

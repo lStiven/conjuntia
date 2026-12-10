@@ -98,7 +98,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **The notice goes to owners only** (`residents.api.audience`: owners in force, in unit order by tower and natural unit number, each person once). A tenant does not vote and the convocation is the owners' (Ley 675); this is a proposed default pending the author. With no owners the convening is refused (409), so an assembly never exists without a notice.
 - **Nobody gets the notice twice:** the assembly and its queued sends are one transaction, so there is no resumed sending to deduplicate; `notifications` already removes repeated recipients.
 - **`convened_by` is an account id**, not a person as the design drew it: a platform administrator, who may convene, has no person. The change log of residents does the same (`by_account`).
-- **Known limit:** there is no idempotency key, so a client that repeats a convening whose answer was lost creates a second assembly and a second notice. Not decided; revisit with the author.
+- **Idempotency (M11.2, author 2026-12-10):** `POST` requires the `Idempotency-Key` header (8 to 64 characters of letters, digits, `-` and `_`; a UUID works). `assembly.idempotency_key` is unique per community (partial unique index, nullable for rows older than the key). The same key with the same request (same cleaned title and place, instant and convener) answers 200 with the assembly already created and queues nothing; the same key for a different request answers 409; a repeat is answered even when the notice period has since run out. PostgreSQL decides under concurrency: `INSERT ... ON CONFLICT DO NOTHING` on the key, and only the request whose insert wrote the row queues the notice. `(C)` `tests/assemblies/integration/test_convene_concurrency.py`. The key is never expired: it lives with the assembly row.
 - **`communities.api.check_notice_period`** was built here, as approved on 2026-12-04, and `lottery` will use the same.
 
 ## Tests (C)
@@ -111,6 +111,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - Closed question: a vote arriving 1 second after closing is rejected and the result does not change.
 - Quorum: both owners of a unit register attendance; the unit counts once.
 - Proxy limit: 3 owners delegate at once to someone with a limit of 2; 2 accepted, 1 rejected.
+- Convening twice at once with one key: one assembly, one notice per owner (`tests/assemblies/integration/test_convene_concurrency.py`).
 - Interrupted notice: everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py` holds the queue side; the assembly and its sends are one transaction).
 
 ## Never

@@ -11,10 +11,20 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, Index, MetaData, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Index,
+    MetaData,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from mi_conjunto.assemblies.domain.assembly import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
     LOCATION_MAX_LENGTH,
     TITLE_MAX_LENGTH,
     AssemblyStatus,
@@ -51,6 +61,18 @@ class AssemblyRow(Base):
         ),
         CheckConstraint(f"status IN ({_statuses()})", name="status_known"),
         Index("ix_assembly_community_id_scheduled_at", "community_id", "scheduled_at"),
+        # One assembly per key and community; rows older than the key have none.
+        Index(
+            "uq_assembly_community_idempotency_key",
+            "community_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "idempotency_key IS NULL OR char_length(idempotency_key) BETWEEN 8 AND 64",
+            name="idempotency_key_length",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -63,3 +85,4 @@ class AssemblyRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     notice_queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     whatsapp_text: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str | None] = mapped_column(String(IDEMPOTENCY_KEY_MAX_LENGTH))

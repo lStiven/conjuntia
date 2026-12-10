@@ -6173,7 +6173,7 @@
           "assemblies"
         ],
         "summary": "Convene Assembly",
-        "description": "Creates the assembly and queues its notice of meeting to every owner, in this same\ntransaction; the emails go out through the queue, in unit order.",
+        "description": "Creates the assembly and queues its notice of meeting to every owner, in this same\ntransaction; the emails go out through the queue, in unit order.\n\n`Idempotency-Key` makes a repeat safe: the same request with the same key answers 200 with\nthe assembly already created and sends nothing again; the same key for a different request\nanswers 409.",
         "operationId": "convene_assembly_communities__community_id__assemblies_post",
         "security": [
           {
@@ -6190,6 +6190,20 @@
               "format": "uuid",
               "title": "Community Id"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A unique value per convening (a UUID); repeating a request reuses it",
+              "title": "Idempotency-Key"
+            },
+            "description": "A unique value per convening (a UUID); repeating a request reuses it"
           }
         ],
         "requestBody": {
@@ -6261,11 +6275,21 @@
             }
           },
           "409": {
-            "description": "The community has no owners to send the notice to",
+            "description": "The community has no owners to send the notice to, or the Idempotency-Key was used for a different assembly",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A repeat of an earlier request: the assembly already created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyResponse"
                 }
               }
             }

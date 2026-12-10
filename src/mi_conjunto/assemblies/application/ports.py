@@ -21,7 +21,12 @@ class NoRecipients(DomainError):
 
 
 class AssemblyRepository(Protocol):
-    def add(self, assembly: Assembly) -> None: ...
+    def add(self, assembly: Assembly) -> bool:
+        """`False` when the community already has an assembly with this idempotency key (a
+        simultaneous request won): nothing is written then."""
+        ...
+
+    def by_key(self, community_id: CommunityId, key: str) -> Assembly | None: ...
 
     def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None: ...
 

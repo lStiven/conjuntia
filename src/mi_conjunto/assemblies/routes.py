@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from pydantic import AwareDatetime, BaseModel, Field
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
@@ -21,10 +21,13 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
 from mi_conjunto.assemblies.application.convene import Assemblies
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
 from mi_conjunto.assemblies.domain.assembly import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
+    IDEMPOTENCY_KEY_MIN_LENGTH,
     LOCATION_MAX_LENGTH,
     TITLE_MAX_LENGTH,
     Assembly,
     AssemblyId,
+    IdempotencyKeyReused,
     InvalidAssembly,
 )
 from mi_conjunto.communities.api import CommunityId, NoticeTooShort
@@ -42,6 +45,17 @@ Convener = Annotated[Actor, CommunityAccess(Permission.EVENTS_CONVENE)]
 Member = Annotated[Actor, CommunityAccess()]
 
 LIST_LIMIT: Final = 100
+
+IdempotencyKey = Annotated[
+    str,
+    Header(
+        alias="Idempotency-Key",
+        min_length=IDEMPOTENCY_KEY_MIN_LENGTH,
+        max_length=IDEMPOTENCY_KEY_MAX_LENGTH,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="A unique value per convening (a UUID); repeating a request reuses it",
+    ),
+]
 
 
 class ConveneRequest(BaseModel):
@@ -104,29 +118,48 @@ _UNPROCESSABLE: Final[dict[int | str, dict[str, object]]] = {
         **_UNPROCESSABLE,
         status.HTTP_409_CONFLICT: {
             "model": ErrorResponse,
-            "description": "The community has no owners to send the notice to",
+            "description": (
+                "The community has no owners to send the notice to, or the Idempotency-Key "
+                "was used for a different assembly"
+            ),
+        },
+        status.HTTP_200_OK: {
+            "model": AssemblyResponse,
+            "description": "A repeat of an earlier request: the assembly already created",
         },
     },
 )
 def convene_assembly(
-    body: ConveneRequest, actor: Convener, session: DbSession, clock: AppClock
+    body: ConveneRequest,
+    idempotency_key: IdempotencyKey,
+    actor: Convener,
+    session: DbSession,
+    clock: AppClock,
+    response: Response,
 ) -> AssemblyResponse:
     """Creates the assembly and queues its notice of meeting to every owner, in this same
-    transaction; the emails go out through the queue, in unit order."""
+    transaction; the emails go out through the queue, in unit order.
+
+    `Idempotency-Key` makes a repeat safe: the same request with the same key answers 200 with
+    the assembly already created and sends nothing again; the same key for a different request
+    answers 409."""
     try:
-        assembly = _assemblies(session, clock).convene(
+        convened = _assemblies(session, clock).convene(
             CommunityId(actor.community_id),
             actor.account_id,
+            idempotency_key=idempotency_key,
             title=body.title,
             location=body.location,
             scheduled_at=body.scheduled_at,
         )
     except (InvalidAssembly, NoticeTooShort) as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-    except NoRecipients as error:
+    except (NoRecipients, IdempotencyKeyReused) as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     session.commit()
-    return _response(assembly)
+    if not convened.created:
+        response.status_code = status.HTTP_200_OK
+    return _response(convened.assembly)
 
 
 @router.get("", responses={**COMMUNITY_ACCESS_RESPONSES})
