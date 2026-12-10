@@ -92,7 +92,7 @@ def titulars_of_unit(
 def _natural(text: str) -> list[tuple[int, int, str]]:
     """Orders "2" before "10" and "A" after both: numbers by value, the rest as text."""
     return [
-        (0, int(part), "") if part.isdigit() else (1, 0, part.casefold())
+        (0, int(part), "") if part.isdecimal() else (1, 0, part.casefold())
         for part in re.split(r"(\d+)", text)
         if part
     ]

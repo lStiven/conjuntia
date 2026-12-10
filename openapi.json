@@ -6173,7 +6173,7 @@
           "assemblies"
         ],
         "summary": "Convene Assembly",
-        "description": "Creates the assembly and queues its notice of meeting to every owner, in this same\ntransaction; the emails go out through the queue, in unit order.",
+        "description": "Creates the assembly and queues its notice of meeting to every owner, in this same\ntransaction; the emails go out through the queue, in unit order.\n\n`Idempotency-Key` makes a repeat safe: the same request with the same key answers 200 with\nthe assembly already created and sends nothing again; the same key for a different request\nanswers 409.",
         "operationId": "convene_assembly_communities__community_id__assemblies_post",
         "security": [
           {
@@ -6190,6 +6190,20 @@
               "format": "uuid",
               "title": "Community Id"
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A unique value per convening (a UUID); repeating a request reuses it",
+              "title": "Idempotency-Key"
+            },
+            "description": "A unique value per convening (a UUID); repeating a request reuses it"
           }
         ],
         "requestBody": {
@@ -6261,11 +6275,21 @@
             }
           },
           "409": {
-            "description": "The community has no owners to send the notice to",
+            "description": "The community has no owners to send the notice to, or the Idempotency-Key was used for a different assembly",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "A repeat of an earlier request: the assembly already created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyResponse"
                 }
               }
             }
@@ -6467,6 +6491,578 @@
           }
         }
       }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/open": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Open Assembly",
+        "description": "Opens the assembly: copies the community's rules, each unit's coefficient and whether it\nmay vote (rule 8), once. The administrator confirms the number of units loaded; the\ncoefficients must total 100 % within the community's tolerance.",
+        "operationId": "open_assembly_communities__community_id__assemblies__assembly_id__open_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not waiting to open, before the good-standing deadline, the units confirmed do not match the units loaded, or the coefficients are out of tolerance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/attendance/code": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Attendance Code",
+        "description": "The rotating code for the screen in the room (every 30 seconds). Whoever convenes\nshows it; an owner scans it with their phone and sends it to `POST .../attendance`.",
+        "operationId": "attendance_code_communities__community_id__assemblies__assembly_id__attendance_code_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/attendance": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Register Attendance",
+        "description": "An owner registers their unit with the code on the room's screen. A unit counts once:\na second owner (or a repeat) gets the first entry back with 200.",
+        "operationId": "register_attendance_communities__community_id__assemblies__assembly_id__attendance_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceScanRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The unit was already registered: the earlier entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The code is invalid or has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "List Attendance",
+        "description": "Who attended, in arrival order, and how each was registered.",
+        "operationId": "list_attendance_communities__community_id__assemblies__assembly_id__attendance_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttendanceResponse"
+                  },
+                  "title": "Response List Attendance Communities  Community Id  Assemblies  Assembly Id  Attendance Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/attendance/manual": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Register Attendance Manually",
+        "description": "The administrator registers a unit whose owner is in the room but cannot scan (no phone\nor no account). The entry is marked `manual` with the administrator's account, so the\nminutes show how each attendance was registered.",
+        "operationId": "register_attendance_manually_communities__community_id__assemblies__assembly_id__attendance_manual_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceManualRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6587,6 +7183,40 @@
           "whatsapp_text": {
             "type": "string",
             "title": "Whatsapp Text"
+          },
+          "opened_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
+          },
+          "units_confirmed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Units Confirmed"
+          },
+          "coefficient_total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coefficient Total"
           }
         },
         "type": "object",
@@ -6597,7 +7227,10 @@
           "scheduled_at",
           "status",
           "notice_queued_at",
-          "whatsapp_text"
+          "whatsapp_text",
+          "opened_at",
+          "units_confirmed",
+          "coefficient_total"
         ],
         "title": "AssemblyResponse"
       },
@@ -6684,6 +7317,73 @@
         ],
         "title": "AssignmentResponse"
       },
+      "AttendanceManualRequest": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id"
+        ],
+        "title": "AttendanceManualRequest"
+      },
+      "AttendanceResponse": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "arrived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Arrived At"
+          },
+          "registered_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Registered By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "method",
+          "arrived_at",
+          "registered_by"
+        ],
+        "title": "AttendanceResponse"
+      },
+      "AttendanceScanRequest": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9 ]+$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "code"
+        ],
+        "title": "AttendanceScanRequest"
+      },
       "ChangeLeaseDatesRequest": {
         "properties": {
           "start": {
@@ -6744,6 +7444,25 @@
           "skipped"
         ],
         "title": "CloseReportResponse"
+      },
+      "CodeResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "valid_until"
+        ],
+        "title": "CodeResponse"
       },
       "CoefficientConflictResponse": {
         "properties": {
@@ -7717,6 +8436,20 @@
         ],
         "title": "OpenReportResponse"
       },
+      "OpenRequest": {
+        "properties": {
+          "units_confirmed": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Units Confirmed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "units_confirmed"
+        ],
+        "title": "OpenRequest"
+      },
       "PackageRequest": {
         "properties": {
           "gate_id": {
@@ -8439,7 +9172,9 @@
           "lottery_frequency",
           "coefficient_tolerance",
           "max_active_visitor_qr_per_unit",
-          "max_active_passes_per_unit"
+          "max_active_passes_per_unit",
+          "outstanding_items_deadline_days",
+          "assembly_entry_limit_minutes"
         ],
         "title": "RuleName",
         "description": "Each name is also the field of `CommunityRules`, the column and the API key."
@@ -8566,6 +9301,28 @@
               }
             ],
             "title": "Max Active Passes Per Unit"
+          },
+          "outstanding_items_deadline_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outstanding Items Deadline Days"
+          },
+          "assembly_entry_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assembly Entry Limit Minutes"
           }
         },
         "additionalProperties": false,
@@ -8637,6 +9394,14 @@
           "max_active_passes_per_unit": {
             "type": "integer",
             "title": "Max Active Passes Per Unit"
+          },
+          "outstanding_items_deadline_days": {
+            "type": "integer",
+            "title": "Outstanding Items Deadline Days"
+          },
+          "assembly_entry_limit_minutes": {
+            "type": "integer",
+            "title": "Assembly Entry Limit Minutes"
           }
         },
         "type": "object",
@@ -8651,7 +9416,9 @@
           "lottery_frequency",
           "coefficient_tolerance",
           "max_active_visitor_qr_per_unit",
-          "max_active_passes_per_unit"
+          "max_active_passes_per_unit",
+          "outstanding_items_deadline_days",
+          "assembly_entry_limit_minutes"
         ],
         "title": "RulesResponse"
       },

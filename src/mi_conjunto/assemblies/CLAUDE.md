@@ -98,8 +98,38 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **The notice goes to owners only** (`residents.api.audience`: owners in force, in unit order by tower and natural unit number, each person once). A tenant does not vote and the convocation is the owners' (Ley 675); this is a proposed default pending the author. With no owners the convening is refused (409), so an assembly never exists without a notice.
 - **Nobody gets the notice twice:** the assembly and its queued sends are one transaction, so there is no resumed sending to deduplicate; `notifications` already removes repeated recipients.
 - **`convened_by` is an account id**, not a person as the design drew it: a platform administrator, who may convene, has no person. The change log of residents does the same (`by_account`).
-- **Known limit:** there is no idempotency key, so a client that repeats a convening whose answer was lost creates a second assembly and a second notice. Not decided; revisit with the author.
+- **Idempotency (M11.2, author 2026-12-10):** `POST` requires the `Idempotency-Key` header (8 to 64 characters of letters, digits, `-` and `_`; a UUID works). `assembly.idempotency_key` is unique per community (partial unique index, nullable for rows older than the key). The same key with the same request (same cleaned title and place, instant and convener) answers 200 with the assembly already created and queues nothing; the same key for a different request answers 409; a repeat is answered even when the notice period has since run out. PostgreSQL decides under concurrency: `INSERT ... ON CONFLICT DO NOTHING` on the key, and only the request whose insert wrote the row queues the notice. `(C)` `tests/assemblies/integration/test_convene_concurrency.py`. The key is never expired: it lives with the assembly row.
 - **`communities.api.check_notice_period`** was built here, as approved on 2026-12-04, and `lottery` will use the same.
+
+## As built in M11.2: opening (2026-12-10)
+
+- **`POST .../assemblies/{id}/open`** (`events.convene`; body `{units_confirmed}`): 200 with the assembly; 404 not found; 409 when the assembly is not waiting to open, the good-standing deadline has not passed, `units_confirmed` differs from the units loaded, or the coefficients are not 100 % within the community's tolerance (the message gives the figures). A refusal writes nothing.
+- **Good-standing deadline (author, 2026-12-10):** a per-community rule, `outstanding_items_deadline_days` (default 1, 1 to 30): a unit must be in good standing at `scheduled_at` minus that many days. The assembly cannot open at or before that instant, so who may vote is final when it opens (`account_status` answers about the past never change). Paying after the deadline does not give the vote back. The rule is in `communities/CLAUDE.md`.
+- **What opening copies, once:** `assembly.rules` (the rules in force as plain JSON, rule 16), `opened_at`, `units_confirmed`, `coefficient_total`, and one `assembly_unit` row per unit with its coefficient and `may_vote` (good standing at the deadline, or the community lets units with outstanding items vote). `assembly_unit` is insert-only for the application role; of `assembly` only `status, opened_at, rules, units_confirmed, coefficient_total, attendance_seed` can be updated. A later change to the rules or to a coefficient changes nothing in an open assembly.
+- **One winner:** the conditional `UPDATE ... WHERE status = 'convened' ... RETURNING` claims the opening; a simultaneous second opening is told it is not waiting. `(C)` `tests/assemblies/integration/test_opening.py::test_two_simultaneous_openings_have_one_winner_and_one_copy`.
+- **A margin of 10 seconds after the deadline** (`DEADLINE_MARGIN`): `account_status` answers about an instant are final only once it is past by more than a request, so an item committed at the very edge cannot be missed. Marking an item exactly at the deadline is still a race the administrators' own care covers.
+- **Known limit:** the units and coefficients are read without locking `communities`' units, so a coefficient edit committed in the same instant as an opening may or may not be in the copy. The copy is the one in force when it was read.
+- **`communities.api.community_unit_coefficients`** (every unit with its coefficient) was added for this.
+
+## As built in M11.2: attendance (author, 2026-12-10)
+
+- **Two ways to register, both only while the assembly is open:**
+  - **Rotating code (recommended by the agent, accepted):** `GET .../assemblies/{id}/attendance/code` (`events.convene`) gives the code for the room's screen, which changes every 30 seconds; the owner scans it and sends it with their unit to `POST .../attendance` (201, or 200 with the earlier entry when the unit is already registered). Only an owner of the unit registers it (a tenant, a household member or the administrator answer 403); a wrong or stale code answers 422. The code is an HMAC of the 30-second window under a random seed kept in `assembly.attendance_seed` (written when it opens, never returned), so nothing is stored per code and no new secret setting is needed; the current and the previous window are accepted. It proves a person looked at the screen a moment ago; it does not stop someone in the room passing it on live. The attendance says how it was registered.
+  - **Manual fallback:** `POST .../attendance/manual` (`events.convene`, body `{unit_id}`) for an owner in the room with no phone or no account. The entry is marked `manual` and carries the administrator's account in `registered_by`; the minutes will show it.
+- **`GET .../attendance`** (`events.convene`): who attended, in arrival order, with the method.
+- **Table `attendance`:** `id`, `community_id`, `assembly_id`, `unit_id`, `method` (`qr` or `manual`), `person_id` (the owner who scanned; NULL for a manual entry, `CHECK`), `representing_person_id` (the proxy's grantor, M11.3), `registered_by` (account), `arrived_at`. `UNIQUE (community_id, assembly_id, unit_id)`: a unit counts once, however many owners arrive and however it was registered; `INSERT ... ON CONFLICT DO NOTHING`, the loser is answered with the entry that won. The application role has no `UPDATE` or `DELETE`. `(C)` `tests/assemblies/integration/test_attendance.py::test_two_owners_and_the_administrator_registering_one_unit_at_once_register_it_once`.
+- **Entry limit:** the community rule `assembly_entry_limit_minutes` (0, no limit, by default) counts from the opening and applies to both ways; the value is the one copied when the assembly opened, so changing it later does not affect an open assembly (rule 16).
+- **Known limits:** no rate limit on wrong codes (the code is 80 bits and changes every 30 seconds, so guessing is not practical, but a limit would cost nothing; revisit with the security review); the manual entry trusts the administrator, which the record makes visible but does not prevent; there is no remote (virtual) attendance.
+- **Voting needs attendance** (accepted proposal, applied in M11.4): a unit votes only if it has an attendance entry; an owner can register at any moment while the assembly is open.
+
+## Open questions for the author (M11.2 reviews, 2026-12-10)
+
+Not decided; each has a proposed default.
+
+- **When may an assembly open?** Only a lower bound exists (after the good-standing deadline). With a deadline of 30 days and 15 of notice, an assembly could open the moment it is convened. Proposed: open no earlier than the day of `scheduled_at` in Colombian time, and not after it ends.
+- **May a manual entry register a unit with no owner in force?** It would count for quorum. Proposed: refuse it.
+- **Rules frozen at convening or at opening?** Today the eligibility rules (deadline days, rule 8 switch) are read when it opens, so changing them between the notice and the opening changes who may vote. Proposed: keep it (rule 16: copied when it opens), audited in `rule_change`.
+- **The room's screen needs a session with `events.convene`:** whoever has it can register units. Proposed: accept it as an operating rule; a display-only token can come later.
 
 ## Tests (C)
 
@@ -111,6 +141,8 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - Closed question: a vote arriving 1 second after closing is rejected and the result does not change.
 - Quorum: both owners of a unit register attendance; the unit counts once.
 - Proxy limit: 3 owners delegate at once to someone with a limit of 2; 2 accepted, 1 rejected.
+- Two simultaneous openings: one opens, the others are refused, and the copy has one row per unit (`tests/assemblies/integration/test_opening.py`).
+- Convening twice at once with one key: one assembly, one notice per owner (`tests/assemblies/integration/test_convene_concurrency.py`).
 - Interrupted notice: everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py` holds the queue side; the assembly and its sends are one transaction).
 
 ## Never

@@ -8,13 +8,28 @@ foreign keys `(community_id, id)` between its own tables.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, Index, MetaData, String, Text, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    LargeBinary,
+    MetaData,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from mi_conjunto.assemblies.domain.assembly import (
+    IDEMPOTENCY_KEY_MAX_LENGTH,
     LOCATION_MAX_LENGTH,
     TITLE_MAX_LENGTH,
     AssemblyStatus,
@@ -50,7 +65,25 @@ class AssemblyRow(Base):
             name="location_clean",
         ),
         CheckConstraint(f"status IN ({_statuses()})", name="status_known"),
+        CheckConstraint(
+            "status <> 'open' OR (opened_at IS NOT NULL AND rules IS NOT NULL "
+            "AND units_confirmed IS NOT NULL AND coefficient_total IS NOT NULL "
+            "AND attendance_seed IS NOT NULL)",
+            name="open_has_its_copy",
+        ),
         Index("ix_assembly_community_id_scheduled_at", "community_id", "scheduled_at"),
+        # One assembly per key and community; rows older than the key have none.
+        Index(
+            "uq_assembly_community_idempotency_key",
+            "community_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "idempotency_key IS NULL OR char_length(idempotency_key) BETWEEN 8 AND 64",
+            name="idempotency_key_length",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
@@ -63,3 +96,72 @@ class AssemblyRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     notice_queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     whatsapp_text: Mapped[str] = mapped_column(Text)
+    idempotency_key: Mapped[str | None] = mapped_column(String(IDEMPOTENCY_KEY_MAX_LENGTH))
+    # Written once, when the assembly opens: what it copied (rule 16) and what was confirmed.
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    rules: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    units_confirmed: Mapped[int | None]
+    coefficient_total: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    attendance_seed: Mapped[bytes | None] = mapped_column(LargeBinary)
+
+
+class AssemblyUnitRow(Base):
+    """The copy of one unit taken when the assembly opens: its coefficient and whether it may
+    vote. Insert-only (the application role has no `UPDATE` or `DELETE`): quorum, votes and
+    results read this table and never `communities`."""
+
+    __tablename__ = "assembly_unit"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_assembly_unit_community_id_assembly",
+        ),
+        CheckConstraint("coefficient > 0 AND coefficient <= 100", name="coefficient_range"),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    assembly_id: Mapped[UUID] = mapped_column(primary_key=True)
+    unit_id: Mapped[UUID] = mapped_column(primary_key=True)
+    coefficient: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    may_vote: Mapped[bool]
+
+
+class AttendanceRow(Base):
+    """Insert-only: an attendance is never edited or deleted (the application role has neither
+    `UPDATE` nor `DELETE`). One per unit and assembly, however many owners arrive."""
+
+    __tablename__ = "attendance"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_attendance_community_id_assembly",
+        ),
+        # Only a unit copied when the assembly opened attends (held by PostgreSQL).
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id", "unit_id"],
+            [
+                f"{SCHEMA}.assembly_unit.community_id",
+                f"{SCHEMA}.assembly_unit.assembly_id",
+                f"{SCHEMA}.assembly_unit.unit_id",
+            ],
+            name="fk_attendance_community_id_assembly_unit",
+        ),
+        UniqueConstraint(
+            "community_id", "assembly_id", "unit_id", name="uq_attendance_community_assembly_unit"
+        ),
+        UniqueConstraint("community_id", "id", name="uq_attendance_community_id_id"),
+        CheckConstraint("method IN ('qr', 'manual')", name="method_known"),
+        CheckConstraint("(method = 'qr') = (person_id IS NOT NULL)", name="qr_has_a_person"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    method: Mapped[str] = mapped_column(String(8))
+    person_id: Mapped[UUID | None]
+    representing_person_id: Mapped[UUID | None]
+    registered_by: Mapped[UUID]
+    arrived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

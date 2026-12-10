@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -36,7 +36,12 @@ EMAILS = "SELECT payload->>'person_id' FROM shared.job WHERE kind = 'notificatio
 
 
 def convene(
-    client: TestClient, headers: dict[str, str], community: UUID, clock: ManualClock, days: int = 20
+    client: TestClient,
+    headers: dict[str, str],
+    community: UUID,
+    clock: ManualClock,
+    days: int = 20,
+    key: str | None = None,
 ) -> Any:
     return client.post(
         f"/communities/{community}/assemblies",
@@ -45,8 +50,12 @@ def convene(
             "location": "Salón comunal",
             "scheduled_at": (clock.now() + timedelta(days=days)).isoformat(),
         },
-        headers=headers,
+        headers={**headers, "Idempotency-Key": key or uuid4().hex},
     )
+
+
+def _keyed(headers: dict[str, str]) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": uuid4().hex}
 
 
 def community_with_admin(
@@ -241,8 +250,12 @@ def test_a_title_at_the_limit_still_produces_a_valid_notice(
     url = f"/communities/{community}/assemblies"
     when = (clock.now() + timedelta(days=20)).isoformat()
 
-    longest = client.post(url, json={"title": "T" * 150, "scheduled_at": when}, headers=admin)
-    too_long = client.post(url, json={"title": "T" * 151, "scheduled_at": when}, headers=admin)
+    longest = client.post(
+        url, json={"title": "T" * 150, "scheduled_at": when}, headers=_keyed(admin)
+    )
+    too_long = client.post(
+        url, json={"title": "T" * 151, "scheduled_at": when}, headers=_keyed(admin)
+    )
 
     assert longest.status_code == 201, longest.text  # the subject stays within 200 characters
     assert too_long.status_code == 422
@@ -261,7 +274,7 @@ def test_a_date_that_cannot_be_written_in_local_time_is_a_422_not_a_500(
     far = client.post(
         f"/communities/{community}/assemblies",
         json={"title": "Lejana", "scheduled_at": "9999-12-31T23:00:00-12:00"},
-        headers=admin,
+        headers=_keyed(admin),
     )
 
     assert far.status_code == 422, far.text
@@ -290,3 +303,65 @@ def test_staff_without_a_unit_cannot_read_assemblies(
     one = client.get(f"/communities/{community}/assemblies/{made['id']}", headers=staff)
 
     assert listed.status_code == one.status_code == 403
+
+
+def test_a_repeated_request_with_the_same_key_returns_the_same_assembly_and_sends_nothing_again(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    owner = own(session_factory, open_account, clock, community, "1", "owner@example.com")
+
+    first = convene(client, admin, community, clock, key="same-key-123")
+    again = convene(client, admin, community, clock, key="same-key-123")
+
+    assert (first.status_code, again.status_code) == (201, 200)
+    assert again.json() == first.json()
+    assert assemblies_of(session_factory, community) == 1
+    assert queued(session_factory, community) == [str(owner)]  # one notice, not two
+
+
+def test_the_same_key_for_a_different_assembly_is_a_409_and_writes_nothing(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    own(session_factory, open_account, clock, community, "1", "owner@example.com")
+    assert convene(client, admin, community, clock, key="same-key-123").status_code == 201
+
+    other = convene(client, admin, community, clock, days=30, key="same-key-123")
+
+    assert other.status_code == 409, other.text
+    assert assemblies_of(session_factory, community) == 1
+
+
+def test_the_key_is_required_and_scoped_to_its_community(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    mine, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    theirs, other_admin = community_with_admin(
+        session_factory, open_account, clock, auth_headers, "900123457-5", "other@example.com"
+    )
+    own(session_factory, open_account, clock, mine, "1", "mine@example.com")
+    own(session_factory, open_account, clock, theirs, "1", "theirs@example.com")
+    body = {"title": "Sin clave", "scheduled_at": (clock.now() + timedelta(days=20)).isoformat()}
+
+    missing = client.post(f"/communities/{mine}/assemblies", json=body, headers=admin)
+    short = client.post(
+        f"/communities/{mine}/assemblies", json=body, headers={**admin, "Idempotency-Key": "abc"}
+    )
+
+    assert missing.status_code == short.status_code == 422
+    # The same key in another community is another assembly, not a repeat.
+    assert convene(client, admin, mine, clock, key="shared-key-1").status_code == 201
+    assert convene(client, other_admin, theirs, clock, key="shared-key-1").status_code == 201

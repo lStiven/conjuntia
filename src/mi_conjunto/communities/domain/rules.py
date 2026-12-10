@@ -55,6 +55,8 @@ class RuleName(StrEnum):
     COEFFICIENT_TOLERANCE = "coefficient_tolerance"
     MAX_ACTIVE_VISITOR_QR_PER_UNIT = "max_active_visitor_qr_per_unit"
     MAX_ACTIVE_PASSES_PER_UNIT = "max_active_passes_per_unit"
+    OUTSTANDING_ITEMS_DEADLINE_DAYS = "outstanding_items_deadline_days"
+    ASSEMBLY_ENTRY_LIMIT_MINUTES = "assembly_entry_limit_minutes"
 
 
 # Inclusive ranges of the numeric rules (approved 2026-11-22). The database repeats them.
@@ -68,6 +70,11 @@ INT_RANGES: Final[dict[RuleName, tuple[int, int]]] = {
     # Approved 2026-12-08 (M10): the gatehouse caps per unit.
     RuleName.MAX_ACTIVE_VISITOR_QR_PER_UNIT: (1, 50),
     RuleName.MAX_ACTIVE_PASSES_PER_UNIT: (1, 10),
+    # Approved 2026-12-10 (M11): days before the assembly at which a unit must be in good
+    # standing (at least 1, so the assembly can open the day it is held), and minutes after it
+    # opens during which attendance may still be registered (0: no limit).
+    RuleName.OUTSTANDING_ITEMS_DEADLINE_DAYS: (1, 30),
+    RuleName.ASSEMBLY_ENTRY_LIMIT_MINUTES: (0, 1440),
 }
 # The coefficient tolerance, a percentage with at most three decimals (approved 2026-11-30:
 # 0 to 1 %, default 0.05 %). Always kept at three decimals, so the audit text is stable.
@@ -98,6 +105,8 @@ class CommunityRules:
     coefficient_tolerance: Decimal = DEFAULT_TOLERANCE
     max_active_visitor_qr_per_unit: int = 10
     max_active_passes_per_unit: int = 3
+    outstanding_items_deadline_days: int = 1
+    assembly_entry_limit_minutes: int = 0
 
     def __post_init__(self) -> None:
         for name in RuleName:
@@ -153,6 +162,14 @@ class CommunityRules:
             ),
             max_active_passes_per_unit=_as_int(
                 RuleName.MAX_ACTIVE_PASSES_PER_UNIT, pick(RuleName.MAX_ACTIVE_PASSES_PER_UNIT)
+            ),
+            outstanding_items_deadline_days=_as_int(
+                RuleName.OUTSTANDING_ITEMS_DEADLINE_DAYS,
+                pick(RuleName.OUTSTANDING_ITEMS_DEADLINE_DAYS),
+            ),
+            assembly_entry_limit_minutes=_as_int(
+                RuleName.ASSEMBLY_ENTRY_LIMIT_MINUTES,
+                pick(RuleName.ASSEMBLY_ENTRY_LIMIT_MINUTES),
             ),
         )
 
