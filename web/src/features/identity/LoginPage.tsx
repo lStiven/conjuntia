@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useLoginIdentityTokenPost } from "../../api/generated/identity/identity";
-import { setAccessToken } from "../../auth/session";
+import { replaceSession } from "../../auth/session";
 import { StateShape } from "../../components/shapes";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
 import "./identity.css";
@@ -58,7 +58,7 @@ export function LoginPage() {
                 onSuccess: (token) => {
                   // Nothing cached by a previous session may be shown to this one.
                   queryClient.clear();
-                  setAccessToken(token.access_token);
+                  replaceSession(token.access_token);
                   void navigate({ to: "/inicio" });
                 },
                 onError: (failure) => {

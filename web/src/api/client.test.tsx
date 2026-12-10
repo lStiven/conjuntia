@@ -2,10 +2,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "../../tests/server";
-import { setAccessToken } from "../auth/session";
-import { ApiError, NetworkError, apiFetch } from "./client";
+import { restoreSession } from "../auth/restore";
+import { getAccessToken, replaceSession, setAccessToken } from "../auth/session";
+
+/** A token shaped like the backend's JWT: only the `sub` claim matters to the client. */
+function tokenOf(account: string): string {
+  return `h.${btoa(JSON.stringify({ sub: account })).replaceAll("=", "")}.s`;
+}
+import { ApiError, NetworkError, apiFetch, setSessionRenewal } from "./client";
 import {
   getRulesCommunitiesCommunityIdRulesGet,
   loadUnitsCommunitiesCommunityIdUnitsPost,
@@ -244,5 +250,238 @@ describe("generated hooks", () => {
     });
     expect(onSuccess).not.toHaveBeenCalled();
     expect(onError.mock.calls[0]?.[0]).toMatchObject({ status: 409 });
+  });
+
+  describe("an expired access token", () => {
+    const FRESH = { access_token: "fresh", token_type: "bearer", expires_in: 900 };
+
+    beforeEach(() => {
+      setSessionRenewal(restoreSession);
+    });
+
+    /** `/health` answers 401 to the old token and 200 to the fresh one. */
+    function expireOldToken(): { refreshes: () => number } {
+      let refreshes = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json(FRESH);
+        }),
+        http.get("*/api/health", ({ request }) =>
+          request.headers.get("Authorization") === "Bearer fresh"
+            ? HttpResponse.json({ status: "ok" })
+            : HttpResponse.json({ detail: "Expired" }, { status: 401 }),
+        ),
+      );
+      return { refreshes: () => refreshes };
+    }
+
+    it("is renewed with the refresh cookie and the request is repeated once", async () => {
+      const { refreshes } = expireOldToken();
+      setAccessToken("old");
+      expect(await healthHealthGet()).toEqual({ status: "ok" });
+      expect(refreshes()).toBe(1);
+      expect(getAccessToken()).toBe("fresh");
+    });
+
+    it("shares one renewal between simultaneous requests, because the refresh token rotates", async () => {
+      const { refreshes } = expireOldToken();
+      setAccessToken("old");
+      await Promise.all([healthHealthGet(), healthHealthGet(), healthHealthGet()]);
+      expect(refreshes()).toBe(1);
+    });
+
+    it("renews a request that went out without any token, as after a reload", async () => {
+      const { refreshes } = expireOldToken();
+      expect(await healthHealthGet()).toEqual({ status: "ok" });
+      expect(refreshes()).toBe(1);
+    });
+
+    it("answers the original 401 when the session is really over, and asks only once", async () => {
+      let refreshes = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json({ detail: "No session" }, { status: 401 });
+        }),
+        http.get("*/api/health", () => HttpResponse.json({ detail: "Expired" }, { status: 401 })),
+      );
+      setAccessToken("old");
+      expect(await rejection(healthHealthGet())).toMatchObject({ status: 401 });
+      expect(refreshes).toBe(1);
+      expect(getAccessToken()).toBeNull();
+    });
+
+    it("does not repeat the request more than once when the fresh token is refused too", async () => {
+      let calls = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => HttpResponse.json(FRESH)),
+        http.get("*/api/health", () => {
+          calls += 1;
+          return HttpResponse.json({ detail: "Disabled" }, { status: 401 });
+        }),
+      );
+      setAccessToken("old");
+      expect(await rejection(healthHealthGet())).toMatchObject({ status: 401 });
+      expect(calls).toBe(2);
+    });
+
+    it("repeats a request with the same body it first sent", async () => {
+      const bodies: unknown[] = [];
+      server.use(
+        http.post("*/api/identity/refresh", () => HttpResponse.json(FRESH)),
+        http.post("*/api/health", async ({ request }) => {
+          bodies.push(await request.json());
+          return request.headers.get("Authorization") === "Bearer fresh"
+            ? HttpResponse.json({ status: "ok" })
+            : HttpResponse.json({ detail: "Expired" }, { status: 401 });
+        }),
+      );
+      setAccessToken("old");
+      await apiFetch("/health", { method: "POST", body: JSON.stringify({ title: "Goteras" }) });
+      expect(bodies).toEqual([{ title: "Goteras" }, { title: "Goteras" }]);
+    });
+
+    it("uses the token another request already renewed, without asking again", async () => {
+      let refreshes = 0;
+      let release: (() => void) | undefined;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json(FRESH);
+        }),
+        http.get("*/api/health", async ({ request }) => {
+          if (request.headers.get("Authorization") === "Bearer old") {
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            return HttpResponse.json({ detail: "Expired" }, { status: 401 });
+          }
+          return HttpResponse.json({ status: "ok" });
+        }),
+      );
+      setAccessToken("old");
+      const answer = healthHealthGet();
+      await vi.waitFor(() => {
+        expect(release).toBeDefined();
+      });
+      setAccessToken("fresh"); // another request renewed while this one was waiting
+      release?.();
+      expect(await answer).toEqual({ status: "ok" });
+      expect(refreshes).toBe(0);
+    });
+
+    it("never repeats a request as another account: the renewed token is someone else's", async () => {
+      let calls = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () =>
+          HttpResponse.json({ ...FRESH, access_token: tokenOf("bea") }),
+        ),
+        http.get("*/api/health", () => {
+          calls += 1;
+          return HttpResponse.json({ detail: "Expired" }, { status: 401 });
+        }),
+      );
+      setAccessToken(tokenOf("ana"));
+      expect(await rejection(healthHealthGet())).toMatchObject({ status: 401 });
+      expect(calls).toBe(1);
+      expect(getAccessToken()).toBeNull();
+    });
+
+    it("repeats it when the renewed token is the same account's", async () => {
+      server.use(
+        http.post("*/api/identity/refresh", () =>
+          HttpResponse.json({ ...FRESH, access_token: tokenOf("ana") }),
+        ),
+        http.get("*/api/health", ({ request }) =>
+          request.headers.get("Authorization") === `Bearer ${tokenOf("ana")}`
+            ? HttpResponse.json({ status: "ok" })
+            : HttpResponse.json({ detail: "Expired" }, { status: 401 }),
+        ),
+      );
+      setAccessToken(`${tokenOf("ana")}x`); // an older token of the same account
+      expect(await healthHealthGet()).toEqual({ status: "ok" });
+    });
+
+    it("does not repeat a request that waited across a sign-out", async () => {
+      let release: (() => void) | undefined;
+      let refreshes = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json(FRESH);
+        }),
+        http.get("*/api/health", async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return HttpResponse.json({ detail: "Expired" }, { status: 401 });
+        }),
+      );
+      setAccessToken("old");
+      const answer = rejection(healthHealthGet());
+      await vi.waitFor(() => {
+        expect(release).toBeDefined();
+      });
+      replaceSession(null); // signed out while the request waited
+      release?.();
+      expect(await answer).toMatchObject({ status: 401 });
+      expect(refreshes).toBe(0);
+    });
+
+    it("does not bring a token back when the person signed out while the refresh was pending", async () => {
+      let release: (() => void) | undefined;
+      server.use(
+        http.post("*/api/identity/refresh", async () => {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return HttpResponse.json(FRESH);
+        }),
+        http.get("*/api/health", () => HttpResponse.json({ detail: "Expired" }, { status: 401 })),
+      );
+      setAccessToken("old");
+      const answer = rejection(healthHealthGet());
+      await vi.waitFor(() => {
+        expect(release).toBeDefined();
+      });
+      replaceSession(null);
+      release?.();
+      expect(await answer).toMatchObject({ status: 401 });
+      expect(getAccessToken()).toBeNull();
+    });
+
+    it("is never attempted for the sign-in itself, whose 401 is its own answer", async () => {
+      let refreshes = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json(FRESH);
+        }),
+        http.post("*/api/identity/token", () =>
+          HttpResponse.json({ detail: "Bad credentials" }, { status: 401 }),
+        ),
+      );
+      expect(await rejection(apiFetch("/identity/token", { method: "POST" }))).toMatchObject({
+        status: 401,
+      });
+      expect(refreshes).toBe(0);
+    });
+
+    it("is not attempted for a request that was cancelled", async () => {
+      let refreshes = 0;
+      server.use(
+        http.post("*/api/identity/refresh", () => {
+          refreshes += 1;
+          return HttpResponse.json(FRESH);
+        }),
+        http.get("*/api/health", () => HttpResponse.json({ detail: "Expired" }, { status: 401 })),
+      );
+      const controller = new AbortController();
+      const answer = apiFetch("/health", { signal: controller.signal });
+      controller.abort();
+      await rejection(answer);
+      expect(refreshes).toBe(0);
+    });
   });
 });

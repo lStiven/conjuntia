@@ -30,17 +30,29 @@ export const texts = {
     },
   },
   account: {
-    loading: "Cargando tu cuenta…",
-    greeting: (firstName: string) => `Hola, ${firstName}`,
-    platformAdministrator: "Administras la plataforma",
-    nextSteps:
-      "Las pantallas de tu conjunto llegan con el hito 8 (personas, roles y permisos). Por ahora puedes comprobar que tu sesión funciona.",
     signOut: "Cerrar sesión",
     signingOut: "Cerrando sesión…",
     signOutFailed: "No pudimos cerrar la sesión. Inténtalo de nuevo.",
-    sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
+  },
+  activate: {
+    title: "Crea tu contraseña",
+    intro: "Con ella entrarás a Mi Conjunto. Usa al menos 12 caracteres: una frase larga sirve.",
+    password: "Contraseña",
+    confirm: "Repite la contraseña",
+    submit: "Crear contraseña",
+    submitting: "Creando…",
+    mismatch: "Las contraseñas no coinciden.",
+    done: (name: string) => `Listo, ${name}. Tu contraseña quedó creada.`,
     signIn: "Ingresar",
-    loadFailed: "No pudimos cargar tu cuenta. Inténtalo de nuevo.",
-    retry: "Reintentar",
+    missingToken:
+      "Este enlace está incompleto. Abre el enlace del correo de invitación tal como llegó.",
+    problems: {
+      invalidInvitation:
+        "Este enlace ya no sirve: venció, ya se usó o fue reemplazado por una invitación más reciente. Pídele a la administración que te invite de nuevo.",
+      alreadyHasAccount: "Ya tienes una cuenta con este correo. Ingresa con tu contraseña.",
+      weakPassword: "La contraseña debe tener entre 12 y 128 caracteres.",
+      offline: "No pudimos conectarnos con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+      unexpected: "Algo salió mal de nuestro lado. Inténtalo de nuevo en un momento.",
+    },
   },
 } as const;

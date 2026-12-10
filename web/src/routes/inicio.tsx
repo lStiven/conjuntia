@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { restoreSession } from "../auth/restore";
-import { AccountHomePage } from "../features/identity/AccountHomePage";
+import { CommunityPickerPage } from "../features/residents";
 
 export const Route = createFileRoute("/inicio")({
   // The access token lives in memory: after a reload the refresh cookie brings it back, or the
@@ -11,5 +11,5 @@ export const Route = createFileRoute("/inicio")({
       throw redirect({ to: "/ingresar" });
     }
   },
-  component: AccountHomePage,
+  component: CommunityPickerPage,
 });

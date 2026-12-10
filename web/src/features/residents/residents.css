@@ -1,0 +1,126 @@
+/* Community picker, the community's shell and its start screen. Built from the shared tokens. */
+
+.picker {
+  display: grid;
+  gap: 24px;
+  width: min(720px, 100%);
+  margin-inline: auto;
+  padding-block: clamp(28px, 6vw, 72px);
+
+  & h1 {
+    font-size: 30px;
+    font-stretch: 92%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+  }
+}
+
+.picker-list {
+  display: grid;
+  gap: 12px;
+}
+
+/* A community is a thing to open: the whole row is the link, so a phone finger finds it. */
+.picker-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 72px;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  font-size: 17px;
+  font-weight: 650;
+  transition: transform 0.2s var(--ease);
+
+  &:hover {
+    transform: translateY(-2px);
+  }
+  & svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* The community's name beside the brand: where you are, and the way to another one. */
+.community-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--line);
+  font-weight: 650;
+
+  & .community-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & a {
+    color: var(--muted);
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.community-main {
+  display: grid;
+  gap: 24px;
+  width: min(1180px, 100%);
+  margin-inline: auto;
+  padding-block: clamp(24px, 5vw, 56px);
+}
+
+.community-home h1 {
+  font-size: 30px;
+  font-stretch: 92%;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.section-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+}
+
+.section-card {
+  gap: 6px;
+  padding: 22px;
+
+  & h2 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+  & p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  /* Not built yet: dimmed and, in development only, labelled with a hollow square. */
+  &[data-ready="false"] {
+    opacity: 0.6;
+    border-style: dashed;
+  }
+  & .state-tag svg {
+    fill-rule: evenodd;
+  }
+}

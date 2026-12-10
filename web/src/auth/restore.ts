@@ -1,5 +1,6 @@
+import { setSessionRenewal } from "../api/client";
 import { refreshIdentityRefreshPost } from "../api/generated/identity/identity";
-import { getAccessToken, setAccessToken } from "./session";
+import { getAccessToken, getSessionGeneration, setAccessToken } from "./session";
 
 /** The backend refuses a refresh or logout without this header (CSRF, see identity/CLAUDE.md). */
 export const CSRF_HEADERS = { "X-Requested-With": "mi-conjunto" } as const;
@@ -23,8 +24,12 @@ export function restoreSession(): Promise<boolean> {
 }
 
 async function refresh(): Promise<boolean> {
+  const session = getSessionGeneration();
   try {
     const token = await refreshIdentityRefreshPost({ headers: CSRF_HEADERS });
+    if (session !== getSessionGeneration()) {
+      return false; // the person signed out or in meanwhile: this token is not theirs any more
+    }
     setAccessToken(token.access_token);
     return true;
   } catch {
@@ -32,3 +37,6 @@ async function refresh(): Promise<boolean> {
     return false;
   }
 }
+
+// Every request that answers 401 renews the session through here and is repeated once.
+setSessionRenewal(restoreSession);
