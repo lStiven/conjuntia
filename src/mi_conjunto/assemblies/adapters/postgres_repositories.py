@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import Integer, String, Uuid, and_, func, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from mi_conjunto.account_status.api import in_good_standing
@@ -16,12 +18,24 @@ from mi_conjunto.assemblies.adapters.tables import (
     AssemblyRow,
     AssemblyUnitRow,
     AttendanceRow,
+    ParticipationRow,
     ProxyRow,
+    QuestionRow,
+    TallyRow,
+    VoteRow,
 )
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
+from mi_conjunto.assemblies.domain.question import (
+    Ballot,
+    Majority,
+    Question,
+    QuestionId,
+    QuestionStatus,
+)
+from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import (
     CommunityId,
     CommunityRules,
@@ -40,6 +54,8 @@ from mi_conjunto.residents.api import (
     unit_has_owner,
 )
 from mi_conjunto.shared.api import Clock
+
+UNIQUE_VIOLATION: Final = "23505"
 
 
 def _assembly(row: AssemblyRow) -> Assembly:
@@ -370,6 +386,292 @@ class PostgresProxyRepository:
             .returning(ProxyRow.id)
         )
         return len(list(voided))
+
+
+def _question(row: QuestionRow) -> Question:
+    return Question(
+        id=QuestionId(row.id),
+        community_id=CommunityId(row.community_id),
+        assembly_id=row.assembly_id,
+        position=row.position,
+        text=row.text,
+        majority=Majority(row.majority),
+        ballot=Ballot(row.ballot),
+        status=QuestionStatus(row.status),
+        created_at=row.created_at,
+        opened_at=row.opened_at,
+        closed_at=row.closed_at,
+        quorum_coefficient=row.quorum_coefficient,
+    )
+
+
+class PostgresQuestionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, question: Question) -> Question:
+        # Positions are given out one at a time per assembly: a transaction lock on the
+        # assembly's questions, so two simultaneous drafts never read the same maximum.
+        self._session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(f"assemblies.question:{question.assembly_id}", 0)
+                )
+            )
+        )
+        next_position = (
+            select(func.coalesce(func.max(QuestionRow.position), 0) + 1)
+            .where(
+                QuestionRow.community_id == question.community_id,
+                QuestionRow.assembly_id == question.assembly_id,
+            )
+            .scalar_subquery()
+        )
+        row = self._session.scalars(
+            insert(QuestionRow)
+            .values(
+                id=question.id,
+                community_id=question.community_id,
+                assembly_id=question.assembly_id,
+                position=next_position,
+                text=question.text,
+                majority=question.majority.value,
+                ballot=question.ballot.value,
+                status=QuestionStatus.DRAFT.value,
+                created_at=question.created_at,
+            )
+            .returning(QuestionRow)
+        ).one()
+        return _question(row)
+
+    def get(self, community_id: CommunityId, question_id: QuestionId) -> Question | None:
+        row = self._session.scalars(
+            select(QuestionRow).where(
+                QuestionRow.community_id == community_id, QuestionRow.id == question_id
+            )
+        ).one_or_none()
+        return None if row is None else _question(row)
+
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Question]:
+        rows = self._session.scalars(
+            select(QuestionRow)
+            .where(QuestionRow.community_id == community_id, QuestionRow.assembly_id == assembly_id)
+            .order_by(QuestionRow.position)
+        )
+        return [_question(row) for row in rows]
+
+    def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
+        total = self._session.scalar(
+            select(func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0))
+            .select_from(AssemblyUnitRow)
+            .join(
+                AttendanceRow,
+                and_(
+                    AttendanceRow.community_id == AssemblyUnitRow.community_id,
+                    AttendanceRow.assembly_id == AssemblyUnitRow.assembly_id,
+                    AttendanceRow.unit_id == AssemblyUnitRow.unit_id,
+                ),
+            )
+            .where(
+                AssemblyUnitRow.community_id == community_id,
+                AssemblyUnitRow.assembly_id == assembly_id,
+            )
+        )
+        return Decimal(total or 0)
+
+    def another_is_open(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
+        return (
+            self._session.scalars(
+                select(QuestionRow.id)
+                .where(
+                    QuestionRow.community_id == community_id,
+                    QuestionRow.assembly_id == assembly_id,
+                    QuestionRow.status == QuestionStatus.OPEN.value,
+                )
+                .limit(1)
+            ).first()
+            is not None
+        )
+
+    def open(
+        self, community_id: CommunityId, question_id: QuestionId, *, at: datetime, quorum: Decimal
+    ) -> bool:
+        try:
+            opened = self._session.scalar(
+                update(QuestionRow)
+                .where(
+                    QuestionRow.community_id == community_id,
+                    QuestionRow.id == question_id,
+                    QuestionRow.status == QuestionStatus.DRAFT.value,
+                )
+                .values(status=QuestionStatus.OPEN.value, opened_at=at, quorum_coefficient=quorum)
+                .returning(QuestionRow.id)
+            )
+        except IntegrityError as error:
+            if getattr(error.orig, "sqlstate", None) == UNIQUE_VIOLATION:
+                return False  # another question of this assembly opened first
+            raise
+        return opened is not None
+
+    def close(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
+        closed = self._session.scalar(
+            update(QuestionRow)
+            .where(
+                QuestionRow.community_id == community_id,
+                QuestionRow.id == question_id,
+                QuestionRow.status == QuestionStatus.OPEN.value,
+            )
+            .values(status=QuestionStatus.CLOSED.value, closed_at=at)
+            .returning(QuestionRow.id)
+        )
+        return closed is not None
+
+
+class PostgresVoteRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def cast(
+        self,
+        community_id: CommunityId,
+        question: Question,
+        unit_id: UnitId,
+        representative: UUID,
+        option: VoteOption,
+    ) -> bool:
+        # One insert that reads the question under a share lock: closing is an update of its
+        # status, which waits for the votes in flight, and a vote that comes after finds it
+        # closed and writes nothing. The unit must have been copied, may vote and be present.
+        eligible = (
+            select(
+                QuestionRow.community_id,
+                QuestionRow.id,
+                literal(unit_id, Uuid()),
+                literal(representative, Uuid()),
+            )
+            .select_from(QuestionRow)
+            .join(
+                AssemblyUnitRow,
+                and_(
+                    AssemblyUnitRow.community_id == QuestionRow.community_id,
+                    AssemblyUnitRow.assembly_id == QuestionRow.assembly_id,
+                    AssemblyUnitRow.unit_id == unit_id,
+                    AssemblyUnitRow.may_vote.is_(True),
+                ),
+            )
+            .join(
+                AttendanceRow,
+                and_(
+                    AttendanceRow.community_id == QuestionRow.community_id,
+                    AttendanceRow.assembly_id == QuestionRow.assembly_id,
+                    AttendanceRow.unit_id == unit_id,
+                ),
+            )
+            .where(
+                QuestionRow.community_id == community_id,
+                QuestionRow.id == question.id,
+                QuestionRow.status == QuestionStatus.OPEN.value,
+            )
+            .with_for_update(read=True, of=QuestionRow)
+        )
+        if question.ballot is Ballot.OPEN:
+            written = self._session.scalar(
+                insert(VoteRow)
+                .from_select(
+                    ["community_id", "question_id", "unit_id", "representative_person", "option"],
+                    eligible.add_columns(literal(option.value, String())),
+                )
+                .on_conflict_do_nothing()
+                .returning(VoteRow.unit_id)
+            )
+            return written is not None
+        written = self._session.scalar(
+            insert(ParticipationRow)
+            .from_select(
+                ["community_id", "question_id", "unit_id", "representative_person"], eligible
+            )
+            .on_conflict_do_nothing()
+            .returning(ParticipationRow.unit_id)
+        )
+        if written is None:
+            return False
+        # Counted in the same transaction, with nothing that names the unit.
+        counted = (
+            select(
+                literal(community_id, Uuid()),
+                literal(question.id, Uuid()),
+                literal(option.value, String()),
+                literal(1, Integer()),
+                AssemblyUnitRow.coefficient,
+            )
+            .where(
+                AssemblyUnitRow.community_id == community_id,
+                AssemblyUnitRow.assembly_id == question.assembly_id,
+                AssemblyUnitRow.unit_id == unit_id,
+            )
+            .subquery()
+        )
+        statement = insert(TallyRow).from_select(
+            ["community_id", "question_id", "option", "votes", "coefficient"], select(counted)
+        )
+        self._session.execute(
+            statement.on_conflict_do_update(
+                index_elements=["community_id", "question_id", "option"],
+                set_={
+                    "votes": TallyRow.votes + 1,
+                    "coefficient": TallyRow.coefficient + statement.excluded.coefficient,
+                },
+            )
+        )
+        return True
+
+    def earlier_option(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> VoteOption | None:
+        found = self._session.scalar(
+            select(VoteRow.option).where(
+                VoteRow.community_id == community_id,
+                VoteRow.question_id == question_id,
+                VoteRow.unit_id == unit_id,
+            )
+        )
+        return None if found is None else VoteOption(found)
+
+    def has_participated(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> bool:
+        return (
+            self._session.scalars(
+                select(ParticipationRow.unit_id).where(
+                    ParticipationRow.community_id == community_id,
+                    ParticipationRow.question_id == question_id,
+                    ParticipationRow.unit_id == unit_id,
+                )
+            ).first()
+            is not None
+        )
+
+    def standing(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> UnitStanding:
+        copied = self._session.scalar(
+            select(AssemblyUnitRow.may_vote).where(
+                AssemblyUnitRow.community_id == community_id,
+                AssemblyUnitRow.assembly_id == assembly_id,
+                AssemblyUnitRow.unit_id == unit_id,
+            )
+        )
+        present = (
+            self._session.scalars(
+                select(AttendanceRow.id).where(
+                    AttendanceRow.community_id == community_id,
+                    AttendanceRow.assembly_id == assembly_id,
+                    AttendanceRow.unit_id == unit_id,
+                )
+            ).first()
+            is not None
+        )
+        return UnitStanding(copied=copied is not None, may_vote=bool(copied), present=present)
 
 
 class ResidentsPeople:

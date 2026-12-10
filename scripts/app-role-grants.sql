@@ -132,6 +132,24 @@ BEGIN
         EXECUTE format(
             'GRANT UPDATE (status, ended_at, ended_by) ON assemblies.proxy TO %I', app_role);
     END IF;
+    -- Questions only move along, votes and participations are written once, a tally only
+    -- counts up; nothing is deleted.
+    IF to_regclass('assemblies.question') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.question FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, opened_at, closed_at, quorum_coefficient) '
+            'ON assemblies.question TO %I', app_role);
+    END IF;
+    IF to_regclass('assemblies.vote') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.vote FROM %I', app_role);
+    END IF;
+    IF to_regclass('assemblies.participation') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.participation FROM %I', app_role);
+    END IF;
+    IF to_regclass('assemblies.tally') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.tally FROM %I', app_role);
+        EXECUTE format('GRANT UPDATE (votes, coefficient) ON assemblies.tally TO %I', app_role);
+    END IF;
     -- What an assembly copies when it opens is written once.
     IF to_regclass('assemblies.assembly_unit') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly_unit FROM %I', app_role);

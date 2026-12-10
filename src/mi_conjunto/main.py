@@ -21,6 +21,7 @@ from mi_conjunto.account_status.routes import router as account_status
 from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.routes import router as assemblies
 from mi_conjunto.assemblies.routes_proxies import router as assemblies_proxies
+from mi_conjunto.assemblies.routes_questions import router as assemblies_questions
 from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
 from mi_conjunto.database import (
@@ -111,6 +112,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     gatehouse,
     assemblies,
     assemblies_proxies,
+    assemblies_questions,
     lottery,
     reservations,
     service_requests,

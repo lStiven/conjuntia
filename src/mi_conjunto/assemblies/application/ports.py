@@ -12,6 +12,8 @@ from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
 from mi_conjunto.assemblies.domain.attendance import Attendance
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
+from mi_conjunto.assemblies.domain.question import Question, QuestionId
+from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
 
@@ -86,6 +88,73 @@ class ProxyRepository(Protocol):
         """Voids what the person granted for the unit at assemblies that are not closed or
         cancelled yet; the number voided."""
         ...
+
+
+class QuestionNotFound(DomainError):
+    """No such question in this community."""
+
+
+class QuestionRepository(Protocol):
+    def add(self, question: Question) -> Question:
+        """Writes it at the next position of its assembly (the positions are given out one at a
+        time) and returns it with that position."""
+        ...
+
+    def get(self, community_id: CommunityId, question_id: QuestionId) -> Question | None: ...
+
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Question]:
+        """In position order."""
+        ...
+
+    def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
+        """The coefficients, as copied when the assembly opened, of the units that registered
+        their attendance: each unit once."""
+        ...
+
+    def another_is_open(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool: ...
+
+    def open(
+        self, community_id: CommunityId, question_id: QuestionId, *, at: datetime, quorum: Decimal
+    ) -> bool:
+        """One conditional update, `draft` to `open`. `False` when it was not a draft, or when
+        another question of the assembly is open (the unique index)."""
+        ...
+
+    def close(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
+        """One conditional update, `open` to `closed`: it waits for the votes in flight (they
+        hold a share lock on the question) and later votes find it closed."""
+        ...
+
+
+class VoteRepository(Protocol):
+    def cast(
+        self,
+        community_id: CommunityId,
+        question: Question,
+        unit_id: UnitId,
+        representative: UUID,
+        option: VoteOption,
+    ) -> bool:
+        """The vote, in one insert that only writes if the question is open and the unit was
+        copied, may vote and is present. `False` when nothing was written. A secret ballot also
+        counts it in the tally, in the same transaction."""
+        ...
+
+    def earlier_option(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> VoteOption | None:
+        """The option of the unit's open-ballot vote, if it has one."""
+        ...
+
+    def has_participated(
+        self, community_id: CommunityId, question_id: QuestionId, unit_id: UnitId
+    ) -> bool:
+        """Whether the unit already voted on a secret ballot."""
+        ...
+
+    def standing(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> UnitStanding: ...
 
 
 class People(Protocol):
