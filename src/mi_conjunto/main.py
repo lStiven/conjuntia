@@ -18,7 +18,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.account_status.routes import router as account_status
+from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.routes import router as assemblies
+from mi_conjunto.assemblies.routes_proxies import router as assemblies_proxies
 from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
 from mi_conjunto.database import (
@@ -108,6 +110,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     account_status,
     gatehouse,
     assemblies,
+    assemblies_proxies,
     lottery,
     reservations,
     service_requests,
@@ -167,6 +170,7 @@ def subscribe_reactions(bus: EventBus, clock: Clock) -> None:
     bus.subscribe(LeaseNotRenewing, NoticeOfNotRenewing(clock))
     voids = VoidWhatTheyIssued(clock)
     bus.subscribe(OwnerRemoved, voids.on_owner_removed)
+    bus.subscribe(OwnerRemoved, VoidProxies(clock).on_owner_removed)
     bus.subscribe(TenancyEnded, voids.on_tenancy_ended)
 
 

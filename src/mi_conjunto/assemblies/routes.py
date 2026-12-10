@@ -21,6 +21,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     PostgresAssemblyOpenings,
     PostgresAssemblyRepository,
     PostgresAttendanceRepository,
+    PostgresProxyRepository,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import (
@@ -277,6 +278,7 @@ class AttendanceResponse(BaseModel):
     method: str  # `qr`: the owner scanned the code; `manual`: the administrator registered it
     arrived_at: datetime
     registered_by: UUID  # the account that made the entry
+    representing_person_id: UUID | None  # a proxy holder's entry: the owner they stand for
 
 
 class CodeResponse(BaseModel):
@@ -290,6 +292,7 @@ def _attendance_response(attendance: Attendance) -> AttendanceResponse:
         method=attendance.method.value,
         arrived_at=attendance.arrived_at,
         registered_by=attendance.registered_by,
+        representing_person_id=attendance.representing_person_id,
     )
 
 
@@ -298,6 +301,7 @@ def _attendances(session: DbSession, clock: AppClock) -> Attendances:
         PostgresAssemblyRepository(session),
         PostgresAttendanceRepository(session),
         ResidentsOwners(session),
+        PostgresProxyRepository(session),
         CopiedUnits(session),
         clock,
     )

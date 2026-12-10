@@ -127,6 +127,60 @@ class AssemblyUnitRow(Base):
     may_vote: Mapped[bool]
 
 
+class ProxyRow(Base):
+    """A proxy is ended (`revoked` or `void`), never deleted: the application role has no
+    `DELETE`, and `UPDATE` only on the columns that end it."""
+
+    __tablename__ = "proxy"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_proxy_community_id_assembly",
+        ),
+        UniqueConstraint("community_id", "id", name="uq_proxy_community_id_id"),
+        CheckConstraint("status IN ('granted', 'revoked', 'void')", name="status_known"),
+        CheckConstraint("grantor_person <> grantee_person", name="not_to_oneself"),
+        CheckConstraint("(status = 'granted') = (ended_at IS NULL)", name="ended_when_not_granted"),
+        # One proxy granted per unit and assembly (held by PostgreSQL under concurrency).
+        Index(
+            "uq_proxy_granted_unit",
+            "community_id",
+            "assembly_id",
+            "unit_id",
+            unique=True,
+            postgresql_where=text("status = 'granted'"),
+        ),
+        # What counts a grantee's proxies, and what an `OwnerRemoved` reaction voids.
+        Index(
+            "ix_proxy_granted_grantee",
+            "community_id",
+            "assembly_id",
+            "grantee_person",
+            postgresql_where=text("status = 'granted'"),
+        ),
+        Index(
+            "ix_proxy_granted_grantor",
+            "community_id",
+            "grantor_person",
+            "unit_id",
+            postgresql_where=text("status = 'granted'"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    grantor_person: Mapped[UUID]
+    grantee_person: Mapped[UUID]
+    status: Mapped[str] = mapped_column(String(8))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    granted_by: Mapped[UUID]
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[UUID | None]
+
+
 class AttendanceRow(Base):
     """Insert-only: an attendance is never edited or deleted (the application role has neither
     `UPDATE` nor `DELETE`). One per unit and assembly, however many owners arrive."""

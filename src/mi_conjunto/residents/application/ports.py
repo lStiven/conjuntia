@@ -33,6 +33,11 @@ class RoleBusy(DomainError):
     409, try again."""
 
 
+class PersonBusy(DomainError):
+    """Another change that counts what this person holds (a proxy of an assembly) is in
+    progress and did not finish in time: 409, try again."""
+
+
 class StaffBusy(DomainError):
     """Another staff registration of this community is in progress and did not finish in
     time: 409, try again."""

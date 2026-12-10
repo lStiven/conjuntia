@@ -126,6 +126,12 @@ BEGIN
     IF to_regclass('assemblies.attendance') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.attendance FROM %I', app_role);
     END IF;
+    -- A proxy is never deleted; only the columns that end it are updated.
+    IF to_regclass('assemblies.proxy') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.proxy FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, ended_at, ended_by) ON assemblies.proxy TO %I', app_role);
+    END IF;
     -- What an assembly copies when it opens is written once.
     IF to_regclass('assemblies.assembly_unit') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly_unit FROM %I', app_role);

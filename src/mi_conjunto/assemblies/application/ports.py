@@ -11,6 +11,7 @@ from uuid import UUID
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
 from mi_conjunto.assemblies.domain.attendance import Attendance
 from mi_conjunto.assemblies.domain.opening import UnitCopy
+from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
 
@@ -33,8 +34,67 @@ class AssemblyRepository(Protocol):
 
     def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None: ...
 
+    def get_shared(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
+        """Like `get`, holding a share lock on the row until the transaction ends: an opening
+        (a conditional update of its status) waits for it, so what is written next is ordered
+        before the opening."""
+        ...
+
     def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
         """Newest meeting first."""
+        ...
+
+
+class ProxyRepository(Protocol):
+    def add(self, proxy: Proxy) -> bool:
+        """`False` when the unit already has a proxy granted for this assembly (a simultaneous
+        request won): nothing is written then."""
+        ...
+
+    def get(self, community_id: CommunityId, proxy_id: ProxyId) -> Proxy | None: ...
+
+    def count_granted_to(
+        self, community_id: CommunityId, assembly_id: AssemblyId, grantee: UUID
+    ) -> int: ...
+
+    def end(
+        self,
+        community_id: CommunityId,
+        proxy_id: ProxyId,
+        *,
+        status: ProxyStatus,
+        at: datetime,
+        by: UUID | None,
+    ) -> bool:
+        """One conditional update, `granted` to `revoked` or `void`. `False` when it was no
+        longer granted."""
+        ...
+
+    def granted_for_unit(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> Proxy | None: ...
+
+    def list(
+        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    ) -> Sequence[Proxy]:
+        """Every proxy of the assembly, or only those `person` granted or holds. Oldest first."""
+        ...
+
+    def void_granted_by(
+        self, community_id: CommunityId, person: UUID, unit_id: UnitId, at: datetime
+    ) -> int:
+        """Voids what the person granted for the unit at assemblies that are not closed or
+        cancelled yet; the number voided."""
+        ...
+
+
+class People(Protocol):
+    def lock(self, community_id: CommunityId, person_id: UUID) -> bool:
+        """Locks the person's row until the transaction ends; `False` if there is no such person."""
+        ...
+
+    def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
+        """A resident with an account: someone who can enter the app and act."""
         ...
 
 

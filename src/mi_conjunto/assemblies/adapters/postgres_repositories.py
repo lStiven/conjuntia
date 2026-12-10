@@ -7,15 +7,21 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from mi_conjunto.account_status.api import in_good_standing
-from mi_conjunto.assemblies.adapters.tables import AssemblyRow, AssemblyUnitRow, AttendanceRow
+from mi_conjunto.assemblies.adapters.tables import (
+    AssemblyRow,
+    AssemblyUnitRow,
+    AttendanceRow,
+    ProxyRow,
+)
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
 from mi_conjunto.assemblies.domain.opening import UnitCopy
+from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.communities.api import (
     CommunityId,
     CommunityRules,
@@ -24,7 +30,15 @@ from mi_conjunto.communities.api import (
     community_unit_coefficients,
 )
 from mi_conjunto.notifications.api import notify
-from mi_conjunto.residents.api import PersonId, audience, is_owner, unit_has_owner
+from mi_conjunto.residents.api import (
+    PersonId,
+    account_of,
+    audience,
+    is_owner,
+    is_resident,
+    lock_person,
+    unit_has_owner,
+)
 from mi_conjunto.shared.api import Clock
 
 
@@ -90,6 +104,14 @@ class PostgresAssemblyRepository:
             select(AssemblyRow).where(
                 AssemblyRow.community_id == community_id, AssemblyRow.id == assembly_id
             )
+        ).one_or_none()
+        return None if row is None else _assembly(row)
+
+    def get_shared(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
+        row = self._session.scalars(
+            select(AssemblyRow)
+            .where(AssemblyRow.community_id == community_id, AssemblyRow.id == assembly_id)
+            .with_for_update(read=True, of=AssemblyRow)
         ).one_or_none()
         return None if row is None else _assembly(row)
 
@@ -214,6 +236,156 @@ class PostgresAttendanceRepository:
             .order_by(AttendanceRow.arrived_at, AttendanceRow.id)
         )
         return [_attendance(row) for row in rows]
+
+
+def _proxy(row: ProxyRow) -> Proxy:
+    return Proxy(
+        id=ProxyId(row.id),
+        community_id=CommunityId(row.community_id),
+        assembly_id=row.assembly_id,
+        unit_id=UnitId(row.unit_id),
+        grantor_person=row.grantor_person,
+        grantee_person=row.grantee_person,
+        status=ProxyStatus(row.status),
+        granted_at=row.granted_at,
+        granted_by=row.granted_by,
+        ended_at=row.ended_at,
+        ended_by=row.ended_by,
+    )
+
+
+class PostgresProxyRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, proxy: Proxy) -> bool:
+        inserted = self._session.scalar(
+            insert(ProxyRow)
+            .values(
+                id=proxy.id,
+                community_id=proxy.community_id,
+                assembly_id=proxy.assembly_id,
+                unit_id=proxy.unit_id,
+                grantor_person=proxy.grantor_person,
+                grantee_person=proxy.grantee_person,
+                status=proxy.status.value,
+                granted_at=proxy.granted_at,
+                granted_by=proxy.granted_by,
+            )
+            .on_conflict_do_nothing(
+                index_elements=["community_id", "assembly_id", "unit_id"],
+                index_where=ProxyRow.status == ProxyStatus.GRANTED.value,
+            )
+            .returning(ProxyRow.id)
+        )
+        return inserted is not None
+
+    def get(self, community_id: CommunityId, proxy_id: ProxyId) -> Proxy | None:
+        row = self._session.scalars(
+            select(ProxyRow).where(ProxyRow.community_id == community_id, ProxyRow.id == proxy_id)
+        ).one_or_none()
+        return None if row is None else _proxy(row)
+
+    def count_granted_to(
+        self, community_id: CommunityId, assembly_id: AssemblyId, grantee: UUID
+    ) -> int:
+        return (
+            self._session.scalar(
+                select(func.count())
+                .select_from(ProxyRow)
+                .where(
+                    ProxyRow.community_id == community_id,
+                    ProxyRow.assembly_id == assembly_id,
+                    ProxyRow.grantee_person == grantee,
+                    ProxyRow.status == ProxyStatus.GRANTED.value,
+                )
+            )
+            or 0
+        )
+
+    def end(
+        self,
+        community_id: CommunityId,
+        proxy_id: ProxyId,
+        *,
+        status: ProxyStatus,
+        at: datetime,
+        by: UUID | None,
+    ) -> bool:
+        ended = self._session.scalar(
+            update(ProxyRow)
+            .where(
+                ProxyRow.community_id == community_id,
+                ProxyRow.id == proxy_id,
+                ProxyRow.status == ProxyStatus.GRANTED.value,
+            )
+            .values(status=status.value, ended_at=at, ended_by=by)
+            .returning(ProxyRow.id)
+        )
+        return ended is not None
+
+    def granted_for_unit(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
+    ) -> Proxy | None:
+        row = self._session.scalars(
+            select(ProxyRow).where(
+                ProxyRow.community_id == community_id,
+                ProxyRow.assembly_id == assembly_id,
+                ProxyRow.unit_id == unit_id,
+                ProxyRow.status == ProxyStatus.GRANTED.value,
+            )
+        ).one_or_none()
+        return None if row is None else _proxy(row)
+
+    def list(
+        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    ) -> Sequence[Proxy]:
+        query = select(ProxyRow).where(
+            ProxyRow.community_id == community_id, ProxyRow.assembly_id == assembly_id
+        )
+        if person is not None:
+            query = query.where(
+                or_(ProxyRow.grantor_person == person, ProxyRow.grantee_person == person)
+            )
+        rows = self._session.scalars(query.order_by(ProxyRow.granted_at, ProxyRow.id))
+        return [_proxy(row) for row in rows]
+
+    def void_granted_by(
+        self, community_id: CommunityId, person: UUID, unit_id: UnitId, at: datetime
+    ) -> int:
+        open_assemblies = select(AssemblyRow.id).where(
+            AssemblyRow.community_id == community_id,
+            AssemblyRow.status.in_([AssemblyStatus.CONVENED.value, AssemblyStatus.OPEN.value]),
+        )
+        voided = self._session.scalars(
+            update(ProxyRow)
+            .where(
+                ProxyRow.community_id == community_id,
+                ProxyRow.grantor_person == person,
+                ProxyRow.unit_id == unit_id,
+                ProxyRow.status == ProxyStatus.GRANTED.value,
+                ProxyRow.assembly_id.in_(open_assemblies),
+            )
+            .values(status=ProxyStatus.VOID.value, ended_at=at)
+            .returning(ProxyRow.id)
+        )
+        return len(list(voided))
+
+
+class ResidentsPeople:
+    """`residents.api` as the `People` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def lock(self, community_id: CommunityId, person_id: UUID) -> bool:
+        return lock_person(self._session, community_id, PersonId(person_id))
+
+    def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
+        person = PersonId(person_id)
+        return account_of(self._session, community_id, person) is not None and is_resident(
+            self._session, community_id, person, at
+        )
 
 
 class ResidentsOwners:

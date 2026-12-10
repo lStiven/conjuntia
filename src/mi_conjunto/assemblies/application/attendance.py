@@ -16,6 +16,7 @@ from mi_conjunto.assemblies.application.ports import (
     AssemblyRepository,
     AttendanceRepository,
     Owners,
+    ProxyRepository,
     UnitsOfAssembly,
 )
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
@@ -56,6 +57,7 @@ class Attendances:
         assemblies: AssemblyRepository,
         attendances: AttendanceRepository,
         owners: Owners,
+        proxies: ProxyRepository,
         units: UnitsOfAssembly,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
@@ -63,6 +65,7 @@ class Attendances:
         self._assemblies = assemblies
         self._attendances = attendances
         self._owners = owners
+        self._proxies = proxies
         self._units = units
         self._clock = clock
         self._new_id = new_id
@@ -83,17 +86,24 @@ class Attendances:
         unit_id: UnitId,
         code: str,
     ) -> Registered:
-        """An owner registers their unit with the code on the screen. Raises
+        """An owner, or the holder of the unit's granted proxy, registers it with the code on
+        the screen (the entry then names who is represented). Raises
         `AssemblyNotFound`, `NotOpen`, `EntryClosed`, `InvalidCode`, `NotTheOwner` or
         `UnitNotInAssembly`; nothing is written then."""
         assembly = self._assembly(community_id, assembly_id)
         now = self._clock.now()
         check_can_register(assembly, now)
+        represented: UUID | None = None
         if not self._owners.is_owner(community_id, person_id, unit_id, now):
-            raise NotTheOwner("Only an owner of the unit registers it")
+            proxy = self._proxies.granted_for_unit(community_id, assembly_id, unit_id)
+            if proxy is None or proxy.grantee_person != person_id:
+                raise NotTheOwner("Only an owner of the unit or its proxy holder registers it")
+            represented = proxy.grantor_person
         if not code_is_valid(self._seed(assembly), assembly_id, code, now):
             raise InvalidCode
-        return self._register(community_id, assembly_id, unit_id, Method.QR, person_id, account_id)
+        return self._register(
+            community_id, assembly_id, unit_id, Method.QR, person_id, account_id, represented
+        )
 
     def manual(
         self,
@@ -126,6 +136,7 @@ class Attendances:
         method: Method,
         person_id: UUID | None,
         account_id: UUID,
+        represented: UUID | None = None,
     ) -> Registered:
         if not self._units.has(community_id, assembly_id, unit_id):
             raise UnitNotInAssembly("Unit not found")
@@ -136,6 +147,7 @@ class Attendances:
             unit_id=unit_id,
             method=method,
             person_id=person_id,
+            representing_person_id=represented,
             registered_by=account_id,
             arrived_at=self._clock.now(),
         )

@@ -23,6 +23,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CopiedUnits,
     PostgresAssemblyRepository,
     PostgresAttendanceRepository,
+    PostgresProxyRepository,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import Attendances
@@ -429,6 +430,7 @@ def test_two_owners_and_the_administrator_registering_one_unit_at_once_register_
             PostgresAssemblyRepository(session),
             PostgresAttendanceRepository(session),
             ResidentsOwners(session),
+            PostgresProxyRepository(session),
             CopiedUnits(session),
             clock,
         )

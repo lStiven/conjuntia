@@ -87,6 +87,9 @@ class _Repository:
     def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
         return next((a for a in self.saved if a.id == assembly_id), None)
 
+    def get_shared(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly | None:
+        return self.get(community_id, assembly_id)
+
     def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
         return self.saved[:limit]
 

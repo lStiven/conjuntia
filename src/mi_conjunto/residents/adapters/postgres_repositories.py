@@ -31,6 +31,7 @@ from mi_conjunto.residents.application.ports import (
     AssignmentConflict,
     DueNotice,
     EndedRelation,
+    PersonBusy,
     RoleBusy,
     StaffBusy,
 )
@@ -61,6 +62,32 @@ ROLE_LOCK_TIMEOUT_MS: Final = 5000
 class PostgresPersonRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def lock(self, community_id: CommunityId, person_id: PersonId) -> bool:
+        """Locks the person's row until the transaction ends (`FOR NO KEY UPDATE`, 5 seconds,
+        then `PersonBusy`): whoever counts what the person holds takes it first. `False` when
+        the person is not visible in this community."""
+        previous = self._session.execute(
+            text("SELECT current_setting('lock_timeout')")
+        ).scalar_one()
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :ms, true)"),
+            {"ms": f"{ROLE_LOCK_TIMEOUT_MS}ms"},
+        )
+        try:
+            found = self._session.execute(
+                select(PersonRow.id)
+                .where(PersonRow.community_id == community_id, PersonRow.id == person_id)
+                .with_for_update(key_share=True)
+            ).scalar_one_or_none()
+        except OperationalError as error:
+            if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:
+                raise PersonBusy("Another change involving this person is in progress") from error
+            raise
+        self._session.execute(
+            text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
+        )
+        return found is not None
 
     def add(self, person: Person) -> bool:
         statement = (
@@ -708,6 +735,22 @@ class PostgresAccess:
         if kind is not None:
             query = query.where(PersonUnitRow.kind == kind.value)
         return self._session.scalars(query.limit(1)).first() is not None
+
+    def is_resident(self, community_id: CommunityId, person_id: PersonId, at: datetime) -> bool:
+        """Whether the person holds any relation with any unit in force at `at`."""
+        return (
+            self._session.scalars(
+                select(PersonUnitRow.id)
+                .where(
+                    PersonUnitRow.community_id == community_id,
+                    PersonUnitRow.person_id == person_id,
+                    PersonUnitRow.valid_from <= at,
+                    or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+                )
+                .limit(1)
+            ).first()
+            is not None
+        )
 
     def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool:
         """Whether any owner relation of the unit is in force at `at`."""
