@@ -3397,6 +3397,91 @@
         ]
       }
     },
+    "/communities/{community_id}/me": {
+      "get": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "My Standing",
+        "operationId": "my_standing_communities__community_id__me_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyStanding"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/account-status/units/{unit_id}/items": {
       "post": {
         "tags": [
@@ -10093,6 +10178,67 @@
           "person_id"
         ],
         "title": "MyCommunity"
+      },
+      "MyRelation": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RelationKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "kind"
+        ],
+        "title": "MyRelation"
+      },
+      "MyStanding": {
+        "properties": {
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "is_platform_administrator": {
+            "type": "boolean",
+            "title": "Is Platform Administrator"
+          },
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/MyRelation"
+            },
+            "type": "array",
+            "title": "Relations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "person_id",
+          "is_platform_administrator",
+          "permissions",
+          "relations"
+        ],
+        "title": "MyStanding",
+        "description": "`person_id` is null for a platform administrator, who holds every staff permission and\nno relation to a unit."
       },
       "OpenReportResponse": {
         "properties": {
