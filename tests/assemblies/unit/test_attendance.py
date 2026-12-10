@@ -93,3 +93,8 @@ def test_the_entry_limit_counts_from_the_opening_and_zero_means_none() -> None:
     with pytest.raises(EntryClosed) as closed:
         check_can_register(_assembly(limit=30), NOW + timedelta(minutes=30, seconds=1))
     assert closed.value.minutes == 30
+
+
+def test_a_code_with_other_characters_is_just_invalid_never_an_error() -> None:
+    for odd in ("É", "ñandú", "\u0000", "コード", "A" * 64):
+        assert not code_is_valid(SEED, ASSEMBLY, odd, NOW)

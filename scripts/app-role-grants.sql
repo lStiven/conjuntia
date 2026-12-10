@@ -108,10 +108,19 @@ BEGIN
     -- An assembly is never deleted: a cancelled one keeps its row.
     IF to_regclass('assemblies.assembly') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly FROM %I', app_role);
-        EXECUTE format(
-            'GRANT UPDATE (status, opened_at, rules, units_confirmed, coefficient_total, '
-            'attendance_seed) '
-            'ON assemblies.assembly TO %I', app_role);
+        -- The opening columns exist only from migration a4c7e0b35d96; before it nothing is
+        -- granted (the migration grants them itself), so the script never fails on an older
+        -- database.
+        IF EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'assemblies' AND table_name = 'assembly'
+                  AND column_name = 'attendance_seed'
+        ) THEN
+            EXECUTE format(
+                'GRANT UPDATE (status, opened_at, rules, units_confirmed, coefficient_total, '
+                'attendance_seed) '
+                'ON assemblies.assembly TO %I', app_role);
+        END IF;
     END IF;
     -- Attendance is written once: never edited, never deleted.
     IF to_regclass('assemblies.attendance') IS NOT NULL THEN

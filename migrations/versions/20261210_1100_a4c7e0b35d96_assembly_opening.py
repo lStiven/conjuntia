@@ -120,6 +120,25 @@ def _revoke(table: str, revoked: str, give_back: str | None) -> None:
 
 
 def downgrade() -> None:
+    # Give back what the upgrade took: table-level UPDATE on `assembly` to whoever holds a
+    # column grant on it, before the columns (and their grants) go.
+    op.execute(
+        """
+        DO $restore$
+        DECLARE
+            grantee_role text;
+        BEGIN
+            FOR grantee_role IN
+                SELECT DISTINCT grantee FROM information_schema.role_column_grants
+                WHERE table_schema = 'assemblies' AND table_name = 'assembly'
+                      AND privilege_type = 'UPDATE' AND grantee <> current_user
+            LOOP
+                EXECUTE format('GRANT UPDATE ON assemblies.assembly TO %I', grantee_role);
+            END LOOP;
+        END
+        $restore$
+        """
+    )
     op.drop_table("assembly_unit", schema="assemblies")
     op.drop_constraint("ck_assembly_open_has_its_copy", "assembly", schema="assemblies")
     op.drop_column("assembly", "attendance_seed", schema="assemblies")

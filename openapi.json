@@ -7373,6 +7373,7 @@
             "type": "string",
             "maxLength": 64,
             "minLength": 1,
+            "pattern": "^[A-Za-z0-9 ]+$",
             "title": "Code"
           }
         },

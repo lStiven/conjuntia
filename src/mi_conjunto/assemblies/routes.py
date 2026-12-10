@@ -264,7 +264,8 @@ def open_assembly(
 
 class AttendanceScanRequest(BaseModel):
     unit_id: UUID
-    code: str = Field(min_length=1, max_length=64)  # what the screen in the room shows
+    # What the screen in the room shows: letters and digits only.
+    code: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9 ]+$")
 
 
 class AttendanceManualRequest(BaseModel):

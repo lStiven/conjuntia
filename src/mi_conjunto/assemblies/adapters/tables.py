@@ -138,6 +138,16 @@ class AttendanceRow(Base):
             [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
             name="fk_attendance_community_id_assembly",
         ),
+        # Only a unit copied when the assembly opened attends (held by PostgreSQL).
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id", "unit_id"],
+            [
+                f"{SCHEMA}.assembly_unit.community_id",
+                f"{SCHEMA}.assembly_unit.assembly_id",
+                f"{SCHEMA}.assembly_unit.unit_id",
+            ],
+            name="fk_attendance_community_id_assembly_unit",
+        ),
         UniqueConstraint(
             "community_id", "assembly_id", "unit_id", name="uq_attendance_community_assembly_unit"
         ),

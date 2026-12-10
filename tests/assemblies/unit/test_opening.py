@@ -9,6 +9,7 @@ from uuid import uuid4
 import pytest
 
 from mi_conjunto.assemblies.domain.opening import (
+    DEADLINE_MARGIN,
     CoefficientsOutOfTolerance,
     DeadlineNotReached,
     Opening,
@@ -53,11 +54,12 @@ def test_the_deadline_is_the_rules_days_before_the_assembly() -> None:
 def test_it_cannot_open_at_or_before_the_deadline_but_can_right_after() -> None:
     units = _units("50", "50")
     deadline = good_standing_deadline(SCHEDULED, CommunityRules())
+    open_from = deadline + DEADLINE_MARGIN  # a margin, so the answer about the deadline is final
 
-    for now in (deadline - timedelta(hours=1), deadline):
+    for now in (deadline - timedelta(hours=1), deadline, open_from):
         with pytest.raises(DeadlineNotReached):
             _open(units, now=now)
-    assert _open(units, now=deadline + timedelta(microseconds=1)).total == Decimal(100)
+    assert _open(units, now=open_from + timedelta(microseconds=1)).total == Decimal(100)
 
 
 def test_the_units_confirmed_must_match_the_units_loaded() -> None:

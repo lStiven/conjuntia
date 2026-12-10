@@ -160,6 +160,8 @@ def test_a_wrong_or_stale_code_is_refused_and_the_previous_window_still_works(
     clock.advance(timedelta(seconds=90))  # a photo kept this long is worthless
     stale = scan(client, owners[2], community, assembly, ids[2], code)
 
+    accented = scan(client, owners[0], community, assembly, ids[0], "É")
+    assert accented.status_code == 422  # rejected as input, not a 500
     assert wrong.status_code == 422
     assert recent.status_code == 201, recent.text
     assert stale.status_code == 422

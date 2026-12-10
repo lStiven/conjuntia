@@ -43,6 +43,15 @@ def upgrade() -> None:
             ["assemblies.assembly.community_id", "assemblies.assembly.id"],
             name="fk_attendance_community_id_assembly",
         ),
+        sa.ForeignKeyConstraint(
+            ["community_id", "assembly_id", "unit_id"],
+            [
+                "assemblies.assembly_unit.community_id",
+                "assemblies.assembly_unit.assembly_id",
+                "assemblies.assembly_unit.unit_id",
+            ],
+            name="fk_attendance_community_id_assembly_unit",
+        ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_attendance")),
         sa.UniqueConstraint(
             "community_id", "assembly_id", "unit_id", name="uq_attendance_community_assembly_unit"

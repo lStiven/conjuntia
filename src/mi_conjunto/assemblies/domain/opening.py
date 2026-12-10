@@ -20,6 +20,9 @@ from mi_conjunto.communities.api import CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
 
 HUNDRED: Final = Decimal(100)
+# `account_status` answers about an instant are final once it is past by more than a request
+# (its caller contract), so an assembly opens only this long after the deadline.
+DEADLINE_MARGIN: Final = timedelta(seconds=10)
 
 
 class OpeningRefused(DomainError):
@@ -106,8 +109,8 @@ def plan_opening(
     A unit may vote when it was in good standing at the deadline, or when the community lets
     units with outstanding items vote (rule 8)."""
     deadline = good_standing_deadline(scheduled_at, rules)
-    if now <= deadline:
-        raise DeadlineNotReached(deadline)
+    if now <= deadline + DEADLINE_MARGIN:
+        raise DeadlineNotReached(deadline + DEADLINE_MARGIN)
     if units_confirmed != len(coefficients):
         raise UnitsMismatch(units_confirmed, len(coefficients))
     total = sum(coefficients.values(), Decimal(0))

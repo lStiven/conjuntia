@@ -94,8 +94,8 @@ def code_is_valid(seed: bytes, assembly_id: AssemblyId, code: str, at: datetime)
     """The code of this window or of the one before it."""
     window = _window(at)
     candidates = (_code_of(seed, assembly_id, w) for w in (window, window - 1))
-    given = code.strip().upper()
-    return any(hmac.compare_digest(given, candidate) for candidate in candidates)
+    given = code.strip().upper().encode()  # bytes: any text compares, none can raise
+    return any(hmac.compare_digest(given, candidate.encode()) for candidate in candidates)
 
 
 def check_can_register(assembly: Assembly, now: datetime) -> None:

@@ -105,8 +105,9 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 
 - **`POST .../assemblies/{id}/open`** (`events.convene`; body `{units_confirmed}`): 200 with the assembly; 404 not found; 409 when the assembly is not waiting to open, the good-standing deadline has not passed, `units_confirmed` differs from the units loaded, or the coefficients are not 100 % within the community's tolerance (the message gives the figures). A refusal writes nothing.
 - **Good-standing deadline (author, 2026-12-10):** a per-community rule, `outstanding_items_deadline_days` (default 1, 1 to 30): a unit must be in good standing at `scheduled_at` minus that many days. The assembly cannot open at or before that instant, so who may vote is final when it opens (`account_status` answers about the past never change). Paying after the deadline does not give the vote back. The rule is in `communities/CLAUDE.md`.
-- **What opening copies, once:** `assembly.rules` (the rules in force as plain JSON, rule 16), `opened_at`, `units_confirmed`, `coefficient_total`, and one `assembly_unit` row per unit with its coefficient and `may_vote` (good standing at the deadline, or the community lets units with outstanding items vote). `assembly_unit` is insert-only for the application role; of `assembly` only `status, opened_at, rules, units_confirmed, coefficient_total` can be updated. A later change to the rules or to a coefficient changes nothing in an open assembly.
+- **What opening copies, once:** `assembly.rules` (the rules in force as plain JSON, rule 16), `opened_at`, `units_confirmed`, `coefficient_total`, and one `assembly_unit` row per unit with its coefficient and `may_vote` (good standing at the deadline, or the community lets units with outstanding items vote). `assembly_unit` is insert-only for the application role; of `assembly` only `status, opened_at, rules, units_confirmed, coefficient_total, attendance_seed` can be updated. A later change to the rules or to a coefficient changes nothing in an open assembly.
 - **One winner:** the conditional `UPDATE ... WHERE status = 'convened' ... RETURNING` claims the opening; a simultaneous second opening is told it is not waiting. `(C)` `tests/assemblies/integration/test_opening.py::test_two_simultaneous_openings_have_one_winner_and_one_copy`.
+- **A margin of 10 seconds after the deadline** (`DEADLINE_MARGIN`): `account_status` answers about an instant are final only once it is past by more than a request, so an item committed at the very edge cannot be missed. Marking an item exactly at the deadline is still a race the administrators' own care covers.
 - **Known limit:** the units and coefficients are read without locking `communities`' units, so a coefficient edit committed in the same instant as an opening may or may not be in the copy. The copy is the one in force when it was read.
 - **`communities.api.community_unit_coefficients`** (every unit with its coefficient) was added for this.
 
@@ -120,6 +121,15 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Entry limit:** the community rule `assembly_entry_limit_minutes` (0, no limit, by default) counts from the opening and applies to both ways; the value is the one copied when the assembly opened, so changing it later does not affect an open assembly (rule 16).
 - **Known limits:** no rate limit on wrong codes (the code is 80 bits and changes every 30 seconds, so guessing is not practical, but a limit would cost nothing; revisit with the security review); the manual entry trusts the administrator, which the record makes visible but does not prevent; there is no remote (virtual) attendance.
 - **Voting needs attendance** (accepted proposal, applied in M11.4): a unit votes only if it has an attendance entry; an owner can register at any moment while the assembly is open.
+
+## Open questions for the author (M11.2 reviews, 2026-12-10)
+
+Not decided; each has a proposed default.
+
+- **When may an assembly open?** Only a lower bound exists (after the good-standing deadline). With a deadline of 30 days and 15 of notice, an assembly could open the moment it is convened. Proposed: open no earlier than the day of `scheduled_at` in Colombian time, and not after it ends.
+- **May a manual entry register a unit with no owner in force?** It would count for quorum. Proposed: refuse it.
+- **Rules frozen at convening or at opening?** Today the eligibility rules (deadline days, rule 8 switch) are read when it opens, so changing them between the notice and the opening changes who may vote. Proposed: keep it (rule 16: copied when it opens), audited in `rule_change`.
+- **The room's screen needs a session with `events.convene`:** whoever has it can register units. Proposed: accept it as an operating rule; a display-only token can come later.
 
 ## Tests (C)
 
