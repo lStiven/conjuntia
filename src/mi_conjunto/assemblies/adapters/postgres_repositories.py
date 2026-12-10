@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import Integer, String, Uuid, and_, func, literal, or_, select, update
+from sqlalchemy import Integer, String, Uuid, and_, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -165,6 +165,19 @@ class PostgresAssemblyClosings:
         )
         return closed is not None
 
+    def cancel(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
+        cancelled = self._session.scalar(
+            update(AssemblyRow)
+            .where(
+                AssemblyRow.community_id == community_id,
+                AssemblyRow.id == assembly_id,
+                AssemblyRow.status == AssemblyStatus.CONVENED.value,
+            )
+            .values(status=AssemblyStatus.CANCELLED.value)
+            .returning(AssemblyRow.id)
+        )
+        return cancelled is not None
+
 
 class PostgresAssemblyOpenings:
     def __init__(self, session: Session) -> None:
@@ -315,7 +328,9 @@ class PostgresProxyRepository:
             )
             .on_conflict_do_nothing(
                 index_elements=["community_id", "assembly_id", "unit_id"],
-                index_where=ProxyRow.status == ProxyStatus.GRANTED.value,
+                # A literal: a bound parameter cannot be matched to the partial index once
+                # PostgreSQL switches to a generic plan on a reused connection.
+                index_where=text(f"status = '{ProxyStatus.GRANTED.value}'"),
             )
             .returning(ProxyRow.id)
         )
@@ -486,8 +501,9 @@ class PostgresQuestionRepository:
         )
         return [_question(row) for row in rows]
 
-    def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
-        total = self._session.scalar(
+    @staticmethod
+    def _present(community_id: CommunityId, assembly_id: Any) -> Any:
+        return (
             select(func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0))
             .select_from(AssemblyUnitRow)
             .join(
@@ -503,7 +519,9 @@ class PostgresQuestionRepository:
                 AssemblyUnitRow.assembly_id == assembly_id,
             )
         )
-        return Decimal(total or 0)
+
+    def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
+        return Decimal(self._session.scalar(self._present(community_id, assembly_id)) or 0)
 
     def another_is_open(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
         return (
@@ -519,9 +537,10 @@ class PostgresQuestionRepository:
             is not None
         )
 
-    def open(
-        self, community_id: CommunityId, question_id: QuestionId, *, at: datetime, quorum: Decimal
-    ) -> bool:
+    def open(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
+        # The quorum base is read in the same statement that opens the question, so it is
+        # exactly the attendance present at that instant, never a stale earlier read.
+        base = self._present(community_id, QuestionRow.assembly_id).scalar_subquery()
         try:
             # A savepoint: the unique violation must not abort the caller's transaction, which
             # still reads the question to say why it lost.
@@ -533,9 +552,7 @@ class PostgresQuestionRepository:
                         QuestionRow.id == question_id,
                         QuestionRow.status == QuestionStatus.DRAFT.value,
                     )
-                    .values(
-                        status=QuestionStatus.OPEN.value, opened_at=at, quorum_coefficient=quorum
-                    )
+                    .values(status=QuestionStatus.OPEN.value, opened_at=at, quorum_coefficient=base)
                     .returning(QuestionRow.id)
                 )
         except IntegrityError as error:
@@ -582,12 +599,21 @@ class PostgresVoteRepository:
         """What the votes add up to per option (weighted by the coefficient copied when the
         assembly opened), how many units participated and how many votes or participations are
         stored; the last two let the caller check that what was counted is what is stored."""
+        # Options and the stored count are read in ONE statement, so a vote committing between
+        # two reads cannot make them disagree and raise a false alert.
         if question.ballot is Ballot.OPEN:
+            stored_votes = (
+                select(func.count())
+                .select_from(VoteRow)
+                .where(VoteRow.community_id == community_id, VoteRow.question_id == question.id)
+                .scalar_subquery()
+            )
             grouped = self._session.execute(
                 select(
                     VoteRow.option,
                     func.count(),
                     func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0),
+                    stored_votes,
                 )
                 .select_from(VoteRow)
                 .join(
@@ -600,35 +626,38 @@ class PostgresVoteRepository:
                 )
                 .where(VoteRow.community_id == community_id, VoteRow.question_id == question.id)
                 .group_by(VoteRow.option)
-            )
+            ).all()
             counted = {
                 VoteOption(option): OptionTotal(int(votes), Decimal(coefficient))
-                for option, votes, coefficient in grouped
+                for option, votes, coefficient, _ in grouped
             }
-            stored = self._session.scalar(
-                select(func.count())
-                .select_from(VoteRow)
-                .where(VoteRow.community_id == community_id, VoteRow.question_id == question.id)
-            )
-            return counted, int(stored or 0), int(stored or 0)
-        tally = self._session.execute(
-            select(TallyRow.option, TallyRow.votes, TallyRow.coefficient).where(
-                TallyRow.community_id == community_id, TallyRow.question_id == question.id
-            )
-        )
-        counted = {
-            VoteOption(option): OptionTotal(int(votes), Decimal(coefficient))
-            for option, votes, coefficient in tally
-        }
-        participated = self._session.scalar(
+            stored = int(grouped[0][3]) if grouped else 0
+            return counted, stored, stored
+        participations = (
             select(func.count())
             .select_from(ParticipationRow)
             .where(
                 ParticipationRow.community_id == community_id,
                 ParticipationRow.question_id == question.id,
             )
+            .scalar_subquery()
         )
-        return counted, int(participated or 0), int(participated or 0)
+        anchor = select(literal(1).label("one")).subquery()
+        tally = self._session.execute(
+            select(TallyRow.option, TallyRow.votes, TallyRow.coefficient, participations)
+            .select_from(anchor)
+            .outerjoin(
+                TallyRow,
+                and_(TallyRow.community_id == community_id, TallyRow.question_id == question.id),
+            )
+        ).all()
+        counted = {
+            VoteOption(option): OptionTotal(int(votes), Decimal(coefficient))
+            for option, votes, coefficient, _ in tally
+            if option is not None
+        }
+        participated = int(tally[0][3] or 0)
+        return counted, participated, participated
 
     def votes_of(
         self, community_id: CommunityId, question: Question, units: Collection[UnitId] | None

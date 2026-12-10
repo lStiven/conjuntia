@@ -69,6 +69,11 @@ class AssemblyNotOpen(QuestionRefused):
         super().__init__("The assembly is not open")
 
 
+class AssemblyNotConvened(QuestionRefused):
+    def __init__(self) -> None:
+        super().__init__("Only an assembly still waiting to open can be cancelled")
+
+
 class AssemblyFinished(QuestionRefused):
     def __init__(self) -> None:
         super().__init__("The assembly is closed or cancelled: no more questions")

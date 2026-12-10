@@ -61,7 +61,8 @@ class Questions:
         ballot: Ballot,
     ) -> Question:
         """Raises `AssemblyNotFound`, `InvalidQuestion` or `AssemblyFinished`."""
-        assembly = self._assemblies.get(community_id, assembly_id)
+        # A share lock: closing the assembly waits for this, so no draft lands after it closed.
+        assembly = self._assemblies.get_shared(community_id, assembly_id)
         if assembly is None:
             raise AssemblyNotFound("Assembly not found")
         check_can_draft(assembly)
@@ -99,10 +100,10 @@ class Questions:
         if assembly is None:
             raise AssemblyNotFound("Assembly not found")
         present = self._questions.present_coefficient(community_id, assembly.id)
-        quorum = check_can_open(assembly, question, present=present)
+        check_can_open(assembly, question, present=present)  # attendance only ever grows
         if self._questions.another_is_open(community_id, assembly.id):
             raise AnotherQuestionOpen
-        if not self._questions.open(community_id, question_id, at=self._clock.now(), quorum=quorum):
+        if not self._questions.open(community_id, question_id, at=self._clock.now()):
             # Lost a race: say why from what is there now.
             current = self.get(community_id, question_id)
             raise NotDraft if current.status is not QuestionStatus.DRAFT else AnotherQuestionOpen

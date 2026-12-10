@@ -50,6 +50,10 @@ class MinutesRequested(BaseModel):
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         **_NOT_FOUND,
+        status.HTTP_200_OK: {
+            "model": MinutesRequested,
+            "description": "The minutes already exist: download them",
+        },
         status.HTTP_409_CONFLICT: {
             "model": ErrorResponse,
             "description": "The assembly has not closed",

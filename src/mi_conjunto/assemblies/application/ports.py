@@ -115,9 +115,7 @@ class QuestionRepository(Protocol):
 
     def another_is_open(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool: ...
 
-    def open(
-        self, community_id: CommunityId, question_id: QuestionId, *, at: datetime, quorum: Decimal
-    ) -> bool:
+    def open(self, community_id: CommunityId, question_id: QuestionId, *, at: datetime) -> bool:
         """One conditional update, `draft` to `open`. `False` when it was not a draft, or when
         another question of the assembly is open (the unique index)."""
         ...
@@ -137,6 +135,10 @@ class QuestionRepository(Protocol):
 class AssemblyClosings(Protocol):
     def claim(self, community_id: CommunityId, assembly_id: AssemblyId, *, at: datetime) -> bool:
         """One conditional update: `open` becomes `closed`. `False` when it was not open."""
+        ...
+
+    def cancel(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
+        """One conditional update: `convened` becomes `cancelled`. `False` otherwise."""
         ...
 
 

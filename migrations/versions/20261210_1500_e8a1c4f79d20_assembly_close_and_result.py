@@ -32,6 +32,11 @@ def upgrade() -> None:
         sa.Column("closed_at", sa.DateTime(timezone=True), nullable=True),
         schema="assemblies",
     )
+    # A database downgraded and upgraded again may hold closed assemblies whose end was dropped.
+    op.execute(
+        "UPDATE assemblies.assembly SET closed_at = COALESCE(opened_at, now()) "
+        "WHERE status = 'closed' AND closed_at IS NULL"
+    )
     op.create_check_constraint(
         op.f("ck_assembly_closed_has_its_end"),
         "assembly",

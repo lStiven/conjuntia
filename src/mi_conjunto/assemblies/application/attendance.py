@@ -96,7 +96,13 @@ class Attendances:
         represented: UUID | None = None
         if not self._owners.is_owner(community_id, person_id, unit_id, now):
             proxy = self._proxies.granted_for_unit(community_id, assembly_id, unit_id)
-            if proxy is None or proxy.grantee_person != person_id:
+            if (
+                proxy is None
+                or proxy.grantee_person != person_id
+                # A proxy stops counting when its grantor stops owning the unit, even before
+                # the reaction that voids it has run.
+                or not self._owners.is_owner(community_id, proxy.grantor_person, unit_id, now)
+            ):
                 raise NotTheOwner("Only an owner of the unit or its proxy holder registers it")
             represented = proxy.grantor_person
         if not code_is_valid(self._seed(assembly), assembly_id, code, now):
@@ -159,7 +165,9 @@ class Attendances:
         return Registered(earlier, created=False)
 
     def _assembly(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly:
-        assembly = self._assemblies.get(community_id, assembly_id)
+        # A share lock: closing the assembly (a conditional update) waits for registrations in
+        # flight, and a later one finds it closed, so the minutes see every attendance.
+        assembly = self._assemblies.get_shared(community_id, assembly_id)
         if assembly is None:
             raise AssemblyNotFound("Assembly not found")
         return assembly

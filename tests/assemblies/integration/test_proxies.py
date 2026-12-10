@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import timedelta
 from threading import Barrier
 from typing import Any
@@ -34,7 +35,7 @@ from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import ProxyRefused
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.residents.api import OwnerRemoved, PersonId
+from mi_conjunto.residents.api import OwnerRemoved, PersonId, lock_person
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
@@ -512,3 +513,48 @@ def test_two_owners_of_one_unit_naming_different_holders_at_once_leave_one_proxy
 
     assert outcomes == ["UnitAlreadyRepresented", "granted"]
     assert len(rows(session_factory, community, "SELECT 1 FROM assemblies.proxy")) == 1
+
+
+def test_a_grant_waits_while_another_transaction_holds_the_holders_person_row(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """(C) Deterministic: a transaction that holds the holder's row (as a grant between its
+    count and its write does) makes another grant for the same holder wait. Without
+    `lock_person` in `Proxies.grant` the second one would not wait."""
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 1}
+    )
+    holder = person_of(session_factory, community, ids[3])
+    owner = person_of(session_factory, community, ids[0])
+
+    def grant_one() -> str:
+        with session_factory() as session:
+            set_community_context(session, community)
+            try:
+                _proxies(session, clock).grant(
+                    community,
+                    AssemblyId(UUID(assembly)),
+                    unit_id=UnitId(ids[0]),
+                    grantor_person=owner,
+                    grantee_person=holder,
+                    by_account=owner,
+                )
+            except ProxyRefused as refused:
+                session.rollback()
+                return type(refused).__name__
+            session.commit()
+            return "granted"
+
+    with session_factory() as holding:
+        set_community_context(holding, community)
+        assert lock_person(holding, community, PersonId(holder))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(grant_one)
+            with pytest.raises(FutureTimeout):
+                waiting.result(timeout=1.5)
+            holding.commit()
+            assert waiting.result(timeout=30) == "granted"

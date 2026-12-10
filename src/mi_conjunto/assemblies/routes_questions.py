@@ -297,8 +297,9 @@ def question_result(
     assembly_id: UUID, question_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> ResultResponse:
     """The totals by option, weighted by coefficient: counted now while the question is open
-    (polled; at most one count a second), the official saved result once it closed. 409 for a
-    question that has not opened."""
+    (polled; the count is cached for one second), the official saved result once it closed. On
+    a secret ballot that is still open the option totals and `approved` are `null`: show
+    `participated` until it closes. 409 for a question that has not opened."""
     _may_read(actor)
     try:
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
@@ -363,7 +364,8 @@ def cast_vote(
 ) -> VoteResponse:
     """One vote per unit and question, weighted by the unit's coefficient. 201 when recorded,
     200 for an identical retry of an open ballot, 409 for a different vote (or any repeat of a
-    secret ballot, whose option is never kept) and for a question that is not open."""
+    secret ballot, whose option is never kept) and for a new vote on a question that is not
+    open (an identical retry of an open-ballot vote still answers 200 after it closed)."""
     if actor.person_id is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only a resident votes")
     try:

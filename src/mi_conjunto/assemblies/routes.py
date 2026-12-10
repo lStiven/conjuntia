@@ -31,7 +31,7 @@ from mi_conjunto.assemblies.application.attendance import (
     NotTheOwner,
     UnitNotInAssembly,
 )
-from mi_conjunto.assemblies.application.closing import CloseAssembly
+from mi_conjunto.assemblies.application.closing import CancelAssembly, CloseAssembly
 from mi_conjunto.assemblies.application.convene import Assemblies
 from mi_conjunto.assemblies.application.opening import OpenAssembly
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
@@ -301,6 +301,31 @@ def close_assembly(
     return _response(closed)
 
 
+@router.post(
+    "/{assembly_id}/cancel",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": "The assembly has already opened, closed or been cancelled",
+        },
+    },
+)
+def cancel_assembly(assembly_id: UUID, actor: Convener, session: DbSession) -> AssemblyResponse:
+    """Cancels an assembly that has not opened, for instance a postponed meeting that is then
+    convened again. Its notice is not retracted."""
+    use = CancelAssembly(PostgresAssemblyRepository(session), PostgresAssemblyClosings(session))
+    try:
+        cancelled = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except QuestionRefused as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(cancelled)
+
+
 class AttendanceScanRequest(BaseModel):
     unit_id: UUID
     # What the screen in the room shows: letters and digits only.
@@ -405,8 +430,9 @@ def register_attendance(
     clock: AppClock,
     response: Response,
 ) -> AttendanceResponse:
-    """An owner registers their unit with the code on the room's screen. A unit counts once:
-    a second owner (or a repeat) gets the first entry back with 200."""
+    """An owner, or the holder of the unit's granted proxy, registers the unit with the code on
+    the room's screen (the entry then names the owner represented). A unit counts once: a
+    second owner (or a repeat) gets the first entry back with 200."""
     if actor.person_id is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner registers a unit")
     try:
@@ -428,7 +454,13 @@ def register_attendance(
 
 @router.post(
     "/{assembly_id}/attendance/manual",
-    responses={**_ATTENDANCE_ERRORS},
+    responses={
+        **_ATTENDANCE_ERRORS,
+        status.HTTP_200_OK: {
+            "model": AttendanceResponse,
+            "description": "The unit was already registered: the earlier entry",
+        },
+    },
     status_code=status.HTTP_201_CREATED,
 )
 def register_attendance_manually(

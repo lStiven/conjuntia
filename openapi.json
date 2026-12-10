@@ -6714,6 +6714,112 @@
         }
       }
     },
+    "/communities/{community_id}/assemblies/{assembly_id}/cancel": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Cancel Assembly",
+        "description": "Cancels an assembly that has not opened, for instance a postponed meeting that is then\nconvened again. Its notice is not retracted.",
+        "operationId": "cancel_assembly_communities__community_id__assemblies__assembly_id__cancel_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly has already opened, closed or been cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/assemblies/{assembly_id}/attendance/code": {
       "get": {
         "tags": [
@@ -6826,7 +6932,7 @@
           "assemblies"
         ],
         "summary": "Register Attendance",
-        "description": "An owner registers their unit with the code on the room's screen. A unit counts once:\na second owner (or a repeat) gets the first entry back with 200.",
+        "description": "An owner, or the holder of the unit's granted proxy, registers the unit with the code on\nthe room's screen (the entry then names the owner represented). A unit counts once: a\nsecond owner (or a repeat) gets the first entry back with 200.",
         "operationId": "register_attendance_communities__community_id__assemblies__assembly_id__attendance_post",
         "security": [
           {
@@ -7157,6 +7263,16 @@
               }
             }
           },
+          "200": {
+            "description": "The unit was already registered: the earlier entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -7249,6 +7365,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The minutes already exist: download them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MinutesRequested"
                 }
               }
             }
@@ -8168,7 +8294,7 @@
           "assemblies"
         ],
         "summary": "Question Result",
-        "description": "The totals by option, weighted by coefficient: counted now while the question is open\n(polled; at most one count a second), the official saved result once it closed. 409 for a\nquestion that has not opened.",
+        "description": "The totals by option, weighted by coefficient: counted now while the question is open\n(polled; the count is cached for one second), the official saved result once it closed. On\na secret ballot that is still open the option totals and `approved` are `null`: show\n`participated` until it closes. 409 for a question that has not opened.",
         "operationId": "question_result_communities__community_id__assemblies__assembly_id__questions__question_id__result_get",
         "security": [
           {
@@ -8404,7 +8530,7 @@
           "assemblies"
         ],
         "summary": "Cast Vote",
-        "description": "One vote per unit and question, weighted by the unit's coefficient. 201 when recorded,\n200 for an identical retry of an open ballot, 409 for a different vote (or any repeat of a\nsecret ballot, whose option is never kept) and for a question that is not open.",
+        "description": "One vote per unit and question, weighted by the unit's coefficient. 201 when recorded,\n200 for an identical retry of an open ballot, 409 for a different vote (or any repeat of a\nsecret ballot, whose option is never kept) and for a new vote on a question that is not\nopen (an identical retry of an open-ballot vote still answers 200 after it closed).",
         "operationId": "cast_vote_communities__community_id__assemblies__assembly_id__questions__question_id__vote_post",
         "security": [
           {

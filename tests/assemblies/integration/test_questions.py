@@ -6,12 +6,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
@@ -879,9 +881,15 @@ def test_each_resident_reads_their_own_votes_and_only_the_convener_reads_all(
     mine = client.get(path, headers=auth_headers("o1@example.com")).json()
     assert [(v["unit_id"], v["option"]) for v in mine] == [(str(ids[1]), "no")]
     assert client.get(path, headers=auth_headers("o2@example.com")).json() == []
-    # o0 holds the proxy of unit 3 as well, and that unit has not voted: only unit 0 shows.
+    # o0 holds the proxy of unit 3: once that unit votes (through o0), o0 sees it, o3 does too
+    # (its owner) and an unrelated resident still sees nothing.
+    by_proxy = vote(
+        client, auth_headers("o0@example.com"), community, assembly, question, ids[3], "blank"
+    )
+    assert by_proxy.status_code == 201
     held = client.get(path, headers=auth_headers("o0@example.com")).json()
-    assert [v["unit_id"] for v in held] == [str(ids[0])]
+    assert {v["unit_id"] for v in held} == {str(ids[0]), str(ids[3])}
+    assert client.get(path, headers=auth_headers("o2@example.com")).json() == []
 
 
 def test_a_secret_ballot_result_has_totals_and_its_votes_never_name_an_option(
@@ -1010,3 +1018,57 @@ def test_two_different_questions_opening_at_once_leave_one_open_and_one_clear_40
             "SELECT status FROM assemblies.question WHERE status = 'open'",
         )
     ] == ["open"]
+
+
+def test_closing_waits_for_a_vote_in_flight_and_counts_it_then_refuses_later_ones(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """(C) A vote held open (written, not committed) makes the closing wait for it: without the
+    share lock on the question the closing would not wait and its official result would miss
+    the vote."""
+    community, admin, assembly, ids = voting_world(
+        client, session_factory, open_account, auth_headers, clock
+    )
+    question = open_question(client, admin, community, assembly, ids)
+    owner = person_of(session_factory, community, ids[0])
+
+    def close() -> str:
+        with session_factory() as session:
+            set_community_context(session, community)
+            questions = Questions(
+                _assemblies(session),
+                PostgresQuestionRepository(session),
+                PostgresVoteRepository(session),
+                clock,
+            )
+            questions.close(community, QuestionId(UUID(question)))
+            session.commit()
+            return "closed"
+
+    with session_factory() as voter:
+        set_community_context(voter, community)
+        cast = _voting(voter, clock).cast(
+            community,
+            QuestionId(UUID(question)),
+            unit_id=UnitId(ids[0]),
+            person_id=owner,
+            option=VoteOption.YES,
+        )
+        assert cast.created
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            closing = pool.submit(close)
+            with pytest.raises(FutureTimeout):
+                closing.result(timeout=1.5)  # it waits for the vote that is still in flight
+            voter.commit()
+            assert closing.result(timeout=30) == "closed"
+
+    official = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
+    assert official["participated"] == 1 and official["yes"]["votes"] == 1
+    late = vote(client, auth_headers("o1@example.com"), community, assembly, question, ids[1])
+    assert late.status_code == 409
+    after = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
+    assert after == official  # the result does not change

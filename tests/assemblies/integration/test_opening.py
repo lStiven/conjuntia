@@ -413,3 +413,23 @@ def test_the_other_communitys_units_are_never_copied(
     assert open_it(client, admin, mine, assembly, 4).status_code == 200  # theirs is not counted
 
     assert len(rows(session_factory, mine, "SELECT 1 FROM assemblies.assembly_unit")) == 4
+
+
+def test_an_assembly_that_has_not_opened_can_be_cancelled_once_and_only_by_the_convener(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    units(session_factory, open_account, clock, community)
+    assembly, admin = opened_ready(client, auth_headers, community, clock, admin)
+    path = f"/communities/{community}/assemblies/{assembly}/cancel"
+    assert client.post(path, headers=auth_headers("o0@example.com")).status_code == 403
+    cancelled = client.post(path, headers=admin)
+    assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
+    assert client.post(path, headers=admin).status_code == 409  # already cancelled
+    assert open_it(client, admin, community, assembly, 4).status_code == 409  # and never opens
+    missing = f"/communities/{community}/assemblies/{uuid4()}/cancel"
+    assert client.post(missing, headers=admin).status_code == 404
