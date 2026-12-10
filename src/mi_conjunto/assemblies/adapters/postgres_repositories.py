@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from mi_conjunto.assemblies.adapters.tables import AssemblyRow
+from mi_conjunto.account_status.api import in_good_standing
+from mi_conjunto.assemblies.adapters.tables import AssemblyRow, AssemblyUnitRow
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
-from mi_conjunto.communities.api import CommunityId, CommunityRules, community_rules
+from mi_conjunto.assemblies.domain.opening import UnitCopy
+from mi_conjunto.communities.api import (
+    CommunityId,
+    CommunityRules,
+    UnitId,
+    community_rules,
+    community_unit_coefficients,
+)
 from mi_conjunto.notifications.api import notify
 from mi_conjunto.residents.api import audience
 from mi_conjunto.shared.api import Clock
@@ -31,6 +40,9 @@ def _assembly(row: AssemblyRow) -> Assembly:
         notice_queued_at=row.notice_queued_at,
         whatsapp_text=row.whatsapp_text,
         idempotency_key=row.idempotency_key,
+        opened_at=row.opened_at,
+        units_confirmed=row.units_confirmed,
+        coefficient_total=row.coefficient_total,
     )
 
 
@@ -86,6 +98,71 @@ class PostgresAssemblyRepository:
             .limit(limit)
         )
         return [_assembly(row) for row in rows]
+
+
+class PostgresAssemblyOpenings:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def claim(
+        self,
+        community_id: CommunityId,
+        assembly_id: AssemblyId,
+        *,
+        at: datetime,
+        rules: dict[str, object],
+        units_confirmed: int,
+        coefficient_total: Decimal,
+    ) -> bool:
+        claimed = self._session.scalar(
+            update(AssemblyRow)
+            .where(
+                AssemblyRow.community_id == community_id,
+                AssemblyRow.id == assembly_id,
+                AssemblyRow.status == AssemblyStatus.CONVENED.value,
+            )
+            .values(
+                status=AssemblyStatus.OPEN.value,
+                opened_at=at,
+                rules=rules,
+                units_confirmed=units_confirmed,
+                coefficient_total=coefficient_total,
+            )
+            .returning(AssemblyRow.id)
+        )
+        return claimed is not None
+
+    def copy_units(
+        self, community_id: CommunityId, assembly_id: AssemblyId, units: Sequence[UnitCopy]
+    ) -> None:
+        self._session.execute(
+            insert(AssemblyUnitRow),
+            [
+                {
+                    "community_id": community_id,
+                    "assembly_id": assembly_id,
+                    "unit_id": unit.unit_id,
+                    "coefficient": unit.coefficient,
+                    "may_vote": unit.may_vote,
+                }
+                for unit in units
+            ],
+        )
+
+
+class CommunityCensus:
+    """`communities.api` and `account_status.api` as the `Census` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def coefficients(self, community_id: CommunityId) -> dict[UnitId, Decimal]:
+        return community_unit_coefficients(self._session, community_id)
+
+    def in_good_standing(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId], at: datetime
+    ) -> frozenset[UnitId]:
+        return in_good_standing(self._session, community_id, unit_ids, at)
 
 
 class CommunityRulesInForce:

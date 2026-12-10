@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from enum import StrEnum
 from typing import Final, NewType
 from uuid import UUID
@@ -77,6 +78,10 @@ class Assembly:
     # The client's key for this convening: repeating the request returns this assembly instead
     # of creating another one. `None` only for rows older than the key.
     idempotency_key: str | None = None
+    # Written once, when the assembly opens (M11.2).
+    opened_at: datetime | None = None
+    units_confirmed: int | None = None
+    coefficient_total: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

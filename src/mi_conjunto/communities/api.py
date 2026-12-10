@@ -17,6 +17,8 @@
 - `community_ids`: every community's id. The table is global, so a caller outside any
   community (`residents`, linking a person when an invitation is activated) can walk them
   and set each one's context in turn.
+- `community_unit_coefficients`: every unit of the community with its coefficient (M11.2: an
+  assembly copies them when it opens). The session must carry the community context.
 - `unit_ids_by_key`: the unit of each `(tower, number)` asked for (a tower may be empty), keyed
   as asked; surrounding and repeated spaces are ignored, as people type them in a file. Keys
   with no unit in that community are absent.
@@ -48,6 +50,15 @@ def unit_coefficients(
     session: Session, community_id: CommunityId, unit_ids: Collection[UnitId]
 ) -> dict[UnitId, Decimal]:
     return PostgresUnitRepository(session).coefficients(community_id, unit_ids)
+
+
+def community_unit_coefficients(
+    session: Session, community_id: CommunityId
+) -> dict[UnitId, Decimal]:
+    """Every unit of the community with its coefficient (a percentage)."""
+    return {
+        unit.id: unit.coefficient for unit in PostgresUnitRepository(session).list(community_id)
+    }
 
 
 def unit_ids_by_key(
@@ -99,6 +110,7 @@ __all__ = [
     "community_ids",
     "community_names",
     "community_rules",
+    "community_unit_coefficients",
     "lock_unit",
     "unit_coefficients",
     "unit_ids_by_key",

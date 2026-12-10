@@ -101,6 +101,15 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Idempotency (M11.2, author 2026-12-10):** `POST` requires the `Idempotency-Key` header (8 to 64 characters of letters, digits, `-` and `_`; a UUID works). `assembly.idempotency_key` is unique per community (partial unique index, nullable for rows older than the key). The same key with the same request (same cleaned title and place, instant and convener) answers 200 with the assembly already created and queues nothing; the same key for a different request answers 409; a repeat is answered even when the notice period has since run out. PostgreSQL decides under concurrency: `INSERT ... ON CONFLICT DO NOTHING` on the key, and only the request whose insert wrote the row queues the notice. `(C)` `tests/assemblies/integration/test_convene_concurrency.py`. The key is never expired: it lives with the assembly row.
 - **`communities.api.check_notice_period`** was built here, as approved on 2026-12-04, and `lottery` will use the same.
 
+## As built in M11.2: opening (2026-12-10)
+
+- **`POST .../assemblies/{id}/open`** (`events.convene`; body `{units_confirmed}`): 200 with the assembly; 404 not found; 409 when the assembly is not waiting to open, the good-standing deadline has not passed, `units_confirmed` differs from the units loaded, or the coefficients are not 100 % within the community's tolerance (the message gives the figures). A refusal writes nothing.
+- **Good-standing deadline (author, 2026-12-10):** a per-community rule, `outstanding_items_deadline_days` (default 1, 1 to 30): a unit must be in good standing at `scheduled_at` minus that many days. The assembly cannot open at or before that instant, so who may vote is final when it opens (`account_status` answers about the past never change). Paying after the deadline does not give the vote back. The rule is in `communities/CLAUDE.md`.
+- **What opening copies, once:** `assembly.rules` (the rules in force as plain JSON, rule 16), `opened_at`, `units_confirmed`, `coefficient_total`, and one `assembly_unit` row per unit with its coefficient and `may_vote` (good standing at the deadline, or the community lets units with outstanding items vote). `assembly_unit` is insert-only for the application role; of `assembly` only `status, opened_at, rules, units_confirmed, coefficient_total` can be updated. A later change to the rules or to a coefficient changes nothing in an open assembly.
+- **One winner:** the conditional `UPDATE ... WHERE status = 'convened' ... RETURNING` claims the opening; a simultaneous second opening is told it is not waiting. `(C)` `tests/assemblies/integration/test_opening.py::test_two_simultaneous_openings_have_one_winner_and_one_copy`.
+- **Known limit:** the units and coefficients are read without locking `communities`' units, so a coefficient edit committed in the same instant as an opening may or may not be in the copy. The copy is the one in force when it was read.
+- **`communities.api.community_unit_coefficients`** (every unit with its coefficient) was added for this.
+
 ## Tests (C)
 
 - Triple vote: both owners and the proxy holder vote at once against 2 instances; 1 vote, 2 clear rejections.
@@ -111,6 +120,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - Closed question: a vote arriving 1 second after closing is rejected and the result does not change.
 - Quorum: both owners of a unit register attendance; the unit counts once.
 - Proxy limit: 3 owners delegate at once to someone with a limit of 2; 2 accepted, 1 rejected.
+- Two simultaneous openings: one opens, the others are refused, and the copy has one row per unit (`tests/assemblies/integration/test_opening.py`).
 - Convening twice at once with one key: one assembly, one notice per owner (`tests/assemblies/integration/test_convene_concurrency.py`).
 - Interrupted notice: everyone gets 1 notification, nobody gets 2 (`tests/notifications/integration/test_notice_concurrency.py` holds the queue side; the assembly and its sends are one transaction).
 

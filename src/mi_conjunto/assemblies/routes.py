@@ -14,11 +14,14 @@ from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from pydantic import AwareDatetime, BaseModel, Field
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
+    CommunityCensus,
     CommunityRulesInForce,
     NotificationsNotices,
+    PostgresAssemblyOpenings,
     PostgresAssemblyRepository,
 )
 from mi_conjunto.assemblies.application.convene import Assemblies
+from mi_conjunto.assemblies.application.opening import OpenAssembly
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
 from mi_conjunto.assemblies.domain.assembly import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
@@ -30,6 +33,7 @@ from mi_conjunto.assemblies.domain.assembly import (
     IdempotencyKeyReused,
     InvalidAssembly,
 )
+from mi_conjunto.assemblies.domain.opening import OpeningRefused
 from mi_conjunto.communities.api import CommunityId, NoticeTooShort
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -64,6 +68,11 @@ class ConveneRequest(BaseModel):
     scheduled_at: AwareDatetime  # with its time zone: the instant of the meeting
 
 
+class OpenRequest(BaseModel):
+    # What the administrator checked: how many units the community has loaded.
+    units_confirmed: int = Field(ge=0)
+
+
 class AssemblyResponse(BaseModel):
     id: UUID
     title: str
@@ -72,6 +81,9 @@ class AssemblyResponse(BaseModel):
     status: str
     notice_queued_at: datetime
     whatsapp_text: str
+    opened_at: datetime | None
+    units_confirmed: int | None
+    coefficient_total: str | None  # a percentage as text, like every coefficient in the API
 
 
 def _response(assembly: Assembly) -> AssemblyResponse:
@@ -83,6 +95,11 @@ def _response(assembly: Assembly) -> AssemblyResponse:
         status=assembly.status.value,
         notice_queued_at=assembly.notice_queued_at,
         whatsapp_text=assembly.whatsapp_text,
+        opened_at=assembly.opened_at,
+        units_confirmed=assembly.units_confirmed,
+        coefficient_total=(
+            None if assembly.coefficient_total is None else f"{assembly.coefficient_total:f}"
+        ),
     )
 
 
@@ -193,3 +210,44 @@ def get_assembly(
     except AssemblyNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     return _response(found)
+
+
+@router.post(
+    "/{assembly_id}/open",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+        status.HTTP_409_CONFLICT: {
+            "model": ErrorResponse,
+            "description": (
+                "Not waiting to open, before the good-standing deadline, the units confirmed "
+                "do not match the units loaded, or the coefficients are out of tolerance"
+            ),
+        },
+    },
+)
+def open_assembly(
+    assembly_id: UUID,
+    body: OpenRequest,
+    actor: Convener,
+    session: DbSession,
+    clock: AppClock,
+) -> AssemblyResponse:
+    """Opens the assembly: copies the community's rules, each unit's coefficient and whether it
+    may vote (rule 8), once. The administrator confirms the number of units loaded; the
+    coefficients must total 100 % within the community's tolerance."""
+    use = OpenAssembly(
+        PostgresAssemblyRepository(session),
+        PostgresAssemblyOpenings(session),
+        CommunityCensus(session),
+        CommunityRulesInForce(session),
+        clock,
+    )
+    try:
+        opened = use(CommunityId(actor.community_id), AssemblyId(assembly_id), body.units_confirmed)
+    except AssemblyNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except OpeningRefused as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    session.commit()
+    return _response(opened)

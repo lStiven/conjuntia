@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
-from mi_conjunto.communities.api import CommunityId, CommunityRules
+from mi_conjunto.assemblies.domain.opening import UnitCopy
+from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.shared.api import DomainError
 
 
@@ -33,6 +35,36 @@ class AssemblyRepository(Protocol):
     def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
         """Newest meeting first."""
         ...
+
+
+class AssemblyOpenings(Protocol):
+    def claim(
+        self,
+        community_id: CommunityId,
+        assembly_id: AssemblyId,
+        *,
+        at: datetime,
+        rules: dict[str, object],
+        units_confirmed: int,
+        coefficient_total: Decimal,
+    ) -> bool:
+        """One conditional update: `convened` becomes `open`. `False` when it was not
+        `convened` (two simultaneous openings have one winner)."""
+        ...
+
+    def copy_units(
+        self, community_id: CommunityId, assembly_id: AssemblyId, units: Sequence[UnitCopy]
+    ) -> None:
+        """Insert-only: the copies are never changed."""
+        ...
+
+
+class Census(Protocol):
+    def coefficients(self, community_id: CommunityId) -> dict[UnitId, Decimal]: ...
+
+    def in_good_standing(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId], at: datetime
+    ) -> frozenset[UnitId]: ...
 
 
 class Rules(Protocol):

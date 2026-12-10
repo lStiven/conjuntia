@@ -1,0 +1,125 @@
+"""Opening an assembly (M11.2): what is copied and what must hold. Pure: no clock, no I/O.
+
+When an assembly opens it copies, once and for good (rule 16), the community's rules in force,
+each unit's coefficient and whether the unit may vote. A later change to the rules or to a
+coefficient alters nothing in it. It opens only if the administrator confirms the number of
+units loaded and the coefficients total 100 % within the community's tolerance.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+from enum import Enum
+from typing import Final
+
+from mi_conjunto.communities.api import CommunityRules, UnitId
+from mi_conjunto.shared.api import DomainError
+
+HUNDRED: Final = Decimal(100)
+
+
+class OpeningRefused(DomainError):
+    """A rule stops the assembly from opening."""
+
+
+class NotConvened(OpeningRefused):
+    """The assembly is not waiting to open (already open, closed or cancelled)."""
+
+    def __init__(self) -> None:
+        super().__init__("The assembly is not waiting to open")
+
+
+class DeadlineNotReached(OpeningRefused):
+    """The good-standing deadline has not passed, so who may vote is not final yet."""
+
+    def __init__(self, deadline: datetime) -> None:
+        super().__init__(f"The assembly cannot open before {deadline.isoformat()}")
+        self.deadline = deadline
+
+
+class UnitsMismatch(OpeningRefused):
+    def __init__(self, confirmed: int, loaded: int) -> None:
+        super().__init__(f"{confirmed} units were confirmed but the community has {loaded} loaded")
+        self.confirmed = confirmed
+        self.loaded = loaded
+
+
+class CoefficientsOutOfTolerance(OpeningRefused):
+    def __init__(self, total: Decimal, tolerance: Decimal) -> None:
+        super().__init__(
+            f"The coefficients total {total} % and must be 100 % plus or minus {tolerance} %: "
+            "correct them before opening"
+        )
+        self.total = total
+        self.tolerance = tolerance
+
+
+@dataclass(frozen=True, slots=True)
+class UnitCopy:
+    unit_id: UnitId
+    coefficient: Decimal
+    may_vote: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Opening:
+    total: Decimal
+    units: tuple[UnitCopy, ...]
+    rules: dict[str, object]  # what the community's rules were at this instant
+
+
+def good_standing_deadline(scheduled_at: datetime, rules: CommunityRules) -> datetime:
+    """The instant at which a unit must be in good standing: `outstanding_items_deadline_days`
+    before the assembly's scheduled time."""
+    return scheduled_at - timedelta(days=rules.outstanding_items_deadline_days)
+
+
+def rules_snapshot(rules: CommunityRules) -> dict[str, object]:
+    """The rules as plain JSON values (a decimal as text, a frequency as its name)."""
+
+    def plain(value: object) -> object:
+        if isinstance(value, Decimal):
+            return format(value, "f")
+        if isinstance(value, Enum):
+            return value.value
+        return value
+
+    return {key: plain(value) for key, value in dataclasses.asdict(rules).items()}
+
+
+def plan_opening(
+    *,
+    scheduled_at: datetime,
+    now: datetime,
+    rules: CommunityRules,
+    units_confirmed: int,
+    coefficients: Mapping[UnitId, Decimal],
+    in_good_standing: Collection[UnitId],
+) -> Opening:
+    """What opening copies. Raises `DeadlineNotReached`, `UnitsMismatch` or
+    `CoefficientsOutOfTolerance`, and nothing is written then.
+
+    A unit may vote when it was in good standing at the deadline, or when the community lets
+    units with outstanding items vote (rule 8)."""
+    deadline = good_standing_deadline(scheduled_at, rules)
+    if now <= deadline:
+        raise DeadlineNotReached(deadline)
+    if units_confirmed != len(coefficients):
+        raise UnitsMismatch(units_confirmed, len(coefficients))
+    total = sum(coefficients.values(), Decimal(0))
+    if abs(total - HUNDRED) > rules.coefficient_tolerance:
+        raise CoefficientsOutOfTolerance(total, rules.coefficient_tolerance)
+    standing = set(in_good_standing)
+    units = tuple(
+        UnitCopy(
+            unit_id=unit,
+            coefficient=coefficient,
+            may_vote=unit in standing or rules.unit_with_outstanding_items_may_vote,
+        )
+        for unit, coefficient in coefficients.items()
+    )
+    return Opening(total=total, units=units, rules=rules_snapshot(rules))

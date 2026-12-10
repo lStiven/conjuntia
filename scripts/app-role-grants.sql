@@ -107,7 +107,14 @@ BEGIN
     END IF;
     -- An assembly is never deleted: a cancelled one keeps its row.
     IF to_regclass('assemblies.assembly') IS NOT NULL THEN
-        EXECUTE format('REVOKE DELETE ON assemblies.assembly FROM %I', app_role);
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (status, opened_at, rules, units_confirmed, coefficient_total) '
+            'ON assemblies.assembly TO %I', app_role);
+    END IF;
+    -- What an assembly copies when it opens is written once.
+    IF to_regclass('assemblies.assembly_unit') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.assembly_unit FROM %I', app_role);
     END IF;
     -- Gatehouse: a gate is never edited or deleted; a visitor is erased by an update, never
     -- deleted; a QR code is only voided (three columns); an entry is written once.
