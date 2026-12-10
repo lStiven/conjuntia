@@ -725,6 +725,18 @@ class PostgresAccess:
         )
         return [PersonId(person) for person in rows]
 
+    def owners(self, community_id: CommunityId, at: datetime) -> list[tuple[UnitId, PersonId]]:
+        """Every (unit, owner) in force at `at`; the caller orders them."""
+        rows = self._session.execute(
+            select(PersonUnitRow.unit_id, PersonUnitRow.person_id).where(
+                PersonUnitRow.community_id == community_id,
+                PersonUnitRow.kind == RelationKind.OWNER.value,
+                PersonUnitRow.valid_from <= at,
+                or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
+            )
+        )
+        return [(UnitId(unit), PersonId(person)) for unit, person in rows]
+
     def is_titular(
         self, community_id: CommunityId, person_id: PersonId, unit_id: UnitId, at: datetime
     ) -> bool:
