@@ -93,7 +93,7 @@ the five product areas, not the whole product.
 | **Access and security** | **gatehouse** | Visitor QR codes, temporary passes, packages and the gate log | ✅ QR codes, temporary passes, entries and exits, packages, gate log in DynamoDB, erasure on request |
 | **Community life** | **reservations** | Common areas, time slots and administrator approval | ⏳ |
 | | **service_requests** | Requests from residents, their states and history | ⏳ |
-| **Decisions** | **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ⏳ |
+| **Decisions** | **assemblies** | Notice of meeting, attendance and quorum, proxies, votes weighted by coefficient, minutes | ✅ Notice, opening with copied rules and coefficients, attendance by rotating code, proxies, questions with quorum, open and secret votes, live and official results, closing, minutes as a PDF through the queue |
 | | **lottery** | Parking-spot lottery with a cutoff time and a verifiable draw | ⏳ |
 
 <sub>✅ done · 🔜 next · ⏳ planned. The build order is in [ROADMAP.md](ROADMAP.md).</sub>
@@ -178,10 +178,10 @@ makes it hold, and a test that fires the requests concurrently.
 | A community's coefficients never total more than 100 %, even with loads and updates at once | `SELECT ... FOR UPDATE` on the community row before reading the total | ✅ with its concurrency tests |
 | Simultaneous rule changes run one after the other, and each audit record holds the value really in force before it | `INSERT ... ON CONFLICT DO NOTHING`, then `SELECT ... FOR UPDATE` on the rules row | ✅ with its concurrency test |
 | One entry per QR, even scanned at two gates at once | Unique constraint and `INSERT ... ON CONFLICT` | ✅ with its concurrency test |
-| One vote per unit per question | Unique constraint and `INSERT ... ON CONFLICT` | ⏳ |
+| One vote per unit per question | Unique constraint and `INSERT ... ON CONFLICT` | ✅ with its concurrency tests |
 | At most 2 owners and 4 household members per unit | `SELECT ... FOR UPDATE` on the unit row plus exclusion constraints | ✅ with its concurrency tests |
 | The community always keeps one administrator | Advisory lock on the role before counting | ✅ with its concurrency test |
-| The proxy limit | `SELECT ... FOR UPDATE` on the parent row before counting | ⏳ |
+| The proxy limit | `SELECT ... FOR NO KEY UPDATE` on the holder's person row before counting | ✅ with its concurrency tests |
 | No two approved reservations overlap | Exclusion constraint over UTC time ranges | ⏳ |
 | One open invitation per address; simultaneous activations of one invitation have a single winner | Partial unique index plus an advisory lock on the address; a conditional `UPDATE ... RETURNING` | ✅ with its concurrency tests |
 | A rotated refresh token reused after its 30-second grace ends the whole session, even while its owner refreshes at that instant; within the grace, two refreshes of one token get two distinct tokens | One lock per session (`FOR UPDATE` on the family's first token) before any token is read | ✅ with its concurrency test |
@@ -511,8 +511,9 @@ disabled to make something pass.
 | M8 residents: people, units, roles and permissions | ✅ Done |
 | M9 account_status: outstanding items | ✅ Done |
 | M10 gatehouse | ✅ Done |
-| **M11 assemblies** | 🔜 **Next** |
-| M12–M14 Lottery, reservations, service requests | ⏳ |
+| M11 assemblies | ✅ Done |
+| **M12 lottery** | 🔜 **Next** |
+| M13–M14 Reservations, service requests | ⏳ |
 | M15 Production readiness | ⏳ |
 
 The detail of each milestone, its open decisions and its definition of done

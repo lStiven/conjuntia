@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M11, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M12, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -43,7 +43,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 | M8 residents: people, units, roles and permissions | Done |
 | M9 account_status: outstanding items | Done |
 | M10 gatehouse | Done (the full test round of the whole app is tracked on its own, see M10) |
-| **M11 assemblies** | **Next** |
+| M11 assemblies | Done (second call, quorum with arrears and C-522 await the lawyer; see the open decisions) |
 | M12 lottery | Pending |
 | M13 reservations | Pending |
 | M14 service_requests | Pending |
@@ -256,17 +256,17 @@ Needs: M6 and M8.
 
 Needs: M6, M8 and M9.
 
-- [ ] Notice of meeting with the minimum days of notice; email plus the WhatsApp message; nobody gets it twice
-- [ ] Rules in force copied into the assembly when it opens (rule 16)
-- [ ] An assembly opens only if the community's coefficients total 100 % plus or minus the community's coefficient tolerance, and the administrator confirms every unit is loaded (decision of 2026-11-30, supersedes "exactly 100 %" of 2026-11-21); the quorum is more than half of the coefficients, measured against the real sum loaded (Ley 675 art. 45)
-- [ ] Attendance, never edited; quorum measured at the start, with each unit counted once (rule 12)
-- [ ] Proxies: granted and revoked until the assembly opens; limit per person with `SELECT ... FOR UPDATE`; voided on `OwnerRemoved`
-- [ ] Questions with a simple or qualified majority (70 %); open or secret ballot
-- [ ] Votes: one per unit per question, weighted by coefficient (rule 7); 201, 200 for an identical retry, 409 for a different vote; never changed; none on a closed question (rule 10)
-- [ ] Only owners or their proxy holders vote (rule 9); units with outstanding items at the deadline attend but do not vote (rule 8)
-- [ ] Live quorum and results through polling, in under 2 seconds; official result saved at closing; alert when counted and stored votes differ
-- [ ] Minutes as a PDF generated through the queue
-- [ ] The (C) tests in the module's `CLAUDE.md`: triple vote, retried vote, stampede of 1,200 units, unit with outstanding items, rule changed mid-flight, closed question, quorum, proxy limit, interrupted notice
+- [x] Notice of meeting with the minimum days of notice; email plus the WhatsApp message; nobody gets it twice
+- [x] Rules in force copied into the assembly when it opens (rule 16)
+- [x] An assembly opens only if the community's coefficients total 100 % plus or minus the community's coefficient tolerance, and the administrator confirms every unit is loaded (decision of 2026-11-30, supersedes "exactly 100 %" of 2026-11-21); the quorum is more than half of the coefficients, measured against the real sum loaded (Ley 675 art. 45)
+- [x] Attendance, never edited; quorum measured at the start, with each unit counted once (rule 12)
+- [x] Proxies: granted and revoked until the assembly opens; limit per person with `SELECT ... FOR UPDATE`; voided on `OwnerRemoved`
+- [x] Questions with a simple or qualified majority (70 %); open or secret ballot
+- [x] Votes: one per unit per question, weighted by coefficient (rule 7); 201, 200 for an identical retry, 409 for a different vote; never changed; none on a closed question (rule 10)
+- [x] Only owners or their proxy holders vote (rule 9); units with outstanding items at the deadline attend but do not vote (rule 8)
+- [x] Live quorum and results through polling, in under 2 seconds; official result saved at closing; alert when counted and stored votes differ
+- [x] Minutes as a PDF generated through the queue
+- [x] The (C) tests in the module's `CLAUDE.md`: triple vote, retried vote, stampede of 1,200 units, unit with outstanding items, rule changed mid-flight, closed question, quorum, proxy limit, interrupted notice
 
 ### M12 lottery
 

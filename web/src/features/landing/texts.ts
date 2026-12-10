@@ -5,7 +5,7 @@
  */
 import type { IconName } from "./Icon";
 
-export const STATUS_MEASURED_ON = "9 de diciembre de 2026";
+export const STATUS_MEASURED_ON = "10 de diciembre de 2026";
 
 export const texts = {
   sections: [
@@ -129,7 +129,7 @@ export const texts = {
         period: "p. m.",
         title: "La asamblea se vota desde la casa y queda el acta",
         text: "Cada unidad vota una vez y su voto pesa según su coeficiente, como pide la Ley 675. Ves el resultado al momento y el acta queda lista.",
-        state: "Se construye en el hito 11: asambleas",
+        state: "Funciona en el servidor, la pantalla llega después",
       },
     ],
   },
@@ -203,13 +203,11 @@ export const texts = {
       "Personas de cada unidad, roles y permisos",
       "Cartera pendiente de cada unidad, sin manejar dinero",
       "Portería en el servidor: códigos QR, pases, paquetes y registro de entradas",
+      "Asambleas en el servidor: convocatoria, asistencia, poderes, votos por coeficiente y acta en PDF",
     ],
     available: "Disponible",
     nextTitle: "En camino",
-    next: [
-      { name: "Asambleas y votaciones", when: "Hito 11, el siguiente" },
-      { name: "Sorteos, reservas y solicitudes", when: "Hitos 12 a 14" },
-    ],
+    next: [{ name: "Sorteos, reservas y solicitudes", when: "Hitos 12 a 14" }],
   },
   demo: {
     title: "¿Administras un conjunto? Cuéntanos del tuyo",
