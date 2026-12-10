@@ -134,6 +134,10 @@ BEGIN
     IF to_regclass('assemblies.attendance') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.attendance FROM %I', app_role);
     END IF;
+    -- The minutes are written once.
+    IF to_regclass('assemblies.minutes') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.minutes FROM %I', app_role);
+    END IF;
     -- A proxy is never deleted; only the columns that end it are updated.
     IF to_regclass('assemblies.proxy') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.proxy FROM %I', app_role);

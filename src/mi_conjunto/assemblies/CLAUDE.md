@@ -77,7 +77,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 
 **Reaction.** `OwnerRemoved` sets `void` on the `granted` proxies that owner granted for assemblies not yet `closed`, in the publisher's transaction. Votes and attendance are kept.
 
-**Minutes.** A queued job `assemblies.generate_minutes` builds the PDF from `assembly`, `attendance` and `question.result` and stores it in `minutes` (`assembly_id`, `content` bytea, `generated_at`). The PDF library is a new dependency: it is chosen and approved at M11.6, not before.
+**Minutes.** A queued job `assemblies.generate_minutes` builds the PDF from `assembly`, `attendance` and `question.result` and stores it in `minutes` (`assembly_id`, `content` bytea, `generated_at`). The PDF library is ReportLab (see M11.6).
 
 **Permissions.** `events.convene` for staff and `assembly.vote` as a unit capability; both already exist in `residents`. Reading an assembly, one's own attendance and the results needs a person related to a unit of the community.
 
@@ -152,6 +152,14 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Alert:** each count compares votes counted, votes stored and participations; a mismatch sets `consistent = false` and logs the structured warning `assemblies.result_mismatch` with ids and counts only, never an option, unit or person.
 - **`/votes`:** the convener sees every unit (and, on an open ballot, the option, for the minutes); a resident sees units they own or hold a granted proxy for; a secret ballot never gives an option to anyone.
 - **Closing an assembly:** `assembly.closed_at` (`CHECK` closed implies an end) is set by a conditional `UPDATE ... WHERE status = 'open'`; closing takes the assembly with the same ordering as question opening, so a question cannot open on an assembly that is closing. The application role can `UPDATE` `assembly.closed_at` and `question.result` (migration `e8a1c4f79d20` and `scripts/app-role-grants.sql`).
+
+## As built in M11.6: minutes (technical decisions, 2026-12-10)
+
+- **Library (agent's choice, the author's criteria: free, light, easy to design, quality first):** ReportLab (BSD) with `types-reportlab` for the type checker. It pulls Pillow. Its platypus layout gives tables that break across pages with a repeated header, which the attendance list needs; the output is deterministic (`invariant=1`), so the same data renders the same bytes. Standard Helvetica covers Spanish; characters outside Latin-1 in a title would not draw. Considered `fpdf2` (also needs Pillow, weaker tables).
+- **Table `minutes`** (`id`, `community_id`, `assembly_id`, `content` bytea, `sha256`, `generated_at`): `UNIQUE (community_id, assembly_id)`, composite FK to `assembly`, RLS forced, no `UPDATE` or `DELETE` for the application role (migration `f9b2d5a83e11`, `scripts/app-role-grants.sql`).
+- **Flow:** `POST .../assemblies/{id}/minutes` (`events.convene`) needs a `closed` assembly (409 otherwise) and queues one `assemblies.generate_minutes` job (202; 200 `{ready: true}` if they exist). The job (`adapters/jobs.GenerateMinutesHandler`, registered in `main.job_handlers`) reads only stored data (the `assembly_unit` copy, attendance, each question's official `result`), renders and does `INSERT ... ON CONFLICT DO NOTHING`, so repeated or simultaneous jobs write one row. A job for a missing or unclosed assembly, or with a bad payload, fails for good (`PermanentJobError`). `GET .../minutes` (a person related to a unit, or the convener) returns the PDF with the digest as `ETag`; 404 until written.
+- **Content:** community, title, place, dates in Colombian time, attendance (unit, coefficient, arrival, how registered, proxy or owner), quorum, and per question its majority, ballot, quorum at the start, totals, verdict and, on an open ballot only, each unit's vote. A secret ballot shows totals only. Names and documents are not printed.
+- **Known limit:** repeated `POST`s while the job is pending queue repeated jobs; the second one finds the minutes written and does nothing.
 
 ## Decisions on the M11.2 reviews (author, 2026-12-10)
 

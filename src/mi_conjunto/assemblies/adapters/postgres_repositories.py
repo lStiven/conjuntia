@@ -18,14 +18,17 @@ from mi_conjunto.assemblies.adapters.tables import (
     AssemblyRow,
     AssemblyUnitRow,
     AttendanceRow,
+    MinutesRow,
     ParticipationRow,
     ProxyRow,
     QuestionRow,
     TallyRow,
     VoteRow,
 )
+from mi_conjunto.assemblies.application.jobkinds import GENERATE_MINUTES
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
+from mi_conjunto.assemblies.domain.minutes import MinutesId, StoredMinutes
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.assemblies.domain.question import (
@@ -41,8 +44,10 @@ from mi_conjunto.communities.api import (
     CommunityId,
     CommunityRules,
     UnitId,
+    community_names,
     community_rules,
     community_unit_coefficients,
+    unit_labels,
 )
 from mi_conjunto.notifications.api import notify
 from mi_conjunto.residents.api import (
@@ -54,7 +59,7 @@ from mi_conjunto.residents.api import (
     lock_person,
     unit_has_owner,
 )
-from mi_conjunto.shared.api import Clock
+from mi_conjunto.shared.api import Clock, enqueue_job
 
 UNIQUE_VIOLATION: Final = "23505"
 
@@ -885,3 +890,90 @@ class NotificationsNotices:
             subject=subject,
             body=body,
         )
+
+
+class PostgresMinutesRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, minutes: StoredMinutes) -> bool:
+        written = self._session.scalars(
+            insert(MinutesRow)
+            .values(
+                id=minutes.id,
+                community_id=minutes.community_id,
+                assembly_id=minutes.assembly_id,
+                content=minutes.content,
+                sha256=minutes.sha256,
+                generated_at=minutes.generated_at,
+            )
+            .on_conflict_do_nothing(index_elements=["community_id", "assembly_id"])
+            .returning(MinutesRow.id)
+        ).one_or_none()
+        return written is not None
+
+    def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> StoredMinutes | None:
+        row = self._session.scalars(
+            select(MinutesRow).where(
+                MinutesRow.community_id == community_id, MinutesRow.assembly_id == assembly_id
+            )
+        ).one_or_none()
+        if row is None:
+            return None
+        return StoredMinutes(
+            id=MinutesId(row.id),
+            community_id=CommunityId(row.community_id),
+            assembly_id=AssemblyId(row.assembly_id),
+            content=row.content,
+            sha256=row.sha256,
+            generated_at=row.generated_at,
+        )
+
+    def exists(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool:
+        return (
+            self._session.scalar(
+                select(MinutesRow.id).where(
+                    MinutesRow.community_id == community_id, MinutesRow.assembly_id == assembly_id
+                )
+            )
+            is not None
+        )
+
+
+class SharedMinutesQueue:
+    """The job that writes the minutes, queued on the caller's session."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def enqueue(self, community_id: CommunityId, assembly_id: AssemblyId, *, now: datetime) -> None:
+        enqueue_job(
+            self._session,
+            community_id=community_id,
+            kind=GENERATE_MINUTES,
+            payload={"assembly_id": str(assembly_id)},
+            now=now,
+        )
+
+
+class PostgresMinutesSources:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def coefficients(
+        self, community_id: CommunityId, assembly_id: AssemblyId
+    ) -> dict[UnitId, Decimal]:
+        rows = self._session.execute(
+            select(AssemblyUnitRow.unit_id, AssemblyUnitRow.coefficient).where(
+                AssemblyUnitRow.community_id == community_id,
+                AssemblyUnitRow.assembly_id == assembly_id,
+            )
+        )
+        return {UnitId(row.unit_id): row.coefficient for row in rows}
+
+    def labels(self, community_id: CommunityId, unit_ids: Collection[UnitId]) -> dict[UnitId, str]:
+        found = unit_labels(self._session, community_id, unit_ids)
+        return {unit: f"{tower} {number}".strip() for unit, (tower, number) in found.items()}
+
+    def community_name(self, community_id: CommunityId) -> str:
+        return community_names(self._session, [community_id]).get(community_id, "Conjunto")

@@ -10,6 +10,7 @@ from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId
 from mi_conjunto.assemblies.domain.attendance import Attendance
+from mi_conjunto.assemblies.domain.minutes import StoredMinutes
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.assemblies.domain.question import Question, QuestionId
@@ -268,3 +269,35 @@ class Notices(Protocol):
     ) -> None:
         """Queue one email per recipient, in the caller's transaction."""
         ...
+
+
+class MinutesRepository(Protocol):
+    def add(self, minutes: StoredMinutes) -> bool:
+        """Writes the minutes unless the assembly already has them (`False`)."""
+        ...
+
+    def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> StoredMinutes | None: ...
+
+    def exists(self, community_id: CommunityId, assembly_id: AssemblyId) -> bool: ...
+
+
+class MinutesQueue(Protocol):
+    def enqueue(self, community_id: CommunityId, assembly_id: AssemblyId, *, now: datetime) -> None:
+        """Queues the job that writes the minutes, in the caller's transaction."""
+        ...
+
+
+class MinutesSources(Protocol):
+    """What the minutes show that the assembly's own tables do not hold."""
+
+    def coefficients(
+        self, community_id: CommunityId, assembly_id: AssemblyId
+    ) -> dict[UnitId, Decimal]:
+        """The coefficient copied for each unit when the assembly opened."""
+        ...
+
+    def labels(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, str]: ...
+
+    def community_name(self, community_id: CommunityId) -> str: ...

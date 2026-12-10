@@ -338,3 +338,27 @@ class AttendanceRow(Base):
     representing_person_id: Mapped[UUID | None]
     registered_by: Mapped[UUID]
     arrived_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MinutesRow(Base):
+    """The minutes of a closed assembly, written once: the application role has neither `UPDATE`
+    nor `DELETE`. One per assembly, so a repeated job writes nothing more."""
+
+    __tablename__ = "minutes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["community_id", "assembly_id"],
+            [f"{SCHEMA}.assembly.community_id", f"{SCHEMA}.assembly.id"],
+            name="fk_minutes_community_id_assembly",
+        ),
+        UniqueConstraint("community_id", "assembly_id", name="uq_minutes_community_assembly"),
+        CheckConstraint("octet_length(content) > 0", name="content_not_empty"),
+        CheckConstraint("char_length(sha256) = 64", name="sha256_length"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    assembly_id: Mapped[UUID]
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    sha256: Mapped[str] = mapped_column(String(64))
+    generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
