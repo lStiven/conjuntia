@@ -65,13 +65,14 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 
 ## Endpoints
 
-`POST /communities` is the platform's. `GET /communities/{id}` takes any member of the community; the units endpoints take `units.manage`; the rules endpoints (`rules`, `rules/changes`) take `community.configure`; platform administrators pass all of them. A non-member answers 404, a member without the permission 403. Audit rows record the acting account (`changed_by`); `coefficient_change` and `rule_change` carry `by_platform` (boolean, default false; approved 2026-12-07), true when a platform administrator acted (`Caller.is_platform`); `GET .../rules/changes` returns it. Rows that existed when the column was added are marked: until M8.3 only platform administrators changed these tables. Its downgrade locks both tables (`SHARE ROW EXCLUSIVE`) and refuses to run while a row is marked, so history is never erased. `residents`' own change log does not carry the mark yet (pending). `GET /communities/{id}` taking any member is a technical choice (2026-12-07): it exposes only what the member's own community already shows them.
+`POST /communities` and `GET /communities` are the platform's. `GET /communities/{id}` takes any member of the community; the units endpoints take `units.manage`; the rules endpoints (`rules`, `rules/changes`) take `community.configure`; platform administrators pass all of them. A non-member answers 404, a member without the permission 403. Audit rows record the acting account (`changed_by`); `coefficient_change` and `rule_change` carry `by_platform` (boolean, default false; approved 2026-12-07), true when a platform administrator acted (`Caller.is_platform`); `GET .../rules/changes` returns it. Rows that existed when the column was added are marked: until M8.3 only platform administrators changed these tables. Its downgrade locks both tables (`SHARE ROW EXCLUSIVE`) and refuses to run while a row is marked, so history is never erased. `residents`' own change log does not carry the mark yet (pending). `GET /communities/{id}` taking any member is a technical choice (2026-12-07): it exposes only what the member's own community already shows them.
 
 **Seam (technical decision, 2026-12-07):** `communities` sits below `residents` and cannot import `CommunityAccess`, so routes declare `Annotated[Caller, community_guard("units.manage")]` (`shared.api`), a placeholder that fails closed; `main.create_app` wires the real check (`residents.api.guard_for`) with `wire_guards` after including the routers. The guard also sets the community context, so the routes no longer use `CommunityContext`.
 
 | Endpoint | Answers |
 | --- | --- |
 | `POST /communities` | 201; 409 for a repeated NIT; 422 for invalid data |
+| `GET /communities` | 200 with `{communities: [...]}` (id, name, nit, city, address, created_at) of every community, ordered by name then id; 403 for any account that is not a platform administrator (the answer `POST /communities` gives), 401 without a session |
 | `GET /communities/{community_id}` | 200 or 404 |
 | `POST /communities/{community_id}/units` | H1 load, see below |
 | `GET /communities/{community_id}/units` | 200 with the community's units; 404 if the community does not exist |
@@ -81,6 +82,8 @@ The general rules are in the root `CLAUDE.md`. This section records the exact de
 | `GET /communities/{community_id}/rules` | 200 with the rules in force; 404 if the community does not exist |
 | `PATCH /communities/{community_id}/rules` | Change some rules, see "Configurable rules" |
 | `GET /communities/{community_id}/rules/changes` | 200 with every audited change, newest first; 404 if the community does not exist |
+
+**`GET /communities` (technical decision, 2026-12-11):** lists every community for the platform panel's "Conjuntos" section. It reads only the global `communities.community` table (no `community_id`, no RLS), so it falls under the existing "platform-administrator operations use only global tables" decision and adds no cross-community read. Same check and same 403 as `POST /communities`. It carries nothing that lives in a community-scoped table (unit counts, first administrator's state, etc.): that would be a cross-community read and needs the author's decision. The order is PostgreSQL's own for `name` (the database collation decides how case and accents sort), then `id`. Known limit: no pagination, because the platform has few communities; add it before that stops being true.
 
 ## Units load (H1)
 

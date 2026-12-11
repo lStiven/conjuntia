@@ -24,6 +24,12 @@ class CommunityRepository(Protocol):
         ...
 
 
+class CommunityCatalog(Protocol):
+    def all(self) -> list[Community]:
+        """Every community of the platform, ordered by name and then id."""
+        ...
+
+
 class UnitRepository(Protocol):
     """Every method is scoped to one community; a foreign unit looks like a missing one."""
 
