@@ -36,6 +36,13 @@ export function CommunityPickerPage() {
             {texts.picker.platformAdministrator}
           </p>
         )}
+        {account.data?.is_platform_administrator === true && (
+          <div className="picker-actions">
+            <Link to="/plataforma" className="btn main">
+              {texts.picker.platformPanel}
+            </Link>
+          </div>
+        )}
         {communities.isPending && !sessionEnded && <output>{texts.picker.loading}</output>}
         {sessionEnded && (
           <>

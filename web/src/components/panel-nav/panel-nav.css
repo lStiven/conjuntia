@@ -1,0 +1,101 @@
+/* The side menu and the frame of a panel (community and platform). Built from the tokens. */
+
+.panel-layout {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+  width: min(1280px, 100%);
+  margin-inline: auto;
+  padding-block: clamp(20px, 4vw, 40px);
+
+  /* The screen beside the menu fills what is left; the page rhythm is the layout's. */
+  & > main {
+    display: grid;
+    gap: 24px;
+    width: auto;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+}
+
+.panel-nav {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+}
+
+.panel-group {
+  display: grid;
+  gap: 4px;
+
+  & + & {
+    margin-top: 12px;
+  }
+  & ul {
+    display: grid;
+    gap: 2px;
+  }
+}
+
+.panel-group-title {
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.panel-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+
+  &:hover:not(.soon) {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  &.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 650;
+  }
+  &.soon {
+    cursor: default;
+    opacity: 0.7;
+    border: 1px dashed transparent;
+
+    & svg {
+      width: 12px;
+      height: 12px;
+      flex: none;
+      fill: currentColor;
+      fill-rule: evenodd;
+    }
+  }
+}
+
+@media (max-width: 1039px) {
+  .panel-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  /* On a narrow screen the menu sits above the screen and stops following the scroll. */
+  .panel-nav {
+    position: static;
+  }
+}

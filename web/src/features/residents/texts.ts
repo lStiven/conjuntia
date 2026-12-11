@@ -12,6 +12,7 @@ export const texts = {
       "Todavía no perteneces a ningún conjunto. Cuando la administración te registre, aparecerá aquí.",
     emptyPlatform: "Administras la plataforma. Aún no hay conjuntos a los que puedas entrar.",
     platformAdministrator: "Administras la plataforma",
+    platformPanel: "Ir al panel de la plataforma",
     enter: (name: string) => `Entrar a ${name}`,
   },
   shell: {
@@ -31,14 +32,28 @@ export const texts = {
     nothingYet:
       "Las pantallas de tu conjunto se van abriendo por etapas. Aquí aparecerán las que te corresponden.",
   },
+  nav: {
+    label: "Secciones del conjunto",
+    home: "Inicio",
+    soon: "Próximo",
+    groups: {
+      conjunto: "Conjunto",
+      operacion: "Operación",
+      decisiones: "Decisiones",
+      unidad: "Mi unidad",
+    },
+  },
   sections: {
     units: {
       label: "Unidades",
       hint: "Unidades y coeficientes del conjunto",
     },
-    rules: { label: "Reglas y roles", hint: "Reglas del conjunto, roles y asignaciones" },
+    roles: { label: "Roles", hint: "Roles, permisos y quién los tiene" },
+    rules: { label: "Reglas", hint: "Valores del conjunto y su historial" },
     account: { label: "Estado de cuenta", hint: "Pendientes de cada unidad" },
     gate: { label: "Portería", hint: "Entradas, salidas y paquetes" },
+    reservations: { label: "Reservas", hint: "Zonas comunes y solicitudes de reserva" },
+    requests: { label: "Solicitudes", hint: "Daños y solicitudes de los residentes" },
     assemblies: { label: "Asambleas", hint: "Convocatorias, asistencia y votaciones" },
     myUnit: { label: "Mi unidad", hint: "Visitantes, paquetes y movimientos" },
   },

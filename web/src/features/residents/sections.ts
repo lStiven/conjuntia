@@ -1,6 +1,11 @@
 import type { MyStanding } from "../../api/generated/model";
 import { texts } from "./texts";
 
+export type SectionGroup = "conjunto" | "operacion" | "decisiones" | "unidad";
+
+/** The routes of the finished screens; a section gains its path in the change that builds it. */
+export type SectionRoute = "/c/$communityId/unidades";
+
 /**
  * The sections of a community. Which ones a person sees is a convenience: every endpoint
  * checks permissions and capabilities itself, so hiding an entry is never a control. `kind`
@@ -11,8 +16,10 @@ export interface Section {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
+  /** The menu group it sits in (the mockup's Conjunto, Operación and Decisiones). */
+  readonly group: SectionGroup;
   /** The route of the screen; absent until it exists. */
-  readonly to?: "/c/$communityId/unidades";
+  readonly to?: SectionRoute;
   readonly ready: boolean;
   readonly visibleTo: (standing: MyStanding) => boolean;
 }
@@ -31,25 +38,61 @@ export const SECTIONS: readonly Section[] = [
   {
     id: "units",
     ...s.units,
+    group: "conjunto",
     to: "/c/$communityId/unidades",
     ready: true,
     visibleTo: holds("units.manage"),
   },
-  { id: "rules", ...s.rules, ready: false, visibleTo: holds("community.configure") },
+  {
+    id: "roles",
+    ...s.roles,
+    group: "conjunto",
+    ready: false,
+    visibleTo: holds("community.configure"),
+  },
+  {
+    id: "rules",
+    ...s.rules,
+    group: "conjunto",
+    ready: false,
+    visibleTo: holds("community.configure"),
+  },
   {
     id: "account",
     ...s.account,
+    group: "conjunto",
     ready: false,
     visibleTo: (standing) => holds("units.manage")(standing) || titular(standing),
   },
-  { id: "gate", ...s.gate, ready: false, visibleTo: holds("gatehouse.operate") },
+  {
+    id: "gate",
+    ...s.gate,
+    group: "operacion",
+    ready: false,
+    visibleTo: holds("gatehouse.operate"),
+  },
+  {
+    id: "reservations",
+    ...s.reservations,
+    group: "operacion",
+    ready: false,
+    visibleTo: holds("reservations.approve"),
+  },
+  {
+    id: "requests",
+    ...s.requests,
+    group: "operacion",
+    ready: false,
+    visibleTo: holds("service_requests.handle"),
+  },
   {
     id: "assemblies",
     ...s.assemblies,
+    group: "decisiones",
     ready: false,
     visibleTo: (standing) => holds("events.convene")(standing) || owns(standing),
   },
-  { id: "my-unit", ...s.myUnit, ready: false, visibleTo: relatedToAUnit },
+  { id: "my-unit", ...s.myUnit, group: "unidad", ready: false, visibleTo: relatedToAUnit },
 ];
 
 /** The sections this person may open; unfinished ones only when `showUnfinished` (development). */
@@ -57,4 +100,16 @@ export function visibleSections(standing: MyStanding, showUnfinished: boolean): 
   return SECTIONS.filter(
     (section) => section.visibleTo(standing) && (section.ready || showUnfinished),
   );
+}
+
+const GROUP_ORDER: readonly SectionGroup[] = ["conjunto", "operacion", "decisiones", "unidad"];
+
+/** The visible sections laid out by menu group, in the mockup's order; empty groups are left out. */
+export function sectionGroups(
+  sections: readonly Section[],
+): { group: SectionGroup; items: Section[] }[] {
+  return GROUP_ORDER.map((group) => ({
+    group,
+    items: sections.filter((section) => section.group === group),
+  })).filter((entry) => entry.items.length > 0);
 }

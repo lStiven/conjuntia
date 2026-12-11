@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -48,21 +48,71 @@ describe("community shell and start", () => {
     server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
     renderAt(HOME);
     expect(await screen.findByRole("heading", { level: 2, name: "Portería" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Reglas y roles" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reglas" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Unidades" })).not.toBeInTheDocument();
     expect(screen.getByText("Próximo")).toBeInTheDocument();
   });
 
-  it("links a finished section to its screen and leaves the unfinished ones as plain cards", async () => {
+  it("puts a side menu beside the screen, grouped, the unfinished entries marked as coming", async () => {
     setAccessToken("token-1");
-    server.use(...communityHandlers({ ...STANDING, permissions: ["units.manage"] }));
+    server.use(
+      ...communityHandlers({
+        ...STANDING,
+        permissions: ["units.manage", "gatehouse.operate"],
+      }),
+    );
     renderAt(HOME);
-    expect(await screen.findByRole("link", { name: "Unidades" })).toHaveAttribute(
+    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    expect(within(menu).getByRole("heading", { name: "Conjunto" })).toBeInTheDocument();
+    expect(within(menu).getByRole("heading", { name: "Operación" })).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "Inicio" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(menu).getByRole("link", { name: "Unidades" })).toHaveAttribute(
       "href",
       `/c/${COMMUNITY_ID}/unidades`,
     );
-    expect(screen.queryByRole("link", { name: "Estado de cuenta" })).not.toBeInTheDocument();
+    // Unfinished: no link, read as coming.
+    expect(within(menu).queryByRole("link", { name: /Portería/ })).not.toBeInTheDocument();
+    expect(within(menu).getByText(/Portería/)).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).getAllByText("(Próximo)", { exact: false }).length).toBeGreaterThan(0);
+  });
+
+  it("marks the open screen in the menu and takes the person back to the start", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
+      http.get("*/api/communities/:id/units", () => HttpResponse.json([])),
+    );
+    renderAt(`${HOME}/unidades`);
+    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    expect(within(menu).getByRole("link", { name: "Unidades" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(within(menu).getByRole("link", { name: "Inicio" })).not.toHaveAttribute("aria-current");
+    const user = userEvent.setup();
+    await user.click(within(menu).getByRole("link", { name: "Inicio" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
+    ).toBeInTheDocument();
+  });
+
+  it("links a finished section's card to its screen and leaves the unfinished ones plain", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["units.manage"] }));
+    renderAt(HOME);
+    const card = (await screen.findByRole("heading", { level: 2, name: "Unidades" })).closest("li");
+    if (card === null) {
+      throw new Error("The units card is missing");
+    }
+    expect(within(card).getByRole("link", { name: "Unidades" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades`,
+    );
     expect(screen.getByRole("heading", { level: 2, name: "Estado de cuenta" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Estado de cuenta" })).not.toBeInTheDocument();
   });
 
   it("marks a platform administrator", async () => {

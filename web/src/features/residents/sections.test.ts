@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STANDING } from "../../../tests/fixtures";
-import { visibleSections } from "./sections";
+import { sectionGroups, visibleSections } from "./sections";
 
 const ids = (standing: Parameters<typeof visibleSections>[0], dev = true) =>
   visibleSections(standing, dev).map((section) => section.id);
@@ -13,7 +13,9 @@ describe("visible sections", () => {
 
   it("follows the permission of each staff section", () => {
     expect(ids({ ...STANDING, permissions: ["units.manage"] })).toEqual(["units", "account"]);
-    expect(ids({ ...STANDING, permissions: ["community.configure"] })).toEqual(["rules"]);
+    expect(ids({ ...STANDING, permissions: ["community.configure"] })).toEqual(["roles", "rules"]);
+    expect(ids({ ...STANDING, permissions: ["reservations.approve"] })).toEqual(["reservations"]);
+    expect(ids({ ...STANDING, permissions: ["service_requests.handle"] })).toEqual(["requests"]);
     expect(ids({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual(["gate"]);
     expect(ids({ ...STANDING, permissions: ["events.convene"] })).toEqual(["assemblies"]);
   });
@@ -45,5 +47,23 @@ describe("visible sections", () => {
     expect(ids({ ...STANDING, permissions: ["units.manage"], relations: [OWNER] }, false)).toEqual([
       "units",
     ]);
+  });
+});
+
+describe("section groups", () => {
+  it("lays the sections out by the mockup's groups, leaving empty ones out", () => {
+    const standing = {
+      ...STANDING,
+      permissions: ["units.manage", "gatehouse.operate", "events.convene"] as const,
+    };
+    const groups = sectionGroups(
+      visibleSections({ ...standing, permissions: [...standing.permissions] }, true),
+    );
+    expect(groups.map((entry) => entry.group)).toEqual(["conjunto", "operacion", "decisiones"]);
+    expect(groups[0]?.items.map((section) => section.id)).toEqual(["units", "account"]);
+  });
+
+  it("is empty when there is nothing to show", () => {
+    expect(sectionGroups([])).toEqual([]);
   });
 });
