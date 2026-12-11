@@ -6,7 +6,7 @@ import { texts } from "./texts";
 export type SectionGroup = "conjunto" | "operacion" | "decisiones" | "comunicacion" | "unidad";
 
 /** The routes of the finished screens; a section gains its path in the change that builds it. */
-export type SectionRoute = "/c/$communityId/unidades";
+export type SectionRoute = "/c/$communityId/unidades" | "/c/$communityId/reglas";
 
 interface SectionBase {
   readonly id: string;
@@ -96,8 +96,8 @@ export const SECTIONS: readonly Section[] = [
     icon: "sliders",
     ...s.rules,
     group: "conjunto",
-    ready: false,
-    preview: "reglas",
+    ready: true,
+    to: "/c/$communityId/reglas",
     visibleTo: holds("community.configure"),
   },
   {

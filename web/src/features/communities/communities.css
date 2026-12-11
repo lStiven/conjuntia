@@ -194,3 +194,199 @@
   flex-wrap: wrap;
   gap: 12px;
 }
+
+/* Screen 1.5, the rules: two columns of groups, one row per rule (name and hint on the left, the
+ * control on the right), the save bar and the history. */
+.rules-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.rules-form {
+  display: grid;
+  gap: 20px;
+}
+
+.rules-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & > li + li {
+    border-top: 1px solid var(--line-soft);
+  }
+}
+
+/* A row: a label or a legend, its hint and its error on the left, the control on the right.
+ * A floated legend leaves the fieldset's special layout and becomes a grid item. */
+.rule-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name control"
+    "hint control"
+    "error control";
+  column-gap: 16px;
+  align-items: center;
+  min-height: 72px;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  min-width: 0;
+}
+
+.rule-name {
+  grid-area: name;
+  float: left;
+  padding: 0;
+  font-weight: 650;
+}
+
+.rule-hint {
+  grid-area: hint;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.rule-error {
+  grid-area: error;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rule-control {
+  grid-area: control;
+}
+
+.rule-number {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  & input {
+    width: 6rem;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    text-align: right;
+  }
+  & input[aria-invalid="true"] {
+    border-color: var(--warn);
+    box-shadow: inset 0 0 0 1px var(--warn);
+  }
+}
+
+.rule-unit {
+  min-width: 4rem;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* One of N: native radios, styled through their label (web/CLAUDE.md). */
+.rule-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.rule-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    border-color 0.2s var(--ease);
+
+  & input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  &:has(:checked) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+
+/* Pending changes stay in sight while the person scrolls the groups. */
+.rules-save {
+  position: sticky;
+  bottom: 16px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 24px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  box-shadow: var(--shadow);
+
+  & ul {
+    margin: 4px 0;
+    padding: 0;
+    list-style: none;
+    font-size: 14px;
+  }
+  & .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}
+
+.rules-save-text {
+  display: grid;
+  min-width: 0;
+}
+
+.rules-save-problem {
+  flex-basis: 100%;
+  order: 1;
+}
+
+@media (max-width: 1039px) {
+  .rules-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .rule-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "name" "hint" "error" "control";
+    row-gap: 8px;
+  }
+  .rule-options {
+    justify-content: flex-start;
+  }
+}

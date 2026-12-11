@@ -23,7 +23,7 @@ export function CommunityHomePage() {
   if (!community.isSuccess || !standing.isSuccess) {
     return null; // the shell shows loading and failures; it renders this page only when both are in
   }
-  const { permissions, relations, is_platform_administrator } = standing.data;
+  const { permissions, relations, is_platform_administrator, person_id } = standing.data;
   const staff = permissions.length > 0;
   const resident = relations.length > 0;
   const today = texts.home.today(now);
@@ -38,12 +38,14 @@ export function CommunityHomePage() {
             {staff ? texts.home.adminLead : resident && texts.home.residentLead}
           </p>
         </div>
-        {is_platform_administrator && (
+        {/* How this person stands in this community, not in the platform. */}
+        {(person_id === null && is_platform_administrator) ||
+        permissions.includes("community.configure") ? (
           <p className="state-tag ok">
             <StateShape shape="ok" />
-            {texts.home.platformAdministrator}
+            {person_id === null ? texts.home.asPlatform : texts.home.administrator}
           </p>
-        )}
+        ) : null}
       </header>
       {!staff && !resident ? (
         <p className="notice info">

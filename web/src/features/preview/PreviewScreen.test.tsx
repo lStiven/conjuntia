@@ -49,8 +49,8 @@ describe("preview screens", () => {
   });
 
   it("shows a card's aside on a preview screen, where the banner replaces the tag", () => {
-    render(<PreviewScreen screen={COMMUNITY_PREVIEWS.reglas} />);
-    expect(screen.getByText("Valores de ejemplo")).toBeInTheDocument();
+    render(<PreviewScreen screen={COMMUNITY_PREVIEWS.reservas} />);
+    expect(screen.getByText("Reglas de ejemplo")).toBeInTheDocument();
     expect(screen.queryByText("Ejemplo")).not.toBeInTheDocument();
   });
 

@@ -38,10 +38,7 @@ describe("community shell and start", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cambiar de conjunto" })).toHaveAttribute(
-      "href",
-      "/inicio",
-    );
+    expect(screen.getByRole("link", { name: "Tus conjuntos" })).toHaveAttribute("href", "/inicio");
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 
@@ -148,9 +145,9 @@ describe("community shell and start", () => {
   it("answers a preview the person does not see, or an unknown one, as not found", async () => {
     setAccessToken("token-1");
     server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
-    renderAt(`${HOME}/reglas`);
+    renderAt(`${HOME}/roles`);
     expect(await screen.findByText("No encontramos esta página.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Reglas del conjunto" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Roles" })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("link", { name: "Volver al inicio" }));
     expect(
@@ -193,7 +190,10 @@ describe("community shell and start", () => {
       http.get("*/api/communities/:id/rules", () => HttpResponse.json(RULES)),
     );
     renderAt(HOME);
-    expect(await screen.findByText("Administras la plataforma")).toBeInTheDocument();
+    // With no person here, the platform enters as itself, never as the community's administrator.
+    expect(
+      await screen.findByText("Entras como administración de la plataforma"),
+    ).toBeInTheDocument();
     const total = screen.getByRole("region", { name: "Total cargado" });
     expect(await within(total).findByText("99,990000")).toBeInTheDocument();
     expect(within(total).queryByText("Ejemplo")).not.toBeInTheDocument();
@@ -217,6 +217,8 @@ describe("community shell and start", () => {
     renderAt(HOME);
     const total = await screen.findByRole("region", { name: "Total cargado" });
     expect(await within(total).findByText("Fuera de la tolerancia.")).toBeInTheDocument();
+    // A person of this community who configures it is told so.
+    expect(screen.getByText("Administras este conjunto")).toBeInTheDocument();
   });
 
   it("shows placeholders while the total loads, then the empty state", async () => {
@@ -414,7 +416,7 @@ describe("community shell and start", () => {
     renderAt(HOME);
     const user = userEvent.setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Torres" })).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Cambiar de conjunto" }));
+    await user.click(screen.getByRole("link", { name: "Tus conjuntos" }));
     await user.click(await screen.findByRole("link", { name: "Pinos" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pinos" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Torres" })).not.toBeInTheDocument();

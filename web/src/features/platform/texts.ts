@@ -7,7 +7,7 @@ export const texts = {
     group: "Administración",
   },
   shell: {
-    changeCommunity: "Mis conjuntos",
+    changeCommunity: "Tus conjuntos",
     loading: "Cargando el panel…",
     notFound: "No encontramos esta página.",
     loadFailed: "No pudimos cargar el panel. Inténtalo de nuevo.",
