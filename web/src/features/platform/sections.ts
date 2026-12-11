@@ -7,24 +7,41 @@ import { texts } from "./texts";
  * data (decided 2026-12-11); `ready` turns true, with its route, in the change that brings the
  * screen.
  */
-export interface PlatformSection {
+interface SectionBase {
   readonly id: string;
   readonly label: string;
   readonly icon: NavIconName;
   readonly hint: string;
+}
+
+/** A connected section: its screen has a static route. */
+export interface ReadyPlatformSection extends SectionBase {
+  readonly ready: true;
+  readonly to: "/plataforma/crear";
+}
+
+/** A section not connected yet: it opens its preview at `/plataforma/$section`. */
+export interface PreviewPlatformSection extends SectionBase {
   readonly ready: false;
   readonly preview: PlatformPreviewSlug;
 }
+
+export type PlatformSection = ReadyPlatformSection | PreviewPlatformSection;
 
 const s = texts.sections;
 
 export const PLATFORM_SECTIONS: readonly PlatformSection[] = [
   // No endpoint lists every community yet (only `GET /me/communities`): it waits for the author.
   { id: "communities", icon: "building", ...s.communities, ready: false, preview: "conjuntos" },
-  { id: "create", icon: "plus", ...s.create, ready: false, preview: "crear" },
+  { id: "create", icon: "plus", ...s.create, ready: true, to: "/plataforma/crear" },
 ];
 
 /** The preview at `slug`, or null when there is none. */
 export function platformPreview(slug: string): PlatformPreviewSlug | null {
-  return PLATFORM_SECTIONS.find((section) => section.preview === slug)?.preview ?? null;
+  for (const section of PLATFORM_SECTIONS) {
+    if (!section.ready && section.preview === slug) {
+      return section.preview;
+    }
+  }
+  return null;
 }
