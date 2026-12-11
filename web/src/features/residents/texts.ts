@@ -33,8 +33,8 @@ export const texts = {
   },
   sections: {
     units: {
-      label: "Unidades y personas",
-      hint: "Unidades, coeficientes, propietarios e inquilinos",
+      label: "Unidades",
+      hint: "Unidades y coeficientes del conjunto",
     },
     rules: { label: "Reglas y roles", hint: "Reglas del conjunto, roles y asignaciones" },
     account: { label: "Estado de cuenta", hint: "Pendientes de cada unidad" },

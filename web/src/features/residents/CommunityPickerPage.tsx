@@ -28,7 +28,7 @@ export function CommunityPickerPage() {
   return (
     <>
       <SiteHeader />
-      <main className="picker" aria-live="polite">
+      <main className="picker">
         <h1>{firstName === undefined ? texts.picker.title : texts.picker.greeting(firstName)}</h1>
         {account.data?.is_platform_administrator === true && (
           <p className="state-tag ok">
@@ -39,7 +39,7 @@ export function CommunityPickerPage() {
         {communities.isPending && !sessionEnded && <output>{texts.picker.loading}</output>}
         {sessionEnded && (
           <>
-            <p className="notice warn">
+            <p className="notice warn" role="alert">
               <StateShape shape="warn" />
               <span>{texts.picker.sessionEnded}</span>
             </p>

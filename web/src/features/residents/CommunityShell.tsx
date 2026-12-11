@@ -42,7 +42,7 @@ export function CommunityShell() {
   return (
     <>
       {header}
-      <main className="community-main" aria-live="polite">
+      <main className="community-main">
         {ready && <Outlet />}
         {!ready && !notFound && !sessionEnded && !failed && <output>{texts.shell.loading}</output>}
         {notFound && (
@@ -60,7 +60,7 @@ export function CommunityShell() {
         )}
         {sessionEnded && (
           <>
-            <p className="notice warn">
+            <p className="notice warn" role="alert">
               <StateShape shape="warn" />
               <span>{texts.shell.sessionEnded}</span>
             </p>

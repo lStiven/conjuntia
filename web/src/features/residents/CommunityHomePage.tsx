@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
@@ -37,7 +37,15 @@ export function CommunityHomePage() {
         <ul className="section-grid">
           {sections.map((section) => (
             <li key={section.id} className="card section-card" data-ready={section.ready}>
-              <h2>{section.label}</h2>
+              <h2>
+                {section.to === undefined ? (
+                  section.label
+                ) : (
+                  <Link to={section.to} params={{ communityId }}>
+                    {section.label}
+                  </Link>
+                )}
+              </h2>
               <p>{section.hint}</p>
               {!section.ready && (
                 <p className="state-tag">

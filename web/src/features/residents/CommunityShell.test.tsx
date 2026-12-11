@@ -49,8 +49,20 @@ describe("community shell and start", () => {
     renderAt(HOME);
     expect(await screen.findByRole("heading", { level: 2, name: "Portería" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Reglas y roles" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Unidades y personas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Unidades" })).not.toBeInTheDocument();
     expect(screen.getByText("Próximo")).toBeInTheDocument();
+  });
+
+  it("links a finished section to its screen and leaves the unfinished ones as plain cards", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["units.manage"] }));
+    renderAt(HOME);
+    expect(await screen.findByRole("link", { name: "Unidades" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades`,
+    );
+    expect(screen.queryByRole("link", { name: "Estado de cuenta" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Estado de cuenta" })).toBeInTheDocument();
   });
 
   it("marks a platform administrator", async () => {
@@ -65,9 +77,7 @@ describe("community shell and start", () => {
     );
     renderAt(HOME);
     expect(await screen.findByText("Administras la plataforma")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Unidades y personas" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Unidades" })).toBeInTheDocument();
   });
 
   it("says the screens open in stages when there is nothing to show yet", async () => {

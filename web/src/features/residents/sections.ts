@@ -11,6 +11,8 @@ export interface Section {
   readonly id: string;
   readonly label: string;
   readonly hint: string;
+  /** The route of the screen; absent until it exists. */
+  readonly to?: "/c/$communityId/unidades";
   readonly ready: boolean;
   readonly visibleTo: (standing: MyStanding) => boolean;
 }
@@ -26,7 +28,13 @@ const titular = (standing: MyStanding) =>
 const s = texts.sections;
 
 export const SECTIONS: readonly Section[] = [
-  { id: "units", ...s.units, ready: false, visibleTo: holds("units.manage") },
+  {
+    id: "units",
+    ...s.units,
+    to: "/c/$communityId/unidades",
+    ready: true,
+    visibleTo: holds("units.manage"),
+  },
   { id: "rules", ...s.rules, ready: false, visibleTo: holds("community.configure") },
   {
     id: "account",

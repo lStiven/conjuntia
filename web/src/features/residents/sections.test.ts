@@ -36,8 +36,14 @@ describe("visible sections", () => {
   });
 
   it("shows no unfinished section outside development", () => {
-    expect(ids({ ...STANDING, permissions: ["units.manage"], relations: [OWNER] }, false)).toEqual(
-      [],
-    );
+    expect(
+      ids({ ...STANDING, permissions: ["community.configure"], relations: [OWNER] }, false),
+    ).toEqual([]);
+  });
+
+  it("shows the finished units section to who manages units, in production too", () => {
+    expect(ids({ ...STANDING, permissions: ["units.manage"], relations: [OWNER] }, false)).toEqual([
+      "units",
+    ]);
   });
 });
