@@ -6,7 +6,10 @@ export interface PanelItem {
   readonly id: string;
   readonly label: string;
   readonly icon: NavIconName;
-  /** False until its screen exists: the entry shows dimmed, as "Próximo", and is no link. */
+  /**
+   * False until its screen is connected: the entry shows dimmed, with a hollow square and
+   * "Próximo" for screen readers, and links to the section's preview (decided 2026-12-11).
+   */
   readonly ready: boolean;
 }
 
@@ -23,11 +26,11 @@ export interface PanelNavProps {
   /** The word read after a dimmed entry ("Próximo"). */
   readonly soon: string;
   /**
-   * How a finished entry becomes a link. The shell owns the routes, so each one passes its own
-   * typed `Link`; this component only lays the menu out. Give the link `className="panel-link"`
-   * and `activeProps={{ className: "panel-link on" }}`.
+   * How an entry becomes a link. The shell owns the routes, so each one passes its own typed
+   * `Link`; this component only lays the menu out. Give the link `className={className}` and
+   * `activeProps={{ className: `${className} on` }}`.
    */
-  readonly renderLink: (item: PanelItem, label: ReactNode) => ReactNode;
+  readonly renderLink: (item: PanelItem, label: ReactNode, className: string) => ReactNode;
 }
 
 /** The side menu of a panel (community or platform): groups of entries, finished or coming. */
@@ -65,16 +68,18 @@ function PanelGroupList({
       <ul aria-labelledby={group.title === undefined ? undefined : titleId}>
         {group.items.map((item) => (
           <li key={item.id}>
-            {item.ready ? (
-              renderLink(item, <ItemLabel item={item} />)
-            ) : (
-              <span className="panel-link soon">
-                <ItemLabel item={item} />
-                <span className="sr-only"> ({soon})</span>
-                {/* The hollow square: "not built yet" is none of the four state shapes. */}
-                <span className="soon-mark" aria-hidden="true" />
-              </span>
-            )}
+            {item.ready
+              ? renderLink(item, <ItemLabel item={item} />, "panel-link")
+              : renderLink(
+                  item,
+                  <>
+                    <ItemLabel item={item} />
+                    <span className="sr-only"> ({soon})</span>
+                    {/* The hollow square: "not built yet" is none of the four state shapes. */}
+                    <span className="soon-mark" aria-hidden="true" />
+                  </>,
+                  "panel-link soon",
+                )}
           </li>
         ))}
       </ul>

@@ -5,9 +5,10 @@ import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/re
 import { PanelFrame } from "../../components/panel-frame/PanelFrame";
 import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
+import { SkeletonPage } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import "./residents.css";
-import { SECTIONS, sectionGroups, visibleSections } from "./sections";
+import { SECTIONS, previewOf, sectionGroups, visibleSections } from "./sections";
 import { texts } from "./texts";
 
 /**
@@ -60,7 +61,9 @@ export function CommunityShell() {
   const body = (
     <>
       {ready && <Outlet />}
-      {!ready && !notFound && !sessionEnded && !failed && <output>{texts.shell.loading}</output>}
+      {!ready && !notFound && !sessionEnded && !failed && (
+        <SkeletonPage label={texts.shell.loading} />
+      )}
       {notFound && (
         <>
           <p className="notice warn" role="alert">
@@ -116,35 +119,45 @@ export function CommunityShell() {
       legend={texts.shell.legend}
       context={context}
       actions={<SignOutButton />}
+      navPending={!ready && !notFound && !sessionEnded && !failed}
       nav={
         ready
           ? {
               label: texts.nav.label,
               groups: menu,
               soon: texts.nav.soon,
-              renderLink: (item, label) => {
-                if (item.id === "home") {
+              renderLink: (item, label, className) => {
+                const active = { className: `${className} on` };
+                const section = SECTIONS.find((entry) => entry.id === item.id);
+                if (section === undefined) {
+                  // The start, the only entry that is not a section.
                   return (
                     <Link
                       to="/c/$communityId"
                       params={{ communityId }}
                       activeOptions={{ exact: true }}
-                      className="panel-link"
-                      activeProps={{ className: "panel-link on" }}
+                      className={className}
+                      activeProps={active}
                     >
                       {label}
                     </Link>
                   );
                 }
-                const to = SECTIONS.find((section) => section.id === item.id)?.to;
-                return to === undefined ? (
-                  <span className="panel-link">{label}</span>
+                return section.ready ? (
+                  <Link
+                    to={section.to}
+                    params={{ communityId }}
+                    className={className}
+                    activeProps={active}
+                  >
+                    {label}
+                  </Link>
                 ) : (
                   <Link
-                    to={to}
-                    params={{ communityId }}
-                    className="panel-link"
-                    activeProps={{ className: "panel-link on" }}
+                    to="/c/$communityId/$section"
+                    params={{ communityId, section: previewOf(section, standing.data) }}
+                    className={className}
+                    activeProps={active}
                   >
                     {label}
                   </Link>

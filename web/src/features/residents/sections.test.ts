@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STANDING } from "../../../tests/fixtures";
-import { SECTIONS, sectionGroups, visibleSections } from "./sections";
+import { COMMUNITY_PREVIEWS, type CommunityPreviewSlug } from "../preview";
+import { SECTIONS, sectionGroups, visiblePreview, visibleSections } from "./sections";
 
 const ids = (standing: Parameters<typeof visibleSections>[0]) =>
   visibleSections(standing).map((section) => section.id);
@@ -12,61 +13,127 @@ describe("visible sections", () => {
   });
 
   it("follows the permission of each staff section", () => {
-    expect(ids({ ...STANDING, permissions: ["units.manage"] })).toEqual(["units", "account"]);
-    expect(ids({ ...STANDING, permissions: ["community.configure"] })).toEqual(["roles", "rules"]);
+    expect(ids({ ...STANDING, permissions: ["units.manage"] })).toEqual([
+      "units",
+      "people",
+      "account",
+    ]);
+    expect(ids({ ...STANDING, permissions: ["community.configure"] })).toEqual([
+      "roles",
+      "rules",
+      "notices",
+    ]);
     expect(ids({ ...STANDING, permissions: ["reservations.approve"] })).toEqual(["reservations"]);
     expect(ids({ ...STANDING, permissions: ["service_requests.handle"] })).toEqual(["requests"]);
     expect(ids({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual(["gate"]);
-    expect(ids({ ...STANDING, permissions: ["events.convene"] })).toEqual(["assemblies"]);
+    expect(ids({ ...STANDING, permissions: ["events.convene"] })).toEqual([
+      "assemblies",
+      "lottery",
+    ]);
   });
 
-  it("gives an owner their unit, the account status and the assemblies", () => {
-    expect(ids({ ...STANDING, relations: [OWNER] })).toEqual(["account", "assemblies", "my-unit"]);
+  it("gives an owner their unit, the account status, the assemblies and the lottery", () => {
+    expect(ids({ ...STANDING, relations: [OWNER] })).toEqual([
+      "account",
+      "assemblies",
+      "lottery",
+      "my-unit",
+      "inbox",
+    ]);
   });
 
   it("gives a tenant their unit and its account status, but not the assemblies", () => {
     expect(ids({ ...STANDING, relations: [{ unit_id: "u1", kind: "tenant" }] })).toEqual([
       "account",
       "my-unit",
+      "inbox",
     ]);
   });
 
-  it("gives a household member only their unit", () => {
+  it("gives a household member only their unit and the inbox", () => {
     expect(ids({ ...STANDING, relations: [{ unit_id: "u1", kind: "household" }] })).toEqual([
       "my-unit",
+      "inbox",
     ]);
   });
 
-  it("shows the unfinished sections too, as coming, in production as well", () => {
+  it("shows the unconnected sections too, as previews, in production as well", () => {
     expect(
       visibleSections({ ...STANDING, permissions: ["units.manage", "community.configure"] }).map(
         (section) => [section.id, section.ready],
       ),
     ).toEqual([
       ["units", true],
+      ["people", false],
       ["roles", false],
       ["rules", false],
       ["account", false],
+      ["notices", false],
     ]);
   });
 
-  it("opens a link only for a finished section", () => {
-    // A finished section without a route would render as plain text in the menu.
-    expect(SECTIONS.filter((section) => section.ready && section.to === undefined)).toEqual([]);
+  it("gives every unconnected section a preview of its own", () => {
+    const previews: CommunityPreviewSlug[] = [];
+    for (const section of SECTIONS) {
+      if (!section.ready) {
+        previews.push(section.preview);
+        if (section.residentPreview !== undefined) {
+          previews.push(section.residentPreview.slug);
+        }
+      }
+    }
+    expect(new Set(previews).size).toBe(previews.length);
+    for (const slug of previews) {
+      expect(COMMUNITY_PREVIEWS[slug].cards.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("visible preview", () => {
+  it("opens only a preview of a section the person sees", () => {
+    const gate = { ...STANDING, permissions: ["gatehouse.operate" as const] };
+    expect(visiblePreview(gate, "porteria")).toBe("porteria");
+    expect(visiblePreview(gate, "reglas")).toBeNull();
+    expect(visiblePreview(gate, "no-existe")).toBeNull();
+  });
+
+  it("gives a resident their own unit's version, and staff the staff screen", () => {
+    const owner = { ...STANDING, relations: [OWNER] };
+    expect(visiblePreview(owner, "mi-estado-de-cuenta")).toBe("mi-estado-de-cuenta");
+    expect(visiblePreview(owner, "estado-de-cuenta")).toBeNull();
+    expect(visiblePreview(owner, "mis-asambleas")).toBe("mis-asambleas");
+    expect(visiblePreview(owner, "mi-sorteo")).toBe("mi-sorteo");
+    const manager = { ...owner, permissions: ["units.manage" as const] };
+    expect(visiblePreview(manager, "estado-de-cuenta")).toBe("estado-de-cuenta");
+    expect(visiblePreview(manager, "mi-estado-de-cuenta")).toBeNull();
+  });
+
+  it("never opens a finished section as a preview", () => {
+    expect(visiblePreview({ ...STANDING, permissions: ["units.manage"] }, "unidades")).toBeNull();
   });
 });
 
 describe("section groups", () => {
   it("lays the sections out by the mockup's groups, leaving empty ones out", () => {
-    const standing = {
-      ...STANDING,
-      permissions: ["units.manage", "gatehouse.operate", "events.convene"] as const,
-    };
     const groups = sectionGroups(
-      visibleSections({ ...standing, permissions: [...standing.permissions] }),
+      visibleSections({
+        ...STANDING,
+        permissions: ["units.manage", "gatehouse.operate", "events.convene", "community.configure"],
+      }),
     );
-    expect(groups.map((entry) => entry.group)).toEqual(["conjunto", "operacion", "decisiones"]);
-    expect(groups[0]?.items.map((section) => section.id)).toEqual(["units", "account"]);
+    expect(groups.map((entry) => entry.group)).toEqual([
+      "conjunto",
+      "operacion",
+      "decisiones",
+      "comunicacion",
+    ]);
+    expect(groups[0]?.items.map((section) => section.id)).toEqual([
+      "units",
+      "people",
+      "roles",
+      "rules",
+      "account",
+    ]);
   });
 
   it("is empty when there is nothing to show", () => {

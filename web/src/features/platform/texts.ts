@@ -17,12 +17,13 @@ export const texts = {
     backToPicker: "Volver a tus conjuntos",
     brand: "Plataforma",
     skip: "Saltar al contenido",
-    legend: "Las secciones atenuadas aún no existen en el sistema.",
+    legend:
+      "Las secciones atenuadas aún no están conectadas: muestran una vista previa con datos de ejemplo.",
   },
   home: {
     title: "Plataforma",
     intro: "Administración general de Mi Conjunto: los conjuntos y sus primeros administradores.",
-    comingSoon: "Próximo",
+    back: "Volver al inicio",
   },
   sections: {
     communities: { label: "Conjuntos", hint: "Todos los conjuntos de la plataforma" },

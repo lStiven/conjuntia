@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { AppearanceControls } from "../appearance/AppearanceControls";
 import { PanelNav, type PanelNavProps } from "../panel-nav/PanelNav";
+import { SkeletonNav } from "../skeleton/Skeleton";
 import { MAIN_ID, SkipLink } from "../skip-link/SkipLink";
 import "../site-header/site-header.css";
 import "./panel-frame.css";
@@ -9,6 +10,8 @@ import "./panel-frame.css";
 export interface PanelFrameProps {
   /** The menu; absent while it is not known what the person may see. */
   readonly nav: PanelNavProps | null;
+  /** True while the menu is still loading: placeholders stand in its place. */
+  readonly navPending?: boolean;
   /** The sentence under the menu that explains the dimmed entries. */
   readonly legend: string;
   readonly skipLabel: string;
@@ -26,6 +29,7 @@ export interface PanelFrameProps {
  */
 export function PanelFrame({
   nav,
+  navPending = false,
   legend,
   skipLabel,
   context,
@@ -50,6 +54,7 @@ export function PanelFrame({
             <p className="panel-legend">{legend}</p>
           </>
         )}
+        {nav === null && navPending && <SkeletonNav />}
       </aside>
       <div className="panel-body">
         <header className="panel-top">
