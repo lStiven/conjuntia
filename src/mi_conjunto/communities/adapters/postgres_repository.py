@@ -65,6 +65,13 @@ class PostgresCommunityRepository:
         row = self._session.get(CommunityRow, community_id)
         return None if row is None else _to_domain(row)
 
+    def all(self) -> list[Community]:
+        # The community table is global (no row-level security), so this sees every row.
+        rows = self._session.scalars(
+            select(CommunityRow).order_by(CommunityRow.name, CommunityRow.id)
+        )
+        return [_to_domain(row) for row in rows]
+
     def ids(self) -> list[CommunityId]:
         return [CommunityId(i) for i in self._session.scalars(select(CommunityRow.id))]
 
