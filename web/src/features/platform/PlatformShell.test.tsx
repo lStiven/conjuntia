@@ -39,45 +39,25 @@ describe("platform panel", () => {
       "page",
     );
     expect(within(menu).getByText("Administración")).toBeInTheDocument();
-    // "Crear conjunto" is connected; "Conjuntos" still opens its preview and reads as coming.
+    expect(within(menu).getByRole("link", { name: "Conjuntos" })).toHaveAttribute(
+      "href",
+      "/plataforma/conjuntos",
+    );
     expect(within(menu).getByRole("link", { name: "Crear conjunto" })).toHaveAttribute(
       "href",
       "/plataforma/crear",
     );
-    expect(within(menu).getByRole("link", { name: /^Conjuntos.*Próximo/ })).toHaveAttribute(
-      "href",
-      "/plataforma/conjuntos",
-    );
-    expect(
-      screen.getByText(/^Las secciones atenuadas aún no están conectadas/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/^Las tarjetas marcadas «Ejemplo»/)).toBeInTheDocument();
     // The summary: example cards only, each one tagged.
     const recent = screen.getByRole("region", { name: "Últimos conjuntos creados" });
     expect(within(recent).getByText("Ejemplo")).toBeInTheDocument();
     expect(within(recent).getByRole("button", { name: "Reenviar invitación" })).toBeDisabled();
   });
 
-  it("opens an unconnected section as a preview", async () => {
-    signedIn();
-    renderAt("/plataforma");
-    const menu = await screen.findByRole("navigation", { name: "Secciones de la plataforma" });
-    const user = userEvent.setup();
-    await user.click(within(menu).getByRole("link", { name: /^Conjuntos.*Próximo/ }));
-    expect(
-      await screen.findByRole("table", { name: "Conjuntos de la plataforma" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Vista previa con datos de ejemplo.");
-  });
-
-  it("answers an unknown platform section as not found", async () => {
+  it("answers an unknown platform path as not found", async () => {
     signedIn();
     renderAt("/plataforma/no-existe");
-    expect(await screen.findByText("No encontramos esta página.")).toBeInTheDocument();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("link", { name: "Volver al inicio" }));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Plataforma" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No encontrado" })).toBeInTheDocument();
   });
 
   it("says nothing exists to anyone who is not a platform administrator", async () => {

@@ -1,15 +1,10 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import {
-  COMMUNITY_PREVIEWS,
-  PLATFORM_PREVIEWS,
-  PLATFORM_SUMMARY_CARDS,
-  SUMMARY_CARDS,
-} from "./data";
+import { COMMUNITY_PREVIEWS, PLATFORM_SUMMARY_CARDS, SUMMARY_CARDS } from "./data";
 import { PreviewCardView } from "./PreviewCard";
 import { PreviewScreen } from "./PreviewScreen";
 
-const SCREENS = [...Object.values(COMMUNITY_PREVIEWS), ...Object.values(PLATFORM_PREVIEWS)];
+const SCREENS = Object.values(COMMUNITY_PREVIEWS);
 
 describe("preview screens", () => {
   it.each(SCREENS.map((data) => [data.title, data] as const))(

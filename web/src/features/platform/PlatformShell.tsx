@@ -101,20 +101,8 @@ export function PlatformShell() {
               label: texts.nav.label,
               soon: texts.nav.soon,
               groups,
-              // A connected section links to its screen; the rest open their preview.
               renderLink: (item, label, className) => {
                 const section = PLATFORM_SECTIONS.find((entry) => entry.id === item.id);
-                if (section?.ready === true) {
-                  return (
-                    <Link
-                      to={section.to}
-                      className={className}
-                      activeProps={{ className: `${className} on` }}
-                    >
-                      {label}
-                    </Link>
-                  );
-                }
                 return section === undefined ? (
                   <Link
                     to="/plataforma"
@@ -126,8 +114,7 @@ export function PlatformShell() {
                   </Link>
                 ) : (
                   <Link
-                    to="/plataforma/$section"
-                    params={{ section: section.preview }}
+                    to={section.to}
                     className={className}
                     activeProps={{ className: `${className} on` }}
                   >
