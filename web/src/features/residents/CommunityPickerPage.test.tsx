@@ -117,6 +117,23 @@ describe("community picker", () => {
       await screen.findByText(/Aún no hay conjuntos a los que puedas entrar/),
     ).toBeInTheDocument();
     expect(screen.getByText("Administras la plataforma")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir al panel de la plataforma" })).toHaveAttribute(
+      "href",
+      "/plataforma",
+    );
+  });
+
+  it("offers no platform panel to anyone else", async () => {
+    setAccessToken("token-1");
+    server.use(
+      http.get("*/api/identity/me", () => HttpResponse.json(ME)),
+      mine(),
+    );
+    renderAt("/inicio");
+    expect(await screen.findByText(/Todavía no perteneces a ningún conjunto/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Ir al panel de la plataforma" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a loading message while the list arrives", async () => {

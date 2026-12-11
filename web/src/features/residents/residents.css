@@ -115,6 +115,11 @@
     color: var(--muted);
     font-size: 14px;
   }
+  /* A finished section is a link: underlined so it never reads as a plain heading. */
+  & h2 a {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
   /* Not built yet: dimmed and, in development only, labelled with a hollow square. */
   &[data-ready="false"] {
     opacity: 0.6;
@@ -123,4 +128,10 @@
   & .state-tag svg {
     fill-rule: evenodd;
   }
+}
+
+.muted-lead {
+  max-width: 60ch;
+  margin-top: 8px;
+  color: var(--muted);
 }

@@ -1,0 +1,104 @@
+/* The menu entries of a panel (community and platform). Built from the tokens. */
+
+.panel-nav {
+  display: grid;
+  gap: 4px;
+}
+
+.panel-group {
+  display: grid;
+  gap: 4px;
+
+  & + & {
+    margin-top: 12px;
+  }
+  & ul {
+    display: grid;
+    gap: 2px;
+  }
+}
+
+.panel-group-title {
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.panel-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+
+  &:hover:not(.soon) {
+    background: var(--accent-soft);
+    color: var(--ink);
+  }
+  &:focus-visible {
+    border-radius: 12px;
+  }
+  /* The open screen: a tint and a bar, so it is not told by color alone. */
+  &.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 650;
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  /* Not built yet: softer ink (still above 4.5:1) and a hollow square at the end. */
+  &.soon {
+    cursor: default;
+    color: color-mix(in srgb, var(--muted) 88%, var(--surface));
+  }
+}
+
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.soon-mark {
+  margin-inline-start: auto;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+  flex: none;
+}
+
+/* Narrow screens: the menu is one row that scrolls sideways, titles left out. */
+@media (max-width: 1039px) {
+  .panel-nav {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .panel-group {
+    display: flex;
+    & + & {
+      margin-top: 0;
+    }
+    & ul {
+      display: flex;
+    }
+  }
+  .panel-group-title {
+    display: none;
+  }
+  .panel-link {
+    white-space: nowrap;
+  }
+}

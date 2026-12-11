@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { Link, useParams } from "@tanstack/react-router";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
@@ -8,7 +8,7 @@ import { texts } from "./texts";
 
 /**
  * The start of a community: the sections this person can enter. A section whose screen does
- * not exist yet is dimmed and labelled "Próximo", in development only (design system rule).
+ * not exist yet is dimmed and labelled "Próximo" (decided 2026-12-11: the client sees what is coming).
  */
 export function CommunityHomePage() {
   const { communityId } = useParams({ from: "/c/$communityId/" });
@@ -17,7 +17,7 @@ export function CommunityHomePage() {
   if (!community.isSuccess || !standing.isSuccess) {
     return null; // the shell shows loading and failures; it renders this page only when both are in
   }
-  const sections = visibleSections(standing.data, import.meta.env.DEV);
+  const sections = visibleSections(standing.data);
 
   return (
     <section className="community-home">
@@ -37,7 +37,15 @@ export function CommunityHomePage() {
         <ul className="section-grid">
           {sections.map((section) => (
             <li key={section.id} className="card section-card" data-ready={section.ready}>
-              <h2>{section.label}</h2>
+              <h2>
+                {section.to === undefined ? (
+                  section.label
+                ) : (
+                  <Link to={section.to} params={{ communityId }}>
+                    {section.label}
+                  </Link>
+                )}
+              </h2>
               <p>{section.hint}</p>
               {!section.ready && (
                 <p className="state-tag">
