@@ -19,6 +19,34 @@ export const STANDING: MyStanding = {
   relations: [],
 };
 
+/** A community's rules as `GET /communities/{id}/rules` answers them. */
+export const RULES = {
+  unit_with_outstanding_items_may_vote: false,
+  max_proxies_per_person: 2,
+  min_notice_days: 15,
+  temporary_pass_days: 1,
+  tenant_may_enter_lottery: false,
+  max_people_per_tenant: 4,
+  max_tenants_per_unit: 2,
+  lottery_frequency: "yearly",
+  coefficient_tolerance: "0.050",
+  max_active_visitor_qr_per_unit: 10,
+  max_active_passes_per_unit: 3,
+  outstanding_items_deadline_days: 1,
+  assembly_entry_limit_minutes: 0,
+} as const;
+
+/** A unit as `GET /communities/{id}/units` lists it. */
+export function unitBody(tower: string, number: string, coefficient: string) {
+  return {
+    id: `00000000-0000-4000-8000-${(tower + number).padStart(12, "0")}`,
+    tower,
+    number,
+    coefficient,
+    created_at: "2026-01-01T00:00:00Z",
+  };
+}
+
 export function communityBody(id = COMMUNITY_ID, name = "Torres del Parque") {
   return {
     id,

@@ -38,7 +38,7 @@
     background-color 0.2s var(--ease),
     color 0.2s var(--ease);
 
-  &:hover:not(.soon) {
+  &:hover {
     background: var(--accent-soft);
     color: var(--ink);
   }
@@ -52,10 +52,14 @@
     font-weight: 650;
     box-shadow: inset 3px 0 0 var(--accent);
   }
-  /* Not built yet: softer ink (still above 4.5:1) and a hollow square at the end. */
+  /* Not connected yet: softer ink (still above 4.5:1) and a hollow square at the end. It opens
+   * the section's preview with example data. */
   &.soon {
-    cursor: default;
     color: color-mix(in srgb, var(--muted) 88%, var(--surface));
+  }
+  &.soon.on {
+    color: var(--ink);
+    box-shadow: inset 3px 0 0 var(--muted);
   }
 }
 

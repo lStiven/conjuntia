@@ -26,13 +26,27 @@ export const texts = {
     signIn: "Ingresar",
     backToPicker: "Volver a tus conjuntos",
     skip: "Saltar al contenido",
-    legend: "Las secciones atenuadas aún no existen en el sistema.",
+    legend:
+      "Las secciones atenuadas aún no están conectadas: muestran una vista previa con datos de ejemplo.",
   },
   home: {
     platformAdministrator: "Administras la plataforma",
-    comingSoon: "Próximo",
     nothingYet:
       "Las pantallas de tu conjunto se van abriendo por etapas. Aquí aparecerán las que te corresponden.",
+    /** "jueves, 11 de diciembre", in Bogotá. */
+    today: (now: Date) =>
+      new Intl.DateTimeFormat("es-CO", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        timeZone: "America/Bogota",
+      }).format(now),
+    adminLead: "Lo que pide tu atención en el conjunto.",
+    residentLead: "Lo de tu unidad, de un vistazo.",
+  },
+  preview: {
+    notFound: "No encontramos esta página.",
+    back: "Volver al inicio",
   },
   nav: {
     label: "Secciones del conjunto",
@@ -42,6 +56,7 @@ export const texts = {
       conjunto: "Conjunto",
       operacion: "Operación",
       decisiones: "Decisiones",
+      comunicacion: "Comunicación",
       unidad: "Mi unidad",
     },
   },
@@ -50,6 +65,10 @@ export const texts = {
       label: "Unidades",
       hint: "Unidades y coeficientes del conjunto",
     },
+    people: { label: "Residentes", hint: "Propietarios, arrendatarios y núcleo familiar" },
+    lottery: { label: "Sorteo de parqueaderos", hint: "Inscripción, sorteo y lista de espera" },
+    notices: { label: "Avisos", hint: "Comunicados para los residentes" },
+    inbox: { label: "Bandeja", hint: "Avisos de la administración" },
     roles: { label: "Roles", hint: "Roles, permisos y quién los tiene" },
     rules: { label: "Reglas", hint: "Valores del conjunto y su historial" },
     account: { label: "Estado de cuenta", hint: "Pendientes de cada unidad" },

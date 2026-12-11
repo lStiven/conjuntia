@@ -12,6 +12,7 @@ import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/re
 import type { UnitResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
 import "./communities.css";
 import { describeLoadError } from "./loadProblem";
@@ -74,7 +75,14 @@ function UnitsBody({
   tolerance: string | null;
 }) {
   if (units.isPending) {
-    return <output>{t.units.loading}</output>;
+    return (
+      <SkeletonStatus label={t.units.loading} className="panel">
+        <Skeleton width="40%" height="20px" />
+        {Array.from({ length: 6 }, (_, index) => (
+          <Skeleton key={index} height="18px" />
+        ))}
+      </SkeletonStatus>
+    );
   }
   if (units.isError) {
     const status = statusOf(units.error);

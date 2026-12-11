@@ -4,6 +4,7 @@ import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
 import { useMyCommunitiesMeCommunitiesGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import "./residents.css";
 import { texts } from "./texts";
@@ -43,7 +44,13 @@ export function CommunityPickerPage() {
             </Link>
           </div>
         )}
-        {communities.isPending && !sessionEnded && <output>{texts.picker.loading}</output>}
+        {communities.isPending && !sessionEnded && (
+          <SkeletonStatus label={texts.picker.loading} className="picker-list">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="picker-skeleton" />
+            ))}
+          </SkeletonStatus>
+        )}
         {sessionEnded && (
           <>
             <p className="notice warn" role="alert">

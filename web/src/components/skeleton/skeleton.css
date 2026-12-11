@@ -1,0 +1,80 @@
+/* Loading placeholders. A soft sheen crosses each block; only `transform` moves, and reduced
+ * motion leaves the blocks still. Built from the tokens, so every palette and theme fits. */
+
+.skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  height: 14px;
+  border-radius: 6px;
+  background: var(--line-soft);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--surface) 70%, transparent),
+      transparent
+    );
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton::after {
+    animation: skeleton-sheen 1.4s var(--ease-soft) infinite;
+  }
+}
+
+@keyframes skeleton-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-lines {
+  display: grid;
+  gap: 8px;
+}
+
+.skeleton-title {
+  height: 34px;
+  border-radius: 8px;
+}
+
+.skeleton-figure {
+  height: 32px;
+  border-radius: 8px;
+}
+
+.skeleton-page {
+  display: grid;
+  gap: 14px;
+}
+
+.skeleton-grid {
+  display: grid;
+  gap: 20px;
+  margin-top: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+}
+
+.skeleton-card {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+
+.skeleton-nav {
+  display: grid;
+  gap: 18px;
+  padding: 8px 12px;
+}
