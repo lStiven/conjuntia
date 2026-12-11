@@ -1,0 +1,129 @@
+# Roadmap del frontend
+
+Qué pantalla sigue, en qué orden y qué necesita para hacerse. Está pensado para que el autor vea el producto crecer etapa por etapa, lo pruebe y diga qué le gusta y qué no antes de seguir.
+
+- El estado de los hitos del backend está en [`ROADMAP.md`](../ROADMAP.md). Las reglas técnicas del front, en [`web/CLAUDE.md`](CLAUDE.md). Los diseños y su estado, en [`docs/design/README.md`](../docs/design/README.md).
+- Una casilla se marca solo cuando su PR está fusionada con CI en verde. Este archivo describe un plan: lo que no está marcado no existe todavía.
+
+## Cómo se avanza
+
+1. **Diseño.** Cada etapa empieza con su mockup. El autor lo aprueba y queda marcado en `docs/design/README.md`; sin eso, la pantalla real no se construye (mientras tanto el menú muestra una vista previa con datos de ejemplo).
+2. **Una pantalla por PR.** Cada pantalla llega en su propia rama, con `just web-check` en verde y revisada antes de pedir la fusión.
+3. **Validación del autor.** Cada PR trae los pasos para verla con `just api-dev` y `just web-dev`. El autor la prueba y comenta en el chat; los ajustes entran en la misma PR antes de fusionarla.
+4. **Cierre de etapa.** Al terminar una etapa, se hace un recorrido completo de punta a punta (el "guion de demostración" de cada etapa) y se anota aquí lo que quedó para después.
+
+Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta uno, la dependencia se anota abajo y la pantalla espera o se hace sin esa parte.
+
+## Resumen
+
+| Etapa                     | Qué se ve                                                                          | Diseño                   | Backend                   |
+| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ------------------------- |
+| 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                     |
+| 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Listo, con huecos menores |
+| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Falta mockup             | Listo, salvo la bandeja   |
+| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Falta mockup             | Listo                     |
+| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)               |
+| 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)           |
+| 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)           |
+| 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)           |
+| Transversal               | Plataforma, cuenta, avisos, app instalable                                         | Según el caso            | Varios huecos             |
+
+El orden sigue el uso real: primero se configura el conjunto (sin unidades ni personas no hay nada más que probar), después lo que el residente genera (un QR de visitante) y luego lo que la portería valida con eso. Asambleas va después porque usa personas, coeficientes y estado de cuenta ya cargados. Las etapas 5 a 7 esperan a su hito del backend.
+
+## Etapa 0. Base (hecha)
+
+- [x] Portada pública con la tabla "Lo que ya funciona"
+- [x] Ingreso, renovación de sesión, cierre de sesión y activación de invitación (`/activate`)
+- [x] Selector de conjuntos (`/inicio`) y marco del panel con el menú por permisos
+- [x] Vistas previas con datos de ejemplo para las secciones sin conectar, y carga con skeletons
+- [x] Plataforma: crear conjunto y su primer administrador (pantalla 1.0)
+- [x] Plataforma: lista de conjuntos
+- [x] Unidades: listado, total de coeficientes contra 100 % y carga por CSV (pantalla 1.1)
+
+## Etapa 1. Configurar un conjunto
+
+**Qué se valida:** que un administrador puede dejar un conjunto listo para operar sin ayuda.
+
+**Guion de demostración:** crear un conjunto, asignarse como administrador, cargar unidades por CSV, ajustar las reglas, registrar propietarios y arrendatarios de una unidad, crear el rol de portero y asignarlo, y cargar un ítem pendiente en el estado de cuenta.
+
+| Orden | Pantalla                                                                                                               | Endpoints                                                                                                                                                    | Dependencia del backend                                                               |
+| ----- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| 1     | **1.5 Reglas del conjunto** con su historial de cambios                                                                | `GET`, `PATCH /rules`, `GET /rules/changes`                                                                                                                  | Ninguna                                                                               |
+| 2     | **1.2 Personas de la unidad**: propietarios, arrendatarios, hogar, fin y renovación de contrato, reenvío de invitación | `GET /units/{id}/relations`; `POST` en `owners`, `tenants`, `household`, `close`, `lease-end`, `not-renewing`, `lease-dates`; `POST /people/{id}/invitation` | No hay un listado de todas las personas del conjunto: se llega a ellas por su unidad  |
+| 3     | **1.3 Roles y permisos**: roles, asignaciones y personal (portero, etc.)                                               | `GET`, `POST /roles`; `GET`, `POST /role-assignments`; `POST /role-assignments/{id}/end`; `POST /staff`; `POST /administrators`                              | No hay endpoints para editar ni retirar un rol creado: la pantalla solo crea y asigna |
+| 4     | **1.4 Estado de cuenta**: ítems por unidad, carga por CSV y cierre                                                     | `/account-status/units/{id}/items`, `/standing`, `/items`, `/items/close`, `/items/{id}/close`                                                               | No hay un listado de las unidades con pendientes: se busca por unidad                 |
+| 5     | **Resumen del administrador** con tarjetas reales donde haya dato                                                      | Los anteriores                                                                                                                                               | No hay endpoint de cifras agregadas: las tarjetas sin dato siguen como "Ejemplo"      |
+
+Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar cada una se borra su vista previa en el mismo cambio.
+
+## Etapa 2. Mi unidad (residente)
+
+**Qué se valida:** que un propietario o arrendatario entiende su unidad de un vistazo y puede autorizar a un visitante.
+
+**Guion de demostración:** activar la invitación de un residente, entrar, ver el estado de cuenta de su unidad, generar un QR para un visitante y un pase temporal, y ver sus paquetes y movimientos.
+
+| Orden | Pantalla                                                | Endpoints                                                      | Dependencia del backend                                                                                       |
+| ----- | ------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1     | **Mi unidad**: quiénes viven, estado de cuenta          | `GET /me`, `GET /account-status/units/{id}/standing` e `items` | Ninguna                                                                                                       |
+| 2     | **Visitantes**: QR de visitante y pases, crear y anular | `/units/{id}/visitor-qrs`, `/units/{id}/passes` y sus `void`   | Ninguna                                                                                                       |
+| 3     | **Paquetes y movimientos** de mi unidad                 | `GET /units/{id}/packages`, `GET /units/{id}/movements`        | Ninguna                                                                                                       |
+| 4     | **Bandeja** de notificaciones                           | Ninguno                                                        | **No existe**: el módulo de notificaciones solo envía correos. Queda como vista previa hasta que haya un hito |
+
+**Diseño:** falta el mockup de esta etapa.
+
+## Etapa 3. Portería
+
+**Qué se valida:** que el portero opera con una sola mano desde el celular, rápido y sin errores.
+
+**Guion de demostración:** como portero, registrar la entrada del visitante con el QR que generó el residente en la etapa 2, registrar una entrada por documento, recibir un paquete, entregarlo y consultar los movimientos de la portería.
+
+| Orden | Pantalla                                        | Endpoints                                                                                       | Dependencia del backend                                               |
+| ----- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 1     | **Porterías** del conjunto (crear y listar)     | `GET`, `POST /gates`                                                                            | Ninguna                                                               |
+| 2     | **Entradas y salidas**: QR, pase o documento    | `POST /gate/entries`, `/gate/exits`, `/gate/movements/by-document`; `GET /units/{id}/residents` | La lectura del QR con la cámara es del navegador; no necesita backend |
+| 3     | **Paquetes**: recibir y entregar                | `GET`, `POST /gate/packages`; `POST /gate/packages/{id}/deliver`                                | Ninguna                                                               |
+| 4     | **Minuta**: movimientos de una portería por día | `GET /gates/{id}/movements`                                                                     | Ninguna                                                               |
+| 5     | **Borrado de datos de un visitante** a petición | `POST /visitors/{id}/erase`                                                                     | Ninguna                                                               |
+
+**Diseño:** falta el mockup de esta etapa.
+
+## Etapa 4. Asambleas
+
+**Qué se valida:** que una asamblea completa se puede llevar desde la app: convocatoria, asistencia, quórum, votación y acta.
+
+**Guion de demostración:** convocar una asamblea, otorgar un poder, abrirla, registrar asistencia con el código y de forma manual, abrir una pregunta, votar desde dos unidades, cerrarla, ver el resultado y descargar el acta.
+
+| Orden | Pantalla                                                      | Endpoints                                                            | Dependencia del backend                                                      |
+| ----- | ------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 1     | **Asambleas**: listado, convocar y cancelar                   | `GET`, `POST /assemblies`; `GET /assemblies/{id}`; `POST .../cancel` | Ninguna                                                                      |
+| 2     | **Poderes**: otorgar y revocar                                | `/assemblies/{id}/proxies` y `revoke`                                | Ninguna                                                                      |
+| 3     | **Asistencia**: código, registro y registro manual            | `/attendance/code`, `/attendance`, `/attendance/manual`              | Ninguna                                                                      |
+| 4     | **Conducción**: abrir y cerrar la asamblea, quórum, preguntas | `open`, `close`, `/questions` y sus `open`, `close`                  | No hay tiempo real: la pantalla se actualiza consultando cada pocos segundos |
+| 5     | **Votación** del residente y **resultados**                   | `/questions/{id}/vote`, `/result`, `/votes`                          | Igual que la anterior                                                        |
+| 6     | **Acta** en PDF                                               | `GET`, `POST /assemblies/{id}/minutes`                               | Ninguna                                                                      |
+
+**Diseño:** falta el mockup de esta etapa.
+
+## Etapas 5 a 7. Módulos que esperan al backend
+
+| Etapa                     | Pantallas                                                                                        | Dependencia del backend |
+| ------------------------- | ------------------------------------------------------------------------------------------------ | ----------------------- |
+| 5. Sorteo de parqueaderos | Inscripción y filtros, lista congelada al corte, sorteo verificable, resultado y lista de espera | Hito M12 sin construir  |
+| 6. Reservas               | Zonas comunes y sus reglas, solicitud del residente, aprobación o rechazo con motivo             | Hito M13 sin construir  |
+| 7. Solicitudes            | Crear una solicitud, estados, asignación e historial                                             | Hito M14 sin construir  |
+
+Mientras tanto, cada una sigue como vista previa en el menú. Su mockup puede adelantarse cuando el diseño del hito del backend esté aprobado.
+
+## Transversal
+
+Se intercalan entre etapas cuando hagan falta para una demostración. Ninguno bloquea a las etapas anteriores.
+
+| Tema                           | Qué falta                                                           | Dependencia del backend                                                                           |
+| ------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Plataforma: lista de conjuntos | Filtro y enlace para entrar a un conjunto                           | Ninguna: el backend deja entrar al administrador de plataforma con todos los permisos de personal |
+| Plataforma: inicio             | Cifras reales (conjuntos, administradores, invitaciones)            | No hay endpoint de cifras                                                                         |
+| Unidades                       | Filtro por torre y número; cambiar coeficientes por CSV y uno a uno | Ninguna (`PATCH /units`, `PATCH /units/{id}`). Crear una unidad suelta no tiene endpoint          |
+| Cuenta                         | Recuperar contraseña                                                | No hay endpoint                                                                                   |
+| Correo                         | Que las invitaciones lleguen de verdad                              | El proveedor es simulado hasta M15                                                                |
+| Avisos internos                | Pantalla "Avisos"                                                   | Sin hito asignado                                                                                 |
+| App instalable                 | Instalación en el celular y comportamiento sin conexión             | Ninguna                                                                                           |
