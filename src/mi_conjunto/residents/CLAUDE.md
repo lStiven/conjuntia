@@ -47,7 +47,7 @@ This module publishes the `OwnerRemoved` event and does not know who reacts.
 
 ## Design (approved 2026-12-04)
 
-Milestone M8, built slice by slice (what M8.1 built is under "As built in M8.1"). Where this section contradicts a line above it, this section wins.
+Milestone M8, built slice by slice (what M8.1 built is under "Relations of a unit: persistence and slots"). Where this section contradicts a line above it, this section wins.
 
 ### Two kinds of permission
 
@@ -121,7 +121,7 @@ Where these contradict a line above, these win.
 - **Change dates of a tenancy that has not started:** the owner moves its start (and, if given, its end), with the same limits as registering it (start today or up to 90 days ahead); its household follows. A later end follows the rules of an extension (author, 2026-12-04): refused for a marked tenancy and over a later tenant. Logged as a lease change.
 - **Who the household member is registered under (the sponsor; author, 2026-12-07):** the owner or tenant who registers a household member is that member's sponsor, and cannot name another person. An administrator (`units.manage`) registering on their behalf may name any owner or tenant of that unit in force, and the change log records both. While a unit is leased only the tenant sponsors (see above).
 
-### As built in M8.1
+### Relations of a unit: persistence and slots (M8.1)
 
 - **Tables:** `person`, `person_unit` and `change_log` in the `residents` schema, as above, with `ENABLE`+`FORCE` RLS and the approved policy. The application role has no `DELETE` on `person` and `person_unit` (closed, never deleted) and no `UPDATE` or `DELETE` on `change_log`; the migration revokes them and `scripts/app-role-grants.sql` repeats it. `person_unit.ending_confirmed_at` holds the "not renewing" mark, on tenancies only (`CHECK`). `change_log` columns: `id`, `community_id`, `at`, `by_account`, `action` (`person_registered`, `relation_started`, `relation_closed`, `relation_cancelled`, `lease_end_changed`, `lease_not_renewing`, `lease_dates_changed`, and since 2026-12-09 `staff_registered`), `person_id`, `unit_id`, `relation_id`, `kind`, `previous_from`, `new_from`, `previous_until`, `new_until`.
 - **Changes:** the domain returns each change as `Change(relation, before)`; the repository's `save` writes all the relations of one decision, and the change log records `before` and after, at the instant the decision was taken (one clock read per use case, also for `OwnerRemoved.at`). Both exclusions are `DEFERRABLE INITIALLY IMMEDIATE` (2026-12-04, after a review finding): `save` defers them while it writes and sets them `IMMEDIATE` before returning, so a tenancy and its household moved together may trade slots, and a real clash is still answered inside `save` as `UnitFull` or `RelationConflict`. Every other write checks them per row. A `UnitRelations` object sees its own earlier decisions (new, closed and changed relations), so one decision may chain several.
@@ -137,10 +137,10 @@ Where these contradict a line above, these win.
 
 - Two system roles per community, created on first use and idempotently: `administrator` (every staff permission, immutable) and `guard` (`gatehouse.operate`). Administrators with `community.configure` may create more roles from the catalogue.
 - An assignment is permanent or ends on a date (see time below). Only a person with an account holds a role.
-- A community always keeps at least one active administrator: removing or ending the last one is refused under a lock on the role (an advisory lock, see "As built in M8.2a"; `(C)`, `tests/residents/integration/test_roles_concurrency.py`).
+- A community always keeps at least one active administrator: removing or ending the last one is refused under a lock on the role (an advisory lock, see "Roles and administrators"; `(C)`, `tests/residents/integration/test_roles_concurrency.py`).
 - The first administrator: platform-only `POST /communities/{community_id}/administrators` (name, document, email) creates the person, seeds the system roles, assigns `administrator` and follows the link-or-invite path above. Later residents are invited by community administrators, not by the platform.
 
-### As built in M8.2a (technical decisions, 2026-12-07)
+### Roles and administrators (M8.2a, technical decisions, 2026-12-07)
 
 - **Tables:** `role` (`id`, `community_id`, `name`, `permissions text[]`, `system`) and `role_assignment` (`id`, `community_id`, `person_id`, `role_id`, `granted_by`, `ended_by`, `valid_from`, `valid_until`), with RLS and composite foreign keys. `role`: the name is unique per community in any case (`UNIQUE` on `lower(name)`), at least one permission and all of them in the catalogue (`CHECK`). `role_assignment`: an exclusion on `(community_id, person_id, role_id, range)` so nobody holds a role twice at once; `ended_by` is set when someone ends it.
 - **Immutable and append-only:** the application role has no `UPDATE` or `DELETE` on `role` (a role is created, never edited) and no `DELETE` on `role_assignment` (it is ended). Migration and grants script both say so. Editing a custom role comes later, with its own decision.
@@ -149,7 +149,7 @@ Where these contradict a line above, these win.
 - **Administrators are permanent (author, 2026-12-07):** an `administrator` assignment never has an end date, so the guard cannot be sidestepped by assigning someone for a day, and nothing expires by itself into a community with no administrator. Any number of administrators may exist; at least one must stay. "Active" means an assignment in force; the state of the account is not looked at (the platform administrator can always create a new first administrator).
 - **Audit:** `granted_by`, `ended_by` and the instants live on the assignment; roles carry no audit row because they are never edited.
 
-### As built in M8.2b (technical decisions, 2026-12-07)
+### Linking accounts to people (M8.2b, technical decisions, 2026-12-07)
 
 - **`membership`** (`account_id`, `community_id`, `person_id`; primary key `(account_id, community_id)`, unique `(community_id, person_id)`, composite foreign key to `person`): the standard policy for everything plus `by_account`, `FOR SELECT USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)`. The meta-test allows that extra policy only on `residents.membership` (`EXTRA_SELECT`), only for `SELECT`, only with that text. The application role has no `UPDATE` or `DELETE` (migration and grants script): a tenant whose lease ended keeps the row and the pipeline answers 404 from the person's relations. `app.account_id` is set by `CommunityAccess` (M8.2c); until then nothing sets it.
 - **Linking** (`application/links.py`): `Links.link` sets the person's `account_id`, clears `invited_email` and writes the membership in the caller's transaction. Only an adult with no account can be linked; an account has one person per community (`AccountAlreadyLinked`, 409), checked in the `UPDATE` itself so a refusal leaves the transaction usable, with the unique constraint as backstop for two links at the same instant. `People.register_person` links at once when `identity.api.account_id_for_email` finds an active account for the address.
@@ -161,14 +161,14 @@ Where these contradict a line above, these win.
 - **No change-log row for a link:** the membership row and the person's `account_id` are the record, and `change_log` holds relations and registrations only.
 - **Not in this slice:** sending the invitation when a person is registered (M8.3).
 
-### As built in M8.2c-1 (2026-12-07)
+### Capabilities and the request pipeline (M8.2c-1, 2026-12-07)
 
 - **Capability matrix (strict; author, 2026-12-07)** in `domain/capabilities.py`: an owner holds every capability, except that while the unit has a tenancy in force they do not request reservations; a tenant administers their household, authorises visitors, requests reservations and creates service requests, and enrols in the lottery only when the community rule `tenant_may_enter_lottery` is on (the module that asks passes it); a household member authorises visitors and creates service requests; nobody but the owner votes. Widening it is a business decision.
 - **`CommunityAccess`** (`adapters/access.py`) runs the pipeline of "Request pipeline" in that order (a platform administrator on a community that does not exist gets the same 404, so nothing is written to a typo); a test spies the order (a stranger never gets the community context). Deviation from "one query": the standing is three indexed reads (roles, relations with the `leased` flag in the same select), still all inside the request. `Actor` has `has(permission)` and `can(capability, unit_id)`; a platform administrator holds every staff permission and no unit capability. A person with no valid role and no valid relation is answered 404; a member without the route's permission 403.
 - **`app.account_id`** is set by `shared.api.set_account_context` (transaction-local, re-applied after a mid-request commit like the community) and cleared when the request ends.
 - `tests/residents/unit/test_permission_catalogue.py` fails when a module's `CLAUDE.md` lists a permission that is neither in the catalogue nor a capability, and when a staff permission is listed by nobody.
 
-### As built in M8.2c-2 (technical decisions, 2026-12-07)
+### Role endpoints (M8.2c-2, technical decisions, 2026-12-07)
 
 All under `/communities/{community_id}`, `responses=` declared and in `openapi.json`:
 
@@ -184,7 +184,7 @@ All under `/communities/{community_id}`, `responses=` declared and in `openapi.j
 - Lists are not paginated: a community has a handful of roles and assignments in force.
 - `Actor.grantor()` builds the `Grantor` of the role use cases from the request's actor; `Standing.administrator` says whether the person holds the system role.
 
-### As built in M8.2c-3: the people of a unit (technical decisions, 2026-12-07)
+### The people of a unit: endpoints (M8.2c-3, technical decisions, 2026-12-07)
 
 Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every body that names a person is either `{person_id}`, only for `units.manage`, or `{person: {...}}`, which registers them and links an existing account in the same transaction, so a refusal writes nothing):
 
@@ -213,7 +213,7 @@ Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every b
 - Enforcement is the query of the request pipeline and needs no event. `OwnerRemoved` is published synchronously in the closing transaction.
 - `TenancyEnded(person, unit)` is published by a recurring global job (the M7 mechanism) that takes tenancies whose end passed and have no `ended_published_at`, with `FOR UPDATE SKIP LOCKED`. `reservations` and `gatehouse` react by voiding future reservations and passes. If the job is late, those modules' request-time check through `api.has_unit_access` still refuses the person, so correctness never waits for the job.
 
-### As built in M8.5 and M8.6 (technical decisions, 2026-12-08)
+### Expiry, lease notices and the questions of `api.py` (M8.5 and M8.6, technical decisions, 2026-12-08)
 
 - **Expiry job:** `residents.announce_expiry`, a recurring global job (the M7 mechanism) every minute. Each run queues its successor first, then walks the communities (`communities.api.community_ids`, each inside `in_community`: a third approved caller of the walk, listed in `tests/test_architecture.py`) and, per community, claims at most 200 rows of each kind with `UPDATE ... FROM (SELECT ... FOR UPDATE SKIP LOCKED)` that marks them in the same statement. A failure rolls back the claims with the events. Cost: one query per community per minute; revisit with the M15 load test. Known trade-off: all communities share one transaction, so a failure in one blocks the announcements of every community until it is fixed (enforcement never depends on the job); isolate each community in its own job if that ever matters.
 - **`TenancyEnded(community_id, unit_id, person_id, at)`** is published once for each tenancy that ended (by its date or closed by hand) and for each household member sponsored by a tenant of that unit, never for an owner's household (the owner's removal has `OwnerRemoved`) nor for a tenancy cancelled before it started. `person_unit.ended_published_at` holds the mark (a partial index covers the unannounced ones); the migration marks the history that ended before it. Nothing subscribes yet: `gatehouse` and `reservations` will.
@@ -238,7 +238,7 @@ Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, publ
 - Staff registrations never pass the hourly cap: two at once for the last place leave one (`tests/residents/integration/test_staff_concurrency.py`).
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.
 
-## As built in M8.3
+## Completing a person's link (M8.3)
 
 - `POST /communities/{community_id}/people/{person_id}/invitation` (`units.manage`): finishes the link of a person waiting at an address. If the address has an account now the person is linked (`{"outcome": "linked"}`); otherwise `identity.api.invite_account` sends an invitation (`"invited"`; asking again within the cooldown, or while another inviter's invitation is open, answers 409). 404 unknown person, 409 when the person already has an account or has no address. Registering a person with an address that has no account invites it when `units.manage` or the platform registers (`link_account`), approved 2026-12-07; a resident registering a person never invites (it would reveal whether an address has an account). A refused invitation leaves the person waiting and the registration stands; staff can retry with the endpoint above.
 - **Invitation policy (approved 2026-12-07):** a community never replaces another inviter's open invitation and waits out a cooldown between its own (see `identity/CLAUDE.md`); both answer 409 on the endpoint above. Accepted as is: `DuplicateDocument` 409 tells a resident that a document is already registered in their own community.

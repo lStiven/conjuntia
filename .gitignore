@@ -27,6 +27,7 @@ coverage.xml
 
 # Personal Claude Code configuration: local permissions and MCP servers bound to this machine
 .claude/settings.local.json
+.claude/settings.local.json.bak*
 .mcp.json
 
 # Frontend: pnpm's content-addressable store lands at the repository root inside the dev container

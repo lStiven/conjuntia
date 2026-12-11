@@ -42,7 +42,7 @@ Built in two slices: M9.1 the table, the use cases, the port with its manual ada
 3. **No money.** Mi Conjunto only informs *whether* a unit is in arrears. No amount, balance or payment is stored or shown, even to the resident; an amount would come, if ever, from the accounting service (phase 8).
 4. **The past never changes** (see above): an item recorded late does not alter an earlier answer, and keeping the data up to date is the administrators' responsibility.
 
-### As built in M9.2 (technical decisions, 2026-12-08)
+### CSV files: opening and closing items (M9.2, technical decisions, 2026-12-08)
 
 - **Opening, `POST .../account-status/items`:** body `text/csv`, header `tower,number,kind,reason,incurred_on` (an empty date is today in Bogotá). 201 `{items_opened}`. All or nothing: an unknown unit or an invalid row rejects the file with 422 `{detail: {message, errors: [{line, message}], truncated}}` (at most 20 errors, never echoing a cell) and records nothing.
 - **Closing, `POST .../account-status/items/close`:** header `tower,number,kind`; an empty kind closes every open item of the unit, a given kind only that kind. 200 `{items_closed, skipped: [{line, reason}]}`. A unit with nothing open is **skipped and reported** (two administrators closing the same debts is not a mistake); an unknown unit rejects the file. Each row is one conditional `UPDATE ... WHERE valid_until IS NULL`, so concurrent closings never close an item twice.

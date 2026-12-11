@@ -90,7 +90,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **WhatsApp text:** fixed Spanish text, the same content as the email in short (title, date and time in Colombian time, place or link, days of notice), generated and stored with the notification, not sent. A per-community template waits for the provider.
 - **Technical, same day:** `lottery` cannot import `assemblies`, so the shared notice is not shared code: each module builds its own notice over `residents.api.audience` and `notifications`.
 
-## As built in M11.1 (2026-12-09)
+## Convening (M11.1, 2026-12-09)
 
 - **Table `assembly`** (schema `assemblies`): `id`, `community_id`, `title` (at most 150 characters, so the notice subject fits notifications' 200), `location` (optional, added with the author's WhatsApp text), `scheduled_at`, `status`, `convened_by`, `created_at`, `notice_queued_at`, `whatsapp_text`; RLS forced, `UNIQUE (community_id, id)`, checks on title, place and status; the application role has no `DELETE`. `notice_queued_at` replaces the design's `notice_sent_at`: the notice is queued, not sent, in the convening transaction. The columns of opening and closing arrive with their slices.
 - **`whatsapp_text` lives on the assembly**, not with the notification: `notifications` has no WhatsApp channel yet, so the text is generated and stored where it is built. Revisit when the channel exists.
@@ -101,7 +101,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Idempotency (M11.2, author 2026-12-10):** `POST` requires the `Idempotency-Key` header (8 to 64 characters of letters, digits, `-` and `_`; a UUID works). `assembly.idempotency_key` is unique per community (partial unique index, nullable for rows older than the key). The same key with the same request (same cleaned title and place, instant and convener) answers 200 with the assembly already created and queues nothing; the same key for a different request answers 409; a repeat is answered even when the notice period has since run out. PostgreSQL decides under concurrency: `INSERT ... ON CONFLICT DO NOTHING` on the key, and only the request whose insert wrote the row queues the notice. `(C)` `tests/assemblies/integration/test_convene_concurrency.py`. The key is never expired: it lives with the assembly row.
 - **`communities.api.check_notice_period`** was built here, as approved on 2026-12-04, and `lottery` will use the same.
 
-## As built in M11.2: opening (2026-12-10)
+## Opening (M11.2, 2026-12-10)
 
 - **`POST .../assemblies/{id}/open`** (`events.convene`; body `{units_confirmed}`): 200 with the assembly; 404 not found; 409 when the assembly is not waiting to open, the good-standing deadline has not passed, `units_confirmed` differs from the units loaded, or the coefficients are not 100 % within the community's tolerance (the message gives the figures). A refusal writes nothing.
 - **Good-standing deadline (author, 2026-12-10):** a per-community rule, `outstanding_items_deadline_days` (default 1, 1 to 30): a unit must be in good standing at `scheduled_at` minus that many days. The assembly cannot open at or before that instant, so who may vote is final when it opens (`account_status` answers about the past never change). Paying after the deadline does not give the vote back. The rule is in `communities/CLAUDE.md`.
@@ -111,7 +111,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Known limit:** the units and coefficients are read without locking `communities`' units, so a coefficient edit committed in the same instant as an opening may or may not be in the copy. The copy is the one in force when it was read.
 - **`communities.api.community_unit_coefficients`** (every unit with its coefficient) was added for this.
 
-## As built in M11.2: attendance (author, 2026-12-10)
+## Attendance (M11.2, author, 2026-12-10)
 
 - **Two ways to register, both only while the assembly is open:**
   - **Rotating code (recommended by the agent, accepted):** `GET .../assemblies/{id}/attendance/code` (`events.convene`) gives the code for the room's screen, which changes every 30 seconds; the owner scans it and sends it with their unit to `POST .../attendance` (201, or 200 with the earlier entry when the unit is already registered). Only an owner of the unit registers it (a tenant, a household member or the administrator answer 403); a wrong or stale code answers 422. The code is an HMAC of the 30-second window under a random seed kept in `assembly.attendance_seed` (written when it opens, never returned), so nothing is stored per code and no new secret setting is needed; the current and the previous window are accepted. It proves a person looked at the screen a moment ago; it does not stop someone in the room passing it on live. The attendance says how it was registered.
@@ -122,7 +122,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Known limits:** no rate limit on wrong codes (the code is 80 bits and changes every 30 seconds, so guessing is not practical, but a limit would cost nothing; revisit with the security review); the manual entry trusts the administrator, which the record makes visible but does not prevent; there is no remote (virtual) attendance.
 - **Voting needs attendance** (accepted proposal, applied in M11.4): a unit votes only if it has an attendance entry; an owner can register at any moment while the assembly is open.
 
-## As built in M11.3: proxies (technical decisions, 2026-12-10)
+## Proxies (M11.3, technical decisions, 2026-12-10)
 
 - **Routes** under `/communities/{id}/assemblies/{assembly_id}/proxies` (`routes_proxies.py`): `POST` (an owner names a resident, body `{unit_id, grantee_person_id}`, 201), `POST /{proxy_id}/revoke` (200) and `GET` (the convener reads every proxy, anyone else those they granted or hold). 403 when the caller is not an owner of the unit (a revoke: neither who granted it nor an owner of its unit); 404 an unknown assembly, proxy or holder; 409 the assembly already opened, the unit already has a proxy, the holder is at the limit or the proxy is no longer granted; 422 naming oneself. The administrator does not grant on behalf of an owner: that is a legal question left for the lawyer's review.
 - **Who may hold one:** a resident (any relation in force with a unit, `residents.api.is_resident`) with an account (`account_of`). A person with neither could not enter the community (the pipeline answers 404), so naming them would silently waste the unit's representation. A non-resident holder is a later, separate decision.
@@ -134,7 +134,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Attendance by the holder:** a proxy holder registers the unit with the screen's code like an owner; the entry records the holder as `person_id` and the owner they stand for as `representing_person_id` (and the response says it). The owner can still register their own unit: a unit counts once, whoever arrives first.
 - **Known limit:** a resident does not know another person's id, so naming a holder needs the id from the administrator for now; a directory of who may be named waits for the web slice and a privacy decision.
 
-## As built in M11.4: questions, quorum and votes (technical decisions, 2026-12-10)
+## Questions, quorum and votes (M11.4, technical decisions, 2026-12-10)
 
 - **Routes** under `/communities/{id}/assemblies/{assembly_id}/questions` (`routes_questions.py`): `POST` draft (`events.convene`; text, `majority` simple or qualified, `ballot` open or secret; a draft is allowed while the assembly is `convened` or `open`, never after), `GET` list (anyone related to a unit, or the convener), `POST /{id}/open` and `POST /{id}/close` (`events.convene`), `POST /{id}/vote` (body `{unit_id, option}`, `yes`, `no` or `blank`). A question is found only under its own assembly (404 otherwise).
 - **Table `question`** (`position` given out one at a time per assembly under a transaction advisory lock; `status` `draft`, `open`, `closed`; `quorum_coefficient` written when it opens; `CHECK` that an open or closed question has its quorum and a closed one its end). The application role has no `DELETE` and `UPDATE` only on `status`, `opened_at`, `closed_at`, `quorum_coefficient` (`result` came with M11.5). **One question open at a time** per assembly (technical decision, partial unique index `uq_question_open`; the design did not say): meetings vote one question after another and it keeps quorum and results unambiguous.
@@ -144,7 +144,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **Tables written once:** `vote` and `participation` have no `UPDATE` or `DELETE` for the application role; `tally` can only `UPDATE` `votes` and `coefficient`, never `DELETE` (migration `d7fab3e68c09` and `scripts/app-role-grants.sql`).
 - **`(C)`** `tests/assemblies/integration/test_questions.py`: both owners and the proxy holder at once (1 vote, 2 `DifferentVote`), a vote retried three times at once (1 created, 2 identical), votes racing the closing (what is stored is exactly what was recorded), and 1,200 units voting at once on a secret ballot (the tally and the participations agree in count and coefficient; the units are written directly so the race is in the votes). The stampede runs on 16 connections because this environment refuses more threads.
 
-## As built in M11.5: results, official result and closing (technical decisions, 2026-12-10)
+## Results, official result and closing (M11.5, technical decisions, 2026-12-10)
 
 - **Routes:** `GET .../questions/{id}/result` (anyone related to a unit, or the convener; 409 for a question not opened), `GET .../questions/{id}/votes` (a resident reads the units they own or hold a proxy for; the convener all) and `POST .../assemblies/{id}/close` (`events.convene`; 409 while a question is open or the assembly is not `open`). `POST .../assemblies/{id}/cancel` (`events.convene`) cancels an assembly that has not opened, so a postponed meeting is cancelled and convened again.
 - **Result:** counted from the votes on each query (open: `GROUP BY option` over `vote`; secret: `tally`), weighted by the `assembly_unit` coefficients, in `Decimal`, with a 1-second in-process cache keyed by community and question on the injected clock (`ResultCache`; per process, so with several instances a reading can be one second stale in each). Closing a question computes the result once and saves it in `question.result`; every later reading returns that, never a recount.
@@ -153,7 +153,7 @@ Built in slices, each with its own review: **M11.1** `residents.api.audience` an
 - **`/votes`:** the convener sees every unit (and, on an open ballot, the option, for the minutes); a resident sees units they own or hold a granted proxy for; a secret ballot never gives an option to anyone.
 - **Closing an assembly:** `assembly.closed_at` (`CHECK` closed implies an end) is set by a conditional `UPDATE ... WHERE status = 'open'`; closing takes the assembly with the same ordering as question opening, so a question cannot open on an assembly that is closing. The application role can `UPDATE` `assembly.closed_at` and `question.result` (migration `e8a1c4f79d20` and `scripts/app-role-grants.sql`).
 
-## As built in M11.6: minutes (technical decisions, 2026-12-10)
+## Minutes (M11.6, technical decisions, 2026-12-10)
 
 - **Library (agent's choice, the author's criteria: free, light, easy to design, quality first):** ReportLab (BSD) with `types-reportlab` for the type checker. It pulls Pillow. Its platypus layout gives tables that break across pages with a repeated header, which the attendance list needs; the output is deterministic (`invariant=1`), so the same data renders the same bytes. Standard Helvetica covers Spanish; characters outside Latin-1 in a title would not draw. Considered `fpdf2` (also needs Pillow, weaker tables).
 - **Table `minutes`** (`id`, `community_id`, `assembly_id`, `content` bytea, `sha256`, `generated_at`): `UNIQUE (community_id, assembly_id)`, composite FK to `assembly`, RLS forced, no `UPDATE` or `DELETE` for the application role (migration `f9b2d5a83e11`, `scripts/app-role-grants.sql`).

@@ -82,7 +82,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 
 ## Finishing a change
 
-- After a feature slice or bug fix, have the `code-reviewer` subagent review it, and also `security-reviewer` when it touches a community-scoped table, a migration, auth, permissions, settings, uploads or logging. Fix blocking findings; take `question` findings to the author.
+- After a feature slice or bug fix, have the `code-reviewer` subagent review it, and also `security-reviewer` when it touches a community-scoped table, a migration, auth, permissions, settings, uploads or logging. Fix blocking findings; take `question` findings to the author. Only the two reviewers are subagents, because independent verification is the case where Anthropic still recommends them; everything else is a skill (decided 2026-12-11). Use the `run-checks` skill for any check run whose output would be long.
 - Run `just check-changed` before declaring a change done and report its real output. It runs the gates the branch needs (a backend change includes the frontend's), never one it does not need. Never claim green if a check was skipped, and never use `--no-verify` or disable a check to get it passing.
 - When you add a table, an `api.py` export or an approved decision, update the owning module's `CLAUDE.md` with rules and decisions only, not progress or status.
 - Tick `ROADMAP.md` and update `README.md` (following the synchronization table in `ROADMAP.md`) only after the merge with green CI. Never describe planned behavior as implemented.

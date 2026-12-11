@@ -2,7 +2,7 @@
 name: code-reviewer
 description: Reviews a Mi Conjunto change with fresh context for correctness, not style - business rules against the module CLAUDE.md and the ROADMAP acceptance criteria, data integrity, (C) concurrency, transactions, migrations and test quality. Use proactively after finishing a feature slice or bug fix, before pushing. Give it the files or the git range to review.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 effort: high
 color: blue
 ---
