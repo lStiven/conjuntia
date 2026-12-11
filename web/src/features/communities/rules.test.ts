@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { RuleName, type RulesResponse } from "../../api/generated/model";
 import { RULES } from "../../../tests/fixtures";
 import {
+  RULE_COLUMNS,
   RULE_FIELDS,
+  RULE_GROUPS,
   changeRequest,
   changedFields,
+  hintOf,
   isChanged,
   isWellFormed,
   refusedRules,
@@ -25,6 +28,36 @@ describe("rule fields", () => {
     expect(RULE_FIELDS.map((entry) => entry.rule).toSorted()).toEqual(
       Object.values(RuleName).toSorted(),
     );
+  });
+});
+
+describe("ranges and columns", () => {
+  it("says each whole number's range from the numbers that stop its stepper", () => {
+    expect(hintOf(field("min_notice_days"))).toBe("Entre 15 y 60. Antes de cada asamblea.");
+    expect(hintOf(field("temporary_pass_days"))).toBe("1 o 2. Días que dura el pase.");
+    // Every whole-number rule opens its hint with its own range, so the text cannot drift from it.
+    const drifted = RULE_FIELDS.filter(
+      (entry) =>
+        entry.kind === "int" &&
+        !hintOf(entry).startsWith(
+          entry.max - entry.min === 1
+            ? `${String(entry.min)} o ${String(entry.max)}. `
+            : `Entre ${String(entry.min)} y ${String(entry.max)}. `,
+        ),
+    );
+    expect(drifted).toEqual([]);
+  });
+
+  it("leaves the hint of the other rules as written", () => {
+    expect(hintOf(field("lottery_frequency"))).toBe("Cada cuánto se sortea.");
+  });
+
+  it("puts every group in exactly one of the two columns", () => {
+    expect(RULE_COLUMNS.map((column) => column.map((group) => group.id))).toEqual([
+      ["assemblies", "lottery"],
+      ["residents", "gate", "coefficients"],
+    ]);
+    expect(RULE_COLUMNS.flat()).toHaveLength(RULE_GROUPS.length);
   });
 });
 

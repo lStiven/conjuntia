@@ -5,6 +5,7 @@ import type {
   RulesResponse,
 } from "../../api/generated/model";
 import { withComma } from "./coefficient";
+import { texts } from "./texts";
 
 /** The rules whose value is a whole number. */
 export type IntRule =
@@ -75,6 +76,31 @@ export const RULE_GROUPS: readonly {
 ];
 
 export const RULE_FIELDS: readonly RuleField[] = RULE_GROUPS.flatMap((group) => group.fields);
+
+/**
+ * The two independent columns of the rules grid (approved mockup MC · 5, screen 1.5): Asambleas
+ * and Sorteos on the left, Residentes, Portería and Coeficientes on the right. On a narrow screen
+ * the left column comes first, then the right.
+ */
+export const RULE_COLUMNS: readonly (typeof RULE_GROUPS)[] = [
+  ["assemblies", "lottery"],
+  ["residents", "gate", "coefficients"],
+].map((ids) => RULE_GROUPS.filter((group) => ids.includes(group.id)));
+
+type IntField = Extract<RuleField, { kind: "int" }>;
+
+/** The range a whole-number rule accepts, said once from the same numbers that stop the stepper. */
+export function rangeOf(field: IntField): string {
+  return field.max - field.min === 1
+    ? `${String(field.min)} o ${String(field.max)}.`
+    : `Entre ${String(field.min)} y ${String(field.max)}.`;
+}
+
+/** What a rule's field says under its name: its range (whole numbers) and what it is for. */
+export function hintOf(field: RuleField): string {
+  const note = texts.rules.fields[field.rule].hint;
+  return field.kind === "int" ? `${rangeOf(field)} ${note}` : note;
+}
 
 export const FREQUENCIES: readonly LotteryFrequency[] = ["quarterly", "semiannual", "yearly"];
 

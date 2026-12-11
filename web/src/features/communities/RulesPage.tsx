@@ -15,12 +15,14 @@ import { NavIcon, type NavIconName } from "../../components/panel-nav/NavIcon";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "./communities.css";
+import { loadDrafts, storeDrafts } from "./drafts";
 import {
   FREQUENCIES,
+  RULE_COLUMNS,
   RULE_FIELDS,
-  RULE_GROUPS,
   changeRequest,
   changedFields,
+  hintOf,
   isChanged,
   isOutOfRange,
   isWellFormed,
@@ -161,6 +163,17 @@ function LoadFailure({ error, onRetry }: { error: unknown; onRetry: () => unknow
   );
 }
 
+/** How many pending changes the card lists before "y N más". */
+const PENDING_LISTED = 3;
+
+/** The mark on a rule the backend refused: what it did, and the range it accepts. */
+function refusalOf(field: RuleField): string {
+  if (field.kind === "int") {
+    return `${t.outOfRange} ${t.between(field.min, field.max)}`;
+  }
+  return field.kind === "decimal" ? `${t.outOfRange} ${t.betweenDecimal}` : t.outOfRange;
+}
+
 /** The Spanish message for what saving answered. */
 function saveProblem(error: unknown, sentTolerance: boolean): string {
   if (error instanceof NetworkError) {
@@ -196,7 +209,15 @@ function problemOf(field: RuleField, value: string): string | null {
 function RulesForm({ communityId, rules }: { communityId: string; rules: RulesResponse }) {
   const queryClient = useQueryClient();
   // Values kept with "Listo" and not saved yet; a rule equal to its saved value is never here.
-  const [drafts, setDrafts] = useState<Drafts>({});
+  // They come back from the session storage after a reload or a visit to another screen.
+  const [drafts, setDrafts] = useState<Drafts>(() => loadDrafts(communityId, rules));
+  // How many came back, so the screen can say so until they are saved or discarded.
+  const [restored, setRestored] = useState(() => Object.keys(drafts).length);
+  // The groups the person opened by hand; a group with something going on is open anyway.
+  const [shown, setShown] = useState<ReadonlySet<RuleGroupId>>(new Set(["assemblies"]));
+  useEffect(() => {
+    storeDrafts(communityId, drafts);
+  }, [communityId, drafts]);
   // Rules kept since the last answer: a refusal no longer marks them, the others keep theirs.
   const [touched, setTouched] = useState<ReadonlySet<RuleName>>(new Set());
   // The one row open for editing and what is typed in it, kept only with "Listo".
@@ -216,6 +237,7 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
         });
         setDrafts({});
+        setRestored(0);
         setOpen(null);
       },
     },
@@ -274,69 +296,108 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
     >
       {/* Nothing can be edited while a save is on its way: its answer clears the drafts. */}
       <fieldset className="rules-main" disabled={change.isPending}>
-        {RULE_GROUPS.map((group) => {
-          const changes = group.fields.filter((field) => drafts[field.rule] !== undefined).length;
-          return (
-            <section
-              key={group.id}
-              className="card rules-group"
-              aria-labelledby={`rules-${group.id}`}
-            >
-              <div className="rules-group-head">
-                <span className="rules-group-icon">
-                  <NavIcon name={GROUP_ICONS[group.id]} />
-                </span>
-                <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
-                {changes > 0 && (
-                  <span key={changes} className="pill info">
-                    {t.groupChanges(changes)}
-                  </span>
-                )}
-              </div>
-              <ul className="rules-list">
-                {group.fields.map((field) => {
-                  const draft = drafts[field.rule];
-                  const isOpen = open?.rule === field.rule;
-                  return (
-                    <li key={field.rule}>
-                      <RuleRow
-                        field={field}
-                        saved={shownValue(field, rules)}
-                        draft={draft}
-                        justSaved={saved.has(field.rule)}
-                        locked={open !== null && !isOpen}
-                        open={isOpen ? open : null}
-                        error={refused.has(field.rule) ? t.outOfRange : null}
-                        onOpen={() =>
-                          setOpen({
-                            rule: field.rule,
-                            value: draft ?? shownValue(field, rules),
-                            problem: null,
-                          })
+        {RULE_COLUMNS.map((column) => (
+          <div key={column.map((group) => group.id).join()} className="rules-col">
+            {column.map((group) => {
+              const changes = group.fields.filter(
+                (field) => drafts[field.rule] !== undefined,
+              ).length;
+              // A group with a change, an open row, a refusal or a fresh save stays open: what
+              // is going on is never hidden. The others open and close by hand.
+              const busy =
+                changes > 0 ||
+                group.fields.some(
+                  (field) =>
+                    open?.rule === field.rule || refused.has(field.rule) || saved.has(field.rule),
+                );
+              const expanded = busy || shown.has(group.id);
+              return (
+                <section
+                  key={group.id}
+                  className={`card rules-group${expanded ? "" : " is-collapsed"}`}
+                  aria-labelledby={`rules-${group.id}`}
+                >
+                  <div className="rules-group-head">
+                    <span className="rules-group-icon">
+                      <NavIcon name={GROUP_ICONS[group.id]} />
+                    </span>
+                    <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
+                    {changes > 0 && (
+                      <span key={changes} className="pill info">
+                        {t.groupChanges(changes)}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn quiet rules-fold"
+                      aria-label={`${expanded ? t.hideGroup : t.showGroup} ${t.groups[group.id]}`}
+                      aria-expanded={expanded}
+                      aria-controls={`rules-${group.id}-list`}
+                      aria-disabled={busy}
+                      onClick={() => {
+                        if (!busy) {
+                          setShown((current) => {
+                            const next = new Set(current);
+                            if (!next.delete(group.id)) {
+                              next.add(group.id);
+                            }
+                            return next;
+                          });
                         }
-                        onType={(value) => setOpen({ rule: field.rule, value, problem: null })}
-                        onDone={() => {
-                          if (open === null) {
-                            return;
-                          }
-                          const problem = problemOf(field, open.value);
-                          if (problem === null) {
-                            keep(field, open.value);
-                            setOpen(null);
-                          } else {
-                            setOpen({ ...open, problem });
-                          }
-                        }}
-                        onCancel={() => setOpen(null)}
-                        onUndo={() => undo(field.rule)}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
+                      }}
+                    >
+                      {expanded ? t.hideGroup : t.showGroup}
+                      <span className="rules-fold-count" aria-hidden="true">
+                        {t.rulesIn(group.fields.length)}
+                      </span>
+                    </button>
+                  </div>
+                  <ul className="rules-list" id={`rules-${group.id}-list`} hidden={!expanded}>
+                    {group.fields.map((field) => {
+                      const draft = drafts[field.rule];
+                      const isOpen = open?.rule === field.rule;
+                      return (
+                        <li key={field.rule}>
+                          <RuleRow
+                            field={field}
+                            saved={shownValue(field, rules)}
+                            draft={draft}
+                            justSaved={saved.has(field.rule)}
+                            locked={open !== null && !isOpen}
+                            open={isOpen ? open : null}
+                            error={refused.has(field.rule) ? refusalOf(field) : null}
+                            onOpen={() =>
+                              setOpen({
+                                rule: field.rule,
+                                value: draft ?? shownValue(field, rules),
+                                problem: null,
+                              })
+                            }
+                            onType={(value) => setOpen({ rule: field.rule, value, problem: null })}
+                            onDone={() => {
+                              if (open === null) {
+                                return;
+                              }
+                              const problem = problemOf(field, open.value);
+                              if (problem === null) {
+                                keep(field, open.value);
+                                setOpen(null);
+                              } else {
+                                setOpen({ ...open, problem });
+                              }
+                            }}
+                            onCancel={() => setOpen(null)}
+                            onUndo={() => undo(field.rule)}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        ))}
       </fieldset>
       <div className="rules-aside">
         <Pending
@@ -347,9 +408,11 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
           signInInstead={statusOf(change.error) === 401}
           saved={change.isSuccess ? change.data.changed.length : null}
+          restored={restored}
           onUndo={undo}
           onDiscard={() => {
             setDrafts({});
+            setRestored(0);
             setOpen(null);
             change.reset();
           }}
@@ -471,7 +534,7 @@ function RuleRow({
           {text.label}
         </span>
         <span id={`${id}-hint`} className="rule-hint">
-          {text.hint}
+          {hintOf(field)}
         </span>
         {problem !== null && (
           <span
@@ -693,6 +756,7 @@ function Pending({
   problem,
   signInInstead,
   saved,
+  restored,
   onUndo,
   onDiscard,
 }: {
@@ -703,9 +767,13 @@ function Pending({
   problem: string | null;
   signInInstead: boolean;
   saved: number | null;
+  restored: number;
   onUndo: (rule: RuleName) => void;
   onDiscard: () => void;
 }) {
+  // Past three changes the list says "y N más" and the rest wait behind that button.
+  const [all, setAll] = useState(false);
+  const listed = all ? pending : pending.slice(0, PENDING_LISTED);
   // After a save the button pressed is gone: focus goes to what the save answered.
   const done = useRef<HTMLOutputElement>(null);
   useEffect(() => {
@@ -731,7 +799,7 @@ function Pending({
       {pending.length > 0 && (
         <>
           <ul className="rules-pending-list">
-            {pending.map((field) => (
+            {listed.map((field) => (
               <li key={field.rule}>
                 <span className="rules-pending-name">{t.fields[field.rule].label}</span>
                 <BeforeAfter
@@ -750,6 +818,22 @@ function Pending({
               </li>
             ))}
           </ul>
+          {pending.length > PENDING_LISTED && (
+            <button
+              type="button"
+              className="btn quiet rules-more"
+              aria-expanded={all}
+              onClick={() => setAll((current) => !current)}
+            >
+              {all ? t.fewerChanges : t.moreChanges(pending.length - PENDING_LISTED)}
+            </button>
+          )}
+          {restored > 0 && (
+            <p className="notice info">
+              <StateShape shape="info" />
+              <span>{t.restored(restored)}</span>
+            </p>
+          )}
           {problem !== null && (
             <p className="notice warn" role="alert">
               <StateShape shape="warn" />

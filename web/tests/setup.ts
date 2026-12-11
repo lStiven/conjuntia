@@ -31,6 +31,8 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   setAccessToken(null);
+  // Rule drafts are remembered per tab: one test's must never come back in the next.
+  window.sessionStorage.clear();
 });
 
 afterAll(() => {

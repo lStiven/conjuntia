@@ -93,7 +93,7 @@ export const texts = {
     title: "Reglas del conjunto",
     back: "Inicio del conjunto",
     intro:
-      "Valores que el conjunto puede ajustar. Cada cambio queda en el historial con quién lo hizo.",
+      "Valores que el conjunto puede ajustar. Cada cambio queda en el historial, con su fecha y si lo hizo la plataforma o la administración del conjunto.",
     loading: "Cargando las reglas…",
     loadFailed: "No pudimos cargar las reglas. Inténtalo de nuevo.",
     retry: "Reintentar",
@@ -115,13 +115,13 @@ export const texts = {
     fields: {
       min_notice_days: {
         label: "Días mínimos de aviso",
-        hint: "Entre 15 y 60. Antes de cada asamblea.",
+        hint: "Antes de cada asamblea.",
         unit: "días",
         say: (n: number) => (n === 1 ? "1 día" : `${String(n)} días`),
       },
       max_proxies_per_person: {
         label: "Poderes por persona",
-        hint: "Entre 0 y 5. Cuántos poderes puede recibir una persona.",
+        hint: "Cuántos poderes puede recibir una persona.",
         unit: "poderes",
         say: (n: number) => (n === 1 ? "1 poder" : `${String(n)} poderes`),
       },
@@ -132,13 +132,13 @@ export const texts = {
       },
       outstanding_items_deadline_days: {
         label: "Días para ponerse al día",
-        hint: "Entre 1 y 30. Antes de la asamblea; 1 es el día anterior.",
+        hint: "Antes de la asamblea; 1 es el día anterior.",
         unit: "días",
         say: (n: number) => (n === 1 ? "1 día antes" : `${String(n)} días antes`),
       },
       assembly_entry_limit_minutes: {
         label: "Minutos para registrar asistencia",
-        hint: "Entre 0 y 1440, desde que abre la asamblea. 0 significa sin límite.",
+        hint: "Desde que abre la asamblea. 0 significa sin límite.",
         unit: "min",
         say: (n: number) => (n === 0 ? "Sin límite" : `${String(n)} min`),
       },
@@ -154,31 +154,31 @@ export const texts = {
       },
       max_tenants_per_unit: {
         label: "Arrendatarios por unidad",
-        hint: "Entre 1 y 6, al mismo tiempo.",
+        hint: "Al mismo tiempo.",
         unit: "personas",
         say: (n: number) => (n === 1 ? "1 persona" : `${String(n)} personas`),
       },
       max_people_per_tenant: {
         label: "Personas a cargo de un arrendatario",
-        hint: "Entre 0 y 4.",
+        hint: "Por cada arrendatario.",
         unit: "personas",
         say: (n: number) => (n === 1 ? "1 persona" : `${String(n)} personas`),
       },
       max_active_visitor_qr_per_unit: {
         label: "Códigos QR de visitante activos por unidad",
-        hint: "Entre 1 y 50.",
+        hint: "Códigos que pueden estar vigentes a la vez.",
         unit: "códigos",
         say: (n: number) => (n === 1 ? "1 código" : `${String(n)} códigos`),
       },
       max_active_passes_per_unit: {
         label: "Pases temporales activos por unidad",
-        hint: "Entre 1 y 10.",
+        hint: "Pases que pueden estar vigentes a la vez.",
         unit: "pases",
         say: (n: number) => (n === 1 ? "1 pase" : `${String(n)} pases`),
       },
       temporary_pass_days: {
         label: "Duración del pase temporal",
-        hint: "1 o 2 días.",
+        hint: "Días que dura el pase.",
         unit: "días",
         say: (n: number) => (n === 1 ? "1 día" : `${String(n)} días`),
       },
@@ -200,7 +200,17 @@ export const texts = {
     between: (min: number, max: number) => `Debe estar entre ${String(min)} y ${String(max)}.`,
     notWhole: "Escribe un número entero, sin puntos ni comas.",
     notDecimal: "Escribe un número, con coma decimal; por ejemplo 0,050.",
-    outOfRange: "El sistema no aceptó este valor: revisa el rango de la regla.",
+    outOfRange: "El sistema no aceptó este valor.",
+    betweenDecimal: "Debe estar entre 0 y 1, con hasta tres decimales.",
+    restored: (count: number) =>
+      count === 1
+        ? "Recuperamos 1 cambio sin guardar de tu última visita."
+        : `Recuperamos ${String(count)} cambios sin guardar de tu última visita.`,
+    moreChanges: (count: number) => `y ${String(count)} más`,
+    fewerChanges: "Mostrar menos",
+    showGroup: "Mostrar",
+    hideGroup: "Ocultar",
+    rulesIn: (count: number) => (count === 1 ? "1 regla" : `${String(count)} reglas`),
     pending: (count: number) =>
       count === 1 ? "1 cambio sin guardar" : `${String(count)} cambios sin guardar`,
     pendingNote: "Solo se envían las reglas que cambiaste.",

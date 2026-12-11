@@ -1,7 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COMMUNITY_ID, RULES, STANDING, communityHandlers } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
@@ -43,8 +43,18 @@ function open({
 /** A rule's "Editar", once the rules are there (a role query by name is slow on this page). */
 const editButton = async (label: string) => {
   await screen.findByText("Asambleas", {}, { timeout: 3000 });
+  openGroups();
   return screen.getByRole("button", { name: `Editar ${label}` });
 };
+
+/** Every group but the first starts folded: opens them all, as a person reads one by one. */
+function openGroups() {
+  for (const fold of screen.queryAllByRole("button", { name: /^Mostrar / })) {
+    fireEvent.click(fold);
+  }
+}
+/** The grid column a group sits in. */
+const column = (name: string) => screen.getByRole("region", { name }).closest(".rules-col");
 const pendingCard = () => screen.getByRole("region", { name: "Cambios sin guardar" });
 
 /** Opens a rule, types a value and keeps it with "Listo". */
@@ -239,7 +249,7 @@ describe("rules screen", () => {
     await user.click(screen.getByRole("button", { name: "Listo" }));
     expect(passes).toHaveAttribute("aria-invalid", "true");
     expect(passes).toHaveAccessibleDescription(
-      "Entre 1 y 10. Escribe un número entero, sin puntos ni comas.",
+      "Entre 1 y 10. Pases que pueden estar vigentes a la vez. Escribe un número entero, sin puntos ni comas.",
     );
     await user.clear(passes);
     await user.type(passes, "40");
@@ -357,7 +367,7 @@ describe("rules screen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No se guardó nada: el sistema no aceptó algún valor.",
     );
-    const mark = "El sistema no aceptó este valor: revisa el rango de la regla.";
+    const mark = "El sistema no aceptó este valor. Debe estar entre 0 y 5.";
     expect(screen.getByText(mark)).toBeVisible();
     expect(screen.queryByText(/must be between/)).not.toBeInTheDocument();
     // Opening the refused rule shows its mark on the control; keeping a new value clears it.
@@ -382,7 +392,7 @@ describe("rules screen", () => {
     await setRule(user, "Poderes por persona", "4");
     await setRule(user, "Días mínimos de aviso", "20");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    const mark = "El sistema no aceptó este valor: revisa el rango de la regla.";
+    const mark = "El sistema no aceptó este valor. Debe estar entre 0 y 5.";
     expect(await screen.findByText(mark)).toBeVisible();
     await user.click(
       within(pendingCard()).getByRole("button", { name: "Deshacer Poderes por persona" }),
@@ -435,6 +445,144 @@ describe("rules screen", () => {
     await waitFor(() => expect(coefficients).toHaveTextContent("El sistema no aceptó este valor"));
     // The other refused rule, untouched since, keeps its mark only until it is sent again.
     expect(assemblies).not.toHaveTextContent("El sistema no aceptó este valor");
+  });
+
+  it("starts with Asambleas open and the rest folded, and never folds a group with a change", async () => {
+    open();
+    const user = userEvent.setup();
+    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    expect(screen.getByRole("button", { name: "Ocultar Asambleas" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const fold = screen.getByRole("button", { name: "Mostrar Residentes" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("button", { name: "Editar Arrendatarios por unidad" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(fold);
+    expect(screen.getByRole("button", { name: "Editar Arrendatarios por unidad" })).toBeVisible();
+    await setRule(user, "Arrendatarios por unidad", "3");
+    expect(screen.getByRole("button", { name: "Ocultar Residentes" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    await user.click(screen.getByRole("button", { name: "Ocultar Asambleas" }));
+    expect(
+      screen.queryByRole("button", { name: "Editar Días mínimos de aviso" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps Asambleas and Sorteos in one column and the other three groups in the other", async () => {
+    open();
+    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    expect(column("Asambleas")).not.toBeNull();
+    expect(column("Sorteos")).toBe(column("Asambleas"));
+    expect(column("Residentes")).not.toBe(column("Asambleas"));
+    expect(column("Portería")).toBe(column("Residentes"));
+    expect(column("Coeficientes")).toBe(column("Residentes"));
+  });
+
+  it("lists three pending changes and says how many more, until asked for all", async () => {
+    open();
+    const user = userEvent.setup();
+    await setRule(user, "Días mínimos de aviso", "20");
+    await setRule(user, "Poderes por persona", "4");
+    await setRule(user, "Días para ponerse al día", "5");
+    expect(within(pendingCard()).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(pendingCard()).queryByRole("button", { name: /más$/ })).not.toBeInTheDocument();
+
+    await setRule(user, "Arrendatarios por unidad", "3");
+    expect(within(pendingCard()).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(pendingCard()).getByText("4", { selector: ".rules-count" })).toBeVisible();
+    const more = within(pendingCard()).getByRole("button", { name: "y 1 más" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    await user.click(more);
+    expect(within(pendingCard()).getAllByRole("listitem")).toHaveLength(4);
+    await user.click(within(pendingCard()).getByRole("button", { name: "Mostrar menos" }));
+    expect(within(pendingCard()).getAllByRole("listitem")).toHaveLength(3);
+  });
+
+  it("brings back the changes kept before leaving the screen, and forgets them once saved or discarded", async () => {
+    const first = open();
+    const user = userEvent.setup();
+    await setRule(user, "Días mínimos de aviso", "20");
+    await setRule(user, "Poderes por persona", "4");
+    first.unmount();
+
+    open();
+    expect(
+      await screen.findByText("Recuperamos 2 cambios sin guardar de tu última visita."),
+    ).toBeVisible();
+    expect(pendingCard()).toHaveTextContent(/Días mínimos de aviso.*15 días.*20 días/);
+    expect(pendingCard()).toHaveTextContent(/Poderes por persona.*2 poderes.*4 poderes/);
+
+    await user.click(screen.getByRole("button", { name: "Descartar" }));
+    expect(screen.queryByText(/Recuperamos .* de tu última visita/)).not.toBeInTheDocument();
+    cleanup();
+    open();
+    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+  });
+
+  it("drops a remembered value that is no longer different, or cannot be sent", async () => {
+    window.sessionStorage.setItem(
+      `mi-conjunto:rules-drafts:${COMMUNITY_ID}`,
+      JSON.stringify({
+        min_notice_days: String(RULES.min_notice_days),
+        max_proxies_per_person: "muchos",
+        lottery_frequency: "weekly",
+        max_tenants_per_unit: 3,
+        coefficient_tolerance: "0,1",
+      }),
+    );
+    open();
+    expect(
+      await screen.findByText("Recuperamos 1 cambio sin guardar de tu última visita."),
+    ).toBeVisible();
+    expect(pendingCard()).toHaveTextContent(/Tolerancia sobre el 100 %.*0,050 %.*0,1 %/);
+  });
+
+  it("works the same when the browser refuses to store anything", async () => {
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    open();
+    const user = userEvent.setup();
+    await setRule(user, "Días mínimos de aviso", "20");
+    expect(pendingCard()).toHaveTextContent(/Días mínimos de aviso.*15 días.*20 días/);
+    blocked.mockRestore();
+
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    cleanup();
+    open();
+    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+    vi.restoreAllMocks();
+  });
+
+  it("says the range of a refused tolerance as well", async () => {
+    open();
+    server.use(
+      http.patch("*/api/communities/:id/rules", () =>
+        HttpResponse.json(
+          { detail: "coefficient_tolerance has more than 3 decimals" },
+          { status: 422 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    await setRule(user, "Tolerancia sobre el 100 %", "0,1234");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(
+      await screen.findByText(
+        "El sistema no aceptó este valor. Debe estar entre 0 y 1, con hasta tres decimales.",
+      ),
+    ).toBeVisible();
   });
 
   it("locks the rules while a save is on its way", async () => {

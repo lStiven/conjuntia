@@ -204,26 +204,92 @@
   --ok-soft: color-mix(in srgb, var(--ok) 10%, var(--surface));
   --out: cubic-bezier(0.16, 1, 0.3, 1);
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 
+/* The grid answers to the room the screen has, not to the window: the side menu takes part of it.
+ * Narrow: one column. From 40rem: the groups in two independent columns (Asambleas and Sorteos on
+ * the left, Residentes, Portería and Coeficientes on the right) and the pending changes and the
+ * history side by side below them. From 80rem: the pending changes and the history sit beside the
+ * groups, sticky. */
+.units.rules {
+  container: rules / inline-size;
+}
+
 .rules-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+  align-items: start;
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.rules-aside {
-  position: sticky;
-  top: 16px;
+.rules-col {
   display: grid;
   gap: 20px;
+  align-content: start;
   min-width: 0;
+}
+
+.rules-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  min-width: 0;
+}
+
+@container rules (min-width: 40rem) {
+  .rules-main,
+  .rules-aside {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container rules (min-width: 80rem) {
+  .rules-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
+  }
+  .rules-aside {
+    position: sticky;
+    top: 16px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* A group folds down to its head; a group with something going on never does. */
+.rules-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+
+  &[aria-disabled="true"] {
+    visibility: hidden;
+  }
+}
+
+.rules-group-head .pill + .rules-fold {
+  margin-left: 0;
+}
+
+.rules-fold-count {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rules-group.is-collapsed {
+  padding-bottom: 20px;
+}
+
+.rules-more {
+  align-self: flex-start;
 }
 
 .rules-group {
@@ -314,6 +380,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 .rule-row {
@@ -1057,15 +1127,6 @@
   }
   to {
     transform: none;
-  }
-}
-
-@media (max-width: 1180px) {
-  .rules-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rules-aside {
-    position: static;
   }
 }
 
