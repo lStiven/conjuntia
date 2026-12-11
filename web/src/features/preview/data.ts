@@ -688,36 +688,6 @@ export const PLATFORM_PREVIEWS = {
       },
     ],
   },
-  crear: {
-    title: "Crear conjunto",
-    intro:
-      "Registra un conjunto y asigna a su primer administrador, que recibe una invitación por correo.",
-    when: "El servicio ya existe en el sistema; esta pantalla se conecta en la fase 1 del panel (pantalla 1.0).",
-    cards: [
-      {
-        kind: "form",
-        title: "Datos del conjunto",
-        span: "wide",
-        fields: [
-          { label: "Nombre", value: "Conjunto Altos de Ejemplo" },
-          { label: "NIT", value: "900123456-8" },
-          { label: "Ciudad", value: "Bogotá" },
-          { label: "Dirección", value: "Calle 123 # 45-67" },
-        ],
-        submit: "Crear conjunto",
-      },
-      {
-        kind: "form",
-        title: "Primer administrador",
-        span: "narrow",
-        fields: [
-          { label: "Nombre completo", value: "Laura Pérez" },
-          { label: "Correo", value: "laura.perez@correo.com" },
-        ],
-        submit: "Enviar invitación",
-      },
-    ],
-  },
 } as const satisfies Record<string, PreviewScreenData>;
 
 export type PlatformPreviewSlug = keyof typeof PLATFORM_PREVIEWS;

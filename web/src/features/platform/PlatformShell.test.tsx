@@ -39,8 +39,8 @@ describe("platform panel", () => {
       "page",
     );
     expect(within(menu).getByText("Administración")).toBeInTheDocument();
-    // Nothing is connected yet: the entries open their previews and read as coming.
-    expect(within(menu).getByRole("link", { name: /^Crear conjunto.*Próximo/ })).toHaveAttribute(
+    // "Crear conjunto" is connected; "Conjuntos" still opens its preview and reads as coming.
+    expect(within(menu).getByRole("link", { name: "Crear conjunto" })).toHaveAttribute(
       "href",
       "/plataforma/crear",
     );
@@ -57,22 +57,16 @@ describe("platform panel", () => {
     expect(within(recent).getByRole("button", { name: "Reenviar invitación" })).toBeDisabled();
   });
 
-  it("opens a platform section as a preview whose form sends nothing", async () => {
+  it("opens an unconnected section as a preview", async () => {
     signedIn();
     renderAt("/plataforma");
     const menu = await screen.findByRole("navigation", { name: "Secciones de la plataforma" });
     const user = userEvent.setup();
-    await user.click(within(menu).getByRole("link", { name: /^Crear conjunto.*Próximo/ }));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Crear conjunto" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("Vista previa con datos de ejemplo.");
-    expect(screen.getByRole("textbox", { name: "Nombre" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Crear conjunto" })).toBeDisabled();
     await user.click(within(menu).getByRole("link", { name: /^Conjuntos.*Próximo/ }));
     expect(
       await screen.findByRole("table", { name: "Conjuntos de la plataforma" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Vista previa con datos de ejemplo.");
   });
 
   it("answers an unknown platform section as not found", async () => {
