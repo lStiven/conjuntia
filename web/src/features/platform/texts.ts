@@ -4,7 +4,7 @@ export const texts = {
     label: "Secciones de la plataforma",
     home: "Inicio",
     soon: "Próximo",
-    group: "Plataforma",
+    group: "Administración",
   },
   shell: {
     changeCommunity: "Mis conjuntos",
@@ -16,6 +16,8 @@ export const texts = {
     signIn: "Ingresar",
     backToPicker: "Volver a tus conjuntos",
     brand: "Plataforma",
+    skip: "Saltar al contenido",
+    legend: "Las secciones atenuadas aún no existen en el sistema.",
   },
   home: {
     title: "Plataforma",

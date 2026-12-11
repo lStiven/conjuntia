@@ -21,6 +21,12 @@ async function fillAndSubmit(email = "marta.rojas@correo.com", password = "clave
   await user.click(screen.getByRole("button", { name: "Ingresar" }));
 }
 
+const community = (id: string, name: string) => ({
+  community_id: id,
+  name,
+  person_id: "00000000-0000-4000-8000-0000000000a1",
+});
+
 describe("sign-in page", () => {
   it("asks for the email and the password, and points the invited to their email", async () => {
     renderAt("/ingresar");
@@ -160,5 +166,72 @@ describe("sign-in page", () => {
     server.use(http.get("*/api/identity/me", () => HttpResponse.json(ME)));
     renderAt("/ingresar");
     expect(await screen.findByRole("heading", { name: "Hola, Marta" })).toBeInTheDocument();
+  });
+
+  describe("lands each role where it belongs", () => {
+    const A = "00000000-0000-4000-8000-0000000000c1";
+    const B = "00000000-0000-4000-8000-0000000000c2";
+
+    function signInAs(account: typeof ME, communities: ReturnType<typeof community>[]) {
+      server.use(
+        http.post("*/api/identity/token", () => HttpResponse.json(TOKEN)),
+        http.get("*/api/identity/me", () => HttpResponse.json(account)),
+        http.get("*/api/me/communities", () => HttpResponse.json({ communities })),
+        http.get("*/api/communities/:id", () =>
+          HttpResponse.json({
+            id: A,
+            name: "Torres del Parque",
+            nit: "900123456-8",
+            city: "Bogotá",
+            address: "Calle 1 # 2-3",
+            created_at: "2026-01-01T00:00:00Z",
+          }),
+        ),
+        http.get("*/api/communities/:id/me", () =>
+          HttpResponse.json({
+            person_id: communities[0]?.person_id ?? "p",
+            is_platform_administrator: account.is_platform_administrator,
+            permissions: [],
+            relations: [],
+          }),
+        ),
+      );
+    }
+
+    it("opens the platform panel for a platform administrator, with no community at all", async () => {
+      signInAs({ ...ME, is_platform_administrator: true }, []);
+      renderAt("/ingresar");
+      await fillAndSubmit();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Plataforma" }),
+      ).toBeInTheDocument();
+    });
+
+    it("opens the only community of a person who belongs to just one", async () => {
+      signInAs(ME, [community(A, "Torres del Parque")]);
+      renderAt("/ingresar");
+      await fillAndSubmit();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows the picker to a person with several communities", async () => {
+      signInAs(ME, [community(A, "Torres del Parque"), community(B, "Mirador")]);
+      renderAt("/ingresar");
+      await fillAndSubmit();
+      expect(await screen.findByRole("heading", { name: "Hola, Marta" })).toBeInTheDocument();
+    });
+
+    it("shows the picker when the role cannot be read", async () => {
+      server.use(
+        http.post("*/api/identity/token", () => HttpResponse.json(TOKEN)),
+        http.get("*/api/identity/me", () => HttpResponse.json(ME)),
+        http.get("*/api/me/communities", () => HttpResponse.error()),
+      );
+      renderAt("/ingresar");
+      await fillAndSubmit();
+      expect(await screen.findByRole("heading", { name: "Tus conjuntos" })).toBeInTheDocument();
+    });
   });
 });

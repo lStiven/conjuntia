@@ -37,6 +37,11 @@ a {
   text-decoration: none;
 }
 
+html {
+  /* The sticky header never covers the element that takes focus (WCAG 2.4.11). */
+  scroll-padding-top: 96px;
+}
+
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

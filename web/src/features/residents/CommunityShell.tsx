@@ -2,9 +2,9 @@ import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { ApiError } from "../../api/client";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
-import { PanelNav, type PanelGroup } from "../../components/panel-nav/PanelNav";
+import { PanelFrame } from "../../components/panel-frame/PanelFrame";
+import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
-import { SiteHeader } from "../../components/site-header/SiteHeader";
 import { SignOutButton } from "../identity/SignOutButton";
 import "./residents.css";
 import { SECTIONS, sectionGroups, visibleSections } from "./sections";
@@ -28,23 +28,29 @@ export function CommunityShell() {
   const failed = !notFound && !sessionEnded && (community.isError || standing.isError);
   const ready = community.isSuccess && standing.isSuccess;
 
-  const header = (
-    <SiteHeader
-      context={
-        <div className="community-context">
-          {community.isSuccess && <span className="community-name">{community.data.name}</span>}
-          <Link to="/inicio">{texts.shell.changeCommunity}</Link>
-        </div>
-      }
-    >
-      <SignOutButton />
-    </SiteHeader>
+  const initials = community.isSuccess ? initialsOf(community.data.name) : "";
+  const context = (
+    <>
+      <div className="context-chip">
+        {community.isSuccess && (
+          <>
+            <span className="dot" aria-hidden="true">
+              {initials}
+            </span>
+            <span className="name">{community.data.name}</span>
+          </>
+        )}
+      </div>
+      <Link to="/inicio" className="context-link">
+        {texts.shell.changeCommunity}
+      </Link>
+    </>
   );
 
   const menu: PanelGroup[] = standing.isSuccess
     ? [
-        { items: [{ id: "home", label: texts.nav.home, ready: true }] },
-        ...sectionGroups(visibleSections(standing.data, import.meta.env.DEV)).map((entry) => ({
+        { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
+        ...sectionGroups(visibleSections(standing.data)).map((entry) => ({
           title: texts.nav.groups[entry.group],
           items: entry.items,
         })),
@@ -52,7 +58,7 @@ export function CommunityShell() {
     : [];
 
   const body = (
-    <main className="community-main">
+    <>
       {ready && <Outlet />}
       {!ready && !notFound && !sessionEnded && !failed && <output>{texts.shell.loading}</output>}
       {notFound && (
@@ -101,52 +107,65 @@ export function CommunityShell() {
           </div>
         </>
       )}
-    </main>
+    </>
   );
 
   return (
-    <>
-      {header}
-      {ready ? (
-        <div className="panel-layout">
-          <PanelNav
-            label={texts.nav.label}
-            groups={menu}
-            soon={texts.nav.soon}
-            renderLink={(item, label) => {
-              if (item.id === "home") {
-                return (
+    <PanelFrame
+      skipLabel={texts.shell.skip}
+      legend={texts.shell.legend}
+      context={context}
+      actions={<SignOutButton />}
+      nav={
+        ready
+          ? {
+              label: texts.nav.label,
+              groups: menu,
+              soon: texts.nav.soon,
+              renderLink: (item, label) => {
+                if (item.id === "home") {
+                  return (
+                    <Link
+                      to="/c/$communityId"
+                      params={{ communityId }}
+                      activeOptions={{ exact: true }}
+                      className="panel-link"
+                      activeProps={{ className: "panel-link on" }}
+                    >
+                      {label}
+                    </Link>
+                  );
+                }
+                const to = SECTIONS.find((section) => section.id === item.id)?.to;
+                return to === undefined ? (
+                  <span className="panel-link">{label}</span>
+                ) : (
                   <Link
-                    to="/c/$communityId"
+                    to={to}
                     params={{ communityId }}
-                    activeOptions={{ exact: true }}
                     className="panel-link"
                     activeProps={{ className: "panel-link on" }}
                   >
                     {label}
                   </Link>
                 );
-              }
-              const to = SECTIONS.find((section) => section.id === item.id)?.to;
-              return to === undefined ? (
-                <span className="panel-link">{label}</span>
-              ) : (
-                <Link
-                  to={to}
-                  params={{ communityId }}
-                  className="panel-link"
-                  activeProps={{ className: "panel-link on" }}
-                >
-                  {label}
-                </Link>
-              );
-            }}
-          />
-          {body}
-        </div>
-      ) : (
-        body
-      )}
-    </>
+              },
+            }
+          : null
+      }
+    >
+      {body}
+    </PanelFrame>
   );
+}
+
+/** Up to two capital letters from the name: "Torres del Parque" gives "TP". */
+function initialsOf(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter((word) => /^\p{L}/u.test(word) && word.length > 3)
+    .map((word) => word.charAt(0).toLocaleUpperCase("es-CO"));
+  return (letters.length > 0 ? letters : [name.charAt(0).toLocaleUpperCase("es-CO")])
+    .slice(0, 2)
+    .join("");
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { STANDING } from "../../../tests/fixtures";
-import { sectionGroups, visibleSections } from "./sections";
+import { SECTIONS, sectionGroups, visibleSections } from "./sections";
 
-const ids = (standing: Parameters<typeof visibleSections>[0], dev = true) =>
-  visibleSections(standing, dev).map((section) => section.id);
+const ids = (standing: Parameters<typeof visibleSections>[0]) =>
+  visibleSections(standing).map((section) => section.id);
 const OWNER = { unit_id: "u1", kind: "owner" } as const;
 
 describe("visible sections", () => {
@@ -37,16 +37,22 @@ describe("visible sections", () => {
     ]);
   });
 
-  it("shows no unfinished section outside development", () => {
+  it("shows the unfinished sections too, as coming, in production as well", () => {
     expect(
-      ids({ ...STANDING, permissions: ["community.configure"], relations: [OWNER] }, false),
-    ).toEqual([]);
+      visibleSections({ ...STANDING, permissions: ["units.manage", "community.configure"] }).map(
+        (section) => [section.id, section.ready],
+      ),
+    ).toEqual([
+      ["units", true],
+      ["roles", false],
+      ["rules", false],
+      ["account", false],
+    ]);
   });
 
-  it("shows the finished units section to who manages units, in production too", () => {
-    expect(ids({ ...STANDING, permissions: ["units.manage"], relations: [OWNER] }, false)).toEqual([
-      "units",
-    ]);
+  it("opens a link only for a finished section", () => {
+    // A finished section without a route would render as plain text in the menu.
+    expect(SECTIONS.filter((section) => section.ready && section.to === undefined)).toEqual([]);
   });
 });
 
@@ -57,7 +63,7 @@ describe("section groups", () => {
       permissions: ["units.manage", "gatehouse.operate", "events.convene"] as const,
     };
     const groups = sectionGroups(
-      visibleSections({ ...standing, permissions: [...standing.permissions] }, true),
+      visibleSections({ ...standing, permissions: [...standing.permissions] }),
     );
     expect(groups.map((entry) => entry.group)).toEqual(["conjunto", "operacion", "decisiones"]);
     expect(groups[0]?.items.map((section) => section.id)).toEqual(["units", "account"]);

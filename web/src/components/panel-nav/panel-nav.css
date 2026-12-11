@@ -1,35 +1,8 @@
-/* The side menu and the frame of a panel (community and platform). Built from the tokens. */
-
-.panel-layout {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
-  gap: 36px;
-  align-items: start;
-  width: min(1280px, 100%);
-  margin-inline: auto;
-  padding-block: clamp(20px, 4vw, 40px);
-
-  /* The screen beside the menu fills what is left; the page rhythm is the layout's. */
-  & > main {
-    display: grid;
-    gap: 24px;
-    width: auto;
-    margin: 0;
-    padding: 0;
-    min-width: 0;
-  }
-}
+/* The menu entries of a panel (community and platform). Built from the tokens. */
 
 .panel-nav {
-  position: sticky;
-  top: 88px;
   display: grid;
   gap: 4px;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: var(--shadow);
 }
 
 .panel-group {
@@ -69,33 +42,63 @@
     background: var(--accent-soft);
     color: var(--ink);
   }
+  &:focus-visible {
+    border-radius: 12px;
+  }
+  /* The open screen: a tint and a bar, so it is not told by color alone. */
   &.on {
     background: var(--accent-soft);
     color: var(--accent);
     font-weight: 650;
+    box-shadow: inset 3px 0 0 var(--accent);
   }
+  /* Not built yet: softer ink (still above 4.5:1) and a hollow square at the end. */
   &.soon {
     cursor: default;
-    opacity: 0.7;
-    border: 1px dashed transparent;
-
-    & svg {
-      width: 12px;
-      height: 12px;
-      flex: none;
-      fill: currentColor;
-      fill-rule: evenodd;
-    }
+    color: color-mix(in srgb, var(--muted) 88%, var(--surface));
   }
 }
 
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.soon-mark {
+  margin-inline-start: auto;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+  flex: none;
+}
+
+/* Narrow screens: the menu is one row that scrolls sideways, titles left out. */
 @media (max-width: 1039px) {
-  .panel-layout {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 16px;
-  }
-  /* On a narrow screen the menu sits above the screen and stops following the scroll. */
   .panel-nav {
-    position: static;
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .panel-group {
+    display: flex;
+    & + & {
+      margin-top: 0;
+    }
+    & ul {
+      display: flex;
+    }
+  }
+  .panel-group-title {
+    display: none;
+  }
+  .panel-link {
+    white-space: nowrap;
   }
 }

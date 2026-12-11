@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { visiblePlatformSections } from "./sections";
+import { PLATFORM_SECTIONS } from "./sections";
 
 describe("platform sections", () => {
-  it("shows the unfinished ones only in development", () => {
-    expect(visiblePlatformSections(false)).toEqual([]);
-    expect(visiblePlatformSections(true).map((section) => section.id)).toEqual([
-      "communities",
-      "create",
+  it("lists every section, the unfinished ones included, so the menu shows them as coming", () => {
+    expect(PLATFORM_SECTIONS.map((section) => [section.id, section.ready])).toEqual([
+      ["communities", false],
+      ["create", false],
     ]);
   });
 });

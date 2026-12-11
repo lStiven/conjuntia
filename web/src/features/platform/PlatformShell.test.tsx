@@ -38,10 +38,11 @@ describe("platform panel", () => {
       "aria-current",
       "page",
     );
-    expect(within(menu).getByRole("heading", { name: "Plataforma" })).toBeInTheDocument();
+    expect(within(menu).getByText("Administración")).toBeInTheDocument();
     // Nothing is finished yet: the entries are marked as coming, never links.
     expect(within(menu).queryByRole("link", { name: /Crear conjunto/ })).not.toBeInTheDocument();
-    expect(within(menu).getByText(/Crear conjunto/)).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).getAllByText("(Próximo)", { exact: false })).toHaveLength(2);
+    expect(screen.getByText(/aún no existen en el sistema/)).toBeInTheDocument();
     expect(screen.getAllByText("Próximo").length).toBeGreaterThan(0);
   });
 

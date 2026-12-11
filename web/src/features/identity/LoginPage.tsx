@@ -6,6 +6,7 @@ import { replaceSession } from "../../auth/session";
 import { StateShape } from "../../components/shapes";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
 import "./identity.css";
+import { chooseLanding } from "./landing";
 import { describeLoginError } from "./loginProblem";
 import { texts } from "./texts";
 
@@ -59,7 +60,11 @@ export function LoginPage() {
                   // Nothing cached by a previous session may be shown to this one.
                   queryClient.clear();
                   replaceSession(token.access_token);
-                  void navigate({ to: "/inicio" });
+                  void chooseLanding().then((landing) =>
+                    landing.to === "/c/$communityId"
+                      ? navigate({ to: landing.to, params: { communityId: landing.communityId } })
+                      : navigate({ to: landing.to }),
+                  );
                 },
                 onError: (failure) => {
                   const { waitSeconds } = describeLoginError(failure);

@@ -25,6 +25,8 @@ export const texts = {
     sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
     signIn: "Ingresar",
     backToPicker: "Volver a tus conjuntos",
+    skip: "Saltar al contenido",
+    legend: "Las secciones atenuadas aún no existen en el sistema.",
   },
   home: {
     platformAdministrator: "Administras la plataforma",

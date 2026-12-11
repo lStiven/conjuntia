@@ -1,11 +1,11 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { ApiError } from "../../api/client";
 import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
-import { PanelNav } from "../../components/panel-nav/PanelNav";
+import { PanelFrame } from "../../components/panel-frame/PanelFrame";
+import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
-import { SiteHeader } from "../../components/site-header/SiteHeader";
 import { SignOutButton } from "../identity/SignOutButton";
-import { visiblePlatformSections } from "./sections";
+import { PLATFORM_SECTIONS } from "./sections";
 import { texts } from "./texts";
 
 /**
@@ -20,21 +20,22 @@ export function PlatformShell() {
   const allowed = account.isSuccess && account.data.is_platform_administrator;
   const notFound = account.isSuccess && !allowed;
 
-  const header = (
-    <SiteHeader
-      context={
-        <div className="community-context">
-          <span className="community-name">{texts.shell.brand}</span>
-          <Link to="/inicio">{texts.shell.changeCommunity}</Link>
-        </div>
-      }
-    >
-      <SignOutButton />
-    </SiteHeader>
+  const context = (
+    <div className="context-chip">
+      <span className="dot" aria-hidden="true">
+        P
+      </span>
+      <span className="name">{texts.shell.brand}</span>
+    </div>
   );
 
+  const groups: PanelGroup[] = [
+    { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
+    { title: texts.nav.group, items: PLATFORM_SECTIONS },
+  ];
+
   const body = (
-    <main className="community-main">
+    <>
       {allowed && <Outlet />}
       {account.isPending && <output>{texts.shell.loading}</output>}
       {notFound && (
@@ -76,37 +77,47 @@ export function PlatformShell() {
           </div>
         </>
       )}
-    </main>
+    </>
   );
 
   return (
-    <>
-      {header}
-      {allowed ? (
-        <div className="panel-layout">
-          <PanelNav
-            label={texts.nav.label}
-            soon={texts.nav.soon}
-            groups={[
-              { items: [{ id: "home", label: texts.nav.home, ready: true }] },
-              { title: texts.nav.group, items: visiblePlatformSections(import.meta.env.DEV) },
-            ]}
-            renderLink={(_item, label) => (
-              <Link
-                to="/plataforma"
-                activeOptions={{ exact: true }}
-                className="panel-link"
-                activeProps={{ className: "panel-link on" }}
-              >
-                {label}
-              </Link>
-            )}
-          />
-          {body}
-        </div>
-      ) : (
-        body
-      )}
-    </>
+    <PanelFrame
+      skipLabel={texts.shell.skip}
+      legend={texts.shell.legend}
+      context={
+        <>
+          {context}
+          <Link to="/inicio" className="context-link">
+            {texts.shell.changeCommunity}
+          </Link>
+        </>
+      }
+      actions={<SignOutButton />}
+      nav={
+        allowed
+          ? {
+              label: texts.nav.label,
+              soon: texts.nav.soon,
+              groups,
+              // Each finished section adds its own typed link here, by id.
+              renderLink: (item, label) =>
+                item.id === "home" ? (
+                  <Link
+                    to="/plataforma"
+                    activeOptions={{ exact: true }}
+                    className="panel-link"
+                    activeProps={{ className: "panel-link on" }}
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  <span className="panel-link">{label}</span>
+                ),
+            }
+          : null
+      }
+    >
+      {body}
+    </PanelFrame>
   );
 }

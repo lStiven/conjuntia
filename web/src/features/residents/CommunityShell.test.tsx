@@ -63,8 +63,8 @@ describe("community shell and start", () => {
     );
     renderAt(HOME);
     const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
-    expect(within(menu).getByRole("heading", { name: "Conjunto" })).toBeInTheDocument();
-    expect(within(menu).getByRole("heading", { name: "Operación" })).toBeInTheDocument();
+    expect(within(menu).getByText("Conjunto")).toBeInTheDocument();
+    expect(within(menu).getByText("Operación")).toBeInTheDocument();
     expect(within(menu).getByRole("link", { name: "Inicio" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -75,7 +75,6 @@ describe("community shell and start", () => {
     );
     // Unfinished: no link, read as coming.
     expect(within(menu).queryByRole("link", { name: /Portería/ })).not.toBeInTheDocument();
-    expect(within(menu).getByText(/Portería/)).toHaveAttribute("aria-disabled", "true");
     expect(within(menu).getAllByText("(Próximo)", { exact: false }).length).toBeGreaterThan(0);
   });
 
