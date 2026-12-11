@@ -106,3 +106,7 @@ web/
 ```
 
 - A feature imports another feature only through its `index.ts`, mirroring `api.py` in the backend.
+
+## Roadmap
+
+- `web/ROADMAP.md` (Spanish, for the author) gives the order of the screens by stage, what each stage lets the author see and validate, and the backend dependencies still missing. Tick a screen there only after its PR merges with green CI.

@@ -316,6 +316,7 @@ Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rule
 - [x] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
 - [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7
 - Each later screen lands after its backend milestone, never before its contract is approved. The definition of done applies to every screen, with the frontend gate.
+- The screen-by-screen order, what the author can see at each stage and the backend dependencies of each screen are in [`web/ROADMAP.md`](web/ROADMAP.md) (in Spanish, for the author).
 
 ## Later
 
