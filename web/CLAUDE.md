@@ -70,12 +70,11 @@ The Mi Conjunto web application: residents, community administration and the gat
 - A feature that does not exist yet may be illustrated on the public page (example data, labelled as an illustration) only with the milestone that brings it next to it, drawn with a hollow square: "not built yet" is not one of the four state shapes. It is never described as working.
 - Shared pieces live in `src/styles/ui.css` (buttons, fields, cards, notices, state tags), `src/components/shapes.tsx` (the state shapes) and `src/components/site-header/`. Pages compose them; they carry no business logic.
 - A card's hover lift is slow and fluid (0.7 s) and animates only `transform` and `opacity` (its stronger shadow fades in on a pseudo-element). Small controls (buttons, toggles) react fast (0.2 s) and may fade color or shadow. `prefers-reduced-motion` turns all motion off.
+- The platform's "Conjuntos" list (`/plataforma/conjuntos`, 2026-12-11) reads `GET /communities` (platform administrators only; no pagination; ordered by name). It shows name, NIT, city and creation day; the API gives no unit counts or administrator state, so the preview's columns for those are gone with the preview. It has no approved mockup of its own: it follows the preview drawn from the sketch.
 
 ## Accessibility
 
 - WCAG 2.2 AA: semantic HTML first, every control labelled, keyboard reachable, visible focus, sufficient contrast. The gatehouse screens work one-handed on a phone.
-
-- The platform's "Conjuntos" list (`/plataforma/conjuntos`, 2026-12-11) reads `GET /communities` (platform administrators only; no pagination; ordered by name). It shows name, NIT, city and creation day; the API gives no unit counts or administrator state, so the preview's columns for those are gone with the preview. It has no approved mockup of its own: it follows the preview drawn from the sketch.
 
 ## Sign-in and session (approved 2026-12-04)
 
