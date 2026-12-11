@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -6,9 +6,11 @@ import {
   COMMUNITY_ID,
   OTHER_COMMUNITY_ID,
   PERSON_ID,
+  RULES,
   STANDING,
   communityBody,
   communityHandlers,
+  unitBody,
 } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
@@ -43,14 +45,59 @@ describe("community shell and start", () => {
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 
-  it("shows only what the permissions allow, the unfinished ones marked as coming", async () => {
+  it("shows only the summary cards the permissions allow, the example ones tagged", async () => {
     setAccessToken("token-1");
     server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
     renderAt(HOME);
-    expect(await screen.findByRole("heading", { level: 2, name: "Portería" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Reglas" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Unidades" })).not.toBeInTheDocument();
-    expect(screen.getByText("Próximo")).toBeInTheDocument();
+    const gate = await screen.findByRole("region", { name: "En la portería" });
+    expect(within(gate).getByText("Ejemplo")).toBeInTheDocument();
+    // What waits on the whole administration is for whoever configures the community.
+    expect(screen.queryByRole("region", { name: "Por resolver" })).not.toBeInTheDocument();
+    // No units permission: no real total, and nothing about the account status.
+    expect(screen.queryByRole("region", { name: "Total cargado" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Estado de cuenta" })).not.toBeInTheDocument();
+    expect(screen.getByText(/muestran datos ficticios/)).toBeInTheDocument();
+  });
+
+  it("gives a resident the cards of their unit", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "owner" }] }),
+    );
+    renderAt(HOME);
+    expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
+    expect(screen.getByText(/Lo de tu unidad/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Por resolver" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Estado de cuenta" })).toBeInTheDocument();
+    // An example button never acts.
+    expect(screen.getByRole("button", { name: "Ver QR" })).toBeDisabled();
+  });
+
+  it("never shows a household member their unit's account status", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "household" }] }),
+    );
+    renderAt(HOME);
+    expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Estado de cuenta" })).not.toBeInTheDocument();
+  });
+
+  it("opens an owner's own account status, never the staff screen of every unit", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "owner" }] }),
+    );
+    renderAt(HOME);
+    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    const link = within(menu).getByRole("link", { name: /^Estado de cuenta/ });
+    expect(link).toHaveAttribute("href", `/c/${COMMUNITY_ID}/mi-estado-de-cuenta`);
+    const user = userEvent.setup();
+    await user.click(link);
+    expect(await screen.findByRole("region", { name: "Tu unidad" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("table", { name: "Unidades con pendientes" }),
+    ).not.toBeInTheDocument();
   });
 
   it("puts a side menu beside the screen, grouped, the unfinished entries marked as coming", async () => {
@@ -60,6 +107,7 @@ describe("community shell and start", () => {
         ...STANDING,
         permissions: ["units.manage", "gatehouse.operate"],
       }),
+      http.get("*/api/communities/:id/units", () => HttpResponse.json([])),
     );
     renderAt(HOME);
     const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
@@ -73,9 +121,41 @@ describe("community shell and start", () => {
       "href",
       `/c/${COMMUNITY_ID}/unidades`,
     );
-    // Unfinished: no link, read as coming.
-    expect(within(menu).queryByRole("link", { name: /Portería/ })).not.toBeInTheDocument();
-    expect(within(menu).getAllByText("(Próximo)", { exact: false }).length).toBeGreaterThan(0);
+    // Not connected yet: a link to its preview, read as coming.
+    expect(within(menu).getByRole("link", { name: /^Portería.*Próximo/ })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/porteria`,
+    );
+  });
+
+  it("opens a section that is not connected yet as a preview with example data", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
+    renderAt(HOME);
+    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    const user = userEvent.setup();
+    await user.click(within(menu).getByRole("link", { name: /^Portería.*Próximo/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Portería" })).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("Vista previa con datos de ejemplo.");
+    expect(screen.getByRole("note")).toHaveTextContent("aún no tiene fecha");
+    expect(screen.getByRole("button", { name: "Registrar entrada" })).toBeDisabled();
+    expect(within(menu).getByRole("link", { name: /^Portería.*Próximo/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("answers a preview the person does not see, or an unknown one, as not found", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
+    renderAt(`${HOME}/reglas`);
+    expect(await screen.findByText("No encontramos esta página.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reglas del conjunto" })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("link", { name: "Volver al inicio" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
+    ).toBeInTheDocument();
   });
 
   it("marks the open screen in the menu and takes the person back to the start", async () => {
@@ -98,23 +178,7 @@ describe("community shell and start", () => {
     ).toBeInTheDocument();
   });
 
-  it("links a finished section's card to its screen and leaves the unfinished ones plain", async () => {
-    setAccessToken("token-1");
-    server.use(...communityHandlers({ ...STANDING, permissions: ["units.manage"] }));
-    renderAt(HOME);
-    const card = (await screen.findByRole("heading", { level: 2, name: "Unidades" })).closest("li");
-    if (card === null) {
-      throw new Error("The units card is missing");
-    }
-    expect(within(card).getByRole("link", { name: "Unidades" })).toHaveAttribute(
-      "href",
-      `/c/${COMMUNITY_ID}/unidades`,
-    );
-    expect(screen.getByRole("heading", { level: 2, name: "Estado de cuenta" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Estado de cuenta" })).not.toBeInTheDocument();
-  });
-
-  it("marks a platform administrator", async () => {
+  it("sums the real coefficients on the summary and judges them against the tolerance", async () => {
     setAccessToken("token-1");
     server.use(
       ...communityHandlers({
@@ -123,10 +187,95 @@ describe("community shell and start", () => {
         permissions: ["units.manage", "community.configure"],
         relations: [],
       }),
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json([unitBody("1", "101", "60.000000"), unitBody("1", "102", "39.990000")]),
+      ),
+      http.get("*/api/communities/:id/rules", () => HttpResponse.json(RULES)),
     );
     renderAt(HOME);
     expect(await screen.findByText("Administras la plataforma")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Unidades" })).toBeInTheDocument();
+    const total = screen.getByRole("region", { name: "Total cargado" });
+    expect(await within(total).findByText("99,990000")).toBeInTheDocument();
+    expect(within(total).queryByText("Ejemplo")).not.toBeInTheDocument();
+    expect(within(total).getByText(/2 unidades/)).toHaveTextContent("Tolerancia: ±0,050 %");
+    expect(within(total).getByText("Dentro de la tolerancia.")).toBeInTheDocument();
+    expect(within(total).getByRole("link", { name: "Ver unidades" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades`,
+    );
+  });
+
+  it("says when the total is outside the tolerance, and skips it without the rules", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, permissions: ["units.manage", "community.configure"] }),
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json([unitBody("1", "101", "96.420000")]),
+      ),
+      http.get("*/api/communities/:id/rules", () => HttpResponse.json(RULES)),
+    );
+    renderAt(HOME);
+    const total = await screen.findByRole("region", { name: "Total cargado" });
+    expect(await within(total).findByText("Fuera de la tolerancia.")).toBeInTheDocument();
+  });
+
+  it("shows placeholders while the total loads, then the empty state", async () => {
+    setAccessToken("token-1");
+    let answer: (() => void) | undefined;
+    server.use(
+      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
+      http.get("*/api/communities/:id/units", async () => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json([]);
+      }),
+    );
+    renderAt(HOME);
+    expect(await screen.findByText("Cargando el total de coeficientes…")).toBeInTheDocument();
+    answer?.();
+    expect(await screen.findByText(/Aún no hay unidades cargadas/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cargar unidades" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades`,
+    );
+    // Without the rules permission the tolerance is never judged.
+    expect(screen.queryByText(/tolerancia/i)).not.toBeInTheDocument();
+  });
+
+  it("offers to retry the total when it fails, and hides it when it is not theirs", async () => {
+    setAccessToken("token-1");
+    let attempts = 0;
+    server.use(
+      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
+      http.get("*/api/communities/:id/units", () => {
+        attempts += 1;
+        return attempts === 1
+          ? HttpResponse.json({ detail: "boom" }, { status: 500 })
+          : HttpResponse.json({ detail: "Forbidden" }, { status: 403 });
+      }),
+    );
+    renderAt(HOME);
+    expect(
+      await screen.findByText("No pudimos cargar el total de coeficientes."),
+    ).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: "Total cargado" })).not.toBeInTheDocument();
+    });
+  });
+
+  it("says when a coefficient cannot be read", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json([unitBody("1", "101", "no-es-un-número")]),
+      ),
+    );
+    renderAt(HOME);
+    expect(await screen.findByText(/No pudimos calcular el total/)).toBeInTheDocument();
   });
 
   it("says the screens open in stages when there is nothing to show yet", async () => {

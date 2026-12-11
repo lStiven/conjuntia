@@ -52,6 +52,12 @@
   }
 }
 
+/* A community row loading: the height of the real one, so nothing jumps when it arrives. */
+.picker-skeleton {
+  height: 72px;
+  border-radius: var(--r-card);
+}
+
 .picker-actions {
   display: flex;
   flex-wrap: wrap;

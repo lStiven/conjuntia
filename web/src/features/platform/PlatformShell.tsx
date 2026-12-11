@@ -4,6 +4,7 @@ import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
 import { PanelFrame } from "../../components/panel-frame/PanelFrame";
 import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
+import { SkeletonPage } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import { PLATFORM_SECTIONS } from "./sections";
 import { texts } from "./texts";
@@ -37,7 +38,7 @@ export function PlatformShell() {
   const body = (
     <>
       {allowed && <Outlet />}
-      {account.isPending && <output>{texts.shell.loading}</output>}
+      {account.isPending && <SkeletonPage label={texts.shell.loading} />}
       {notFound && (
         <>
           <p className="notice warn" role="alert">
@@ -93,26 +94,47 @@ export function PlatformShell() {
         </>
       }
       actions={<SignOutButton />}
+      navPending={account.isPending}
       nav={
         allowed
           ? {
               label: texts.nav.label,
               soon: texts.nav.soon,
               groups,
-              // Each finished section adds its own typed link here, by id.
-              renderLink: (item, label) =>
-                item.id === "home" ? (
+              // A connected section links to its screen; the rest open their preview.
+              renderLink: (item, label, className) => {
+                const section = PLATFORM_SECTIONS.find((entry) => entry.id === item.id);
+                if (section?.ready === true) {
+                  return (
+                    <Link
+                      to={section.to}
+                      className={className}
+                      activeProps={{ className: `${className} on` }}
+                    >
+                      {label}
+                    </Link>
+                  );
+                }
+                return section === undefined ? (
                   <Link
                     to="/plataforma"
                     activeOptions={{ exact: true }}
-                    className="panel-link"
-                    activeProps={{ className: "panel-link on" }}
+                    className={className}
+                    activeProps={{ className: `${className} on` }}
                   >
                     {label}
                   </Link>
                 ) : (
-                  <span className="panel-link">{label}</span>
-                ),
+                  <Link
+                    to="/plataforma/$section"
+                    params={{ section: section.preview }}
+                    className={className}
+                    activeProps={{ className: `${className} on` }}
+                  >
+                    {label}
+                  </Link>
+                );
+              },
             }
           : null
       }
