@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { COMMUNITY_ID, RULES, STANDING, communityHandlers } from "../../../tests/fixtures";
@@ -40,42 +40,237 @@ function open({
   return renderAt(PAGE);
 }
 
-const field = (name: string) => screen.findByRole("textbox", { name });
+/** A rule's "Editar", once the rules are there (a role query by name is slow on this page). */
+const editButton = async (label: string) => {
+  await screen.findByText("Asambleas", {}, { timeout: 3000 });
+  return screen.getByRole("button", { name: `Editar ${label}` });
+};
+const pendingCard = () => screen.getByRole("region", { name: "Cambios sin guardar" });
+
+/** Opens a rule, types a value and keeps it with "Listo". */
+async function setRule(user: UserEvent, label: string, value: string) {
+  await user.click(await editButton(label));
+  const input = screen.getByRole("textbox", { name: label });
+  await user.clear(input);
+  if (value !== "") {
+    await user.type(input, value);
+  }
+  await user.click(screen.getByRole("button", { name: "Listo" }));
+}
+
+/** Opens a rule with options and keeps one of them. */
+async function pickRule(user: UserEvent, label: string, option: string) {
+  await user.click(await editButton(label));
+  await user.click(
+    within(screen.getByRole("group", { name: label })).getByRole("radio", { name: option }),
+  );
+  await user.click(screen.getByRole("button", { name: "Listo" }));
+}
 
 describe("rules screen", () => {
-  it("is a connected section that shows every group with the saved values", async () => {
+  it("is a connected section that reads every group's saved values first", async () => {
     open();
     expect(
       await screen.findByRole("heading", { level: 1, name: "Reglas del conjunto" }),
     ).toHaveFocus();
     const menu = screen.getByRole("navigation", { name: "Secciones del conjunto" });
     expect(within(menu).getByRole("link", { name: "Reglas" })).toHaveAttribute("href", PAGE);
-    expect(await screen.findByRole("region", { name: "Asambleas" })).toBeInTheDocument();
+    const assemblies = await screen.findByRole("region", { name: "Asambleas" });
     for (const group of ["Sorteos", "Residentes", "Portería", "Coeficientes"]) {
       expect(screen.getByRole("region", { name: group })).toBeInTheDocument();
     }
-    expect(await field("Días mínimos de aviso")).toHaveValue("15");
-    expect(
-      screen.getByRole("textbox", { name: "Días mínimos de aviso" }),
-    ).toHaveAccessibleDescription("Entre 15 y 60. Antes de cada asamblea.");
-    expect(screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" })).toHaveValue("0,050");
-    const vote = screen.getByRole("group", { name: "Una unidad con pendientes puede votar" });
-    expect(within(vote).getByRole("radio", { name: "No" })).toBeChecked();
-    const frequency = screen.getByRole("group", { name: "Frecuencia del sorteo" });
-    expect(within(frequency).getByRole("radio", { name: "Anual" })).toBeChecked();
-    // Nothing changed yet: no save bar.
+    expect(assemblies).toHaveTextContent(/Días mínimos de aviso.*15 días/);
+    expect(assemblies).toHaveTextContent(/Una unidad con pendientes puede votar.*No/);
+    expect(screen.getByRole("region", { name: "Sorteos" })).toHaveTextContent(/Anual/);
+    expect(screen.getByRole("region", { name: "Coeficientes" })).toHaveTextContent("0,050 %");
+    // Read first: no control is open, nothing is pending.
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar cambios" })).not.toBeInTheDocument();
+    expect(pendingCard()).toHaveTextContent("Sin cambios. Pulsa Editar en una regla");
   });
 
-  it("sends only the rules that changed, then shows them saved and refreshes the history", async () => {
+  it("opens one rule at a time, steps a whole number between its ends and gives focus back", async () => {
+    open();
+    const user = userEvent.setup();
+    await user.click(await editButton("Días mínimos de aviso"));
+    const input = screen.getByRole("textbox", { name: "Días mínimos de aviso" });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("15");
+    expect(input).toHaveAccessibleDescription("Entre 15 y 60. Antes de cada asamblea.");
+    expect(screen.getByText("15 días", { selector: "b" })).toBeInTheDocument();
+    // The other rows wait until this one closes.
+    expect(screen.getByRole("button", { name: "Editar Poderes por persona" })).toBeDisabled();
+    // At the lower end "Restar uno" is off; "Sumar uno" steps.
+    // At the lower end "Restar uno" is off but keeps focus; "Sumar uno" steps and says the value.
+    const less = screen.getByRole("button", { name: "Restar uno" });
+    expect(less).toHaveAttribute("aria-disabled", "true");
+    await user.click(less);
+    expect(screen.getByRole("textbox", { name: "Días mínimos de aviso" })).toHaveValue("15");
+    await user.click(screen.getByRole("button", { name: "Sumar uno" }));
+    expect(screen.getByRole("status")).toHaveTextContent("16 días");
+    await user.click(screen.getByRole("button", { name: "Sumar uno" }));
+    expect(screen.getByRole("textbox", { name: "Días mínimos de aviso" })).toHaveValue("17");
+    await user.click(screen.getByRole("button", { name: "Restar uno" }));
+    expect(screen.getByRole("textbox", { name: "Días mínimos de aviso" })).toHaveValue("16");
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Días mínimos de aviso" })).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Asambleas" })).toHaveTextContent("1 cambio");
+  });
+
+  it("steps from the lower end when the field holds no number, and stops at the upper one", async () => {
+    open();
+    const user = userEvent.setup();
+    await user.click(await editButton("Duración del pase temporal"));
+    const input = screen.getByRole("textbox", { name: "Duración del pase temporal" });
+    await user.clear(input);
+    await user.click(screen.getByRole("button", { name: "Sumar uno" }));
+    expect(screen.getByRole("textbox", { name: "Duración del pase temporal" })).toHaveValue("1");
+    await user.click(screen.getByRole("button", { name: "Sumar uno" }));
+    expect(screen.getByRole("textbox", { name: "Duración del pase temporal" })).toHaveValue("2");
+    expect(screen.getByRole("button", { name: "Sumar uno" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("puts a row back with Cancelar or Escape, and keeps it with Enter", async () => {
+    let sent = 0;
+    open();
+    server.use(
+      http.patch("*/api/communities/:id/rules", () => {
+        sent += 1;
+        return HttpResponse.json({ rules: RULES, changed: [] });
+      }),
+    );
+    const user = userEvent.setup();
+    await user.click(await editButton("Poderes por persona"));
+    await user.type(screen.getByRole("textbox", { name: "Poderes por persona" }), "{Backspace}4");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("region", { name: "Asambleas" })).toHaveTextContent("2 poderes");
+    expect(screen.getByRole("button", { name: "Editar Poderes por persona" })).toHaveFocus();
+
+    // Escape closes the row from its buttons too.
+    await user.click(screen.getByRole("button", { name: "Editar Poderes por persona" }));
+    screen.getByRole("button", { name: "Listo" }).focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Editar Poderes por persona" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Poderes por persona" }),
+      "{Backspace}4{Escape}",
+    );
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 cambio")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Editar Poderes por persona" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "Poderes por persona" }),
+      "{Backspace}4{Enter}",
+    );
+    expect(pendingCard()).toHaveTextContent(/Poderes por persona.*2 poderes.*4 poderes/);
+    // Enter keeps the row; it never submits the form.
+    expect(sent).toBe(0);
+  });
+
+  it("closes an options row with Escape and keeps a choice with Enter", async () => {
+    open();
+    const user = userEvent.setup();
+    await user.click(await editButton("Frecuencia del sorteo"));
+    expect(screen.getByRole("radio", { name: "Anual" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Editar Frecuencia del sorteo" }));
+    await user.click(screen.getByRole("radio", { name: "Semestral" }));
+    await user.keyboard("{Enter}");
+    expect(pendingCard()).toHaveTextContent(/Frecuencia del sorteo.*Anual.*Semestral/);
+  });
+
+  it("shows each change before and after, in its row and beside the rules, and undoes it", async () => {
+    open();
+    const user = userEvent.setup();
+    await setRule(user, "Días mínimos de aviso", "20");
+    await pickRule(user, "Un arrendatario puede participar", "Sí");
+
+    const assemblies = screen.getByRole("region", { name: "Asambleas" });
+    expect(assemblies).toHaveTextContent(/Antes: 15 días.*ahora:.*20 días/);
+    expect(pendingCard()).toHaveTextContent(
+      /Días mínimos de aviso.*Antes: 15 días.*ahora: 20 días/,
+    );
+    expect(pendingCard()).toHaveTextContent(/Un arrendatario puede participar.*No.*Sí/);
+    expect(within(pendingCard()).getByText("2")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /2 cambios sin guardar/ })).toHaveAttribute(
+      "href",
+      "#rules-pending",
+    );
+
+    // Undone from its row.
+    await user.click(
+      within(assemblies).getByRole("button", { name: "Deshacer Días mínimos de aviso" }),
+    );
+    expect(assemblies).not.toHaveTextContent("20 días");
+    // Undone from beside the rules.
+    await user.click(
+      within(pendingCard()).getByRole("button", {
+        name: "Deshacer Un arrendatario puede participar",
+      }),
+    );
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+  });
+
+  it("forgets a change put back to the saved value, the tolerance compared as a decimal", async () => {
+    open();
+    const user = userEvent.setup();
+    await setRule(user, "Tolerancia sobre el 100 %", "0,05");
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+    await setRule(user, "Días mínimos de aviso", "20");
+    await setRule(user, "Días mínimos de aviso", "015");
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+  });
+
+  it("keeps a row open, marked, while its value is not a number or out of range", async () => {
+    open();
+    const user = userEvent.setup();
+    await user.click(await editButton("Pases temporales activos por unidad"));
+    const passes = screen.getByRole("textbox", { name: "Pases temporales activos por unidad" });
+    await user.clear(passes);
+    await user.type(passes, "2,5");
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(passes).toHaveAttribute("aria-invalid", "true");
+    expect(passes).toHaveAccessibleDescription(
+      "Entre 1 y 10. Escribe un número entero, sin puntos ni comas.",
+    );
+    await user.clear(passes);
+    await user.type(passes, "40");
+    expect(passes).not.toHaveAttribute("aria-invalid");
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Debe estar entre 1 y 10.");
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    await user.click(screen.getByRole("button", { name: "Editar Tolerancia sobre el 100 %" }));
+    const tolerance = screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" });
+    await user.clear(tolerance);
+    await user.type(tolerance, "mucho");
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(
+      screen.getByText("Escribe un número, con coma decimal; por ejemplo 0,050."),
+    ).toBeVisible();
+    await user.clear(tolerance);
+    await user.click(screen.getByRole("button", { name: "Listo" }));
+    expect(tolerance).toHaveAttribute("aria-invalid", "true");
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+  });
+
+  it("sends only the rules that changed, then shows them saved and the history lit", async () => {
     let sent: unknown;
     let historyCalls = 0;
+    const earlier = change("min_notice_days", "20", "15", true);
+    const fresh = change("max_proxies_per_person", "2", "3");
     open({
       changes: () => {
         historyCalls += 1;
-        return HttpResponse.json(
-          historyCalls === 1 ? [] : [change("max_proxies_per_person", "2", "3")],
-        );
+        return HttpResponse.json(historyCalls === 1 ? [earlier] : [fresh, earlier]);
       },
     });
     server.use(
@@ -93,29 +288,34 @@ describe("rules screen", () => {
       }),
     );
     const user = userEvent.setup();
-    const proxies = await field("Poderes por persona");
-    await user.clear(proxies);
-    await user.type(proxies, "3");
-    await user.click(screen.getByRole("radio", { name: "Trimestral" }));
-    const tolerance = screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" });
-    await user.clear(tolerance);
-    await user.type(tolerance, "0,1");
-
-    expect(screen.getByText("3 cambios sin guardar")).toBeInTheDocument();
-    expect(screen.getByText("Poderes por persona: de 2 a 3")).toBeInTheDocument();
-    expect(screen.getByText("Frecuencia del sorteo: de Anual a Trimestral")).toBeInTheDocument();
-    expect(screen.getByText("Tolerancia sobre el 100 %: de 0,050 % a 0,1 %")).toBeInTheDocument();
+    await setRule(user, "Poderes por persona", "3");
+    await pickRule(user, "Frecuencia del sorteo", "Trimestral");
+    await setRule(user, "Tolerancia sobre el 100 %", "0,1");
+    expect(pendingCard()).toHaveTextContent(/0,050 %.*0,1 %/);
 
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    expect(await screen.findByText("Guardado: cambiaron 3 reglas.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Cambios guardados: cambiaron 3 reglas. Ya están en el historial."),
+    ).toBeInTheDocument();
     expect(sent).toEqual({
       max_proxies_per_person: 3,
       lottery_frequency: "quarterly",
       coefficient_tolerance: "0.1",
     });
-    expect(screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" })).toHaveValue("0,100");
-    const history = screen.getByRole("region", { name: "Historial de cambios" });
-    expect(await within(history).findByText("Poderes por persona")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Coeficientes" })).toHaveTextContent(
+      /0,100 %.*Guardado|Guardado.*0,100 %/,
+    );
+    expect(screen.getAllByText("Guardado", { selector: ".pill" })).toHaveLength(3);
+    const feed = await screen.findByRole("list", { name: "Cambios de reglas" });
+    await waitFor(() => expect(within(feed).getAllByRole("listitem")).toHaveLength(2));
+    const [first, second] = within(feed).getAllByRole("listitem");
+    expect(first).toHaveClass("is-new");
+    expect(second).not.toHaveClass("is-new");
+
+    // The next edit clears what the save said.
+    await setRule(user, "Días mínimos de aviso", "16");
+    expect(screen.queryByText(/Cambios guardados/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Guardado", { selector: ".pill" })).not.toBeInTheDocument();
   });
 
   it("says when the backend found nothing different to save", async () => {
@@ -126,7 +326,7 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("radio", { name: "Semestral" }));
+    await pickRule(user, "Frecuencia del sorteo", "Semestral");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByText("No había nada distinto que guardar.")).toBeInTheDocument();
   });
@@ -134,42 +334,11 @@ describe("rules screen", () => {
   it("discards the pending changes", async () => {
     open();
     const user = userEvent.setup();
-    const notice = await field("Días mínimos de aviso");
-    await user.clear(notice);
-    await user.type(notice, "20");
+    await setRule(user, "Días mínimos de aviso", "20");
     await user.click(screen.getByRole("button", { name: "Descartar" }));
-    expect(notice).toHaveValue("15");
-    expect(screen.queryByText(/sin guardar/)).not.toBeInTheDocument();
-  });
-
-  it("marks a value that is not a number and sends nothing", async () => {
-    let calls = 0;
-    open();
-    server.use(
-      http.patch("*/api/communities/:id/rules", () => {
-        calls += 1;
-        return HttpResponse.json({ rules: RULES, changed: [] });
-      }),
-    );
-    const user = userEvent.setup();
-    const passes = await field("Pases temporales activos por unidad");
-    await user.clear(passes);
-    await user.type(passes, "2,5");
-    expect(passes).toHaveAttribute("aria-invalid", "true");
-    expect(passes).toHaveAccessibleDescription(
-      "Entre 1 y 10. Escribe un número entero, sin puntos ni comas.",
-    );
-    const tolerance = screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" });
-    await user.clear(tolerance);
-    await user.type(tolerance, "mucho");
-    expect(
-      screen.getByText("Escribe un número, con coma decimal; por ejemplo 0,050."),
-    ).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "Revisa los valores marcados antes de guardar.",
-    );
-    expect(calls).toBe(0);
+    expect(screen.getByRole("region", { name: "Asambleas" })).not.toHaveTextContent("20 días");
+    expect(pendingCard()).toHaveTextContent("Sin cambios.");
+    expect(screen.queryByRole("link", { name: /sin guardar/ })).not.toBeInTheDocument();
   });
 
   it("marks the rule the backend refused, without its English text", async () => {
@@ -183,22 +352,57 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    const proxies = await field("Poderes por persona");
-    await user.clear(proxies);
-    await user.type(proxies, "9");
+    await setRule(user, "Poderes por persona", "4");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No se guardó nada: el sistema no aceptó algún valor.",
     );
-    expect(proxies).toHaveAttribute("aria-invalid", "true");
-    expect(
-      screen.getByText("El sistema no aceptó este valor: revisa el rango de la regla."),
-    ).toBeVisible();
+    const mark = "El sistema no aceptó este valor: revisa el rango de la regla.";
+    expect(screen.getByText(mark)).toBeVisible();
     expect(screen.queryByText(/must be between/)).not.toBeInTheDocument();
-    // Editing the refused rule clears its mark; the save still did not happen, so the alert stays.
-    await user.type(proxies, "{Backspace}4");
-    expect(proxies).not.toHaveAttribute("aria-invalid");
+    // Opening the refused rule shows its mark on the control; keeping a new value clears it.
+    await user.click(screen.getByRole("button", { name: "Editar Poderes por persona" }));
+    const proxies = screen.getByRole("textbox", { name: "Poderes por persona" });
+    expect(proxies).toHaveAttribute("aria-invalid", "true");
+    await user.clear(proxies);
+    await user.type(proxies, "5{Enter}");
+    expect(screen.queryByText(mark)).not.toBeInTheDocument();
+    // The save still did not happen, so the alert stays.
     expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("drops a refusal mark with the change it named, and clears every mark on a good save", async () => {
+    open();
+    server.use(
+      http.patch("*/api/communities/:id/rules", () =>
+        HttpResponse.json({ detail: "max_proxies_per_person is out of range" }, { status: 422 }),
+      ),
+    );
+    const user = userEvent.setup();
+    await setRule(user, "Poderes por persona", "4");
+    await setRule(user, "Días mínimos de aviso", "20");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    const mark = "El sistema no aceptó este valor: revisa el rango de la regla.";
+    expect(await screen.findByText(mark)).toBeVisible();
+    await user.click(
+      within(pendingCard()).getByRole("button", { name: "Deshacer Poderes por persona" }),
+    );
+    expect(screen.queryByText(mark)).not.toBeInTheDocument();
+
+    server.use(
+      http.patch("*/api/communities/:id/rules", () =>
+        HttpResponse.json({
+          rules: { ...RULES, min_notice_days: 20 },
+          changed: ["min_notice_days"],
+        }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    const done = await screen.findByText(
+      "Cambios guardados: cambió 1 regla. Ya está en el historial.",
+    );
+    expect(done.closest("output")).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("marks the rule FastAPI names, and the tolerance a domain refusal names", async () => {
@@ -212,11 +416,10 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    const notice = await field("Días mínimos de aviso");
-    await user.clear(notice);
-    await user.type(notice, "90");
+    await setRule(user, "Días mínimos de aviso", "40");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(notice).toHaveAttribute("aria-invalid", "true"));
+    const assemblies = screen.getByRole("region", { name: "Asambleas" });
+    await waitFor(() => expect(assemblies).toHaveTextContent("El sistema no aceptó este valor"));
 
     server.use(
       http.patch("*/api/communities/:id/rules", () =>
@@ -226,16 +429,15 @@ describe("rules screen", () => {
         ),
       ),
     );
-    const tolerance = screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" });
-    await user.clear(tolerance);
-    await user.type(tolerance, "0,1234");
+    await setRule(user, "Tolerancia sobre el 100 %", "0,1234");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(tolerance).toHaveAttribute("aria-invalid", "true"));
+    const coefficients = screen.getByRole("region", { name: "Coeficientes" });
+    await waitFor(() => expect(coefficients).toHaveTextContent("El sistema no aceptó este valor"));
     // The other refused rule, untouched since, keeps its mark only until it is sent again.
-    expect(notice).not.toHaveAttribute("aria-invalid");
+    expect(assemblies).not.toHaveTextContent("El sistema no aceptó este valor");
   });
 
-  it("locks the form while a save is on its way", async () => {
+  it("locks the rules while a save is on its way", async () => {
     let answer: (() => void) | undefined;
     open();
     server.use(
@@ -250,22 +452,16 @@ describe("rules screen", () => {
       }),
     );
     const user = userEvent.setup();
-    const notice = await field("Días mínimos de aviso");
-    await user.clear(notice);
-    await user.type(notice, "20");
+    await setRule(user, "Días mínimos de aviso", "20");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("button", { name: "Guardando…" })).toBeDisabled();
-    expect(screen.getByRole("textbox", { name: "Poderes por persona" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Editar Poderes por persona" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Descartar" })).toBeDisabled();
     answer?.();
-    expect(await screen.findByText("Guardado: cambió 1 regla.")).toBeInTheDocument();
-    expect(notice).toBeEnabled();
-  });
-
-  it("lists an emptied field as empty, never with a dangling value", async () => {
-    open();
-    const user = userEvent.setup();
-    await user.clear(await field("Días mínimos de aviso"));
-    expect(screen.getByText("Días mínimos de aviso: de 15 a (vacío)")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Cambios guardados: cambió 1 regla. Ya está en el historial."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Poderes por persona" })).toBeEnabled();
   });
 
   it("names both causes of a 409 when the tolerance was part of the change", async () => {
@@ -276,9 +472,7 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    const tolerance = await field("Tolerancia sobre el 100 %");
-    await user.clear(tolerance);
-    await user.type(tolerance, "0");
+    await setRule(user, "Tolerancia sobre el 100 %", "0");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Si bajaste la tolerancia, el total de las unidades ya la supera",
@@ -293,10 +487,7 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    const vote = await screen.findByRole("group", {
-      name: "Una unidad con pendientes puede votar",
-    });
-    await user.click(within(vote).getByRole("radio", { name: "Sí" }));
+    await pickRule(user, "Una unidad con pendientes puede votar", "Sí");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "otra persona está cambiando las reglas o las unidades",
@@ -311,7 +502,7 @@ describe("rules screen", () => {
       ),
     );
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("radio", { name: "Semestral" }));
+    await pickRule(user, "Frecuencia del sorteo", "Semestral");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No tienes permiso para cambiar las reglas de este conjunto.",
@@ -325,9 +516,8 @@ describe("rules screen", () => {
         HttpResponse.json({ detail: "x" }, { status: 401 }),
       ),
     );
-    await user.click(screen.getByRole("radio", { name: "Trimestral" }));
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Tu sesión terminó");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Tu sesión terminó"));
     expect(screen.getByRole("link", { name: "Ingresar" })).toHaveAttribute("href", "/ingresar");
   });
 
@@ -335,7 +525,7 @@ describe("rules screen", () => {
     open();
     server.use(http.patch("*/api/communities/:id/rules", () => HttpResponse.error()));
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("radio", { name: "Semestral" }));
+    await pickRule(user, "Frecuencia del sorteo", "Semestral");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "No pudimos conectar con el servidor",
@@ -370,17 +560,13 @@ describe("rules screen", () => {
           change("tenant_may_enter_lottery", "false", "true", true),
         ]),
     });
-    const table = await screen.findByRole("table", { name: "Cambios de reglas" });
-    const rows = within(table).getAllByRole("row");
-    expect(rows).toHaveLength(3);
-    const tolerance = within(table).getByRole("row", { name: /Tolerancia/ });
-    expect(within(tolerance).getByText("0,050 %")).toBeInTheDocument();
-    expect(within(tolerance).getByText("0,100 %")).toBeInTheDocument();
-    expect(within(tolerance).getByText("Administración del conjunto")).toBeInTheDocument();
-    expect(within(tolerance).getByText("2 de dic de 2026")).toBeInTheDocument();
-    const lottery = within(table).getByRole("row", { name: /arrendatario/ });
-    expect(within(lottery).getByText("Sí")).toBeInTheDocument();
-    expect(within(lottery).getByText("Plataforma")).toBeInTheDocument();
+    const feed = await screen.findByRole("list", { name: "Cambios de reglas" });
+    const [tolerance, lottery] = within(feed).getAllByRole("listitem");
+    expect(tolerance).toHaveTextContent(
+      /Tolerancia sobre el 100 %.*Antes: 0,050 %.*ahora: 0,100 %.*2 de dic de 2026.*Administración del conjunto/,
+    );
+    expect(lottery).toHaveTextContent(/Un arrendatario puede participar.*No.*Sí.*Plataforma/);
+    expect(tolerance).not.toHaveClass("is-new");
   });
 
   it("says when there is no history, and offers to retry a failed one", async () => {
@@ -412,7 +598,7 @@ describe("rules screen", () => {
       },
     });
     expect(await screen.findByText("Cargando las reglas…")).toBeInTheDocument();
-    expect(await field("Días mínimos de aviso")).toHaveValue("15");
+    expect(await editButton("Días mínimos de aviso")).toBeEnabled();
   });
 
   it("answers a refused or failed load", async () => {
@@ -436,7 +622,7 @@ describe("rules screen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar las reglas.");
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await field("Días mínimos de aviso")).toHaveValue("15");
+    expect(await editButton("Días mínimos de aviso")).toBeEnabled();
     first.unmount();
 
     open({ rules: () => HttpResponse.json({ detail: "x" }, { status: 401 }) });

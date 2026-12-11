@@ -21,9 +21,13 @@ export type IntRule =
 /** The rules that are a yes or a no. */
 export type BoolRule = "unit_with_outstanding_items_may_vote" | "tenant_may_enter_lottery";
 
-/** How a rule is typed and drawn. The ranges are the backend's: the hints only repeat them. */
+/**
+ * How a rule is typed and drawn. The ranges are the backend's (`communities/CLAUDE.md`,
+ * "Configurable rules"): the screen repeats them only to stop the stepper at its ends and to warn
+ * before sending; the backend's answer is still the truth.
+ */
 export type RuleField =
-  | { readonly kind: "int"; readonly rule: IntRule }
+  | { readonly kind: "int"; readonly rule: IntRule; readonly min: number; readonly max: number }
   | { readonly kind: "bool"; readonly rule: BoolRule }
   | { readonly kind: "frequency"; readonly rule: "lottery_frequency" }
   | { readonly kind: "decimal"; readonly rule: "coefficient_tolerance" };
@@ -38,11 +42,11 @@ export const RULE_GROUPS: readonly {
   {
     id: "assemblies",
     fields: [
-      { kind: "int", rule: "min_notice_days" },
-      { kind: "int", rule: "max_proxies_per_person" },
+      { kind: "int", rule: "min_notice_days", min: 15, max: 60 },
+      { kind: "int", rule: "max_proxies_per_person", min: 0, max: 5 },
       { kind: "bool", rule: "unit_with_outstanding_items_may_vote" },
-      { kind: "int", rule: "outstanding_items_deadline_days" },
-      { kind: "int", rule: "assembly_entry_limit_minutes" },
+      { kind: "int", rule: "outstanding_items_deadline_days", min: 1, max: 30 },
+      { kind: "int", rule: "assembly_entry_limit_minutes", min: 0, max: 1440 },
     ],
   },
   {
@@ -55,16 +59,16 @@ export const RULE_GROUPS: readonly {
   {
     id: "residents",
     fields: [
-      { kind: "int", rule: "max_tenants_per_unit" },
-      { kind: "int", rule: "max_people_per_tenant" },
+      { kind: "int", rule: "max_tenants_per_unit", min: 1, max: 6 },
+      { kind: "int", rule: "max_people_per_tenant", min: 0, max: 4 },
     ],
   },
   {
     id: "gate",
     fields: [
-      { kind: "int", rule: "max_active_visitor_qr_per_unit" },
-      { kind: "int", rule: "max_active_passes_per_unit" },
-      { kind: "int", rule: "temporary_pass_days" },
+      { kind: "int", rule: "max_active_visitor_qr_per_unit", min: 1, max: 50 },
+      { kind: "int", rule: "max_active_passes_per_unit", min: 1, max: 10 },
+      { kind: "int", rule: "temporary_pass_days", min: 1, max: 2 },
     ],
   },
   { id: "coefficients", fields: [{ kind: "decimal", rule: "coefficient_tolerance" }] },
@@ -108,6 +112,10 @@ export function isChanged(field: RuleField, draft: string, rules: RulesResponse)
   if (field.kind === "decimal" && DECIMAL.test(draft.trim())) {
     return !sameDecimal(draft.trim(), saved);
   }
+  // "015" is the saved 15: a whole number is compared as a number, never as text.
+  if (field.kind === "int" && WHOLE.test(draft.trim())) {
+    return Number(draft.trim()) !== Number(saved);
+  }
   return draft.trim() !== saved;
 }
 
@@ -123,6 +131,15 @@ export function isWellFormed(field: RuleField, draft: string): boolean {
     return draft === "true" || draft === "false";
   }
   return FREQUENCIES.some((frequency) => frequency === draft);
+}
+
+/** A well-formed whole number outside the rule's range; the decimal is left to the backend. */
+export function isOutOfRange(field: RuleField, draft: string): boolean {
+  if (field.kind !== "int" || !WHOLE.test(draft.trim())) {
+    return false;
+  }
+  const value = Number(draft.trim());
+  return value < field.min || value > field.max;
 }
 
 /** The changed rules, in the screen's order. */

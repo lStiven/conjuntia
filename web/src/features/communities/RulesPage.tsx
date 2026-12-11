@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, NetworkError } from "../../api/client";
 import {
   getGetRulesCommunitiesCommunityIdRulesGetQueryKey,
@@ -11,6 +11,7 @@ import {
 } from "../../api/generated/communities/communities";
 import type { RuleName, RulesResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
+import { NavIcon, type NavIconName } from "../../components/panel-nav/NavIcon";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "./communities.css";
@@ -20,11 +21,14 @@ import {
   RULE_GROUPS,
   changeRequest,
   changedFields,
+  isChanged,
+  isOutOfRange,
   isWellFormed,
   refusedRules,
   shownValue,
   type Drafts,
   type RuleField,
+  type RuleGroupId,
 } from "./rules";
 import { texts } from "./texts";
 
@@ -37,26 +41,51 @@ const CHANGED_ON = new Intl.DateTimeFormat("es-CO", {
   timeZone: "America/Bogota",
 });
 
+/** Each group's icon, from the menu's set. */
+const GROUP_ICONS: Record<RuleGroupId, NavIconName> = {
+  assemblies: "vote",
+  lottery: "gift",
+  residents: "users",
+  gate: "shield",
+  coefficients: "pie",
+};
+
 function statusOf(error: unknown): number | null {
   return error instanceof ApiError ? error.status : null;
 }
 
-/** A value as a person reads it: "Sí", "Anual", "0,050 %", "15". */
+/** A value as a person reads it: "Sí", "Anual", "0,050 %", "15 días". */
 function readable(field: RuleField | undefined, value: string): string {
+  const plain = value.trim().replace(",", ".");
+  if (plain === "") {
+    return t.empty;
+  }
   if (field?.kind === "bool") {
-    return value === "true" ? t.yes : t.no;
+    return plain === "true" ? t.yes : t.no;
   }
   if (field?.kind === "frequency") {
-    const frequency = FREQUENCIES.find((entry) => entry === value);
-    return frequency === undefined ? value : t.frequencies[frequency];
+    const frequency = FREQUENCIES.find((entry) => entry === plain);
+    return frequency === undefined ? plain : t.frequencies[frequency];
   }
-  return field?.kind === "decimal" ? `${value.replace(".", ",")} %` : value;
+  if (field?.kind === "int" && /^\d+$/.test(plain)) {
+    return t.fields[field.rule].say(Number(plain));
+  }
+  return field?.kind === "decimal" ? `${plain.replace(".", ",")} %` : plain;
+}
+
+/** The read value split for display: the figure large, its unit small ("15" + "días"). */
+function valueParts(field: RuleField, value: string): { figure: string; unit: string } {
+  const text = readable(field, value);
+  const match = /^(\d[\d,]*)\s(.+)$/.exec(text);
+  return match?.[1] !== undefined && match[2] !== undefined
+    ? { figure: match[1], unit: match[2] }
+    : { figure: text, unit: "" };
 }
 
 /**
- * Screen 1.5 (approved Fase 1 mockup): the community's configurable rules, grouped as in the
- * mockup, and their history. Only the rules that change are sent; the backend checks every range
- * and its refusal marks the rule it names.
+ * Screen 1.5 (approved Fase 1 mockup, redesigned 2026-12-11 with the author): the rules read
+ * first, one row opens to edit, the pending changes show before and after beside the rules, and
+ * one save sends only what changed. The backend checks every range; its refusal marks the rule.
  */
 export function RulesPage() {
   const { communityId } = useParams({ from: "/c/$communityId/reglas" });
@@ -77,22 +106,21 @@ export function RulesPage() {
         <p>{t.intro}</p>
       </header>
       {rules.isPending && (
-        <SkeletonStatus label={t.loading} className="rules-grid">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="panel">
-              <Skeleton width="30%" height="20px" />
-              <Skeleton height="44px" />
-              <Skeleton height="44px" />
-            </div>
-          ))}
+        <SkeletonStatus label={t.loading} className="rules-layout">
+          <div className="rules-main">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} className="panel rules-group">
+                <Skeleton width="30%" height="22px" />
+                <Skeleton height="56px" />
+                <Skeleton height="56px" />
+              </div>
+            ))}
+          </div>
         </SkeletonStatus>
       )}
       {rules.isError && <LoadFailure error={rules.error} onRetry={rules.refetch} />}
       {rules.isSuccess && (
-        <>
-          <RulesForm key={communityId} communityId={communityId} rules={rules.data} />
-          <History communityId={communityId} />
-        </>
+        <RulesForm key={communityId} communityId={communityId} rules={rules.data} />
       )}
     </div>
   );
@@ -155,12 +183,28 @@ function saveProblem(error: unknown, sentTolerance: boolean): string {
   return status === 422 ? t.problems.refused : t.problems.unexpected;
 }
 
+/** What a value typed in the open row is missing, in Spanish, or null when it can be kept. */
+function problemOf(field: RuleField, value: string): string | null {
+  if (!isWellFormed(field, value)) {
+    return field.kind === "decimal" ? t.notDecimal : t.notWhole;
+  }
+  return field.kind === "int" && isOutOfRange(field, value)
+    ? t.between(field.min, field.max)
+    : null;
+}
+
 function RulesForm({ communityId, rules }: { communityId: string; rules: RulesResponse }) {
   const queryClient = useQueryClient();
+  // Values kept with "Listo" and not saved yet; a rule equal to its saved value is never here.
   const [drafts, setDrafts] = useState<Drafts>({});
-  const [attempted, setAttempted] = useState(false);
-  // Rules edited since the last answer: a refusal no longer marks them, the others keep theirs.
+  // Rules kept since the last answer: a refusal no longer marks them, the others keep theirs.
   const [touched, setTouched] = useState<ReadonlySet<RuleName>>(new Set());
+  // The one row open for editing and what is typed in it, kept only with "Listo".
+  const [open, setOpen] = useState<{
+    rule: RuleName;
+    value: string;
+    problem: string | null;
+  } | null>(null);
   const change = useChangeRulesCommunitiesCommunityIdRulesPatch({
     mutation: {
       onSuccess: (answer) => {
@@ -172,111 +216,362 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
         });
         setDrafts({});
-        setAttempted(false);
+        setOpen(null);
       },
     },
   });
 
   const pending = changedFields(drafts, rules);
-  const malformed = new Set(
-    pending.filter((field) => !isWellFormed(field, drafts[field.rule] ?? "")).map((f) => f.rule),
-  );
   const refused = new Set<RuleName>(
     change.error instanceof ApiError && change.error.status === 422
       ? refusedRules(change.error.body).filter((rule) => !touched.has(rule))
       : [],
   );
+  // After a save, the rows it changed say so until the next edit.
+  const saved = new Set<RuleName>(
+    change.isSuccess && pending.length === 0 ? change.data.changed : [],
+  );
   const sentTolerance = change.variables?.data.coefficient_tolerance !== undefined;
 
-  const value = (field: RuleField) => drafts[field.rule] ?? shownValue(field, rules);
-  const edit = (rule: RuleName, next: string) => {
-    setDrafts((current) => ({ ...current, [rule]: next }));
-    setTouched((current) => new Set(current).add(rule));
-  };
-  const errorOf = (field: RuleField): string | null => {
-    if (malformed.has(field.rule)) {
-      return field.kind === "decimal" ? t.notDecimal : t.notWhole;
+  const keep = (field: RuleField, value: string) => {
+    setDrafts((current) => {
+      const next = { ...current };
+      if (isChanged(field, value, rules)) {
+        next[field.rule] = field.kind === "int" ? String(Number(value.trim())) : value.trim();
+      } else {
+        delete next[field.rule];
+      }
+      return next;
+    });
+    setTouched((current) => new Set(current).add(field.rule));
+    if (change.isSuccess) {
+      change.reset();
     }
-    return refused.has(field.rule) ? t.outOfRange : null;
+  };
+  const undo = (rule: RuleName) => {
+    // An undone rule is no longer the value a refusal named: its mark goes with it.
+    setTouched((current) => new Set(current).add(rule));
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[rule];
+      return next;
+    });
   };
 
   return (
     <form
-      className="rules-form"
+      className="rules-layout"
+      aria-label={t.title}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (malformed.size > 0) {
-          setAttempted(true);
-          return;
-        }
         if (pending.length > 0 && !change.isPending) {
           setTouched(new Set());
+          setOpen(null);
           change.mutate({ communityId, data: changeRequest(pending, drafts) });
         }
       }}
     >
       {/* Nothing can be edited while a save is on its way: its answer clears the drafts. */}
-      <fieldset className="rules-grid" disabled={change.isPending}>
-        {RULE_GROUPS.map((group) => (
-          <section key={group.id} className="panel" aria-labelledby={`rules-${group.id}`}>
-            <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
-            <ul className="rules-list">
-              {group.fields.map((field) => (
-                <li key={field.rule}>
-                  <RuleControl
-                    field={field}
-                    value={value(field)}
-                    error={errorOf(field)}
-                    onChange={(next) => edit(field.rule, next)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+      <fieldset className="rules-main" disabled={change.isPending}>
+        {RULE_GROUPS.map((group) => {
+          const changes = group.fields.filter((field) => drafts[field.rule] !== undefined).length;
+          return (
+            <section
+              key={group.id}
+              className="card rules-group"
+              aria-labelledby={`rules-${group.id}`}
+            >
+              <div className="rules-group-head">
+                <span className="rules-group-icon">
+                  <NavIcon name={GROUP_ICONS[group.id]} />
+                </span>
+                <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
+                {changes > 0 && (
+                  <span key={changes} className="pill info">
+                    {t.groupChanges(changes)}
+                  </span>
+                )}
+              </div>
+              <ul className="rules-list">
+                {group.fields.map((field) => {
+                  const draft = drafts[field.rule];
+                  const isOpen = open?.rule === field.rule;
+                  return (
+                    <li key={field.rule}>
+                      <RuleRow
+                        field={field}
+                        saved={shownValue(field, rules)}
+                        draft={draft}
+                        justSaved={saved.has(field.rule)}
+                        locked={open !== null && !isOpen}
+                        open={isOpen ? open : null}
+                        error={refused.has(field.rule) ? t.outOfRange : null}
+                        onOpen={() =>
+                          setOpen({
+                            rule: field.rule,
+                            value: draft ?? shownValue(field, rules),
+                            problem: null,
+                          })
+                        }
+                        onType={(value) => setOpen({ rule: field.rule, value, problem: null })}
+                        onDone={() => {
+                          if (open === null) {
+                            return;
+                          }
+                          const problem = problemOf(field, open.value);
+                          if (problem === null) {
+                            keep(field, open.value);
+                            setOpen(null);
+                          } else {
+                            setOpen({ ...open, problem });
+                          }
+                        }}
+                        onCancel={() => setOpen(null)}
+                        onUndo={() => undo(field.rule)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </fieldset>
-      <SaveBar
-        pending={pending}
-        drafts={drafts}
-        rules={rules}
-        attempted={attempted && malformed.size > 0}
-        saving={change.isPending}
-        problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
-        signInInstead={statusOf(change.error) === 401}
-        saved={change.isSuccess ? change.data.changed.length : null}
-        onDiscard={() => {
-          setDrafts({});
-          setAttempted(false);
-          change.reset();
-        }}
-      />
+      <div className="rules-aside">
+        <Pending
+          pending={pending}
+          drafts={drafts}
+          rules={rules}
+          saving={change.isPending}
+          problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
+          signInInstead={statusOf(change.error) === 401}
+          saved={change.isSuccess ? change.data.changed.length : null}
+          onUndo={undo}
+          onDiscard={() => {
+            setDrafts({});
+            setOpen(null);
+            change.reset();
+          }}
+        />
+        <History communityId={communityId} />
+      </div>
+      {pending.length > 0 && (
+        <a className="rules-mbar" href="#rules-pending">
+          <strong>{t.pending(pending.length)}</strong>
+          <span>{t.review}</span>
+        </a>
+      )}
     </form>
   );
 }
 
-function RuleControl({
+function PathIcon({ d, className }: { d: string; className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+}
+
+const ICONS = {
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  pen: "M15.2 3.8a2.3 2.3 0 0 1 3.3 3.3L8 17.6 3.5 19l1.4-4.5z",
+  undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
+  minus: "M5 12h14",
+  plus: "M12 5v14M5 12h14",
+  check: "M4.5 12.5l4.5 4.5 10-10",
+} as const;
+
+/** Before and after, said aloud as "Antes: 15 días, ahora: 20 días". */
+function BeforeAfter({ before, after }: { before: string; after: string }) {
+  return (
+    <span className="rules-ba">
+      <span className="sr-only">{t.before} </span>
+      <s>{before}</s>
+      <PathIcon d={ICONS.arrow} className="rules-arrow" />
+      <span className="sr-only"> {t.now} </span>
+      <b>{after}</b>
+    </span>
+  );
+}
+
+/**
+ * One rule. Read first: its value large, and "Editar". Open: its control, kept with "Listo" or
+ * Enter and closed with "Cancelar" or Escape. Changed and not saved yet: tinted, the old value
+ * struck through beside the new one, with "Deshacer".
+ */
+function RuleRow({
   field,
-  value,
+  saved,
+  draft,
+  justSaved,
+  locked,
+  open,
   error,
-  onChange,
+  onOpen,
+  onType,
+  onDone,
+  onCancel,
+  onUndo,
 }: {
   field: RuleField;
-  value: string;
+  saved: string;
+  draft: string | undefined;
+  justSaved: boolean;
+  locked: boolean;
+  open: { value: string; problem: string | null } | null;
   error: string | null;
-  onChange: (next: string) => void;
+  onOpen: () => void;
+  onType: (value: string) => void;
+  onDone: () => void;
+  onCancel: () => void;
+  onUndo: () => void;
 }) {
   const text = t.fields[field.rule];
   const id = `rule-${field.rule}`;
-  const described = [`${id}-hint`, error === null ? null : `${id}-error`]
+  const editButton = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLDivElement>(null);
+  const wasOpen = useRef(false);
+  const isOpen = open !== null;
+
+  // Focus follows the row: into its control when it opens, back to "Editar" when it closes.
+  useEffect(() => {
+    if (isOpen) {
+      const control =
+        editor.current?.querySelector<HTMLElement>("input:checked") ??
+        editor.current?.querySelector<HTMLElement>("input");
+      control?.focus();
+    } else if (wasOpen.current) {
+      editButton.current?.focus();
+    }
+    wasOpen.current = isOpen;
+  }, [isOpen]);
+
+  const changed = draft !== undefined;
+  const shown = valueParts(field, draft ?? saved);
+  const problem = open?.problem ?? error;
+  const state = isOpen ? " is-open" : changed ? " is-changed" : justSaved ? " is-saved" : "";
+
+  // Escape closes the row from any of its controls; Enter keeps it from a field or an option.
+  const onKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+    } else if (event.key === "Enter" && event.currentTarget instanceof HTMLInputElement) {
+      event.preventDefault();
+      onDone();
+    }
+  };
+
+  return (
+    <div className={`rule-row${state}`}>
+      <div className="rule-text">
+        <span id={`${id}-name`} className="rule-name">
+          {text.label}
+        </span>
+        <span id={`${id}-hint`} className="rule-hint">
+          {text.hint}
+        </span>
+        {problem !== null && (
+          <span
+            id={`${id}-error`}
+            className="rule-error"
+            role={open !== null && open.problem !== null ? "alert" : undefined}
+          >
+            <StateShape shape="warn" />
+            {problem}
+          </span>
+        )}
+      </div>
+
+      {isOpen ? (
+        <div ref={editor} className="rule-editor">
+          <RuleEditor
+            field={field}
+            id={id}
+            value={open.value}
+            invalid={problem !== null}
+            onChange={onType}
+            onKey={onKey}
+          />
+          <span className="rule-was">
+            {t.savedTag}: <b>{readable(field, saved)}</b>
+          </span>
+          <span className="rule-editor-actions">
+            <button type="button" className="btn" onClick={onCancel} onKeyDown={onKey}>
+              {t.cancel}
+            </button>
+            <button type="button" className="btn main" onClick={onDone} onKeyDown={onKey}>
+              {t.done}
+            </button>
+          </span>
+        </div>
+      ) : (
+        <div className="rule-read">
+          {justSaved && !changed && (
+            <span className="pill ok">
+              <PathIcon d={ICONS.check} className="rule-check" />
+              {t.savedTag}
+            </span>
+          )}
+          <p className="rule-value">
+            {changed && (
+              <>
+                <span className="sr-only">{t.before} </span>
+                <s className="rule-old">{readable(field, saved)}</s>
+                <PathIcon d={ICONS.arrow} className="rules-arrow" />
+                <span className="sr-only"> {t.now} </span>
+              </>
+            )}
+            <span key={draft ?? "saved"} className="rule-figure">
+              {shown.figure}
+              {shown.unit !== "" && <small> {shown.unit}</small>}
+            </span>
+          </p>
+          {changed && (
+            <button type="button" className="btn quiet" onClick={onUndo}>
+              <PathIcon d={ICONS.undo} />
+              {t.undo} <span className="sr-only">{text.label}</span>
+            </button>
+          )}
+          <button
+            ref={editButton}
+            type="button"
+            className="btn quiet"
+            disabled={locked}
+            onClick={onOpen}
+          >
+            <PathIcon d={ICONS.pen} />
+            {t.edit} <span className="sr-only">{text.label}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RuleEditor({
+  field,
+  id,
+  value,
+  invalid,
+  onChange,
+  onKey,
+}: {
+  field: RuleField;
+  id: string;
+  value: string;
+  invalid: boolean;
+  onChange: (next: string) => void;
+  onKey: (event: KeyboardEvent<HTMLElement>) => void;
+}) {
+  const text = t.fields[field.rule];
+  // Each step remounts the number so it slides in from the side it came from.
+  const [bump, setBump] = useState<{ count: number; up: boolean }>({ count: 0, up: true });
+  const described = [`${id}-hint`, invalid ? `${id}-error` : null]
     .filter((part) => part !== null)
     .join(" ");
-  const errorLine = error !== null && (
-    <span id={`${id}-error`} className="rule-error">
-      <StateShape shape="warn" />
-      {error}
-    </span>
-  );
 
   if (field.kind === "bool" || field.kind === "frequency") {
     const options =
@@ -287,131 +582,207 @@ function RuleControl({
           ]
         : FREQUENCIES.map((frequency) => ({ value: frequency, label: t.frequencies[frequency] }));
     return (
-      <fieldset className="rule-row" aria-describedby={described}>
-        <legend className="rule-name">{text.label}</legend>
-        <span id={`${id}-hint`} className="rule-hint">
-          {text.hint}
-        </span>
-        {errorLine}
-        <span className="rule-control rule-options">
-          {options.map((option) => (
-            <label key={option.value} className="rule-option">
-              <input
-                type="radio"
-                name={id}
-                value={option.value}
-                checked={value === option.value}
-                onChange={() => onChange(option.value)}
-              />
-              {option.label}
-            </label>
-          ))}
-        </span>
+      <fieldset className="rule-options" aria-describedby={described}>
+        <legend className="sr-only">{text.label}</legend>
+        {options.map((option) => (
+          <label key={option.value} className="rule-option">
+            <input
+              type="radio"
+              name={id}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              onKeyDown={onKey}
+            />
+            {option.label}
+          </label>
+        ))}
       </fieldset>
     );
   }
 
-  return (
-    <div className="rule-row">
-      <label htmlFor={id} className="rule-name">
-        {text.label}
-      </label>
-      <span id={`${id}-hint`} className="rule-hint">
-        {text.hint}
-      </span>
-      {errorLine}
-      <span className="rule-control rule-number">
-        <input
-          id={id}
-          inputMode={field.kind === "decimal" ? "decimal" : "numeric"}
-          autoComplete="off"
-          value={value}
-          aria-describedby={described}
-          aria-invalid={error === null ? undefined : true}
-          onChange={(event) => onChange(event.currentTarget.value)}
-        />
+  const input = (
+    <input
+      key={bump.count}
+      id={id}
+      className={bump.count === 0 ? undefined : bump.up ? "bump-up" : "bump-down"}
+      inputMode={field.kind === "decimal" ? "decimal" : "numeric"}
+      autoComplete="off"
+      value={value}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={described}
+      aria-invalid={invalid ? true : undefined}
+      onChange={(event) => onChange(event.currentTarget.value)}
+      onKeyDown={onKey}
+    />
+  );
+  if (field.kind === "decimal") {
+    return (
+      <span className="rule-number">
+        {input}
         <span className="rule-unit">{text.unit}</span>
       </span>
-    </div>
+    );
+  }
+  // A whole number steps by one between the rule's ends; it can still be typed.
+  const current = /^\d+$/.test(value.trim()) ? Number(value.trim()) : null;
+  const atMin = current !== null && current <= field.min;
+  const atMax = current !== null && current >= field.max;
+  const step = (by: number) => {
+    if ((by < 0 && atMin) || (by > 0 && atMax)) {
+      return;
+    }
+    const from = current ?? field.min;
+    onChange(String(Math.min(field.max, Math.max(field.min, current === null ? from : from + by))));
+    setBump((last) => ({ count: last.count + 1, up: by > 0 }));
+  };
+  return (
+    <fieldset className="stepper" aria-describedby={described}>
+      <legend className="sr-only">{text.label}</legend>
+      <button
+        type="button"
+        aria-label={t.less}
+        aria-disabled={atMin}
+        onClick={() => step(-1)}
+        onKeyDown={onKey}
+      >
+        <PathIcon d={ICONS.minus} />
+      </button>
+      <span className="stepper-window">
+        {input}
+        <span className="rule-unit">{text.unit}</span>
+      </span>
+      <button
+        type="button"
+        aria-label={t.more}
+        aria-disabled={atMax}
+        onClick={() => step(1)}
+        onKeyDown={onKey}
+      >
+        <PathIcon d={ICONS.plus} />
+      </button>
+      {/* A step changes the value without moving focus: say the new one. */}
+      <output className="sr-only">
+        {bump.count > 0 && current !== null ? t.fields[field.rule].say(current) : ""}
+      </output>
+    </fieldset>
   );
 }
 
-function SaveBar({
+/** Beside the rules: what will change, before and after, and the one save that sends it. */
+function Pending({
   pending,
   drafts,
   rules,
-  attempted,
   saving,
   problem,
   signInInstead,
   saved,
+  onUndo,
   onDiscard,
 }: {
   pending: readonly RuleField[];
   drafts: Drafts;
   rules: RulesResponse;
-  attempted: boolean;
   saving: boolean;
   problem: string | null;
   signInInstead: boolean;
   saved: number | null;
+  onUndo: (rule: RuleName) => void;
   onDiscard: () => void;
 }) {
-  if (pending.length === 0) {
-    return saved === null ? null : (
-      <output className="notice ok">
-        <StateShape shape="ok" />
-        <span>{saved === 0 ? t.savedNothing : t.saved(saved)}</span>
-      </output>
-    );
-  }
+  // After a save the button pressed is gone: focus goes to what the save answered.
+  const done = useRef<HTMLOutputElement>(null);
+  useEffect(() => {
+    if (saved !== null) {
+      done.current?.focus();
+    }
+  }, [saved]);
   return (
-    <div className="rules-save">
-      <div className="rules-save-text">
-        <strong>{t.pending(pending.length)}</strong>
-        <ul>
-          {pending.map((field) => (
-            <li key={field.rule}>
-              {t.change(
-                t.fields[field.rule].label,
-                readable(field, shownValue(field, rules).replace(",", ".")),
-                (drafts[field.rule] ?? "").trim() === ""
-                  ? t.empty
-                  : readable(field, (drafts[field.rule] ?? "").trim().replace(",", ".")),
-              )}
-            </li>
-          ))}
-        </ul>
-        <span className="rule-hint">{t.pendingNote}</span>
+    <section
+      id="rules-pending"
+      tabIndex={-1}
+      className="panel rules-pending"
+      aria-labelledby="rules-pending-title"
+    >
+      <div className="panel-head">
+        <h2 id="rules-pending-title">{t.pendingTitle}</h2>
+        {pending.length > 0 && (
+          <span key={pending.length} className="rules-count">
+            {pending.length}
+          </span>
+        )}
       </div>
-      {(attempted || problem !== null) && (
-        <p className="notice warn rules-save-problem" role="alert">
-          <StateShape shape="warn" />
-          <span>{attempted ? t.fixFirst : problem}</span>
+      {pending.length > 0 && (
+        <>
+          <ul className="rules-pending-list">
+            {pending.map((field) => (
+              <li key={field.rule}>
+                <span className="rules-pending-name">{t.fields[field.rule].label}</span>
+                <BeforeAfter
+                  before={readable(field, shownValue(field, rules))}
+                  after={readable(field, drafts[field.rule] ?? "")}
+                />
+                <button
+                  type="button"
+                  className="btn quiet icon"
+                  aria-label={`${t.undo} ${t.fields[field.rule].label}`}
+                  disabled={saving}
+                  onClick={() => onUndo(field.rule)}
+                >
+                  <PathIcon d={ICONS.undo} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {problem !== null && (
+            <p className="notice warn" role="alert">
+              <StateShape shape="warn" />
+              <span>{problem}</span>
+            </p>
+          )}
+          <div className="rules-pending-actions">
+            {signInInstead && (
+              <Link to="/ingresar" className="btn">
+                {t.signIn}
+              </Link>
+            )}
+            <button type="button" className="btn" disabled={saving} onClick={onDiscard}>
+              {t.discard}
+            </button>
+            <button type="submit" className="btn main" disabled={saving}>
+              {saving ? t.saving : t.save}
+            </button>
+          </div>
+          <p className="muted">{t.pendingNote}</p>
+        </>
+      )}
+      {pending.length === 0 && saved !== null && (
+        <output ref={done} tabIndex={-1} className="notice ok rules-done">
+          <PathIcon d={ICONS.check} className="rule-check" />
+          <span>{saved === 0 ? t.savedNothing : t.saved(saved)}</span>
+        </output>
+      )}
+      {pending.length === 0 && saved === null && (
+        <p className="rules-pending-empty">
+          <PathIcon d={ICONS.pen} />
+          <span>{t.pendingEmpty}</span>
         </p>
       )}
-      <div className="actions">
-        {signInInstead && (
-          <Link to="/ingresar" className="btn">
-            {t.signIn}
-          </Link>
-        )}
-        <button type="button" className="btn" onClick={onDiscard}>
-          {t.discard}
-        </button>
-        <button type="submit" className="btn main" disabled={saving}>
-          {saving ? t.saving : t.save}
-        </button>
-      </div>
-    </div>
+    </section>
   );
 }
 
 function History({ communityId }: { communityId: string }) {
   const changes = useListRuleChangesCommunitiesCommunityIdRulesChangesGet(communityId);
+  // The entries of the first answer; any later one is new on this visit and arrives lit.
+  const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
+  if (first === null && changes.isSuccess) {
+    setFirst(new Set(changes.data.map((row) => row.id)));
+  }
   const h = t.history;
   return (
-    <section className="panel" aria-labelledby="rules-history">
+    <section className="panel rules-history" aria-labelledby="rules-history">
       <div className="panel-head">
         <h2 id="rules-history">{h.title}</h2>
         <span className="muted">{h.order}</span>
@@ -443,35 +814,27 @@ function History({ communityId }: { communityId: string }) {
         </p>
       )}
       {changes.isSuccess && changes.data.length > 0 && (
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable area must be reachable by keyboard (WCAG 2.1.1)
-        <section className="table-wrap" aria-label={h.caption} tabIndex={0}>
-          <table>
-            <caption className="sr-only">{h.caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{h.when}</th>
-                <th scope="col">{h.rule}</th>
-                <th scope="col">{h.before}</th>
-                <th scope="col">{h.after}</th>
-                <th scope="col">{h.who}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {changes.data.map((row) => {
-                const field = RULE_FIELDS.find((entry) => entry.rule === row.rule);
-                return (
-                  <tr key={row.id}>
-                    <td>{CHANGED_ON.format(new Date(row.changed_at))}</td>
-                    <td>{t.fields[row.rule].label}</td>
-                    <td>{readable(field, row.previous_value)}</td>
-                    <td>{readable(field, row.new_value)}</td>
-                    <td>{row.by_platform ? h.byPlatform : h.byCommunity}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
+        <ol className="rules-feed" aria-label={h.caption}>
+          {changes.data.map((row) => {
+            const field = RULE_FIELDS.find((entry) => entry.rule === row.rule);
+            return (
+              <li key={row.id} className={first?.has(row.id) === false ? "is-new" : undefined}>
+                <strong>{t.fields[row.rule].label}</strong>
+                <BeforeAfter
+                  before={readable(field, row.previous_value)}
+                  after={readable(field, row.new_value)}
+                />
+                <span className="muted">
+                  <time dateTime={row.changed_at}>
+                    {CHANGED_ON.format(new Date(row.changed_at))}
+                  </time>
+                  {" · "}
+                  {row.by_platform ? h.byPlatform : h.byCommunity}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </section>
   );

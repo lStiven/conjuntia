@@ -195,18 +195,117 @@
   gap: 12px;
 }
 
-/* Screen 1.5, the rules: two columns of groups, one row per rule (name and hint on the left, the
- * control on the right), the save bar and the history. */
-.rules-grid {
+/* Screen 1.5, the rules (redesigned 2026-12-11 with the author, mockup "MC · Reglas · Propuesta
+ * lectura y edición"). Read first: each rule shows its value large and "Editar"; one row opens to
+ * edit; changed rows are tinted with before and after; beside them, the pending changes and the
+ * history. Motion only says what happened: a row opens, a number steps, a value changes, a save
+ * settles. */
+.rules-layout {
+  --ok-soft: color-mix(in srgb, var(--ok) 10%, var(--surface));
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr);
   gap: 20px;
   align-items: start;
 }
 
-.rules-form {
+.rules-main {
   display: grid;
   gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rules-aside {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.rules-group {
+  gap: 6px;
+  padding: 20px 24px 10px;
+
+  & h2 {
+    font-size: 17px;
+    font-weight: 650;
+  }
+}
+
+/* A group's card lifts like every card, but not while one of its rows is open. */
+.rules-group:has(.is-open) {
+  transform: none;
+
+  &::after {
+    opacity: 0;
+  }
+}
+
+.rules-group-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  & .pill {
+    margin-left: auto;
+  }
+}
+
+.rules-group-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: var(--r-ctl);
+  background: var(--accent-soft);
+  color: var(--accent);
+
+  & svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+/* The mockup's pill: a state told by shape too (square info, circle ok). */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+
+  &.info {
+    border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+    background: var(--accent-soft);
+    color: var(--accent);
+
+    &::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      border-radius: 1px;
+      background: currentColor;
+    }
+  }
+  &.ok {
+    border-color: color-mix(in srgb, var(--ok) 28%, transparent);
+    background: var(--ok-soft);
+    color: var(--ok);
+  }
 }
 
 .rules-list {
@@ -214,45 +313,67 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
 
-  & > li + li {
-    border-top: 1px solid var(--line-soft);
+.rule-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 20px;
+  align-items: center;
+  min-height: 72px;
+  margin-inline: -12px;
+  padding: 12px;
+  border-radius: 12px;
+  transition:
+    background-color 0.25s var(--ease),
+    box-shadow 0.25s var(--ease);
+
+  &:hover {
+    background: color-mix(in srgb, var(--line-soft) 55%, transparent);
+  }
+  &.is-changed {
+    background: var(--accent-soft);
+  }
+  &.is-open {
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--raised);
+    box-shadow:
+      0 0 0 1px var(--line),
+      0 10px 24px -14px rgb(24 33 29 / 0.3);
   }
 }
 
-/* A row: a label or a legend, its hint and its error on the left, the control on the right.
- * A floated legend leaves the fieldset's special layout and becomes a grid item. */
-.rule-row {
+/* The line between rows, drawn inside the padding, hidden around a tinted or open row. */
+.rules-list > li + li > .rule-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.rules-list > li:has(> :is(.is-changed, .is-open, .is-saved)) + li > .rule-row::before,
+.rules-list > li > :is(.is-changed, .is-open, .is-saved)::before {
+  border-color: transparent;
+}
+
+.rule-text {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "name control"
-    "hint control"
-    "error control";
-  column-gap: 16px;
-  align-items: center;
-  min-height: 72px;
-  margin: 0;
-  padding: 12px 0;
-  border: 0;
+  gap: 2px;
   min-width: 0;
 }
 
 .rule-name {
-  grid-area: name;
-  float: left;
-  padding: 0;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .rule-hint {
-  grid-area: hint;
   color: var(--muted);
   font-size: 13px;
 }
 
 .rule-error {
-  grid-area: error;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -260,46 +381,280 @@
   color: var(--warn);
   font-size: 13px;
   font-weight: 600;
+
+  & svg {
+    width: 12px;
+    height: 12px;
+    fill: currentColor;
+  }
 }
 
-.rule-control {
-  grid-area: control;
+.rule-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 14px;
 }
 
+.rule-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.rule-figure {
+  display: inline-block;
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.01em;
+  line-height: 1;
+
+  & small {
+    font-size: 0.62em;
+    font-weight: 600;
+    font-stretch: 100%;
+    letter-spacing: 0;
+    color: var(--muted);
+  }
+  .is-changed & {
+    color: var(--accent);
+
+    & small {
+      color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+    }
+  }
+}
+
+/* The old value is struck by a line that is drawn, not a text decoration that cannot move. */
+.rule-old {
+  position: relative;
+  color: var(--muted);
+  font-weight: 500;
+  text-decoration: none;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset-inline: -2px;
+    top: 52%;
+    height: 1.5px;
+    background: currentColor;
+    transform-origin: left;
+  }
+}
+
+.rules-arrow {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  align-self: center;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rule-check {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+}
+
+/* A quiet button: present without shouting over the values. */
+.btn.quiet {
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+
+  &:hover:not(:disabled) {
+    border-color: var(--line);
+    background: var(--raised);
+  }
+  &.icon {
+    width: 44px;
+    padding: 0;
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.98);
+  transition-duration: 0.1s;
+}
+
+/* The open row: its control, the saved value for reference, then "Cancelar" and "Listo". */
+.rule-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.rule-was {
+  color: var(--muted);
+  font-size: 13px;
+
+  & b {
+    color: var(--ink);
+    font-weight: 600;
+  }
+}
+
+.rule-editor-actions {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+
+  & .btn {
+    min-height: 44px;
+    padding: 0 18px;
+  }
+}
+
+/* A whole number: minus, the value with its unit, plus. One control, 46px targets. */
+.stepper {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+
+  & > button {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    min-height: 48px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background-color 0.15s var(--ease),
+      color 0.15s var(--ease);
+
+    &:hover:not(:disabled, [aria-disabled="true"]) {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    &:is(:disabled, [aria-disabled="true"]) {
+      color: var(--line);
+      cursor: not-allowed;
+    }
+    & svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      transition: transform 0.1s var(--ease);
+    }
+    &:active:not(:disabled) svg {
+      transform: scale(0.85);
+    }
+  }
+  &:has(input[aria-invalid="true"]) {
+    border-color: var(--warn);
+    box-shadow: inset 0 0 0 1px var(--warn);
+  }
+}
+
+.stepper-window {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 8rem;
+  padding: 0 10px;
+  overflow: hidden;
+  border-inline: 1px solid var(--line-soft);
+
+  &:focus-within {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+}
+
+.stepper-window input,
+.rule-number input {
+  width: 3.4ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+/* The tolerance: a decimal with its "%" inside the same box. */
 .rule-number {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
 
   & input {
-    width: 6rem;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-ctl);
-    background: var(--bg);
-    color: var(--ink);
-    font: inherit;
-    text-align: right;
+    width: 5.5ch;
   }
-  & input[aria-invalid="true"] {
+  &:focus-within {
+    box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  &:has(input[aria-invalid="true"]) {
     border-color: var(--warn);
     box-shadow: inset 0 0 0 1px var(--warn);
   }
 }
 
 .rule-unit {
-  min-width: 4rem;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* One of N: native radios, styled through their label (web/CLAUDE.md). */
 .rule-options {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .rule-option {
@@ -307,21 +662,26 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 18px;
   border: 1px solid var(--line);
   border-radius: var(--r-ctl);
-  background: var(--bg);
+  background: var(--surface);
   font-size: 14px;
-  font-weight: 550;
+  font-weight: 600;
   cursor: pointer;
   transition:
     background-color 0.2s var(--ease),
-    border-color 0.2s var(--ease);
+    border-color 0.2s var(--ease),
+    color 0.2s var(--ease),
+    box-shadow 0.2s var(--ease);
 
   & input {
     position: absolute;
     opacity: 0;
     pointer-events: none;
+  }
+  &:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   }
   &:has(:checked) {
     border-color: var(--accent);
@@ -335,66 +695,354 @@
   }
 }
 
-/* Pending changes stay in sight while the person scrolls the groups. */
-.rules-save {
-  position: sticky;
-  bottom: 16px;
-  z-index: 1;
-  display: flex;
+/* Beside the rules: the pending changes, before and after, and the one save. */
+.rules-pending,
+.rules-history {
+  padding: 20px 24px;
+}
+
+.rules-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rules-pending-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    padding-block: 8px;
+    border-top: 1px solid var(--line-soft);
+  }
+  & li:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & .rules-ba {
+    grid-column: 1;
+  }
+  & .btn {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.rules-pending-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rules-ba {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 24px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
-  border-radius: var(--r-card);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  box-shadow: var(--shadow);
+  gap: 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 
-  & ul {
-    margin: 4px 0;
-    padding: 0;
-    list-style: none;
-    font-size: 14px;
+  & s {
+    color: var(--muted);
   }
-  & .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
+  & b {
+    font-weight: 700;
+  }
+  & .rules-arrow {
+    width: 14px;
+    height: 14px;
   }
 }
 
-.rules-save-text {
+.rules-pending .rules-ba b {
+  color: var(--accent);
+}
+
+.rules-pending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  & .btn {
+    flex: 1 1 auto;
+  }
+}
+
+.rules-pending-empty {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 14px;
+
+  & svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.rules-done .rule-check {
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  color: var(--ok);
+}
+
+/* The history: a list, newest first, that reads in a narrow column. */
+.rules-feed {
   display: grid;
-  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: grid;
+    gap: 2px;
+    margin-inline: -12px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--line-soft);
+    border-radius: 10px;
+  }
+  & li:first-child {
+    border-top-color: transparent;
+  }
+  & strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  & .muted {
+    font-size: 13px;
+  }
 }
 
-.rules-save-problem {
-  flex-basis: 100%;
-  order: 1;
+/* On a phone the pending card is far below: a bar at the bottom leads to it. */
+.rules-mbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .rule-editor {
+    animation: rules-reveal 0.26s var(--out) both;
+  }
+  .rule-old::after {
+    animation: rules-strike 0.28s var(--out) both;
+  }
+  .is-changed .rule-figure,
+  .rules-group-head .pill,
+  .rules-count {
+    animation: rules-pop 0.24s var(--out) both;
+  }
+  .bump-up {
+    animation: rules-from-below 0.18s var(--out) both;
+  }
+  .bump-down {
+    animation: rules-from-above 0.18s var(--out) both;
+  }
+  .rule-row.is-saved {
+    animation: rules-settle 1.8s var(--ease) both;
+  }
+  .rule-check {
+    animation: rules-draw 0.45s 0.15s var(--out) both;
+  }
+  .rules-pending-list li {
+    animation: rules-enter 0.26s var(--out) both;
+  }
+  .rules-feed li.is-new {
+    animation:
+      rules-enter 0.5s var(--out) both,
+      rules-glow 2.2s 0.3s var(--ease) both;
+  }
+  .rules-done,
+  .rules-pending-empty {
+    animation: rules-fade 0.3s var(--ease) both;
+  }
+  .rules-mbar {
+    animation: rules-rise 0.3s var(--out) both;
+  }
+}
+
+/* Reduced motion keeps what a save means, its color, without anything moving. */
+@media (prefers-reduced-motion: reduce) {
+  .rule-row.is-saved {
+    background: var(--ok-soft);
+  }
+}
+
+@keyframes rules-reveal {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 -20% 0);
+    transform: none;
+  }
+}
+
+@keyframes rules-strike {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes rules-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes rules-from-below {
+  from {
+    opacity: 0;
+    transform: translateY(55%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rules-from-above {
+  from {
+    opacity: 0;
+    transform: translateY(-55%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rules-settle {
+  0% {
+    background: var(--accent-soft);
+  }
+  22%,
+  70% {
+    background: var(--ok-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes rules-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rules-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rules-glow {
+  0%,
+  60% {
+    background: var(--ok-soft);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes rules-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes rules-rise {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .rules-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rules-aside {
+    position: static;
+  }
 }
 
 @media (max-width: 1039px) {
-  .rules-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .rules-mbar {
+    position: sticky;
+    bottom: 12px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+    padding: 8px 16px;
+    border-radius: var(--r-card);
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: var(--shadow-hover);
+
+    & span {
+      font-weight: 650;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
   }
 }
 
 @media (max-width: 560px) {
+  .rules-group {
+    padding: 16px 16px 6px;
+  }
   .rule-row {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "name" "hint" "error" "control";
-    row-gap: 8px;
   }
-  .rule-options {
-    justify-content: flex-start;
+  .rule-read {
+    justify-content: space-between;
   }
-}
-
-/* The groups sit in a fieldset only so a save in flight can disable them all at once. */
-fieldset.rules-grid {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
 }
