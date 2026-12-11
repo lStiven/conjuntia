@@ -390,3 +390,11 @@
     justify-content: flex-start;
   }
 }
+
+/* The groups sit in a fieldset only so a save in flight can disable them all at once. */
+fieldset.rules-grid {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}

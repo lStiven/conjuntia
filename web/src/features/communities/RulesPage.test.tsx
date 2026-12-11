@@ -10,9 +10,11 @@ import { setAccessToken } from "../../auth/session";
 const PAGE = `/c/${COMMUNITY_ID}/reglas`;
 const CONFIGURER = { ...STANDING, permissions: ["community.configure" as const] };
 
+let nextChange = 0;
 function change(rule: string, previous: string, next: string, byPlatform = false) {
+  nextChange += 1;
   return {
-    id: `00000000-0000-4000-8000-${rule.length.toString().padStart(12, "0")}`,
+    id: `00000000-0000-4000-8000-${nextChange.toString().padStart(12, "0")}`,
     rule,
     previous_value: previous,
     new_value: next,
@@ -193,10 +195,77 @@ describe("rules screen", () => {
       screen.getByText("El sistema no aceptó este valor: revisa el rango de la regla."),
     ).toBeVisible();
     expect(screen.queryByText(/must be between/)).not.toBeInTheDocument();
-    // Editing again clears the answer that no longer describes the form.
+    // Editing the refused rule clears its mark; the save still did not happen, so the alert stays.
     await user.type(proxies, "{Backspace}4");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(proxies).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("marks the rule FastAPI names, and the tolerance a domain refusal names", async () => {
+    open();
+    server.use(
+      http.patch("*/api/communities/:id/rules", () =>
+        HttpResponse.json(
+          { detail: [{ loc: ["body", "min_notice_days"], msg: "x", type: "int_type" }] },
+          { status: 422 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    const notice = await field("Días mínimos de aviso");
+    await user.clear(notice);
+    await user.type(notice, "90");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(notice).toHaveAttribute("aria-invalid", "true"));
+
+    server.use(
+      http.patch("*/api/communities/:id/rules", () =>
+        HttpResponse.json(
+          { detail: "coefficient_tolerance has more than 3 decimals" },
+          { status: 422 },
+        ),
+      ),
+    );
+    const tolerance = screen.getByRole("textbox", { name: "Tolerancia sobre el 100 %" });
+    await user.clear(tolerance);
+    await user.type(tolerance, "0,1234");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(tolerance).toHaveAttribute("aria-invalid", "true"));
+    // The other refused rule, untouched since, keeps its mark only until it is sent again.
+    expect(notice).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("locks the form while a save is on its way", async () => {
+    let answer: (() => void) | undefined;
+    open();
+    server.use(
+      http.patch("*/api/communities/:id/rules", async () => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json({
+          rules: { ...RULES, min_notice_days: 20 },
+          changed: ["min_notice_days"],
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    const notice = await field("Días mínimos de aviso");
+    await user.clear(notice);
+    await user.type(notice, "20");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    expect(await screen.findByRole("button", { name: "Guardando…" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Poderes por persona" })).toBeDisabled();
+    answer?.();
+    expect(await screen.findByText("Guardado: cambió 1 regla.")).toBeInTheDocument();
+    expect(notice).toBeEnabled();
+  });
+
+  it("lists an emptied field as empty, never with a dangling value", async () => {
+    open();
+    const user = userEvent.setup();
+    await user.clear(await field("Días mínimos de aviso"));
+    expect(screen.getByText("Días mínimos de aviso: de 15 a (vacío)")).toBeInTheDocument();
   });
 
   it("names both causes of a 409 when the tolerance was part of the change", async () => {
@@ -382,5 +451,11 @@ describe("rules screen", () => {
   it("answers a community it cannot find", async () => {
     open({ rules: () => HttpResponse.json({ detail: "x" }, { status: 404 }) });
     expect(await screen.findByRole("alert")).toHaveTextContent("No encontramos este conjunto.");
+  });
+
+  it("answers a malformed address as not found", async () => {
+    open({ rules: () => HttpResponse.json({ detail: [] }, { status: 422 }) });
+    expect(await screen.findByRole("alert")).toHaveTextContent("No encontramos este conjunto.");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
   });
 });

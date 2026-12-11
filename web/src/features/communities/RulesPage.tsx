@@ -159,6 +159,8 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
   const queryClient = useQueryClient();
   const [drafts, setDrafts] = useState<Drafts>({});
   const [attempted, setAttempted] = useState(false);
+  // Rules edited since the last answer: a refusal no longer marks them, the others keep theirs.
+  const [touched, setTouched] = useState<ReadonlySet<RuleName>>(new Set());
   const change = useChangeRulesCommunitiesCommunityIdRulesPatch({
     mutation: {
       onSuccess: (answer) => {
@@ -181,7 +183,7 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
   );
   const refused = new Set<RuleName>(
     change.error instanceof ApiError && change.error.status === 422
-      ? refusedRules(change.error.body)
+      ? refusedRules(change.error.body).filter((rule) => !touched.has(rule))
       : [],
   );
   const sentTolerance = change.variables?.data.coefficient_tolerance !== undefined;
@@ -189,10 +191,7 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
   const value = (field: RuleField) => drafts[field.rule] ?? shownValue(field, rules);
   const edit = (rule: RuleName, next: string) => {
     setDrafts((current) => ({ ...current, [rule]: next }));
-    // A new edit makes the last answer stale: its error or its "saved" no longer describe the form.
-    if (!change.isIdle) {
-      change.reset();
-    }
+    setTouched((current) => new Set(current).add(rule));
   };
   const errorOf = (field: RuleField): string | null => {
     if (malformed.has(field.rule)) {
@@ -212,11 +211,13 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           return;
         }
         if (pending.length > 0 && !change.isPending) {
+          setTouched(new Set());
           change.mutate({ communityId, data: changeRequest(pending, drafts) });
         }
       }}
     >
-      <div className="rules-grid">
+      {/* Nothing can be edited while a save is on its way: its answer clears the drafts. */}
+      <fieldset className="rules-grid" disabled={change.isPending}>
         {RULE_GROUPS.map((group) => (
           <section key={group.id} className="panel" aria-labelledby={`rules-${group.id}`}>
             <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
@@ -234,7 +235,7 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
             </ul>
           </section>
         ))}
-      </div>
+      </fieldset>
       <SaveBar
         pending={pending}
         drafts={drafts}
@@ -374,7 +375,9 @@ function SaveBar({
               {t.change(
                 t.fields[field.rule].label,
                 readable(field, shownValue(field, rules).replace(",", ".")),
-                readable(field, (drafts[field.rule] ?? "").trim().replace(",", ".")),
+                (drafts[field.rule] ?? "").trim() === ""
+                  ? t.empty
+                  : readable(field, (drafts[field.rule] ?? "").trim().replace(",", ".")),
               )}
             </li>
           ))}

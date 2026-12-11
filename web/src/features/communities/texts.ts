@@ -186,6 +186,7 @@ export const texts = {
       count === 1 ? "1 cambio sin guardar" : `${String(count)} cambios sin guardar`,
     pendingNote: "Solo se guardan las reglas que cambias.",
     change: (label: string, from: string, to: string) => `${label}: de ${from} a ${to}`,
+    empty: "(vacío)",
     discard: "Descartar",
     save: "Guardar cambios",
     saving: "Guardando…",
