@@ -312,8 +312,8 @@ Needs: M8.
 
 Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rules in `web/CLAUDE.md` (approved 2026-11-22: same repository, React + Vite + TypeScript PWA, TypeScript 7 with type-aware oxlint, session token in memory and refresh cookie).
 
-- [ ] W0 Foundation: devcontainer with Node and pnpm; `web/` with the stack and the quality gate (`just web-check`, part of `just check` and of CI); generated API client; routes with the community in the URL; MSW and test setup
-- [ ] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
+- [x] W0 Foundation: devcontainer with Node and pnpm; `web/` with the stack and the quality gate (`just web-check`, part of `just check` and of CI); generated API client; routes with the community in the URL; MSW and test setup
+- [x] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
 - [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7
 - Each later screen lands after its backend milestone, never before its contract is approved. The definition of done applies to every screen, with the frontend gate.
 
