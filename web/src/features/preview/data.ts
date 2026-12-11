@@ -662,36 +662,6 @@ export const COMMUNITY_PREVIEWS = {
 
 export type CommunityPreviewSlug = keyof typeof COMMUNITY_PREVIEWS;
 
-export const PLATFORM_PREVIEWS = {
-  conjuntos: {
-    title: "Conjuntos",
-    intro: "Todos los conjuntos de la plataforma y su primer administrador.",
-    when: "Necesita un servicio que liste todos los conjuntos, que aún no existe.",
-    cards: [
-      {
-        kind: "table",
-        title: "Conjuntos registrados",
-        span: "full",
-        caption: "Conjuntos de la plataforma",
-        columns: [
-          { label: "Conjunto" },
-          { label: "Ciudad" },
-          { label: "Unidades", numeric: true },
-          { label: "Administración" },
-        ],
-        rows: [
-          ["Altos de Ejemplo", "Bogotá", "248", { tone: "ok", text: "Activa" }],
-          ["Reserva del Río", "Medellín", "120", { tone: "ok", text: "Activa" }],
-          ["Portal de los Cerros", "Cali", "86", { tone: "warn", text: "Invitación pendiente" }],
-          ["Mirador del Lago", "Chía", "0", { tone: "info", text: "Sin administrador" }],
-        ],
-      },
-    ],
-  },
-} as const satisfies Record<string, PreviewScreenData>;
-
-export type PlatformPreviewSlug = keyof typeof PLATFORM_PREVIEWS;
-
 /** The example cards of a community's summary, beside the real ones. */
 export const SUMMARY_CARDS = {
   todo: {
