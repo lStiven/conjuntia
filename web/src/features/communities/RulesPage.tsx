@@ -509,42 +509,57 @@ function RuleRow({
         </div>
       ) : (
         <div className="rule-read">
-          {justSaved && !changed && (
-            <span className="pill ok">
-              <PathIcon d={ICONS.check} className="rule-check" />
-              {t.savedTag}
-            </span>
-          )}
           <p className="rule-value">
+            {/* The line above the value: what it was, or that it was just saved. */}
             {changed && (
-              <>
+              <span className="rule-before">
                 <span className="sr-only">{t.before} </span>
                 <s className="rule-old">{readable(field, saved)}</s>
                 <PathIcon d={ICONS.arrow} className="rules-arrow" />
                 <span className="sr-only"> {t.now} </span>
-              </>
+              </span>
             )}
-            <span key={draft ?? "saved"} className="rule-figure">
+            {justSaved && !changed && (
+              <span className="pill ok">
+                <PathIcon d={ICONS.check} className="rule-check" />
+                {t.savedTag}
+              </span>
+            )}
+            <span
+              key={draft ?? "saved"}
+              className={`rule-figure${shown.unit === "" && !/^\d/.test(shown.figure) ? " is-word" : ""}`}
+            >
               {shown.figure}
               {shown.unit !== "" && <small> {shown.unit}</small>}
             </span>
           </p>
-          {changed && (
-            <button type="button" className="btn quiet" onClick={onUndo}>
-              <PathIcon d={ICONS.undo} />
-              {t.undo} <span className="sr-only">{text.label}</span>
+          <span className="rule-actions">
+            {/* "Deshacer" keeps its place empty when there is nothing to undo, so every
+                "Editar" lines up. */}
+            {changed ? (
+              <button
+                type="button"
+                className="btn quiet icon"
+                aria-label={`${t.undo} ${text.label}`}
+                title={t.undo}
+                onClick={onUndo}
+              >
+                <PathIcon d={ICONS.undo} />
+              </button>
+            ) : (
+              <span className="rule-slot" aria-hidden="true" />
+            )}
+            <button
+              ref={editButton}
+              type="button"
+              className="btn quiet"
+              disabled={locked}
+              onClick={onOpen}
+            >
+              <PathIcon d={ICONS.pen} />
+              {t.edit} <span className="sr-only">{text.label}</span>
             </button>
-          )}
-          <button
-            ref={editButton}
-            type="button"
-            className="btn quiet"
-            disabled={locked}
-            onClick={onOpen}
-          >
-            <PathIcon d={ICONS.pen} />
-            {t.edit} <span className="sr-only">{text.label}</span>
-          </button>
+          </span>
         </div>
       )}
     </div>

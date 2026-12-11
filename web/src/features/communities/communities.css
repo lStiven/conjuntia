@@ -227,6 +227,7 @@
 }
 
 .rules-group {
+  container-type: inline-size;
   gap: 6px;
   padding: 20px 24px 10px;
 
@@ -329,14 +330,17 @@
     background-color 0.25s var(--ease),
     box-shadow 0.25s var(--ease);
 
-  &:hover {
-    background: color-mix(in srgb, var(--line-soft) 55%, transparent);
-  }
   &.is-changed {
     background: var(--accent-soft);
   }
+  /* Open: the control takes the place of the value, on the same line as the rule's name,
+   * and a footer below holds the saved value and "Cancelar" / "Listo". */
   &.is-open {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "text control"
+      "was actions";
+    column-gap: 0;
+    row-gap: 14px;
     background: var(--raised);
     box-shadow:
       0 0 0 1px var(--line),
@@ -389,18 +393,31 @@
   }
 }
 
+/* Read: the value right-aligned in its own column, then the actions in a column of fixed
+ * width, so values and every "Editar" line up from row to row. */
 .rule-read {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto auto;
   align-items: center;
-  justify-content: flex-end;
-  gap: 6px 14px;
+  justify-content: end;
+  gap: 16px;
 }
 
 .rule-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 6.5rem;
+  text-align: right;
+}
+
+/* What it was, small, above the new value. */
+.rule-before {
   display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -410,7 +427,8 @@
   font-weight: 700;
   font-stretch: 112%;
   letter-spacing: -0.01em;
-  line-height: 1;
+  line-height: 1.1;
+  white-space: nowrap;
 
   & small {
     font-size: 0.62em;
@@ -418,6 +436,12 @@
     font-stretch: 100%;
     letter-spacing: 0;
     color: var(--muted);
+  }
+  /* A word ("Trimestral", "Sí", "Sin límite") reads at body weight, not as a big figure. */
+  &.is-word {
+    font-size: 1.05rem;
+    font-stretch: 100%;
+    letter-spacing: 0;
   }
   .is-changed & {
     color: var(--accent);
@@ -444,6 +468,16 @@
     background: currentColor;
     transform-origin: left;
   }
+}
+
+.rule-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rule-slot {
+  width: 44px;
 }
 
 .rules-arrow {
@@ -506,13 +540,33 @@
 
 /* The open row: its control, the saved value for reference, then "Cancelar" and "Listo". */
 .rule-editor {
-  display: flex;
-  flex-wrap: wrap;
+  display: contents;
+}
+
+.is-open > .rule-text {
+  grid-area: text;
+  padding-right: 20px;
+}
+
+.rule-editor > :first-child {
+  grid-area: control;
+  justify-self: end;
+  max-width: 26rem;
+  justify-content: flex-end;
+}
+
+.rule-was,
+.rule-editor-actions {
+  align-self: stretch;
   align-items: center;
-  gap: 12px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
 }
 
 .rule-was {
+  grid-area: was;
+  display: flex;
+  gap: 4px;
   color: var(--muted);
   font-size: 13px;
 
@@ -523,9 +577,10 @@
 }
 
 .rule-editor-actions {
-  display: inline-flex;
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
 
   & .btn {
     min-height: 44px;
@@ -590,14 +645,16 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 8rem;
+  min-width: 6.5rem;
   padding: 0 10px;
   overflow: hidden;
   border-inline: 1px solid var(--line-soft);
+}
 
-  &:focus-within {
-    box-shadow: inset 0 0 0 2px var(--accent);
-  }
+/* The ring goes round the whole control, following its rounded corners. */
+.stepper:focus-within:not(:has(input[aria-invalid="true"])) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .stepper-window input,
@@ -634,7 +691,8 @@
     width: 5.5ch;
   }
   &:focus-within {
-    box-shadow: inset 0 0 0 2px var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   &:has(input[aria-invalid="true"]) {
     border-color: var(--warn);
@@ -839,7 +897,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .rule-editor {
+  .rule-editor > * {
     animation: rules-reveal 0.26s var(--out) both;
   }
   .rule-old::after {
@@ -1039,10 +1097,39 @@
   .rules-group {
     padding: 16px 16px 6px;
   }
+}
+
+/* A narrow card stacks each row: what the rule is, then its value and actions below. */
+@container (max-width: 27rem) {
   .rule-row {
     grid-template-columns: minmax(0, 1fr);
   }
+  .rule-row.is-open {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "text text"
+      "control control"
+      "was was"
+      "actions actions";
+  }
+  .rule-editor-actions {
+    padding-top: 0;
+    border-top: 0;
+
+    & .btn {
+      flex: 1;
+    }
+  }
+  .rule-editor > :first-child {
+    justify-self: start;
+    justify-content: flex-start;
+  }
   .rule-read {
-    justify-content: space-between;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-content: stretch;
+  }
+  .rule-value {
+    align-items: flex-start;
+    text-align: left;
   }
 }
