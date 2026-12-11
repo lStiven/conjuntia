@@ -481,6 +481,57 @@
       }
     },
     "/communities": {
+      "get": {
+        "tags": [
+          "communities"
+        ],
+        "summary": "List Communities",
+        "operationId": "list_communities_communities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Platform administrators only",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
       "post": {
         "tags": [
           "communities"
@@ -9239,6 +9290,22 @@
           "total_coefficient"
         ],
         "title": "CoefficientsUpdateResponse"
+      },
+      "CommunitiesResponse": {
+        "properties": {
+          "communities": {
+            "items": {
+              "$ref": "#/components/schemas/CommunityResponse"
+            },
+            "type": "array",
+            "title": "Communities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "communities"
+        ],
+        "title": "CommunitiesResponse"
       },
       "CommunityResponse": {
         "properties": {

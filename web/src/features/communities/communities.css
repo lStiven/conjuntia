@@ -1,0 +1,196 @@
+/* Units screens. Built from the shared tokens; a panel is a card that does not lift on hover. */
+
+.units {
+  display: grid;
+  gap: 24px;
+
+  & h1 {
+    font-size: 32px;
+    font-stretch: 92%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  & .units-head p {
+    margin-top: 8px;
+    max-width: 60ch;
+    color: var(--muted);
+  }
+}
+
+.crumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.panel {
+  display: grid;
+  gap: 16px;
+  padding: 24px 28px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  min-width: 0;
+
+  & h2 {
+    font-size: 17px;
+    font-weight: 650;
+  }
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* The total: the figure on the left, the bar and the verdict on the right, one band. */
+.total {
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  column-gap: 40px;
+  align-items: start;
+
+  & .panel-head {
+    grid-column: 1 / -1;
+  }
+}
+
+.big {
+  font-size: clamp(2rem, 5vw, 2.7rem);
+  font-stretch: 118%;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+
+  & small {
+    margin-left: 2px;
+    font-size: 0.5em;
+    font-weight: 650;
+    color: var(--muted);
+  }
+}
+
+.total-detail {
+  display: grid;
+  gap: 8px;
+}
+
+.meter {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line-soft);
+
+  & i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+  }
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  & th {
+    padding: 0 16px 8px 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+  }
+  & td {
+    padding: 12px 16px 12px 0;
+    border-top: 1px solid var(--line-soft);
+  }
+  & tbody tr:hover td {
+    background: var(--accent-soft);
+  }
+  & .num {
+    text-align: right;
+    padding-right: 0;
+  }
+}
+
+.upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+
+  & .field {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+  & input[type="file"] {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    padding: 12px 16px;
+
+    &::file-selector-button {
+      margin-inline-end: 16px;
+      padding: 8px 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-ctl);
+      background: var(--surface);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 650;
+      cursor: pointer;
+    }
+  }
+}
+
+.row-errors {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding: 20px 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .total {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.units .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}

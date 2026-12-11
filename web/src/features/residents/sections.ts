@@ -1,52 +1,222 @@
 import type { MyStanding } from "../../api/generated/model";
+import type { NavIconName } from "../../components/panel-nav/NavIcon";
+import type { CommunityPreviewSlug } from "../preview";
 import { texts } from "./texts";
 
-/**
- * The sections of a community. Which ones a person sees is a convenience: every endpoint
- * checks permissions and capabilities itself, so hiding an entry is never a control. `kind`
- * is used only to choose menu entries, never to decide what a person may do.
- * `ready` is false until the screen exists; unfinished ones show only in development.
- */
-export interface Section {
+export type SectionGroup = "conjunto" | "operacion" | "decisiones" | "comunicacion" | "unidad";
+
+/** The routes of the finished screens; a section gains its path in the change that builds it. */
+export type SectionRoute = "/c/$communityId/unidades";
+
+interface SectionBase {
   readonly id: string;
   readonly label: string;
+  readonly icon: NavIconName;
   readonly hint: string;
-  readonly ready: boolean;
+  /** The menu group it sits in (the mockup's Conjunto, Operación, Decisiones...). */
+  readonly group: SectionGroup;
   readonly visibleTo: (standing: MyStanding) => boolean;
 }
 
-const holds = (permission: MyStanding["permissions"][number]) => (standing: MyStanding) =>
+/**
+ * The sections of a community. Which ones a person sees is a convenience: every endpoint
+ * checks permissions and capabilities itself, so hiding an entry is never a control.
+ * A finished section has its route. One that is not connected yet opens a preview with example
+ * data (decided 2026-12-11 at the author's request: a client must see the whole product); its
+ * preview is deleted in the change that brings the real screen.
+ */
+export type Section =
+  | (SectionBase & { readonly ready: true; readonly to: SectionRoute })
+  | (SectionBase & {
+      readonly ready: false;
+      readonly preview: CommunityPreviewSlug;
+      /**
+       * The resident's own version, for whoever sees the section through a unit relation and
+       * lacks the staff permission: they see only their unit, never the staff screen.
+       */
+      readonly residentPreview?: {
+        readonly slug: CommunityPreviewSlug;
+        readonly staffPermission: Permission;
+      };
+    });
+
+type Permission = MyStanding["permissions"][number];
+
+/** The preview this person opens for an unconnected section. */
+export function previewOf(
+  section: Section & { readonly ready: false },
+  standing: MyStanding,
+): CommunityPreviewSlug {
+  const resident = section.residentPreview;
+  return resident !== undefined && !standing.permissions.includes(resident.staffPermission)
+    ? resident.slug
+    : section.preview;
+}
+
+const holds = (permission: Permission) => (standing: MyStanding) =>
   standing.permissions.includes(permission);
 const relatedToAUnit = (standing: MyStanding) => standing.relations.length > 0;
 const owns = (standing: MyStanding) => standing.relations.some((r) => r.kind === "owner");
 /** The owner or tenant of a unit sees its account status (account_status rules, 2026-12-08). */
-const titular = (standing: MyStanding) =>
+export const titular = (standing: MyStanding) =>
   standing.relations.some((r) => r.kind === "owner" || r.kind === "tenant");
 
 const s = texts.sections;
 
 export const SECTIONS: readonly Section[] = [
-  { id: "units", ...s.units, ready: false, visibleTo: holds("units.manage") },
-  { id: "rules", ...s.rules, ready: false, visibleTo: holds("community.configure") },
+  {
+    id: "units",
+    icon: "building",
+    ...s.units,
+    group: "conjunto",
+    ready: true,
+    to: "/c/$communityId/unidades",
+    visibleTo: holds("units.manage"),
+  },
+  {
+    id: "people",
+    icon: "users",
+    ...s.people,
+    group: "conjunto",
+    ready: false,
+    preview: "personas",
+    visibleTo: holds("units.manage"),
+  },
+  {
+    id: "roles",
+    icon: "key",
+    ...s.roles,
+    group: "conjunto",
+    ready: false,
+    preview: "roles",
+    visibleTo: holds("community.configure"),
+  },
+  {
+    id: "rules",
+    icon: "sliders",
+    ...s.rules,
+    group: "conjunto",
+    ready: false,
+    preview: "reglas",
+    visibleTo: holds("community.configure"),
+  },
   {
     id: "account",
+    icon: "doc",
     ...s.account,
+    group: "conjunto",
     ready: false,
+    preview: "estado-de-cuenta",
+    residentPreview: { slug: "mi-estado-de-cuenta", staffPermission: "units.manage" },
     visibleTo: (standing) => holds("units.manage")(standing) || titular(standing),
   },
-  { id: "gate", ...s.gate, ready: false, visibleTo: holds("gatehouse.operate") },
+  {
+    id: "gate",
+    icon: "shield",
+    ...s.gate,
+    group: "operacion",
+    ready: false,
+    preview: "porteria",
+    visibleTo: holds("gatehouse.operate"),
+  },
+  {
+    id: "reservations",
+    icon: "calendar",
+    ...s.reservations,
+    group: "operacion",
+    ready: false,
+    preview: "reservas",
+    visibleTo: holds("reservations.approve"),
+  },
+  {
+    id: "requests",
+    icon: "tool",
+    ...s.requests,
+    group: "operacion",
+    ready: false,
+    preview: "solicitudes",
+    visibleTo: holds("service_requests.handle"),
+  },
   {
     id: "assemblies",
+    icon: "vote",
     ...s.assemblies,
+    group: "decisiones",
     ready: false,
+    preview: "asambleas",
+    residentPreview: { slug: "mis-asambleas", staffPermission: "events.convene" },
     visibleTo: (standing) => holds("events.convene")(standing) || owns(standing),
   },
-  { id: "my-unit", ...s.myUnit, ready: false, visibleTo: relatedToAUnit },
+  {
+    id: "lottery",
+    icon: "parking",
+    ...s.lottery,
+    group: "decisiones",
+    ready: false,
+    preview: "sorteo",
+    residentPreview: { slug: "mi-sorteo", staffPermission: "events.convene" },
+    visibleTo: (standing) => holds("events.convene")(standing) || owns(standing),
+  },
+  {
+    // Only the administrators publish (ROADMAP, M8 announcements, 2026-11-30); until their own
+    // permission exists, the menu shows it to whoever configures the community.
+    id: "notices",
+    icon: "megaphone",
+    ...s.notices,
+    group: "comunicacion",
+    ready: false,
+    preview: "avisos",
+    visibleTo: holds("community.configure"),
+  },
+  {
+    id: "my-unit",
+    icon: "home",
+    ...s.myUnit,
+    group: "unidad",
+    ready: false,
+    preview: "mi-unidad",
+    visibleTo: relatedToAUnit,
+  },
+  {
+    id: "inbox",
+    icon: "inbox",
+    ...s.inbox,
+    group: "unidad",
+    ready: false,
+    preview: "bandeja",
+    visibleTo: relatedToAUnit,
+  },
 ];
 
-/** The sections this person may open; unfinished ones only when `showUnfinished` (development). */
-export function visibleSections(standing: MyStanding, showUnfinished: boolean): Section[] {
-  return SECTIONS.filter(
-    (section) => section.visibleTo(standing) && (section.ready || showUnfinished),
-  );
+/** The sections this person sees in the menu: the finished ones and the previews. */
+export function visibleSections(standing: MyStanding): Section[] {
+  return SECTIONS.filter((section) => section.visibleTo(standing));
+}
+
+/** The preview this person may open at `slug`, or null (unknown, or not one of theirs). */
+export function visiblePreview(standing: MyStanding, slug: string): CommunityPreviewSlug | null {
+  for (const section of visibleSections(standing)) {
+    if (!section.ready && previewOf(section, standing) === slug) {
+      return previewOf(section, standing);
+    }
+  }
+  return null;
+}
+
+const GROUP_ORDER: readonly SectionGroup[] = [
+  "conjunto",
+  "operacion",
+  "decisiones",
+  "comunicacion",
+  "unidad",
+];
+
+/** The visible sections laid out by menu group, in the mockup's order; empty groups are left out. */
+export function sectionGroups(
+  sections: readonly Section[],
+): { group: SectionGroup; items: Section[] }[] {
+  return GROUP_ORDER.map((group) => ({
+    group,
+    items: sections.filter((section) => section.group === group),
+  })).filter((entry) => entry.items.length > 0);
 }

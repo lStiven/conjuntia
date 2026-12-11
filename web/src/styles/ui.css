@@ -98,6 +98,11 @@
   background: color-mix(in srgb, var(--accent) 9%, var(--surface));
   font-size: 14px;
 
+  /* A long unbroken text (a backend message) wraps instead of pushing the card wider. */
+  & > :last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   & svg {
     width: 14px;
     height: 14px;
@@ -107,6 +112,13 @@
   }
   &.info svg {
     color: var(--accent);
+  }
+  &.ok {
+    background: color-mix(in srgb, var(--ok) 9%, var(--surface));
+
+    & svg {
+      color: var(--ok);
+    }
   }
   &.warn {
     background: color-mix(in srgb, var(--warn) 9%, var(--surface));

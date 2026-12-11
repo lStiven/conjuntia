@@ -4,6 +4,7 @@ import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
 import { useMyCommunitiesMeCommunitiesGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import "./residents.css";
 import { texts } from "./texts";
@@ -28,7 +29,7 @@ export function CommunityPickerPage() {
   return (
     <>
       <SiteHeader />
-      <main className="picker" aria-live="polite">
+      <main className="picker">
         <h1>{firstName === undefined ? texts.picker.title : texts.picker.greeting(firstName)}</h1>
         {account.data?.is_platform_administrator === true && (
           <p className="state-tag ok">
@@ -36,10 +37,23 @@ export function CommunityPickerPage() {
             {texts.picker.platformAdministrator}
           </p>
         )}
-        {communities.isPending && !sessionEnded && <output>{texts.picker.loading}</output>}
+        {account.data?.is_platform_administrator === true && (
+          <div className="picker-actions">
+            <Link to="/plataforma" className="btn main">
+              {texts.picker.platformPanel}
+            </Link>
+          </div>
+        )}
+        {communities.isPending && !sessionEnded && (
+          <SkeletonStatus label={texts.picker.loading} className="picker-list">
+            {Array.from({ length: 3 }, (_, index) => (
+              <Skeleton key={index} className="picker-skeleton" />
+            ))}
+          </SkeletonStatus>
+        )}
         {sessionEnded && (
           <>
-            <p className="notice warn">
+            <p className="notice warn" role="alert">
               <StateShape shape="warn" />
               <span>{texts.picker.sessionEnded}</span>
             </p>

@@ -1,0 +1,558 @@
+/* Preview screens and the summary cards, from the approved mockup. Tokens only; every rule is
+ * scoped to a preview class so it never reaches a real screen. */
+
+.preview {
+  display: grid;
+  gap: 20px;
+}
+
+.preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 20px;
+
+  & h1 {
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    font-stretch: 108%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  & h1:focus-visible {
+    outline: none;
+  }
+  & p {
+    max-width: 62ch;
+    margin-top: 8px;
+    color: var(--muted);
+  }
+}
+
+.preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* "Not built yet" is not a state: a dashed border and the hollow square, never a state color. */
+.preview-banner {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--ink);
+
+  & svg {
+    color: var(--muted);
+    fill-rule: evenodd;
+  }
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.preview-card {
+  grid-column: span 12;
+  gap: 16px;
+  padding: 22px 24px;
+  min-width: 0;
+
+  & h2 {
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.005em;
+  }
+  & .muted {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  & strong {
+    font-weight: 650;
+  }
+}
+
+@media (min-width: 1040px) {
+  .preview-card.span-wide {
+    grid-column: span 7;
+  }
+  .preview-card.span-narrow {
+    grid-column: span 5;
+  }
+  .preview-card.span-third {
+    grid-column: span 4;
+  }
+  .preview-card.span-two-thirds {
+    grid-column: span 8;
+  }
+}
+
+.preview-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* A card head's link to the full screen, as in the mockup. */
+.card-link {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+
+  &:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.sample-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 99px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+
+  & svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+}
+
+.preview-note {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A state pill: the shape inside tells the state, not only the color. */
+.preview-card .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 9px;
+  border: 1px solid transparent;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+
+  & svg {
+    width: 8px;
+    height: 8px;
+    fill: currentColor;
+  }
+  &.ok {
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--ok) 28%, transparent);
+  }
+  &.warn {
+    color: var(--warn);
+    background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--warn) 28%, transparent);
+  }
+  &.bad {
+    color: var(--bad);
+    background: color-mix(in srgb, var(--bad) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--bad) 28%, transparent);
+  }
+  &.info {
+    color: var(--muted);
+    background: var(--line-soft);
+  }
+}
+
+.preview-card .btn.sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+/* Lists of rows: text on the left, an action on the right. */
+.preview-rows li,
+.preview-today li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding-block: 14px;
+  border-top: 1px solid var(--line-soft);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & > div {
+    display: grid;
+    justify-items: start;
+  }
+}
+
+.preview-table {
+  overflow-x: auto;
+
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  & th {
+    padding: 0 12px 8px 0;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+  }
+  & td {
+    padding: 12px 12px 12px 0;
+    border-top: 1px solid var(--line-soft);
+    white-space: nowrap;
+  }
+  & .num {
+    text-align: right;
+    padding-right: 16px;
+  }
+  & .pill {
+    margin-top: 0;
+  }
+}
+
+.preview-facts {
+  display: grid;
+  gap: 12px;
+
+  & div {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    gap: 12px;
+  }
+  & dt {
+    color: var(--muted);
+  }
+  & dd {
+    margin: 0;
+    font-weight: 650;
+  }
+}
+
+.preview-stat {
+  display: grid;
+  gap: 6px;
+
+  & .meter {
+    height: 10px;
+    margin-top: 10px;
+    overflow: hidden;
+    border-radius: 99px;
+    background: var(--line-soft);
+
+    & i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--accent);
+    }
+  }
+  & .notice {
+    margin-top: 10px;
+  }
+}
+
+/* A figure in the wide cut of the typeface, as in the mockup. */
+.preview-card .mid,
+.real-card .mid {
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+
+  & small {
+    margin-left: 2px;
+    font-size: 0.6em;
+    font-weight: 650;
+    color: var(--muted);
+    letter-spacing: 0;
+  }
+}
+
+.split {
+  display: flex;
+  height: 12px;
+  gap: 4px;
+  margin-top: 10px;
+
+  & i {
+    display: block;
+    border-radius: 6px;
+  }
+  & .good {
+    background: var(--ok);
+  }
+  /* Hatched as well as colored: what is owed is not told by color alone. */
+  & .owed {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--warn) 0 3px,
+      color-mix(in srgb, var(--warn) 30%, var(--surface)) 3px 6px
+    );
+  }
+}
+
+.split-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 13px;
+
+  & span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & span::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  & .k-ok::before {
+    background: var(--ok);
+  }
+  & .k-owed::before {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--warn) 0 2px,
+      color-mix(in srgb, var(--warn) 30%, var(--surface)) 2px 4px
+    );
+  }
+}
+
+.preview-feed li {
+  display: grid;
+  grid-template-columns: 4.6rem minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line-soft);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & .pill {
+    margin: 0 0 0 6px;
+    vertical-align: 1px;
+  }
+}
+
+.preview-events li {
+  display: grid;
+  grid-template-columns: 3.6rem minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line-soft);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & > div {
+    display: grid;
+    justify-items: start;
+  }
+}
+
+.when {
+  align-self: start;
+  padding: 8px 0;
+  border-radius: 12px;
+  background: var(--line-soft);
+  line-height: 1.05;
+  text-align: center;
+
+  & b {
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-stretch: 118%;
+    letter-spacing: -0.02em;
+  }
+  & span {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+}
+
+.preview-todo li {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding-block: 14px;
+  border-top: 1px solid var(--line-soft);
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & > div {
+    display: grid;
+    justify-items: start;
+  }
+}
+
+.num-big {
+  font-size: 2.6rem;
+  font-weight: 700;
+  font-stretch: 125%;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-people {
+  display: grid;
+  gap: 20px;
+
+  & h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  & h3 .muted {
+    display: inline;
+  }
+  & ul {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  }
+}
+
+.person {
+  display: grid;
+  grid-template-columns: 2.8rem minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: start;
+  justify-items: start;
+  padding: 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--raised);
+
+  & > :not(.avatar) {
+    grid-column: 2;
+  }
+}
+
+.avatar {
+  grid-row: span 3;
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.preview-form fieldset {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+
+  & textarea {
+    min-height: 6rem;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+    resize: none;
+  }
+  & input:disabled,
+  & textarea:disabled {
+    opacity: 0.8;
+  }
+}
+
+/* The resident's "Para ti hoy": items side by side on a wide screen. */
+.preview-today {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 16px 0;
+
+  & li {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: space-between;
+    padding: 0 20px;
+    border-top: 0;
+    border-left: 1px solid var(--line-soft);
+
+    &:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+  & li > button {
+    justify-self: start;
+  }
+  & strong {
+    font-size: 17px;
+  }
+}
+
+.summary-foot {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 560px) {
+  .preview-todo li {
+    grid-template-columns: 3.4rem minmax(0, 1fr);
+
+    & .btn {
+      grid-column: 2;
+      justify-self: start;
+    }
+  }
+  .num-big {
+    font-size: 2.1rem;
+  }
+  .preview-card {
+    padding: 18px 16px;
+  }
+  .preview-today li {
+    padding: 0;
+    border-left: 0;
+  }
+}

@@ -37,6 +37,7 @@ from mi_conjunto.communities.application.change_rules import (
     RulesChangeInProgress,
     ToleranceBelowTotal,
 )
+from mi_conjunto.communities.application.list_communities import ListCommunities
 from mi_conjunto.communities.application.load_units import (
     COEFFICIENT_SCALE,
     CommunityNotFound,
@@ -192,6 +193,10 @@ class CommunityResponse(BaseModel):
     created_at: datetime
 
 
+class CommunitiesResponse(BaseModel):
+    communities: list[CommunityResponse]
+
+
 class UnitResponse(BaseModel):
     id: UUID
     tower: str
@@ -281,6 +286,13 @@ def register_community(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
     session.commit()
     return _community_response(community)
+
+
+@platform_router.get("", responses=PLATFORM_ADMINISTRATOR_RESPONSES)
+def list_communities(_: PlatformAdministratorId, session: DbSession) -> CommunitiesResponse:
+    # Every community of the platform, no pagination (few communities; a known limit).
+    communities = ListCommunities(PostgresCommunityRepository(session))()
+    return CommunitiesResponse(communities=[_community_response(c) for c in communities])
 
 
 @router.get("/{community_id}", responses=_NOT_FOUND)

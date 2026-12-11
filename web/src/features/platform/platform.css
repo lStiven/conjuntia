@@ -1,0 +1,232 @@
+/* Screen 1.0 (create a community, then its first administrator), from the approved Fase 1
+ * mockup. Tokens only; every rule is scoped to an `onboard` class. */
+
+.onboard {
+  display: grid;
+  gap: 20px;
+}
+
+.onboard-head {
+  & h1 {
+    font-size: clamp(1.65rem, 3vw, 2.25rem);
+    font-stretch: 108%;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+  & h1:focus-visible {
+    outline: none;
+  }
+  & p {
+    max-width: 62ch;
+    margin-top: 8px;
+    color: var(--muted);
+  }
+}
+
+/* Done: the ok circle; current: a filled square; next: a hollow one. Words say the same. */
+.onboard-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+
+  & li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & li.on {
+    color: var(--ink);
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  & li.done svg {
+    color: var(--ok);
+    fill: currentColor;
+  }
+  & .step-mark.current {
+    fill: var(--accent);
+  }
+  & .step-mark.next {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.5;
+  }
+}
+
+.onboard-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.onboard-card {
+  grid-column: span 12;
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px;
+  min-width: 0;
+
+  & h2 {
+    font-size: 16px;
+    font-weight: 650;
+  }
+  & .muted {
+    display: block;
+    color: var(--muted);
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1040px) {
+  .onboard-card.wide {
+    grid-column: span 7;
+  }
+  .onboard-card.narrow {
+    grid-column: span 5;
+  }
+}
+
+.onboard-form {
+  display: grid;
+  gap: 16px;
+
+  & .hint {
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 400;
+  }
+}
+
+.onboard-pair {
+  display: grid;
+  gap: 16px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.onboard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onboard-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    padding-block: 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  & li:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & strong {
+    display: block;
+    font-weight: 600;
+  }
+}
+
+.onboard-facts {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+
+  & div {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 12px;
+  }
+  & dt {
+    color: var(--muted);
+  }
+  & dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Native radios carry the choice; the label is what is drawn. */
+.onboard-choice {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  & legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+}
+
+.onboard-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.onboard-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+
+  & input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  &:has(:checked) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* A field with its hint below: the hint stays out of the label, so it is not part of the
+ * field's name; `aria-describedby` reads it once. */
+.onboard-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The live region of step 2: an <output>, always mounted, holding a block notice. */
+.onboard-status {
+  display: block;
+
+  &:empty {
+    display: none;
+  }
+}

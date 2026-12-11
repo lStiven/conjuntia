@@ -12,6 +12,7 @@ export const texts = {
       "Todavía no perteneces a ningún conjunto. Cuando la administración te registre, aparecerá aquí.",
     emptyPlatform: "Administras la plataforma. Aún no hay conjuntos a los que puedas entrar.",
     platformAdministrator: "Administras la plataforma",
+    platformPanel: "Ir al panel de la plataforma",
     enter: (name: string) => `Entrar a ${name}`,
   },
   shell: {
@@ -24,21 +25,56 @@ export const texts = {
     sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
     signIn: "Ingresar",
     backToPicker: "Volver a tus conjuntos",
+    skip: "Saltar al contenido",
+    legend:
+      "Las secciones atenuadas aún no están conectadas: muestran una vista previa con datos de ejemplo.",
   },
   home: {
     platformAdministrator: "Administras la plataforma",
-    comingSoon: "Próximo",
     nothingYet:
       "Las pantallas de tu conjunto se van abriendo por etapas. Aquí aparecerán las que te corresponden.",
+    /** "jueves, 11 de diciembre", in Bogotá. */
+    today: (now: Date) =>
+      new Intl.DateTimeFormat("es-CO", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        timeZone: "America/Bogota",
+      }).format(now),
+    adminLead: "Lo que pide tu atención en el conjunto.",
+    residentLead: "Lo de tu unidad, de un vistazo.",
+  },
+  preview: {
+    notFound: "No encontramos esta página.",
+    back: "Volver al inicio",
+  },
+  nav: {
+    label: "Secciones del conjunto",
+    home: "Inicio",
+    soon: "Próximo",
+    groups: {
+      conjunto: "Conjunto",
+      operacion: "Operación",
+      decisiones: "Decisiones",
+      comunicacion: "Comunicación",
+      unidad: "Mi unidad",
+    },
   },
   sections: {
     units: {
-      label: "Unidades y personas",
-      hint: "Unidades, coeficientes, propietarios e inquilinos",
+      label: "Unidades",
+      hint: "Unidades y coeficientes del conjunto",
     },
-    rules: { label: "Reglas y roles", hint: "Reglas del conjunto, roles y asignaciones" },
+    people: { label: "Residentes", hint: "Propietarios, arrendatarios y núcleo familiar" },
+    lottery: { label: "Sorteo de parqueaderos", hint: "Inscripción, sorteo y lista de espera" },
+    notices: { label: "Avisos", hint: "Comunicados para los residentes" },
+    inbox: { label: "Bandeja", hint: "Avisos de la administración" },
+    roles: { label: "Roles", hint: "Roles, permisos y quién los tiene" },
+    rules: { label: "Reglas", hint: "Valores del conjunto y su historial" },
     account: { label: "Estado de cuenta", hint: "Pendientes de cada unidad" },
     gate: { label: "Portería", hint: "Entradas, salidas y paquetes" },
+    reservations: { label: "Reservas", hint: "Zonas comunes y solicitudes de reserva" },
+    requests: { label: "Solicitudes", hint: "Daños y solicitudes de los residentes" },
     assemblies: { label: "Asambleas", hint: "Convocatorias, asistencia y votaciones" },
     myUnit: { label: "Mi unidad", hint: "Visitantes, paquetes y movimientos" },
   },
