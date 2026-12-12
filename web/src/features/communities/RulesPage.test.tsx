@@ -300,14 +300,14 @@ describe("rules screen", () => {
   it("sends only the rules that changed, then shows them saved and the history lit", async () => {
     let sent: unknown;
     let historyCalls = 0;
-    // The server keeps what was saved: the read that follows the save must give it back.
-    let stored: unknown = RULES;
     const saved = {
       ...RULES,
       max_proxies_per_person: 3,
       lottery_frequency: "quarterly",
       coefficient_tolerance: "0.100",
     };
+    // The server keeps what was saved: the read that follows the save must give it back.
+    let stored: typeof RULES | typeof saved = RULES;
     const earlier = change("min_notice_days", "20", "15", true);
     const fresh = change("max_proxies_per_person", "2", "3");
     open({
