@@ -117,9 +117,11 @@ describe("community picker", () => {
       await screen.findByText(/Aún no hay conjuntos a los que puedas entrar/),
     ).toBeInTheDocument();
     expect(screen.getByText("Administras la plataforma")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir al panel de la plataforma" })).toHaveAttribute(
-      "href",
-      "/plataforma",
+    const panel = screen.getByRole("link", { name: "Ir al panel de la plataforma" });
+    expect(panel).toHaveAttribute("href", "/plataforma");
+    // The button says where it leads, so it is not mistaken for a community.
+    expect(panel).toHaveAccessibleDescription(
+      "Todos los conjuntos de Mi Conjunto y el alta de conjuntos nuevos.",
     );
   });
 

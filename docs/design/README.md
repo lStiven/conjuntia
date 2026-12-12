@@ -15,6 +15,8 @@ Todo artefacto del producto se llama `MC · <n> <Tipo> · <Nombre>`.
 | **Código** | Página HTML funcional usada como referencia visual. |
 | **Evidencia** | Capturas de la aplicación real ya implementada. |
 
+Todo diseño y mockup nuevo se hace con Impeccable y sus referencias, partiendo de los diseños vigentes, y vive en la carpeta de artefactos «conjuntia» (decidido por el autor el 2026-12-11). El siguiente número libre es el 7.
+
 El número ordena la lista. El estado va entre paréntesis en el título solo mientras no está cerrado (por ejemplo, `(en revisión)`).
 
 ## Artefactos vigentes
@@ -27,6 +29,7 @@ El número ordena la lista. El estado va entre paréntesis en el título solo mi
 | MC · 3 Código · Portada (HTML) | La portada como página HTML. | Implementado |
 | MC · 4 Evidencia · Login y portada implementados | 10 capturas de la app real: login (normal, 401, 429, sin conexión) y portada (escritorio, celular, noche). | Evidencia |
 | MC · 5 Mockup · Fase 1 | Siete pantallas: 1.0 crear conjunto, 1.0 primer administrador, 1.1 unidades y carga CSV, 1.2 personas de la unidad, 1.3 roles y permisos, 1.4 estado de cuenta, 1.5 reglas del conjunto. | Aprobado por el autor el 2026-12-11; se implementa pantalla a pantalla cuando existe su endpoint |
+| MC · 6 Mockup · Reglas (lectura y edición) | Rediseño interactivo de la pantalla 1.5: las reglas se leen primero, cada fila se abre con "Editar" (− / + para enteros), los cambios se ven antes → ahora en la fila y en una columna de pendientes, un solo guardado y movimiento que explica cada cambio. Reemplaza la interacción de 1.5 en el mockup de Fase 1. | Aprobado por el autor el 2026-12-11 |
 
 Los enlaces no se guardan aquí porque los artefactos son privados y su dirección puede cambiar. Se buscan por el título exacto.
 

@@ -13,10 +13,13 @@ export const texts = {
     emptyPlatform: "Administras la plataforma. Aún no hay conjuntos a los que puedas entrar.",
     platformAdministrator: "Administras la plataforma",
     platformPanel: "Ir al panel de la plataforma",
+    platformPanelHint: "Todos los conjuntos de Mi Conjunto y el alta de conjuntos nuevos.",
+    yours: "Tus conjuntos",
+    yoursHint: "Los conjuntos a los que perteneces. Entra para administrarlos o ver tu unidad.",
     enter: (name: string) => `Entrar a ${name}`,
   },
   shell: {
-    changeCommunity: "Cambiar de conjunto",
+    changeCommunity: "Tus conjuntos",
     mainNav: "Secciones del conjunto",
     loading: "Cargando tu conjunto…",
     notFound: "No encontramos este conjunto. Puede que ya no pertenezcas a él.",
@@ -30,7 +33,10 @@ export const texts = {
       "Las secciones atenuadas aún no están conectadas: muestran una vista previa con datos de ejemplo.",
   },
   home: {
-    platformAdministrator: "Administras la plataforma",
+    /** A platform administrator with no person in this community: they enter as the platform. */
+    asPlatform: "Entras como administración de la plataforma",
+    /** Someone of this community who may configure it. */
+    administrator: "Administras este conjunto",
     nothingYet:
       "Las pantallas de tu conjunto se van abriendo por etapas. Aquí aparecerán las que te corresponden.",
     /** "jueves, 11 de diciembre", in Bogotá. */

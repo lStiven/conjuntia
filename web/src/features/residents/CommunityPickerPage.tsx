@@ -39,9 +39,12 @@ export function CommunityPickerPage() {
         )}
         {account.data?.is_platform_administrator === true && (
           <div className="picker-actions">
-            <Link to="/plataforma" className="btn main">
+            <Link to="/plataforma" className="btn main" aria-describedby="platform-panel-hint">
               {texts.picker.platformPanel}
             </Link>
+            <p id="platform-panel-hint" className="picker-hint">
+              {texts.picker.platformPanelHint}
+            </p>
           </div>
         )}
         {communities.isPending && !sessionEnded && (
@@ -95,7 +98,11 @@ export function CommunityPickerPage() {
           </p>
         )}
         {list !== undefined && list.length > 0 && (
-          <nav aria-label={texts.picker.title}>
+          <nav aria-labelledby="picker-yours">
+            <h2 id="picker-yours" className="picker-subtitle">
+              {texts.picker.yours}
+            </h2>
+            <p className="picker-hint">{texts.picker.yoursHint}</p>
             <ul className="picker-list">
               {list.map((community) => (
                 <li key={community.community_id}>

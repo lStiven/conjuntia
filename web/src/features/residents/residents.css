@@ -64,6 +64,23 @@
   gap: 10px;
 }
 
+/* What each way in leads to, under its button or above its list. */
+.picker-subtitle {
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.picker-hint {
+  flex-basis: 100%;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+nav:has(> .picker-subtitle) .picker-hint {
+  margin-bottom: 12px;
+}
+
 /* The community's name beside the brand: where you are, and the way to another one. */
 .community-context {
   display: flex;

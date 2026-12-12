@@ -66,7 +66,7 @@ describe("visible sections", () => {
       ["units", true],
       ["people", false],
       ["roles", false],
-      ["rules", false],
+      ["rules", true],
       ["account", false],
       ["notices", false],
     ]);
@@ -93,7 +93,7 @@ describe("visible preview", () => {
   it("opens only a preview of a section the person sees", () => {
     const gate = { ...STANDING, permissions: ["gatehouse.operate" as const] };
     expect(visiblePreview(gate, "porteria")).toBe("porteria");
-    expect(visiblePreview(gate, "reglas")).toBeNull();
+    expect(visiblePreview(gate, "roles")).toBeNull();
     expect(visiblePreview(gate, "no-existe")).toBeNull();
   });
 
@@ -110,6 +110,9 @@ describe("visible preview", () => {
 
   it("never opens a finished section as a preview", () => {
     expect(visiblePreview({ ...STANDING, permissions: ["units.manage"] }, "unidades")).toBeNull();
+    expect(
+      visiblePreview({ ...STANDING, permissions: ["community.configure"] }, "reglas"),
+    ).toBeNull();
   });
 });
 

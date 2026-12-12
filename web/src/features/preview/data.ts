@@ -145,60 +145,6 @@ export const COMMUNITY_PREVIEWS = {
       },
     ],
   },
-  reglas: {
-    title: "Reglas del conjunto",
-    intro: "Cada cambio queda registrado con quién, cuándo, el valor anterior y el nuevo.",
-    when: PHASE_ONE,
-    cards: [
-      {
-        kind: "rows",
-        title: "Reglas vigentes",
-        span: "wide",
-        aside: "Valores de ejemplo",
-        rows: [
-          {
-            title: "Poderes por persona",
-            sub: "Cuántos propietarios puede representar una persona en una asamblea",
-            action: "2",
-          },
-          {
-            title: "Días de aviso de una asamblea",
-            sub: "Mínimo antes de la fecha de la reunión",
-            action: "15",
-          },
-          {
-            title: "Duración del pase temporal",
-            sub: "Para visitas de varios días",
-            action: "2 días",
-          },
-          { title: "Frecuencia del sorteo de parqueaderos", action: "Anual" },
-          {
-            title: "Tolerancia del total de coeficientes",
-            sub: "Margen frente a 100 % por redondeos del reglamento",
-            action: "±0,05 %",
-          },
-        ],
-      },
-      {
-        kind: "feed",
-        title: "Historial de cambios",
-        span: "narrow",
-        items: [
-          {
-            time: "10:12 a. m.",
-            who: "Laura Pérez",
-            text: "cambió los días de aviso de una asamblea de 15 a 20.",
-          },
-          {
-            time: "28 nov.",
-            who: "Laura Pérez",
-            text: "cambió el coeficiente de torre 2 apto 504 de 0,410000 % a 0,412000 %.",
-          },
-          { time: "28 nov.", who: "Laura Pérez", text: "cargó 62 unidades de la torre 3." },
-        ],
-      },
-    ],
-  },
   "estado-de-cuenta": {
     title: "Estado de cuenta",
     intro: "Qué unidades están al día. Los pagos no se hacen en esta aplicación.",
