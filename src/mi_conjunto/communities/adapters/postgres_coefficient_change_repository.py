@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC
+
 from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
@@ -53,7 +55,7 @@ class PostgresCoefficientChangeRepository:
                 previous=row.previous_coefficient,
                 new=row.new_coefficient,
                 changed_by=row.changed_by,
-                changed_at=row.changed_at,
+                changed_at=row.changed_at.astimezone(UTC),
                 by_platform=row.by_platform,
             )
             for row in rows

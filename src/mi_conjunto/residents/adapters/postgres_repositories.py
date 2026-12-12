@@ -51,11 +51,13 @@ from mi_conjunto.residents.domain.relations import (
 from mi_conjunto.residents.domain.roles import (
     ADMINISTRATOR,
     AssignmentId,
+    Grantor,
     Role,
     RoleAssignment,
     RoleChange,
     RoleId,
 )
+from mi_conjunto.shared.api import Clock
 
 EXCLUSION_VIOLATION: Final = "23P01"
 LOCK_NOT_AVAILABLE: Final = "55P03"
@@ -483,6 +485,7 @@ def _assignment(row: RoleAssignmentRow) -> RoleAssignment:
         granted_by=row.granted_by,
         valid_from=row.valid_from,
         valid_until=row.valid_until,
+        by_platform=row.by_platform,
     )
 
 
@@ -581,6 +584,7 @@ class PostgresRoleChangeRepository:
                 new_permissions=sorted(p.value for p in change.new),
                 changed_by=change.changed_by,
                 changed_at=change.changed_at,
+                by_platform=change.by_platform,
             )
         )
 
@@ -599,6 +603,7 @@ class PostgresRoleChangeRepository:
                 new=frozenset(Permission(p) for p in row.new_permissions),
                 changed_by=row.changed_by,
                 changed_at=row.changed_at.astimezone(UTC),
+                by_platform=row.by_platform,
             )
             for row in rows
         ]
@@ -616,6 +621,7 @@ class PostgresAssignmentRepository:
                 person_id=assignment.person_id,
                 role_id=assignment.role_id,
                 granted_by=assignment.granted_by,
+                by_platform=assignment.by_platform,
                 valid_from=assignment.valid_from,
                 valid_until=assignment.valid_until,
             )
@@ -726,6 +732,26 @@ class PostgresStandings:
             for unit, kind, is_leased in rows
         )
         return Standing(person_id, permissions, relations, administrator)
+
+
+class PostgresGrantors:
+    """Reads again, inside the transaction, what a grantor holds (`GrantorSource`)."""
+
+    def __init__(self, session: Session, clock: Clock) -> None:
+        self._standings = PostgresStandings(session)
+        self._clock = clock
+
+    def current(self, community_id: CommunityId, grantor: Grantor) -> Grantor:
+        if grantor.person_id is None:  # the platform holds every permission by itself
+            return grantor
+        standing = self._standings.load(community_id, grantor.person_id, self._clock.now())
+        return Grantor(
+            grantor.account_id,
+            grantor.person_id,
+            standing.permissions,
+            standing.administrator,
+            grantor.platform,
+        )
 
 
 _CLAIM_ENDED: Final = text(

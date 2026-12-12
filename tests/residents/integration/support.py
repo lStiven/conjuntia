@@ -22,6 +22,7 @@ from mi_conjunto.residents.adapters.accounts import IdentityAccounts
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresGrantors,
     PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
@@ -132,11 +133,13 @@ def register(
 
 
 def roles(session: Session, clock: Clock | None = None) -> Roles:
+    clock = clock or ManualClock(NOW)
     return Roles(
         PostgresPersonRepository(session),
         PostgresRoleRepository(session),
         PostgresAssignmentRepository(session),
-        clock or ManualClock(NOW),
+        PostgresGrantors(session, clock),
+        clock,
     )
 
 

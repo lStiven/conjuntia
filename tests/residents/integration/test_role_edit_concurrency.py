@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import time
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier
+from threading import Barrier, Event
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.adapters.postgres_repositories import (
+    PostgresGrantors,
     PostgresRoleChangeRepository,
     PostgresRoleRepository,
 )
@@ -30,10 +31,17 @@ PAUSE = 0.3  # seconds between reading the role and writing: long enough for the
 
 class SlowGet(PostgresRoleRepository):
     """Holds each edit open after it read the role, so that without the role lock both would
-    read the same "before"."""
+    read the same "before". `inside`, when given, is set once the role is read, which is after
+    the lock was taken."""
+
+    def __init__(self, session: Session, inside: Event | None = None) -> None:
+        super().__init__(session)
+        self._inside = inside
 
     def get(self, community_id: CommunityId, role_id: RoleId) -> Role | None:
         found = super().get(community_id, role_id)
+        if self._inside is not None:
+            self._inside.set()
         time.sleep(PAUSE)
         return found
 
@@ -53,11 +61,16 @@ def test_an_assignment_waits_for_an_edit_and_is_judged_against_the_edited_role(
     holder = linked(session_factory, community)
     granter = Grantor(uuid4(), None, frozenset({Permission.RESERVATIONS_APPROVE}), False)
 
+    inside_the_lock = Event()
+
     def edit() -> None:
         with session_factory() as session:
             set_community_context(session, community)
             use = RoleEditing(
-                SlowGet(session), PostgresRoleChangeRepository(session), ManualClock(NOW)
+                SlowGet(session, inside_the_lock),
+                PostgresRoleChangeRepository(session),
+                PostgresGrantors(session, ManualClock(NOW)),
+                ManualClock(NOW),
             )
             use.edit(
                 community,
@@ -68,7 +81,7 @@ def test_an_assignment_waits_for_an_edit_and_is_judged_against_the_edited_role(
             session.commit()
 
     def assign() -> str:
-        time.sleep(PAUSE / 3)  # the edit is already inside its lock
+        assert inside_the_lock.wait(timeout=10), "the edit never reached its lock"
         with session_factory() as session:
             set_community_context(session, community)
             try:
@@ -103,7 +116,10 @@ def test_two_edits_of_one_role_at_once_are_chained_in_its_history(
         with session_factory() as session:  # its own connection
             set_community_context(session, community)
             use = RoleEditing(
-                SlowGet(session), PostgresRoleChangeRepository(session), ManualClock(NOW)
+                SlowGet(session),
+                PostgresRoleChangeRepository(session),
+                PostgresGrantors(session, ManualClock(NOW)),
+                ManualClock(NOW),
             )
             start.wait()
             use.edit(community, GRANTOR, role.id, [permission])

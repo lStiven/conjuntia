@@ -48,6 +48,7 @@ class Grantor:
     person_id: PersonId | None
     permissions: frozenset[Permission]
     administrator: bool
+    platform: bool = False  # acting as the platform: recorded in what the grantor writes
 
     def may_grant(self, role: Role) -> bool:
         """Nobody grants a permission they do not hold, and only an administrator grants or
@@ -122,6 +123,7 @@ class RoleChange:
     new: frozenset[Permission]
     changed_by: UUID  # the account
     changed_at: datetime
+    by_platform: bool = False  # the platform acted, whatever person the account has here
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +137,7 @@ class RoleAssignment:
     granted_by: UUID  # the account that granted it
     valid_from: datetime
     valid_until: datetime | None
+    by_platform: bool = False  # the platform granted it, whatever person the account has here
 
     def __post_init__(self) -> None:
         for instant in (self.valid_from, self.valid_until):
@@ -152,6 +155,8 @@ class RoleAssignment:
         granted_by: UUID,
         now: datetime,
         until: datetime | None,
+        *,
+        by_platform: bool = False,
     ) -> RoleAssignment:
         """Only a person with an account holds a role, and only in their own community."""
         if person.account_id is None:
@@ -162,7 +167,7 @@ class RoleAssignment:
             raise RoleRefused("An assignment ends after it starts")
         if until is not None and role.is_administrator:
             raise RoleRefused("The administrator role is always permanent")
-        return cls(id, person.community_id, person.id, role.id, granted_by, now, until)
+        return cls(id, person.community_id, person.id, role.id, granted_by, now, until, by_platform)
 
     def active_at(self, at: datetime) -> bool:
         return self.valid_from <= at and (self.valid_until is None or at < self.valid_until)

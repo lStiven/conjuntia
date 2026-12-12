@@ -16,9 +16,15 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.residents.adapters.postgres_repositories import PostgresRoleRepository
+from mi_conjunto.residents.adapters.postgres_repositories import (
+    PostgresGrantors,
+    PostgresRoleChangeRepository,
+    PostgresRoleRepository,
+)
+from mi_conjunto.residents.application.roles import RoleEditing
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import DocumentType, PersonId
+from mi_conjunto.residents.domain.roles import Grantor, RoleId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
@@ -401,3 +407,31 @@ def test_the_database_keeps_system_roles_immutable_and_the_history_append_only(
     with pytest.raises(DBAPIError):
         run("DELETE FROM residents.role_change")
     run(f"UPDATE residents.role SET permissions = ARRAY['units.manage'] WHERE id = '{council}'")
+
+
+def test_a_platform_action_shows_no_name_even_when_its_account_is_a_person_here(
+    world: World,
+) -> None:
+    """A platform administrator can also be a person of the community. What they do as the
+    platform is recorded as the platform's, so the lists show no local name for it."""
+    council = world.role("Consejo", "reservations.approve")
+    as_platform = Grantor(world.admin_account, None, frozenset(Permission), True, True)
+    with world.session_factory.begin() as session:
+        set_community_context(session, world.community)
+        roles(session, world.clock).assign(
+            world.community, as_platform, world.council, RoleId(council), None
+        )
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, world.clock),
+            world.clock,
+        ).edit(world.community, as_platform, RoleId(council), [Permission.UNITS_MANAGE])
+
+    rows = {r["person_id"]: r for r in world.get(ADMIN_EMAIL, "/role-assignments").json()}
+    [change] = world.get(ADMIN_EMAIL, f"/roles/{council}/changes").json()
+
+    assert rows[str(world.council)]["granted_by"] == str(world.admin_account)
+    assert rows[str(world.council)]["granted_by_name"] is None
+    assert change["changed_by"] == str(world.admin_account)
+    assert change["changed_by_name"] is None

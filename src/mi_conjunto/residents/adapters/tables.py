@@ -310,6 +310,7 @@ class RoleChangeRow(Base):
     new_permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
     changed_by: Mapped[UUID]  # an identity account id; no foreign key across modules
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    by_platform: Mapped[bool] = mapped_column(server_default=false())
 
 
 class RoleAssignmentRow(Base):
@@ -349,6 +350,7 @@ class RoleAssignmentRow(Base):
     role_id: Mapped[UUID]
     # Identity account ids. No foreign key across modules.
     granted_by: Mapped[UUID]
+    by_platform: Mapped[bool] = mapped_column(server_default=false())  # the platform granted it
     ended_by: Mapped[UUID | None]
     valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

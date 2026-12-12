@@ -340,7 +340,7 @@ def list_coefficient_changes(
             previous_coefficient=f"{c.previous:.6f}",
             new_coefficient=f"{c.new:.6f}",
             changed_by=c.changed_by,
-            changed_by_name=names.get(c.changed_by),
+            changed_by_name=None if c.by_platform else names.get(c.changed_by),
             by_platform=c.by_platform,
             changed_at=c.changed_at,
         )

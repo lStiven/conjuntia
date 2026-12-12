@@ -23,6 +23,7 @@ from mi_conjunto.residents.adapters.accounts import IdentityAccounts, IdentityIn
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresGrantors,
     PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
@@ -180,6 +181,7 @@ def _roles(session: DbSession, clock: AppClock) -> Roles:
         PostgresPersonRepository(session),
         PostgresRoleRepository(session),
         PostgresAssignmentRepository(session),
+        PostgresGrantors(session, clock),
         clock,
     )
 
@@ -208,7 +210,7 @@ def _assignment_responses(
             person_full_name=person_names[a.person_id],
             role_id=a.role_id,
             granted_by=a.granted_by,
-            granted_by_name=granter_names.get(a.granted_by),
+            granted_by_name=None if a.by_platform else granter_names.get(a.granted_by),
             valid_from=a.valid_from,
             valid_until=a.valid_until,
         )
@@ -269,7 +271,10 @@ def edit_role(
     effect at once for everyone holding the role. Needs every permission the role has and every
     one it will have (403); a system role answers 422; the same permissions change nothing."""
     editing = RoleEditing(
-        PostgresRoleRepository(session), PostgresRoleChangeRepository(session), clock
+        PostgresRoleRepository(session),
+        PostgresRoleChangeRepository(session),
+        PostgresGrantors(session, clock),
+        clock,
     )
     try:
         role = editing.edit(actor.community_id, actor.grantor(), RoleId(role_id), body.permissions)
@@ -291,7 +296,10 @@ def list_role_changes(
 ) -> list[RoleChangeResponse]:
     """The edits of a role's permissions, newest first."""
     editing = RoleEditing(
-        PostgresRoleRepository(session), PostgresRoleChangeRepository(session), clock
+        PostgresRoleRepository(session),
+        PostgresRoleChangeRepository(session),
+        PostgresGrantors(session, clock),
+        clock,
     )
     try:
         changes = editing.history(actor.community_id, RoleId(role_id))
@@ -306,7 +314,7 @@ def list_role_changes(
             previous_permissions=sorted(c.previous),
             new_permissions=sorted(c.new),
             changed_by=c.changed_by,
-            changed_by_name=names.get(c.changed_by),
+            changed_by_name=None if c.by_platform else names.get(c.changed_by),
             changed_at=c.changed_at,
         )
         for c in changes
@@ -384,7 +392,7 @@ def assign_role(
         raise _refused(error, status.HTTP_403_FORBIDDEN) from error
     except RoleRefused as error:
         raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
-    except AssignmentConflict as error:
+    except (AssignmentConflict, RoleBusy) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return _assignment_responses(session, actor.community_id, [assignment])[0]
@@ -462,7 +470,7 @@ def create_first_administrator(
         )
     except InvalidPerson as error:
         raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
-    except (DuplicateDocument, NoAccountForAddress, AccountAlreadyLinked) as error:
+    except (DuplicateDocument, NoAccountForAddress, AccountAlreadyLinked, RoleBusy) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return FirstAdministratorResponse(person_id=person.id, assignment_id=assignment.id)

@@ -14,6 +14,7 @@ from mi_conjunto.residents.domain.person import Person, PersonId
 from mi_conjunto.residents.domain.relations import Relation
 from mi_conjunto.residents.domain.roles import (
     AssignmentId,
+    Grantor,
     Role,
     RoleAssignment,
     RoleChange,
@@ -233,6 +234,17 @@ class RoleRepository(Protocol):
     def set_permissions(self, role: Role) -> bool:
         """Stores the permissions of a custom role; `False` for a system role or a role that is
         not in the community. The caller holds the role's lock and records the change."""
+        ...
+
+
+class GrantorSource(Protocol):
+    """What the acting account holds right now, read inside the transaction."""
+
+    def current(self, community_id: CommunityId, grantor: Grantor) -> Grantor:
+        """The grantor with the permissions their roles give at this instant. The request's
+        own copy was read before the role's lock was taken, so a use case that judges a role
+        under its lock asks again: an edit that removed a permission from the grantor in the
+        meantime must count. A platform grantor (no person) is returned unchanged."""
         ...
 
 

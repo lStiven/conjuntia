@@ -15,6 +15,7 @@ from mi_conjunto.residents.application.ports import (
     AssignmentNotFound,
     AssignmentRepository,
     DuplicateRole,
+    GrantorSource,
     LastAdministrator,
     PersonRepository,
     RoleChangeRepository,
@@ -45,11 +46,13 @@ class RoleEditing:
         self,
         roles: RoleRepository,
         changes: RoleChangeRepository,
+        grantors: GrantorSource,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._roles = roles
         self._changes = changes
+        self._grantors = grantors
         self._clock = clock
         self._new_id = new_id
 
@@ -67,6 +70,9 @@ class RoleEditing:
         role = self._roles.get(community_id, role_id)
         assert role is not None  # locked a moment ago, and roles are never deleted
         edited = role.with_permissions(permissions)  # refuses a system role or an empty set
+        # The authority is read again under the lock: the request's copy may predate an edit
+        # of another role the grantor holds that took a permission away.
+        grantor = self._grantors.current(community_id, grantor)
         if not grantor.may_edit(role, edited.permissions):
             raise RoleForbidden("Editing a role needs every permission it has and will have")
         if edited.permissions == role.permissions:
@@ -82,6 +88,7 @@ class RoleEditing:
                 new=edited.permissions,
                 changed_by=grantor.account_id,
                 changed_at=self._clock.now(),
+                by_platform=grantor.platform,
             )
         )
         return edited
@@ -98,12 +105,14 @@ class Roles:
         persons: PersonRepository,
         roles: RoleRepository,
         assignments: AssignmentRepository,
+        grantors: GrantorSource,
         clock: Clock,
         new_id: Callable[[], UUID] = uuid4,
     ) -> None:
         self._persons = persons
         self._roles = roles
         self._assignments = assignments
+        self._grantors = grantors
         self._clock = clock
         self._new_id = new_id
 
@@ -150,12 +159,19 @@ class Roles:
         role = self._roles.get(community_id, role_id) if locked else None
         if person is None or role is None:
             raise RoleNotFound("No such person or role in this community")
+        grantor = self._grantors.current(community_id, grantor)
         if not grantor.may_grant(role):
             raise RoleForbidden("That role holds a permission the granter does not hold")
         if person.id == grantor.person_id:
             raise RoleForbidden("Nobody assigns a role to themselves")
         assignment = RoleAssignment.grant(
-            AssignmentId(self._new_id()), person, role, grantor.account_id, self._clock.now(), until
+            AssignmentId(self._new_id()),
+            person,
+            role,
+            grantor.account_id,
+            self._clock.now(),
+            until,
+            by_platform=grantor.platform,
         )
         self._assignments.add(assignment)
         return assignment
@@ -168,23 +184,27 @@ class Roles:
         found = self._assignments.get(community_id, assignment_id)
         if found is None:
             raise AssignmentNotFound("No such assignment in this community")
+        # The role's lock first, as `assign` and an edit do (one order, so none of them
+        # deadlocks), and only then the role and the grantor's authority.
+        if not self._roles.lock(community_id, found.role_id):
+            raise AssignmentNotFound("No such assignment in this community")
+        grantor = self._grantors.current(community_id, grantor)
         role = self._roles.get(community_id, found.role_id)
-        assert role is not None  # a composite foreign key holds it
+        assert role is not None  # locked a moment ago
         now = self._clock.now()
         if not grantor.may_grant(role):
             # Ending revokes access, so it needs what granting needs: every permission of the
             # role, and being an administrator to end `administrator` (author, 2026-12-08).
             raise RoleForbidden("Only someone who may grant a role may end it")
-        if role.is_administrator:
-            self._roles.lock(community_id, role.id)
-            current = self._assignments.get(community_id, assignment_id)
-            assert current is not None  # assignments are never deleted
-            found = current
-            if (
-                found.active_at(now)
-                and self._assignments.active_count(community_id, role.id, now) <= 1
-            ):
-                raise LastAdministrator("A community keeps at least one active administrator")
+        current = self._assignments.get(community_id, assignment_id)
+        assert current is not None  # assignments are never deleted
+        found = current
+        if (
+            role.is_administrator
+            and found.active_at(now)
+            and self._assignments.active_count(community_id, role.id, now) <= 1
+        ):
+            raise LastAdministrator("A community keeps at least one active administrator")
         ended = found.ended(now)
         if not self._assignments.end(ended, grantor.account_id, now):
             raise RoleRefused("The assignment has already ended")  # someone ended it first
