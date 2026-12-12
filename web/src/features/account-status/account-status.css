@@ -1,6 +1,10 @@
 /* Screen 1.4, the account status. It reuses the units screens' panels, uploads and tables
- * (communities.css) and adds only what is its own: the search row, the register form and the
- * two file cards side by side. */
+ * (communities.css) and adds only what is its own: the search row, the register form, the
+ * items table and the two file cards side by side. */
+
+.units.account {
+  container: account / inline-size;
+}
 
 .account-search {
   display: flex;
@@ -8,18 +12,13 @@
   align-items: end;
   gap: 16px;
 
-  & .field,
-  & .account-field {
+  & .field {
     flex: 1 1 10rem;
     min-width: 0;
   }
-  & .account-field {
-    display: grid;
-    gap: 6px;
-  }
 }
 
-/* The unit's items and the form to register one: side by side when there is room. */
+/* The unit's items, then the form to register one, each as wide as the screen. */
 .account-unit {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -55,6 +54,59 @@
   align-items: stretch;
 }
 
+/* The items: what the item is (kind over reason), when, its state, and "Cerrar". No column
+ * needs to scroll sideways at a phone's width. */
+.account .table-wrap table {
+  width: 100%;
+  table-layout: auto;
+}
+
+.account td {
+  vertical-align: top;
+}
+
+.account .item-date {
+  display: none;
+}
+
+/* A phone: the date column folds under each pending item, so nothing scrolls sideways. */
+@container account (max-width: 40rem) {
+  .account .col-date {
+    display: none;
+  }
+  .account .item-date {
+    display: block;
+  }
+}
+
+/* The action column never shrinks below its word ("Cerrar"), at any width. */
+.account td:last-child {
+  min-width: 4.5rem;
+  white-space: nowrap;
+}
+
+.account td.wrap {
+  white-space: normal;
+}
+
+.account td.wrap > strong,
+.account td.wrap > .muted {
+  display: block;
+}
+
+.account td.wrap > strong {
+  font-weight: 650;
+}
+
+.account .state-tag {
+  align-items: flex-start;
+
+  & svg {
+    flex: none;
+    margin-top: 3px;
+  }
+}
+
 /* "Cerrar" in a row: a text button, as tall as a touch target. */
 .link-button {
   min-height: 44px;
@@ -75,20 +127,47 @@
   }
 }
 
-.account td.wrap {
-  white-space: normal;
-}
-
 /* The room the screen has, not the window's: the side menu takes part of it. */
-@container (min-width: 56rem) {
-  .account-unit {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+@container account (min-width: 44rem) {
+  .account-form {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 14rem) auto;
+    align-items: start;
+    column-gap: 20px;
+
+    & .actions {
+      align-self: start;
+      padding-top: 26px;
+    }
   }
   .account-files {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-.units.account {
-  container: account / inline-size;
+/* Motion only says what happened: the unit arrives, a result lands, the item just closed
+ * settles. Reduced motion keeps every state, in words and shapes, without movement. */
+@media (prefers-reduced-motion: no-preference) {
+  .account-unit {
+    animation: account-arrive 0.45s var(--ease) both;
+  }
+  .account [aria-live] > .notice.ok,
+  .account [aria-live] > .notice.warn {
+    animation: account-arrive 0.3s var(--ease) both;
+  }
+  .account tr.is-fresh {
+    animation: account-settle 1.8s var(--ease) both;
+  }
+}
+
+@keyframes account-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes account-settle {
+  from {
+    background-color: color-mix(in srgb, var(--ok) 16%, transparent);
+  }
 }

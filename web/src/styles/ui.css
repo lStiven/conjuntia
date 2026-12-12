@@ -157,4 +157,10 @@
   &.ok {
     color: var(--ok);
   }
+  &.warn {
+    color: var(--warn);
+  }
+  &.bad {
+    color: var(--bad);
+  }
 }

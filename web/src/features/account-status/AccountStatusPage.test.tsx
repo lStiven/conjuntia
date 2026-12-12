@@ -76,9 +76,9 @@ describe("account status screen", () => {
     const table = screen.getByRole("table", { name: "Pendientes de la unidad" });
     expect(within(table).getByText("Cuota de administración")).toBeInTheDocument();
     expect(within(table).getByText("Noviembre de 2026")).toBeInTheDocument();
-    expect(within(table).getByText(/1 de nov/)).toBeInTheDocument();
+    expect(within(table).getByText("1 nov 2026")).toBeInTheDocument();
     expect(within(table).getByText("Abierto")).toBeInTheDocument();
-    expect(within(table).getByText(/Cerrado el 20 de oct/)).toBeInTheDocument();
+    expect(within(table).getByText(/Cerrado el 20 oct 2026/)).toBeInTheDocument();
     expect(within(table).getAllByRole("button", { name: /^Cerrar pendiente:/ })).toHaveLength(1);
   });
 

@@ -161,27 +161,20 @@ function SearchCard({
           onSearch({ tower: tower.trim(), number: number.trim() });
         }}
       >
-        <div className="account-field">
-          <label className="field">
-            {t.search.tower}
-            <input
-              value={tower}
-              autoComplete="off"
-              aria-describedby={
-                problem === null
-                  ? "account-tower-hint"
-                  : "account-tower-hint account-search-problem"
-              }
-              onChange={(event) => {
-                setTower(event.target.value);
-                setMissing(false);
-              }}
-            />
-          </label>
-          <span className="muted" id="account-tower-hint">
-            {t.search.towerHint}
-          </span>
-        </div>
+        <label className="field">
+          {t.search.tower}
+          <input
+            value={tower}
+            autoComplete="off"
+            aria-describedby={
+              problem === null ? "account-tower-hint" : "account-tower-hint account-search-problem"
+            }
+            onChange={(event) => {
+              setTower(event.target.value);
+              setMissing(false);
+            }}
+          />
+        </label>
         <label className="field">
           {t.search.number}
           <input
@@ -199,6 +192,9 @@ function SearchCard({
           {t.search.submit}
         </button>
       </form>
+      <p className="muted" id="account-tower-hint">
+        {t.search.towerHint}
+      </p>
       {problem !== null && (
         <p className="notice warn" id="account-search-problem" role="alert">
           <StateShape shape="warn" />
@@ -233,14 +229,22 @@ function ItemsCard({
 }) {
   const queryClient = useQueryClient();
   const [closed, setClosed] = useState(false);
+  // The item just closed: its row is tinted for a moment so the change is seen where it happened.
+  const [fresh, setFresh] = useState<string | null>(null);
   const listKey = getListItemsCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsGetQueryKey(
     communityId,
     unit.id,
   );
   const close = useCloseItemCommunitiesCommunityIdAccountStatusItemsItemIdClosePost({
     mutation: {
-      onMutate: () => setClosed(false),
-      onSuccess: () => setClosed(true),
+      onMutate: () => {
+        setClosed(false);
+        setFresh(null);
+      },
+      onSuccess: (item) => {
+        setClosed(true);
+        setFresh(item.id);
+      },
       // Success or a 409 (someone closed it first): the list is read again either way.
       onSettled: async () => queryClient.invalidateQueries({ queryKey: listKey }),
     },
@@ -253,7 +257,7 @@ function ItemsCard({
         <h2 id="account-unit">{t.unit.title(unit.tower, unit.number)}</h2>
         {items.isSuccess &&
           (items.data.some((item) => item.valid_until === null) ? (
-            <span className="state-tag">
+            <span className="state-tag bad">
               <StateShape shape="bad" />
               {t.unit.owing}
             </span>
@@ -298,9 +302,10 @@ function ItemsCard({
               <caption className="sr-only">{t.unit.caption}</caption>
               <thead>
                 <tr>
-                  <th scope="col">{t.unit.kind}</th>
-                  <th scope="col">{t.unit.reason}</th>
-                  <th scope="col">{t.unit.incurred}</th>
+                  <th scope="col">{t.unit.pending}</th>
+                  <th scope="col" className="col-date">
+                    {t.unit.incurred}
+                  </th>
                   <th scope="col">{t.unit.state}</th>
                   <th scope="col">
                     <span className="sr-only">{t.unit.actions}</span>
@@ -309,13 +314,19 @@ function ItemsCard({
               </thead>
               <tbody>
                 {items.data.map((item) => (
-                  <tr key={item.id}>
-                    <td>{t.kinds[item.kind]}</td>
-                    <td className="wrap">{item.reason}</td>
-                    <td>{dayOf(item.incurred_on)}</td>
-                    <td>
+                  <tr key={item.id} className={item.id === fresh ? "is-fresh" : undefined}>
+                    <td className="wrap">
+                      <strong>{t.kinds[item.kind]}</strong>
+                      <span className="muted">{item.reason}</span>
+                      {/* Where the date column is folded away (a phone), it rides under the reason. */}
+                      <span className="muted item-date">
+                        {t.unit.incurredOn(dayOf(item.incurred_on))}
+                      </span>
+                    </td>
+                    <td className="col-date">{dayOf(item.incurred_on)}</td>
+                    <td className="wrap">
                       {item.valid_until === null ? (
-                        <span className="state-tag">
+                        <span className="state-tag warn">
                           <StateShape shape="warn" />
                           {t.unit.open}
                         </span>

@@ -25,16 +25,22 @@ const DAY = new Intl.DateTimeFormat("es-CO", {
   timeZone: "America/Bogota",
 });
 
+/** "1 nov 2026": compact, without the "de" the long Colombian form adds twice. */
+function compact(date: Date): string {
+  const part = (type: string) => DAY.formatToParts(date).find((p) => p.type === type)?.value ?? "";
+  return `${part("day")} ${part("month").replace(".", "")} ${part("year")}`;
+}
+
 /** "2026-11-01" as "1 nov 2026": the date is a calendar day, so it never goes through a zone. */
 export function dayOf(isoDate: string): string {
   const [year, month, day] = isoDate.split("-").map(Number);
   if (year === undefined || month === undefined || day === undefined) {
     return isoDate;
   }
-  return DAY.format(new Date(Date.UTC(year, month - 1, day, 12)));
+  return compact(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
 /** An instant, as the calendar day it was in Bogotá. */
 export function instantDay(isoInstant: string): string {
-  return DAY.format(new Date(isoInstant));
+  return compact(new Date(isoInstant));
 }

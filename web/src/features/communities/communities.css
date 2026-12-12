@@ -5,6 +5,10 @@
   gap: 24px;
 
   & h1 {
+    /* The focus ring that follows a screen change hugs the title, not the whole row. */
+    width: fit-content;
+    max-width: 100%;
+    border-radius: 8px;
     font-size: 32px;
     font-stretch: 92%;
     font-weight: 700;

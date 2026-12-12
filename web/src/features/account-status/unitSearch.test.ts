@@ -22,8 +22,8 @@ describe("findUnit", () => {
 
 describe("dates", () => {
   it("shows a calendar day without moving it across a zone", () => {
-    expect(dayOf("2026-11-01")).toMatch(/^1 de nov/);
-    expect(dayOf("2026-12-31")).toMatch(/^31 de dic/);
+    expect(dayOf("2026-11-01")).toMatch(/^1 nov 2026$/);
+    expect(dayOf("2026-12-31")).toMatch(/^31 dic 2026$/);
   });
 
   it("gives back what it cannot read", () => {
@@ -32,6 +32,6 @@ describe("dates", () => {
 
   it("shows an instant as the day it was in Bogotá", () => {
     // 03:00 UTC on the 21st is still the 20th at 22:00 in Bogotá.
-    expect(instantDay("2026-10-21T03:00:00Z")).toMatch(/^20 de oct/);
+    expect(instantDay("2026-10-21T03:00:00Z")).toMatch(/^20 oct 2026$/);
   });
 });
