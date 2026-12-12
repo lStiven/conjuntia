@@ -145,3 +145,81 @@ def test_two_edits_of_one_role_at_once_are_chained_in_its_history(
     assert second.previous_permissions == first.new_permissions
     assert stored is not None
     assert sorted(p.value for p in stored.permissions) == second.new_permissions
+
+
+def test_edits_of_two_different_roles_the_grantors_depend_on_leave_one_refused(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Two delegates hold both roles. Each edit takes a permission away from the role the other
+    needs to hold what the other edit adds: either order authorises only one of them. With a
+    lock per role both pass, because each reads its authority before the other commits; the
+    community's lock chains them."""
+    community = new_community(session_factory)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        first = use.create_role(
+            community, GRANTOR, "Uno", [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE]
+        )
+        second = use.create_role(
+            community, GRANTOR, "Dos", [Permission.COMMUNITY_CONFIGURE, Permission.EVENTS_CONVENE]
+        )
+        delegates = []
+        for _ in range(2):
+            person = linked(session_factory, community)
+            use.assign(community, GRANTOR, person.id, first.id, None)
+            use.assign(community, GRANTOR, person.id, second.id, None)
+            delegates.append(
+                Grantor(
+                    person.account_id or uuid4(),
+                    person.id,
+                    frozenset(
+                        {
+                            Permission.COMMUNITY_CONFIGURE,
+                            Permission.UNITS_MANAGE,
+                            Permission.EVENTS_CONVENE,
+                        }
+                    ),
+                    False,
+                )
+            )
+    start = Barrier(2)
+
+    def edit(grantor: Grantor, role: Role, permissions: list[Permission]) -> str:
+        with session_factory() as session:
+            set_community_context(session, community)
+            use = RoleEditing(
+                SlowGet(session),
+                PostgresRoleChangeRepository(session),
+                PostgresGrantors(session, ManualClock(NOW)),
+                ManualClock(NOW),
+            )
+            start.wait()
+            try:
+                use.edit(community, grantor, role.id, permissions)
+            except RoleForbidden:
+                session.rollback()
+                return "refused"
+            session.commit()
+            return "edited"
+
+    with ThreadPoolExecutor(2) as pool:
+        outcomes = sorted(
+            pool.map(
+                lambda args: edit(*args),
+                [
+                    (
+                        delegates[0],
+                        first,
+                        [Permission.COMMUNITY_CONFIGURE, Permission.EVENTS_CONVENE],
+                    ),
+                    (
+                        delegates[1],
+                        second,
+                        [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE],
+                    ),
+                ],
+            )
+        )
+
+    assert outcomes == ["edited", "refused"]

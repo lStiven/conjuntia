@@ -32,5 +32,25 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Never erases history: refuses while a row records a platform action, as the other
+    `by_platform` migration does (re-upgrading would default those rows to `false` and show a
+    local name for a platform action)."""
+    connection = op.get_bind()
+    # Both tables force row-level security, which hides every row from a context-less owner
+    # that cannot bypass it: `off` makes such an owner fail loudly instead of counting zero.
+    connection.execute(sa.text("SET LOCAL row_security = off"))
+    # Both locked before either is counted, until the end of this transaction, which also drops
+    # the columns: a writer of a marked row either committed before the count or fails after.
+    for table in ("role_assignment", "role_change"):
+        connection.execute(sa.text(f"LOCK TABLE residents.{table} IN SHARE ROW EXCLUSIVE MODE"))
+    for table in ("role_assignment", "role_change"):
+        marked = connection.execute(
+            sa.text(f"SELECT count(*) FROM residents.{table} WHERE by_platform")
+        ).scalar_one()
+        if marked:
+            raise RuntimeError(
+                f"residents.{table} has {marked} rows made by the platform; "
+                "dropping by_platform would erase that history"
+            )
     for table in ("role_change", "role_assignment"):
         op.drop_column(table, "by_platform", schema="residents")

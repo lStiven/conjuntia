@@ -503,7 +503,13 @@ def test_nobody_assigns_a_role_to_themselves(
         set_community_context(session, community)
         roles(session).assign(
             community,
-            holder(session_factory, community, person, Permission.GATEHOUSE_OPERATE),
+            holder(
+                session_factory,
+                community,
+                person,
+                Permission.COMMUNITY_CONFIGURE,
+                Permission.GATEHOUSE_OPERATE,
+            ),
             person.id,
             ids[GUARD],
             None,
@@ -542,7 +548,11 @@ def test_a_delegate_cannot_end_the_assignment_of_a_role_with_permissions_they_do
     assert row.valid_until is None and row.ended_by is None
 
     equal = holder(
-        session_factory, community, linked(session_factory, community), Permission.UNITS_MANAGE
+        session_factory,
+        community,
+        linked(session_factory, community),
+        Permission.COMMUNITY_CONFIGURE,
+        Permission.UNITS_MANAGE,
     )
     with session_factory.begin() as session:
         set_community_context(session, community)
@@ -606,3 +616,47 @@ def test_a_grantor_whose_permission_was_taken_away_after_the_request_read_it_is_
         roles(session).assign(
             community, copy_of_the_request, linked(session_factory, community).id, staff.id, None
         )
+
+
+def test_a_grantor_who_lost_community_configure_after_the_request_is_refused(
+    session_factory: sessionmaker[Session], community: CommunityId
+) -> None:
+    """The route checked `community.configure` on a copy read before the lock. If another
+    administrator took it away meanwhile (by editing a different role), the change is refused
+    even when the target role holds nothing the grantor lacks."""
+    seed(session_factory, community)
+    person = linked(session_factory, community)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        source = use.create_role(
+            community,
+            GRANTOR,
+            "Source",
+            [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE],
+        )
+        target = use.create_role(community, GRANTOR, "Target", [Permission.UNITS_MANAGE])
+        use.assign(community, GRANTOR, person.id, source.id, None)
+    copy_of_the_request = Grantor(
+        person.account_id or uuid4(),
+        person.id,
+        frozenset({Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE}),
+        False,
+    )
+    with session_factory.begin() as session:  # the other administrator's edit commits
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(community, GRANTOR, source.id, [Permission.UNITS_MANAGE])
+
+    with session_factory.begin() as session, pytest.raises(RoleForbidden, match="configure"):
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(community, copy_of_the_request, target.id, [Permission.UNITS_MANAGE])
