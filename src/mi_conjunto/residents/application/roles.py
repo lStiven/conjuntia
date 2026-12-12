@@ -143,8 +143,11 @@ class Roles:
         role_id: RoleId,
         until: datetime | None,
     ) -> RoleAssignment:
+        # The role's lock first, like an edit: an assignment judged against a role that is
+        # edited a moment later would give its holder permissions the granter lacks.
+        locked = self._roles.lock(community_id, role_id)
         person = self._persons.get(community_id, person_id)
-        role = self._roles.get(community_id, role_id)
+        role = self._roles.get(community_id, role_id) if locked else None
         if person is None or role is None:
             raise RoleNotFound("No such person or role in this community")
         if not grantor.may_grant(role):

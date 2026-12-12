@@ -120,18 +120,18 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # The history is never erased: refuse while a role has been edited.
-    op.execute(
-        """
-        DO $guard$
-        BEGIN
-            IF EXISTS (SELECT 1 FROM residents.role_change) THEN
-                RAISE EXCEPTION 'residents.role_change holds history; it is not dropped';
-            END IF;
-        END
-        $guard$
-        """
-    )
+    # The history is never erased: refuse while a role has been edited. The table forces
+    # row-level security, which hides every row from a context-less owner that cannot bypass it:
+    # `off` makes such an owner fail loudly instead of counting zero. The lock is held until the
+    # table is dropped, so a writer either committed before the count or fails afterwards.
+    connection = op.get_bind()
+    connection.execute(sa.text("SET LOCAL row_security = off"))
+    connection.execute(sa.text("LOCK TABLE residents.role_change IN SHARE ROW EXCLUSIVE MODE"))
+    edits = connection.execute(sa.text("SELECT count(*) FROM residents.role_change")).scalar_one()
+    if edits:
+        raise RuntimeError(
+            f"residents.role_change holds {edits} edits of roles; dropping it would erase them"
+        )
     op.execute("DROP TRIGGER system_role_is_immutable ON residents.role")
     op.execute("DROP FUNCTION residents.refuse_system_role_update()")
     op.execute(

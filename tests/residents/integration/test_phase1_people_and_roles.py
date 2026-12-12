@@ -16,11 +16,22 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.residents.adapters.postgres_repositories import PostgresRoleRepository
+from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
-from .support import ADMIN, make_administrator, member, new_community, new_unit, people
+from .support import (
+    ADMIN,
+    GRANTOR,
+    make_administrator,
+    member,
+    new_community,
+    new_unit,
+    people,
+    roles,
+)
 
 ADMIN_EMAIL = "admin@example.com"
 OWNER_EMAIL = "owner@example.com"
@@ -46,14 +57,14 @@ class World:
         self.community: CommunityId = new_community(session_factory)
         self.unit: UnitId = new_unit(session_factory, self.community)
         self.admin_account, self.admin = member(
-            session_factory, open_account, clock, self.community, ADMIN_EMAIL
+            session_factory, open_account, clock, self.community, ADMIN_EMAIL, "Laura Pérez"
         )
         make_administrator(session_factory, clock, self.community, self.admin)
         self.owner_account, self.owner = member(
-            session_factory, open_account, clock, self.community, OWNER_EMAIL
+            session_factory, open_account, clock, self.community, OWNER_EMAIL, "Carlos Gómez"
         )
         self.council_account, self.council = member(
-            session_factory, open_account, clock, self.community, COUNCIL_EMAIL
+            session_factory, open_account, clock, self.community, COUNCIL_EMAIL, "Marta Quintero"
         )
         with session_factory.begin() as session:
             set_community_context(session, self.community)
@@ -125,7 +136,8 @@ def test_a_units_people_say_whether_they_have_an_account_and_whether_they_are_mi
 
     assert listing.status_code == 200
     by_name = {row["full_name"]: row for row in listing.json()}
-    assert by_name["Bea Ruiz"]["has_account"] is True and by_name["Bea Ruiz"]["is_minor"] is False
+    owner = by_name["Carlos Gómez"]
+    assert owner["has_account"] is True and owner["is_minor"] is False
     assert by_name["Mateo Ortiz"]["has_account"] is False
     assert by_name["Mateo Ortiz"]["is_minor"] is True
     # An adult a resident registered waits for an invitation: no account yet, and the
@@ -175,11 +187,11 @@ def test_role_assignments_carry_names_and_say_when_the_platform_granted(world: W
     rows = {r["person_id"]: r for r in world.get(ADMIN_EMAIL, "/role-assignments").json()}
 
     by_platform = rows[str(world.admin)]  # made administrator by an account with no person
-    assert by_platform["person_full_name"] == "Bea Ruiz"
+    assert by_platform["person_full_name"] == "Laura Pérez"
     assert by_platform["granted_by_name"] is None
     by_admin = rows[str(world.council)]
-    assert by_admin["person_full_name"] == "Bea Ruiz"
-    assert by_admin["granted_by_name"] == "Bea Ruiz"
+    assert by_admin["person_full_name"] == "Marta Quintero"
+    assert by_admin["granted_by_name"] == "Laura Pérez"
     assert by_admin["granted_by"] == str(world.admin_account)
 
 
@@ -204,7 +216,7 @@ def test_editing_a_role_replaces_its_permissions_and_keeps_every_edit(world: Wor
         (["reservations.approve"], ["reservations.approve", "units.manage"]),
     ]
     assert history.json()[0]["changed_by"] == str(world.admin_account)
-    assert history.json()[0]["changed_by_name"] == "Bea Ruiz"
+    assert history.json()[0]["changed_by_name"] == "Laura Pérez"
     # At once for whoever holds the role, with the same token.
     assert world.get(COUNCIL_EMAIL, f"{unit}/coefficient-changes").status_code == 200
 
@@ -253,26 +265,61 @@ def test_nobody_edits_a_role_into_or_out_of_permissions_they_lack(world: World) 
         COUNCIL_EMAIL, f"/roles/{wider}", {"permissions": ["community.configure"]}
     )
     resident = world.patch(OWNER_EMAIL, f"/roles/{target}", {"permissions": ["units.manage"]})
+    # A role the editor holds in full, raised past what they hold: only "what it will have"
+    # refuses it.
+    raises_past_theirs = world.patch(
+        COUNCIL_EMAIL, f"/roles/{editors}", {"permissions": ["community.configure", "units.manage"]}
+    )
 
     assert adds_what_they_lack.status_code == 403
     assert holds_what_they_lack.status_code == 403
     assert resident.status_code == 403
+    assert raises_past_theirs.status_code == 403
     assert world.get(ADMIN_EMAIL, f"/roles/{target}/changes").json() == []
+    assert world.get(ADMIN_EMAIL, f"/roles/{editors}/changes").json() == []
 
 
-def test_another_communitys_role_is_a_plain_404(
+def test_another_communitys_role_and_unit_look_like_missing_ones(
     world: World, session_factory: sessionmaker[Session]
 ) -> None:
-    own = world.role("Consejo", "reservations.approve")
+    # A role and a unit that exist, but in another community.
     other = new_community(session_factory, nit="900123457-5")
+    foreign_unit = new_unit(session_factory, other, "909")
+    with session_factory.begin() as session:
+        set_community_context(session, other)
+        foreign_role = roles(session).create_role(
+            other, GRANTOR, "Ajeno", [Permission.RESERVATIONS_APPROVE]
+        )
+    missing = uuid4()
+    body = {"permissions": ["units.manage"]}
 
-    foreign = world.client.patch(
-        f"/communities/{other}/roles/{own}",
-        json={"permissions": ["units.manage"]},
+    def same_answer(foreign: Any, absent: Any) -> None:
+        assert foreign.status_code == absent.status_code == 404
+        assert foreign.json() == absent.json()
+
+    same_answer(
+        world.patch(ADMIN_EMAIL, f"/roles/{foreign_role.id}", body),
+        world.patch(ADMIN_EMAIL, f"/roles/{missing}", body),
+    )
+    same_answer(
+        world.get(ADMIN_EMAIL, f"/roles/{foreign_role.id}/changes"),
+        world.get(ADMIN_EMAIL, f"/roles/{missing}/changes"),
+    )
+    same_answer(
+        world.get(ADMIN_EMAIL, f"/units/{foreign_unit}/coefficient-changes"),
+        world.get(ADMIN_EMAIL, f"/units/{missing}/coefficient-changes"),
+    )
+    # And the other community's own path is closed to an account that is not a member there.
+    outside = world.client.patch(
+        f"/communities/{other}/roles/{foreign_role.id}",
+        json=body,
         headers=world.headers(ADMIN_EMAIL),
     )
-
-    assert foreign.status_code == 404  # the account is not a member there
+    assert outside.status_code == 404
+    with session_factory() as session:
+        set_community_context(session, other)
+        stored = PostgresRoleRepository(session).get(other, foreign_role.id)
+    assert stored is not None and stored.permissions == {Permission.RESERVATIONS_APPROVE}
 
 
 def test_the_coefficient_history_names_who_changed_it_and_is_for_units_manage(
@@ -280,6 +327,7 @@ def test_the_coefficient_history_names_who_changed_it_and_is_for_units_manage(
 ) -> None:
     unit = f"/units/{world.unit}"
     assert world.patch(ADMIN_EMAIL, unit, {"coefficient": "1.25"}).status_code == 200
+    world.clock.advance(timedelta(minutes=5))
     assert world.patch(ADMIN_EMAIL, unit, {"coefficient": "1.3"}).status_code == 200
 
     history = world.get(ADMIN_EMAIL, f"{unit}/coefficient-changes")
@@ -289,7 +337,7 @@ def test_the_coefficient_history_names_who_changed_it_and_is_for_units_manage(
     assert (first["previous_coefficient"], first["new_coefficient"]) == ("1.250000", "1.300000")
     assert (second["previous_coefficient"], second["new_coefficient"]) == ("1.500000", "1.250000")
     assert first["changed_by"] == str(world.admin_account)
-    assert first["changed_by_name"] == "Bea Ruiz" and first["by_platform"] is False
+    assert first["changed_by_name"] == "Laura Pérez" and first["by_platform"] is False
     assert world.get(OWNER_EMAIL, f"{unit}/coefficient-changes").status_code == 403
     assert world.get(ADMIN_EMAIL, f"/units/{uuid4()}/coefficient-changes").status_code == 404
 
