@@ -198,7 +198,8 @@ class PostgresPersonRepository:
     ) -> tuple[list[PersonSummary], int]:
         """A page of the community's persons by name, and how many match in all. `search` is a
         part of the name, matched without regard to case."""
-        conditions = [PersonRow.community_id == community_id]
+        # Minors are never listed by name here: `count_minors` says how many there are.
+        conditions = [PersonRow.community_id == community_id, PersonRow.is_minor.is_(False)]
         if search:
             escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             conditions.append(PersonRow.full_name.ilike(f"%{escaped}%", escape="\\"))
@@ -219,6 +220,14 @@ class PostgresPersonRepository:
             for id_, name, minor, account in rows
         ]
         return found, total
+
+    def count_minors(self, community_id: CommunityId) -> int:
+        """How many minors the community has registered, whoever they are."""
+        return self._session.execute(
+            select(func.count())
+            .select_from(PersonRow)
+            .where(PersonRow.community_id == community_id, PersonRow.is_minor.is_(True))
+        ).scalar_one()
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
         rows = self._session.scalars(

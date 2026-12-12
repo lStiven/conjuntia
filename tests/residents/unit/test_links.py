@@ -77,6 +77,9 @@ class FakePersons:
     ) -> tuple[list[PersonSummary], int]:
         raise NotImplementedError
 
+    def count_minors(self, community_id: CommunityId) -> int:
+        raise NotImplementedError
+
     def link(self, person: Person) -> bool:
         taken = any(
             p.account_id == person.account_id for p in self.people.values() if p.id != person.id

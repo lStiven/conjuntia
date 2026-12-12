@@ -139,13 +139,16 @@ class AssignmentResponse(BaseModel):
 class PersonSummaryResponse(BaseModel):
     id: UUID
     full_name: str
-    is_minor: bool
     has_account: bool
 
 
 class PeoplePageResponse(BaseModel):
     items: list[PersonSummaryResponse]
     total: int
+    # Household members the list does not name (minors): only how many there are, for the whole
+    # community, whatever the search or the page. Their names are in their unit, for whoever
+    # manages it.
+    unlisted_household_members: int
 
 
 class FirstAdministratorRequest(BaseModel):
@@ -319,20 +322,22 @@ def list_people(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> PeoplePageResponse:
-    """The community's persons by name, a page at a time: `q` is a part of the name,
+    """The community's adults by name, a page at a time: `q` is a part of the name,
     `with_account` keeps those who have (or lack) an account, as when choosing who receives a
-    role. Names and two flags only, never a document or an address."""
-    found, total = PostgresPersonRepository(session).page(
+    role. A name and whether there is an account, never a document or an address. Minors are
+    not named: `unlisted_household_members` counts them (author, 2026-12-12), and the count
+    ignores `q` so a search can never reveal whether a given name is one of them."""
+    persons = PostgresPersonRepository(session)
+    found, total = persons.page(
         actor.community_id, search=q, with_account=with_account, limit=limit, offset=offset
     )
     return PeoplePageResponse(
         items=[
-            PersonSummaryResponse(
-                id=p.id, full_name=p.full_name, is_minor=p.is_minor, has_account=p.has_account
-            )
+            PersonSummaryResponse(id=p.id, full_name=p.full_name, has_account=p.has_account)
             for p in found
         ],
         total=total,
+        unlisted_household_members=persons.count_minors(actor.community_id),
     )
 
 

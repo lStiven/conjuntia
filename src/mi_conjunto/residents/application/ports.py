@@ -131,7 +131,11 @@ class PersonRepository(Protocol):
         limit: int,
         offset: int,
     ) -> tuple[list[PersonSummary], int]:
-        """A page of persons by name and how many match in all."""
+        """A page of adults by name and how many match in all (minors are never listed)."""
+        ...
+
+    def count_minors(self, community_id: CommunityId) -> int:
+        """How many minors the community has registered."""
         ...
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:

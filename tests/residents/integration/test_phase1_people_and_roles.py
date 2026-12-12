@@ -18,7 +18,7 @@ from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.adapters.postgres_repositories import PostgresRoleRepository
 from mi_conjunto.residents.domain.permissions import Permission
-from mi_conjunto.residents.domain.person import PersonId
+from mi_conjunto.residents.domain.person import DocumentType, PersonId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
@@ -104,6 +104,21 @@ class World:
                 link_account=False,
             )
 
+    def register_adult(self, community: CommunityId, name: str, number: int) -> None:
+        """An adult waiting for an invitation: registered, no account yet."""
+        with self.session_factory.begin() as session:
+            set_community_context(session, community)
+            people(session, self.clock).register_person(
+                community,
+                ADMIN,
+                full_name=name,
+                document_type=DocumentType.CC,
+                document_number=str(40_000_000 + number),
+                is_minor=False,
+                email=f"wait{number}@example.com",
+                link_account=False,
+            )
+
 
 @pytest.fixture
 def world(
@@ -149,7 +164,9 @@ def test_a_units_people_say_whether_they_have_an_account_and_whether_they_are_mi
 
 def test_the_people_list_is_for_community_configure_and_pages_and_filters(world: World) -> None:
     for number in range(3):
-        world.register_minor(world.community, f"Zoila {number}")
+        world.register_adult(world.community, f"Zoila {number}", number)
+    world.register_minor(world.community, "Mateo Ortiz")
+    world.register_minor(world.community, "Sofía Ortiz")
 
     body = world.get(ADMIN_EMAIL, "/people").json()
     page = world.get(ADMIN_EMAIL, "/people", limit=2, offset=2).json()
@@ -157,10 +174,10 @@ def test_the_people_list_is_for_community_configure_and_pages_and_filters(world:
     with_account = world.get(ADMIN_EMAIL, "/people", with_account=True).json()
     without = world.get(ADMIN_EMAIL, "/people", with_account=False).json()
 
-    assert body["total"] == 6
+    assert body["total"] == 6  # the three with an account and the three waiting; no minors
     names = [p["full_name"] for p in body["items"]]
     assert names == sorted(names)
-    assert all(set(p) == {"id", "full_name", "is_minor", "has_account"} for p in body["items"])
+    assert all(set(p) == {"id", "full_name", "has_account"} for p in body["items"])
     assert (page["total"], len(page["items"])) == (6, 2)
     assert {p["full_name"] for p in searched["items"]} == {f"Zoila {n}" for n in range(3)}
     assert with_account["total"] == 3 and without["total"] == 3
@@ -169,15 +186,36 @@ def test_the_people_list_is_for_community_configure_and_pages_and_filters(world:
     assert world.get(OWNER_EMAIL, "/people").status_code == 403  # a resident, no permission
 
 
+def test_the_people_list_counts_minors_without_naming_them_or_letting_a_search_find_them(
+    world: World,
+) -> None:
+    world.register_minor(world.community, "Mateo Ortiz")
+    world.register_minor(world.community, "Sofía Ortiz")
+
+    everyone = world.get(ADMIN_EMAIL, "/people").json()
+    by_name = world.get(ADMIN_EMAIL, "/people", q="Mateo").json()
+    with_account = world.get(ADMIN_EMAIL, "/people", with_account=True).json()
+
+    assert everyone["unlisted_household_members"] == 2
+    assert "Mateo Ortiz" not in {p["full_name"] for p in everyone["items"]}
+    # Searching for a minor's name finds nobody and the count does not move with the search,
+    # so nothing tells whether that name belongs to a minor.
+    assert by_name["items"] == [] and by_name["total"] == 0
+    assert by_name["unlisted_household_members"] == 2
+    assert with_account["unlisted_household_members"] == 2
+
+
 def test_the_people_list_never_shows_another_community(
     world: World, session_factory: sessionmaker[Session]
 ) -> None:
     other = new_community(session_factory, nit="900123457-5")
-    world.register_minor(other, "Persona Ajena")
+    world.register_adult(other, "Persona Ajena", 99)
+    world.register_minor(other, "Menor Ajeno")
 
-    names = {p["full_name"] for p in world.get(ADMIN_EMAIL, "/people").json()["items"]}
+    listing = world.get(ADMIN_EMAIL, "/people").json()
 
-    assert "Persona Ajena" not in names
+    assert "Persona Ajena" not in {p["full_name"] for p in listing["items"]}
+    assert listing["unlisted_household_members"] == 0  # the other community's minor is not ours
 
 
 def test_role_assignments_carry_names_and_say_when_the_platform_granted(world: World) -> None:
