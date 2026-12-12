@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type RefObject, type ReactNode } from "react";
 import { NavIcon, type NavIconName } from "./NavIcon";
 import "./panel-nav.css";
 
@@ -37,8 +37,10 @@ export interface PanelNavProps {
 export function PanelNav({ label, groups, soon, renderLink }: PanelNavProps) {
   // A group with nothing to show (production hides the unfinished entries) leaves no title behind.
   const shown = groups.filter((group) => group.items.length > 0);
+  const nav = useRef<HTMLElement>(null);
+  useActiveIndicator(nav);
   return (
-    <nav aria-label={label} className="panel-nav">
+    <nav aria-label={label} className="panel-nav" ref={nav}>
       {shown.map((group) => (
         <PanelGroupList
           key={group.title ?? "start"}
@@ -49,6 +51,52 @@ export function PanelNav({ label, groups, soon, renderLink }: PanelNavProps) {
       ))}
     </nav>
   );
+}
+
+/**
+ * The tab indicator (web/CLAUDE.md, interaction patterns): the tint and bar of the open entry is
+ * one element that slides to the entry that becomes open, so the person sees where they went.
+ * The router marks the open link with the class `on`; this reads that class, and so it needs
+ * no knowledge of the routes. Placement is written as custom properties that the stylesheet
+ * turns into a `transform`. The first placement is never animated, and reduced motion removes
+ * the movement in the stylesheet while the indicator still marks the open entry.
+ */
+function useActiveIndicator(nav: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const element = nav.current;
+    if (element === null) {
+      return undefined;
+    }
+    const place = () => {
+      const active = element.querySelector<HTMLElement>(".panel-link.on");
+      if (active === null) {
+        element.removeAttribute("data-indicator");
+        return;
+      }
+      element.style.setProperty("--ind-x", `${String(active.offsetLeft)}px`);
+      element.style.setProperty("--ind-y", `${String(active.offsetTop)}px`);
+      element.style.setProperty("--ind-w", `${String(active.offsetWidth)}px`);
+      element.style.setProperty("--ind-h", `${String(active.offsetHeight)}px`);
+      element.setAttribute("data-indicator", active.classList.contains("soon") ? "soon" : "on");
+    };
+    place();
+    // After the first placement has been painted, later ones may move.
+    const frame = requestAnimationFrame(() => element.setAttribute("data-ready", ""));
+    const changes = new MutationObserver(place);
+    changes.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["class"],
+    });
+    const resizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    resizes?.observe(element);
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      resizes?.disconnect();
+    };
+  }, [nav]);
 }
 
 function PanelGroupList({

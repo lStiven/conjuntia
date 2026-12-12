@@ -1,8 +1,46 @@
 /* The menu entries of a panel (community and platform). Built from the tokens. */
 
 .panel-nav {
+  position: relative;
   display: grid;
   gap: 4px;
+}
+
+/* The tab indicator: one tint-and-bar element that sits on the open entry. PanelNav writes its
+ * place (--ind-x, --ind-y, --ind-w, --ind-h) from the link the router marks `on`; with no open
+ * entry it is hidden. It lies under the links (they are positioned and come later). */
+.panel-nav::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: var(--ind-w, 0);
+  height: var(--ind-h, 0);
+  transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+  border-radius: 12px;
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.panel-nav[data-indicator]::before {
+  opacity: 1;
+}
+
+.panel-nav[data-indicator="soon"]::before {
+  box-shadow: inset 3px 0 0 var(--muted);
+}
+
+/* It moves only after the first placement has been painted, and never under reduced motion;
+ * a new target mid-move continues from where the indicator is. */
+@media (prefers-reduced-motion: no-preference) {
+  .panel-nav[data-ready]::before {
+    transition:
+      transform 0.35s var(--ease),
+      width 0.35s var(--ease),
+      height 0.35s var(--ease),
+      opacity 0.2s var(--ease);
+  }
 }
 
 .panel-group {
@@ -26,6 +64,7 @@
 }
 
 .panel-link {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -45,12 +84,17 @@
   &:focus-visible {
     border-radius: 12px;
   }
-  /* The open screen: a tint and a bar, so it is not told by color alone. */
+  /* The open screen: a tint and a bar, so it is not told by color alone. The indicator draws
+   * them once it has been placed; until then (or without script) the link draws them itself. */
   &.on {
     background: var(--accent-soft);
     color: var(--accent);
     font-weight: 650;
     box-shadow: inset 3px 0 0 var(--accent);
+  }
+  .panel-nav[data-indicator] &.on {
+    background: transparent;
+    box-shadow: none;
   }
   /* Not connected yet: softer ink (still above 4.5:1) and a hollow square at the end. It opens
    * the section's preview with example data. */
@@ -60,6 +104,9 @@
   &.soon.on {
     color: var(--ink);
     box-shadow: inset 3px 0 0 var(--muted);
+  }
+  .panel-nav[data-indicator] &.soon.on {
+    box-shadow: none;
   }
 }
 
