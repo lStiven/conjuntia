@@ -1,0 +1,94 @@
+/* Screen 1.4, the account status. It reuses the units screens' panels, uploads and tables
+ * (communities.css) and adds only what is its own: the search row, the register form and the
+ * two file cards side by side. */
+
+.account-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+
+  & .field,
+  & .account-field {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+  & .account-field {
+    display: grid;
+    gap: 6px;
+  }
+}
+
+/* The unit's items and the form to register one: side by side when there is room. */
+.account-unit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.account-form {
+  display: grid;
+  gap: 16px;
+
+  & fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  & legend {
+    padding: 0;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  & .field .muted {
+    font-weight: 400;
+  }
+}
+
+.account-files {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+/* "Cerrar" in a row: a text button, as tall as a touch target. */
+.link-button {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+
+.account td.wrap {
+  white-space: normal;
+}
+
+/* The room the screen has, not the window's: the side menu takes part of it. */
+@container (min-width: 56rem) {
+  .account-unit {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  }
+  .account-files {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.units.account {
+  container: account / inline-size;
+}

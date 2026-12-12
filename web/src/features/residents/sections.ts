@@ -6,7 +6,8 @@ import { texts } from "./texts";
 export type SectionGroup = "conjunto" | "operacion" | "decisiones" | "comunicacion" | "unidad";
 
 /** The routes of the finished screens; a section gains its path in the change that builds it. */
-export type SectionRoute = "/c/$communityId/unidades" | "/c/$communityId/reglas";
+export type SectionRoute =
+  "/c/$communityId/unidades" | "/c/$communityId/reglas" | "/c/$communityId/estado-de-cuenta";
 
 interface SectionBase {
   readonly id: string;
@@ -105,10 +106,20 @@ export const SECTIONS: readonly Section[] = [
     icon: "doc",
     ...s.account,
     group: "conjunto",
+    ready: true,
+    to: "/c/$communityId/estado-de-cuenta",
+    visibleTo: holds("units.manage"),
+  },
+  {
+    // The owner's or tenant's own unit: a preview until the resident stage brings the screen.
+    // Whoever manages units sees the staff screen above instead.
+    id: "my-account",
+    icon: "doc",
+    ...s.account,
+    group: "conjunto",
     ready: false,
-    preview: "estado-de-cuenta",
-    residentPreview: { slug: "mi-estado-de-cuenta", staffPermission: "units.manage" },
-    visibleTo: (standing) => holds("units.manage")(standing) || titular(standing),
+    preview: "mi-estado-de-cuenta",
+    visibleTo: (standing) => !holds("units.manage")(standing) && titular(standing),
   },
   {
     id: "gate",

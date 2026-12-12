@@ -34,7 +34,7 @@ describe("visible sections", () => {
 
   it("gives an owner their unit, the account status, the assemblies and the lottery", () => {
     expect(ids({ ...STANDING, relations: [OWNER] })).toEqual([
-      "account",
+      "my-account",
       "assemblies",
       "lottery",
       "my-unit",
@@ -44,7 +44,7 @@ describe("visible sections", () => {
 
   it("gives a tenant their unit and its account status, but not the assemblies", () => {
     expect(ids({ ...STANDING, relations: [{ unit_id: "u1", kind: "tenant" }] })).toEqual([
-      "account",
+      "my-account",
       "my-unit",
       "inbox",
     ]);
@@ -67,7 +67,7 @@ describe("visible sections", () => {
       ["people", false],
       ["roles", false],
       ["rules", true],
-      ["account", false],
+      ["account", true],
       ["notices", false],
     ]);
   });
@@ -100,11 +100,10 @@ describe("visible preview", () => {
   it("gives a resident their own unit's version, and staff the staff screen", () => {
     const owner = { ...STANDING, relations: [OWNER] };
     expect(visiblePreview(owner, "mi-estado-de-cuenta")).toBe("mi-estado-de-cuenta");
-    expect(visiblePreview(owner, "estado-de-cuenta")).toBeNull();
     expect(visiblePreview(owner, "mis-asambleas")).toBe("mis-asambleas");
     expect(visiblePreview(owner, "mi-sorteo")).toBe("mi-sorteo");
     const manager = { ...owner, permissions: ["units.manage" as const] };
-    expect(visiblePreview(manager, "estado-de-cuenta")).toBe("estado-de-cuenta");
+    expect(visiblePreview(manager, "estado-de-cuenta")).toBeNull();
     expect(visiblePreview(manager, "mi-estado-de-cuenta")).toBeNull();
   });
 

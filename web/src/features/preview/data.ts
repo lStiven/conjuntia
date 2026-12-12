@@ -145,52 +145,6 @@ export const COMMUNITY_PREVIEWS = {
       },
     ],
   },
-  "estado-de-cuenta": {
-    title: "Estado de cuenta",
-    intro: "Qué unidades están al día. Los pagos no se hacen en esta aplicación.",
-    when: PHASE_ONE,
-    actions: ["Marcar pendiente", "Cargar CSV"],
-    cards: [
-      {
-        kind: "stat",
-        title: "Unidades al día",
-        span: "narrow",
-        figure: "201",
-        unit: "de 248",
-        sub: "Actualizado por la administración hoy a las 6:00 p. m.",
-        split: { good: 201, owed: 47 },
-        keys: ["201 al día", "47 con pendientes"],
-      },
-      {
-        kind: "table",
-        title: "Unidades con pendientes",
-        span: "wide",
-        caption: "Unidades con pendientes",
-        columns: [
-          { label: "Unidad" },
-          { label: "Concepto" },
-          { label: "Desde" },
-          { label: "Estado" },
-        ],
-        rows: [
-          [
-            "Torre 1, 103",
-            "Cuota de administración",
-            "1 nov.",
-            { tone: "warn", text: "Pendiente" },
-          ],
-          ["Torre 4, 801", "Multa por ruido", "15 nov.", { tone: "warn", text: "Pendiente" }],
-          ["Torre 2, 210", "Cuota de administración", "1 oct.", { tone: "bad", text: "En mora" }],
-          [
-            "Torre 3, 905",
-            "Parqueadero de visitantes",
-            "20 nov.",
-            { tone: "warn", text: "Pendiente" },
-          ],
-        ],
-      },
-    ],
-  },
   porteria: {
     title: "Portería",
     intro: "Entradas, salidas, paquetes y pases de visitante. El registro no se puede editar.",
