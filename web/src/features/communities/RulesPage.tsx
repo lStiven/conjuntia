@@ -121,24 +121,39 @@ export function RulesPage() {
           </div>
         </SkeletonStatus>
       )}
-      {/* A refresh that fails keeps the form (and what is typed in it): only a first load that
-          fails, with no rules at hand, replaces it. */}
-      {rules.isError && rules.data === undefined && (
+      {/* A refresh that fails for a passing reason keeps the form (and what is typed in it). The
+          form is replaced when there are no rules at hand, or when the answer is final: the
+          session ended or the person lost access, and the cached values must not stay on
+          screen. What was typed is kept apart, in the session storage, and comes back. */}
+      {rules.isError && (rules.data === undefined || isFinal(rules.error)) && (
         <LoadFailure error={rules.error} onRetry={rules.refetch} />
       )}
-      {rules.data !== undefined && (
+      {rules.data !== undefined && !(rules.isError && isFinal(rules.error)) && (
         <>
           {rules.isError && (
-            <p className="notice warn" role="alert">
-              <StateShape shape="warn" />
-              <span>{t.loadFailed}</span>
-            </p>
+            <div role="alert">
+              <p className="notice warn">
+                <StateShape shape="warn" />
+                <span>{t.loadFailed}</span>
+              </p>
+              <div className="actions">
+                <button type="button" className="btn" onClick={() => void rules.refetch()}>
+                  {t.retry}
+                </button>
+              </div>
+            </div>
           )}
           <RulesForm key={communityId} communityId={communityId} rules={rules.data} />
         </>
       )}
     </div>
   );
+}
+
+/** An answer a retry cannot change: the session is over, or the community is no longer theirs. */
+function isFinal(error: unknown): boolean {
+  const status = statusOf(error);
+  return status === 401 || status === 403 || status === 404 || status === 422;
 }
 
 function LoadFailure({ error, onRetry }: { error: unknown; onRetry: () => unknown }) {
@@ -253,6 +268,9 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           // An older GET still on its way must not overwrite what was just saved.
           await queryClient.cancelQueries({ queryKey: rulesKey });
           queryClient.setQueryData(rulesKey, answer.rules);
+          // What was just saved shows at once; the read then checks it against the server, so
+          // a change made elsewhere meanwhile is not hidden behind the answer.
+          void queryClient.invalidateQueries({ queryKey: rulesKey });
           void queryClient.invalidateQueries({
             queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
           });

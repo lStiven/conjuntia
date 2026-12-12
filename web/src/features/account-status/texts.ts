@@ -38,6 +38,7 @@ export const texts = {
       tower === "" ? `Unidad ${number}` : `Torre ${tower}, apto ${number}`,
     loading: "Cargando los pendientes de la unidad…",
     failed: "No pudimos cargar los pendientes de la unidad.",
+    notFound: "No encontramos esta unidad. Puede que ya no exista en el conjunto.",
     goodStanding: "Al día",
     owing: "Con pendientes",
     caption: "Pendientes de la unidad",

@@ -89,8 +89,9 @@
   white-space: normal;
 }
 
+/* The folded date is left out: it shows only where the date column is hidden (see above). */
 .account td.wrap > strong,
-.account td.wrap > .muted {
+.account td.wrap > .muted:not(.item-date) {
   display: block;
 }
 

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { PanelNav, type PanelGroup } from "./PanelNav";
 
@@ -75,6 +75,31 @@ describe("tab indicator of the side menu", () => {
     render(menu("c"));
     const nav = screen.getByRole("navigation", { name: "Secciones" });
     await waitFor(() => expect(nav).toHaveAttribute("data-indicator", "soon"));
+  });
+
+  it("lists every entry as a link, and says in words which ones are coming", () => {
+    render(menu("a"));
+    const nav = screen.getByRole("navigation", { name: "Secciones" });
+    expect(within(nav).getByRole("link", { name: "Unidades" })).toHaveClass("on");
+    expect(within(nav).getByRole("link", { name: "Reglas" })).not.toHaveClass("on");
+    // The entry not built yet is read as such, not only drawn dimmed.
+    expect(within(nav).getByRole("link", { name: /Roles.*\(Próximo\)/ })).toBeInTheDocument();
+  });
+
+  it("places the indicator again when a font arrives late and changes the widths", async () => {
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    try {
+      render(menu("a"));
+      const nav = screen.getByRole("navigation", { name: "Secciones" });
+      await waitFor(() => expect(nav.style.getPropertyValue("--ind-w")).toBe("200px"));
+      // The same link, now wider: nothing resized the menu, only the font changed.
+      screen.getByRole("link", { name: "Unidades" }).setAttribute("data-offsetwidth", "230");
+      fonts.dispatchEvent(new Event("loadingdone"));
+      await waitFor(() => expect(nav.style.getPropertyValue("--ind-w")).toBe("230px"));
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
   });
 
   it("allows movement only after the first placement was painted", async () => {

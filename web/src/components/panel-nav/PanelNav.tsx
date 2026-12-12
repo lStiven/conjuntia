@@ -91,10 +91,14 @@ function useActiveIndicator(nav: RefObject<HTMLElement | null>) {
     });
     const resizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     resizes?.observe(element);
+    // A font that arrives late changes the width of the links without resizing the menu.
+    const fonts = typeof document.fonts === "undefined" ? null : document.fonts;
+    fonts?.addEventListener("loadingdone", place);
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();
       resizes?.disconnect();
+      fonts?.removeEventListener("loadingdone", place);
     };
   }, [nav]);
 }
