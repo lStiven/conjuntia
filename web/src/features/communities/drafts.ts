@@ -51,3 +51,31 @@ export function storeDrafts(communityId: string, drafts: Drafts): void {
     // Storage full or blocked: the screen works the same, it only cannot remember.
   }
 }
+
+/**
+ * Forgets from the stored drafts the values a save has just sent, and only those: a value typed
+ * since, even for the same rule, stays. It works on the storage alone, so a save that answers
+ * after its form is gone still leaves nothing that looks like unfinished work.
+ */
+export function forgetDrafts(communityId: string, sent: Drafts): void {
+  try {
+    const raw = window.sessionStorage.getItem(keyOf(communityId));
+    const stored: unknown = raw === null ? null : JSON.parse(raw);
+    if (!isRecord(stored)) {
+      return;
+    }
+    const left: Record<string, unknown> = {};
+    for (const field of RULE_FIELDS) {
+      if (field.rule in stored && stored[field.rule] !== sent[field.rule]) {
+        left[field.rule] = stored[field.rule];
+      }
+    }
+    if (Object.keys(left).length === 0) {
+      window.sessionStorage.removeItem(keyOf(communityId));
+    } else {
+      window.sessionStorage.setItem(keyOf(communityId), JSON.stringify(left));
+    }
+  } catch {
+    // Storage blocked or unreadable: nothing was remembered, so nothing is left to forget.
+  }
+}

@@ -23,6 +23,10 @@
     box-shadow: var(--shadow);
     transform: translateY(-1px);
   }
+  /* Button press: it sinks under the finger, and comes back from wherever it is. */
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
   &.main {
     background: var(--accent);
     border-color: var(--accent);

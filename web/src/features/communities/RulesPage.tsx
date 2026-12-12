@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ApiError, NetworkError } from "../../api/client";
+import { getSessionGeneration } from "../../auth/session";
 import {
   getGetRulesCommunitiesCommunityIdRulesGetQueryKey,
   getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey,
@@ -15,7 +16,7 @@ import { NavIcon, type NavIconName } from "../../components/panel-nav/NavIcon";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "./communities.css";
-import { loadDrafts, storeDrafts } from "./drafts";
+import { forgetDrafts, loadDrafts, storeDrafts } from "./drafts";
 import {
   FREQUENCIES,
   RULE_COLUMNS,
@@ -120,9 +121,21 @@ export function RulesPage() {
           </div>
         </SkeletonStatus>
       )}
-      {rules.isError && <LoadFailure error={rules.error} onRetry={rules.refetch} />}
-      {rules.isSuccess && (
-        <RulesForm key={communityId} communityId={communityId} rules={rules.data} />
+      {/* A refresh that fails keeps the form (and what is typed in it): only a first load that
+          fails, with no rules at hand, replaces it. */}
+      {rules.isError && rules.data === undefined && (
+        <LoadFailure error={rules.error} onRetry={rules.refetch} />
+      )}
+      {rules.data !== undefined && (
+        <>
+          {rules.isError && (
+            <p className="notice warn" role="alert">
+              <StateShape shape="warn" />
+              <span>{t.loadFailed}</span>
+            </p>
+          )}
+          <RulesForm key={communityId} communityId={communityId} rules={rules.data} />
+        </>
       )}
     </div>
   );
@@ -226,19 +239,39 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
     value: string;
     problem: string | null;
   } | null>(null);
+  // What a save sent and the session it started in: the answer may arrive after this form is
+  // gone (a visit to another screen), so it must not depend on the form's state or effects.
+  const sent = useRef<{ drafts: Drafts; session: number }>({ drafts: {}, session: 0 });
   const change = useChangeRulesCommunitiesCommunityIdRulesPatch({
     mutation: {
-      onSuccess: (answer) => {
-        queryClient.setQueryData(
-          getGetRulesCommunitiesCommunityIdRulesGetQueryKey(communityId),
-          answer.rules,
-        );
-        void queryClient.invalidateQueries({
-          queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
-        });
+      onSuccess: async (answer) => {
+        // The saved values leave the remembered drafts at once; newer ones stay.
+        forgetDrafts(communityId, sent.current.drafts);
+        // An answer from an earlier session never reaches the next person's cache.
+        if (sent.current.session === getSessionGeneration()) {
+          const rulesKey = getGetRulesCommunitiesCommunityIdRulesGetQueryKey(communityId);
+          // An older GET still on its way must not overwrite what was just saved.
+          await queryClient.cancelQueries({ queryKey: rulesKey });
+          queryClient.setQueryData(rulesKey, answer.rules);
+          void queryClient.invalidateQueries({
+            queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
+          });
+        }
         setDrafts({});
         setRestored(0);
         setOpen(null);
+      },
+      onError: (error) => {
+        // No answer does not mean nothing was saved: read the rules and the history again, so
+        // a retry is judged against what is there now.
+        if (error instanceof NetworkError && sent.current.session === getSessionGeneration()) {
+          void queryClient.invalidateQueries({
+            queryKey: getGetRulesCommunitiesCommunityIdRulesGetQueryKey(communityId),
+          });
+          void queryClient.invalidateQueries({
+            queryKey: getListRuleChangesCommunitiesCommunityIdRulesChangesGetQueryKey(communityId),
+          });
+        }
       },
     },
   });
@@ -287,9 +320,10 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (pending.length > 0 && !change.isPending) {
+        // An open row holds a value not kept yet: "Listo" or "Cancelar" comes first.
+        if (pending.length > 0 && !change.isPending && open === null) {
           setTouched(new Set());
-          setOpen(null);
+          sent.current = { drafts, session: getSessionGeneration() };
           change.mutate({ communityId, data: changeRequest(pending, drafts) });
         }
       }}
@@ -405,6 +439,7 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
           drafts={drafts}
           rules={rules}
           saving={change.isPending}
+          editing={open !== null}
           problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
           signInInstead={statusOf(change.error) === 401}
           saved={change.isSuccess ? change.data.changed.length : null}
@@ -521,7 +556,11 @@ function RuleRow({
     if (event.key === "Escape") {
       event.preventDefault();
       onCancel();
-    } else if (event.key === "Enter" && event.currentTarget instanceof HTMLInputElement) {
+    } else if (
+      event.key === "Enter" &&
+      !event.nativeEvent.isComposing &&
+      event.currentTarget instanceof HTMLInputElement
+    ) {
       event.preventDefault();
       onDone();
     }
@@ -753,6 +792,7 @@ function Pending({
   drafts,
   rules,
   saving,
+  editing,
   problem,
   signInInstead,
   saved,
@@ -764,6 +804,7 @@ function Pending({
   drafts: Drafts;
   rules: RulesResponse;
   saving: boolean;
+  editing: boolean;
   problem: string | null;
   signInInstead: boolean;
   saved: number | null;
@@ -849,7 +890,7 @@ function Pending({
             <button type="button" className="btn" disabled={saving} onClick={onDiscard}>
               {t.discard}
             </button>
-            <button type="submit" className="btn main" disabled={saving}>
+            <button type="submit" className="btn main" disabled={saving || editing}>
               {saving ? t.saving : t.save}
             </button>
           </div>

@@ -1,6 +1,6 @@
 # Hoja de ruta de diseño (web)
 
-Qué mejorar en el diseño de la web, en lenguaje llano y en orden. Nace de la crítica de diseño del 2026-12-11 (puntaje **26/40**, «aceptable»). El detalle técnico de cada hallazgo está en `.impeccable/critique/2026-12-11T20-54-43Z__localhost.md`.
+Qué mejorar en el diseño de la web, en lenguaje llano y en orden. Nace de la crítica de diseño del 2026-12-11 (puntaje **26/40**, «aceptable»). El detalle técnico de cada hallazgo vivía en un informe local que no se versiona; lo que importa de él está resumido en las tareas de abajo.
 
 **Cómo se mantiene.** Cada vez que se termine, se cambie o se descarte una tarea del front, se actualiza este archivo en el mismo cambio: se marca la casilla, se anota la fecha y el PR, y se corrige el puntaje si hay una crítica nueva. Una tarea se marca hecha solo cuando su PR se fusionó con CI en verde. Aquí van decisiones y trabajo pendiente de diseño; el estado general del proyecto sigue en `ROADMAP.md`.
 

@@ -63,9 +63,32 @@ function apply(appearance: Appearance): void {
   }
 }
 
-function update(next: Appearance): void {
+/**
+ * A change of day or night cross-fades the whole page through the View Transitions API
+ * (animated theme switching). Without the API, or with reduced motion, it applies at once.
+ */
+function applyAnimated(next: Appearance): void {
+  const changesTheme = next.theme !== current.theme || next.palette !== current.palette;
+  if (
+    !changesTheme ||
+    typeof document.startViewTransition !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    apply(next);
+    return;
+  }
+  document.startViewTransition(() => {
+    apply(next);
+  });
+}
+
+function update(next: Appearance, animate = true): void {
+  if (animate) {
+    applyAnimated(next);
+  } else {
+    apply(next);
+  }
   current = next;
-  apply(next);
   for (const listener of listeners) {
     listener();
   }
@@ -75,10 +98,13 @@ function update(next: Appearance): void {
 export function loadAppearance(): void {
   const theme = readStored(THEME_KEY);
   const palette = readStored(PALETTE_KEY);
-  update({
-    theme: isTheme(theme) ? theme : DEFAULT_APPEARANCE.theme,
-    palette: isPalette(palette) ? palette : DEFAULT_APPEARANCE.palette,
-  });
+  update(
+    {
+      theme: isTheme(theme) ? theme : DEFAULT_APPEARANCE.theme,
+      palette: isPalette(palette) ? palette : DEFAULT_APPEARANCE.palette,
+    },
+    false,
+  );
 }
 
 export function getAppearance(): Appearance {

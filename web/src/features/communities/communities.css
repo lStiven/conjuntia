@@ -708,6 +708,12 @@
     border-color: var(--warn);
     box-shadow: inset 0 0 0 1px var(--warn);
   }
+  /* An invalid value keeps its warning border and still shows the keyboard focus. */
+  &:focus-within:has(input[aria-invalid="true"]) {
+    box-shadow:
+      inset 0 0 0 1px var(--warn),
+      0 0 0 3px color-mix(in srgb, var(--warn) 30%, transparent);
+  }
 }
 
 .stepper-window {
@@ -767,6 +773,11 @@
   &:has(input[aria-invalid="true"]) {
     border-color: var(--warn);
     box-shadow: inset 0 0 0 1px var(--warn);
+  }
+  &:focus-within:has(input[aria-invalid="true"]) {
+    box-shadow:
+      inset 0 0 0 1px var(--warn),
+      0 0 0 3px color-mix(in srgb, var(--warn) 30%, transparent);
   }
 }
 

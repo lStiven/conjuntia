@@ -41,6 +41,11 @@ npm-debug.log*
 .vite/
 .tanstack/
 
+# Impeccable (design skill): its skill, agents and critique snapshots stay out of git for now
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+.impeccable/
+
 # OS and logs
 .DS_Store
 Thumbs.db

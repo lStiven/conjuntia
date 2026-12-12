@@ -34,27 +34,50 @@
   }
 }
 
-/* The switch shows the moon by day and the sun by night, from the tokens' own condition. */
-.appearance .sun {
-  display: none;
+/* Icon morphing: both icons share one cell; the one that is not showing is turned away and
+   shrunk, so the switch turns from moon to sun instead of swapping. */
+.appearance .icon-btn:has(.sun) {
+  & svg {
+    grid-area: 1 / 1;
+  }
+  & .sun {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.4);
+  }
 }
 :root[data-theme="dark"] .appearance {
   & .sun {
-    display: block;
+    opacity: 1;
+    transform: none;
   }
   & .moon {
-    display: none;
+    opacity: 0;
+    transform: rotate(90deg) scale(0.4);
   }
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .appearance {
     & .sun {
-      display: block;
+      opacity: 1;
+      transform: none;
     }
     & .moon {
-      display: none;
+      opacity: 0;
+      transform: rotate(90deg) scale(0.4);
     }
   }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .appearance .icon-btn svg {
+    transition:
+      transform 0.45s var(--ease),
+      opacity 0.3s var(--ease);
+  }
+}
+
+/* Button press: every control sinks a little under the finger. */
+.icon-btn:active {
+  transform: scale(0.92);
 }
 
 /* Anchored to its button through the popover's implicit anchor: no positioning script. */
@@ -112,6 +135,25 @@
   border-radius: 99px;
   background: var(--line-soft);
   border: 1px solid var(--line);
+  position: relative;
+
+  /* Tab indicator: one pill slides under the chosen segment (three, fixed). Only transform moves. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: calc((100% - 10px) / 3);
+    border-radius: 99px;
+    background: var(--ink);
+    transform: translateX(calc(var(--i, 0) * (100% + 2px)));
+  }
+  &:has(.segment:nth-child(2) :checked) {
+    --i: 1;
+  }
+  &:has(.segment:nth-child(3) :checked) {
+    --i: 2;
+  }
 
   & .segment {
     flex: 1;
@@ -125,17 +167,22 @@
     background: transparent;
     color: var(--muted);
     cursor: pointer;
-    transition:
-      background-color 0.2s var(--ease),
-      color 0.2s var(--ease);
+    transition: color 0.2s var(--ease);
 
     &:hover {
       color: var(--ink);
     }
     &:has(:checked) {
-      background: var(--ink);
       color: var(--bg);
     }
+    &:active {
+      transform: scale(0.94);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segmented::before {
+    transition: transform 0.4s var(--ease);
   }
 }
 
@@ -174,6 +221,22 @@
     background: var(--accent-soft);
     box-shadow: inset 0 0 0 1.5px var(--accent);
   }
+  &:active {
+    transform: scale(0.96);
+  }
+  &:has(:checked) i {
+    transform: scale(1.18);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .palette {
+    transition:
+      background-color 0.2s var(--ease),
+      transform 0.2s var(--ease);
+    & i {
+      transition: transform 0.35s var(--ease);
+    }
+  }
 }
 
 /* Native radios carry the choice (arrow keys, "1 of 3"); the label is what is drawn. */
@@ -191,5 +254,14 @@
   &:has(:focus-visible) {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+}
+
+/* Animated theme switching: the page cross-fades between day and night. Only opacity moves. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.5s;
+    animation-timing-function: var(--ease);
   }
 }
