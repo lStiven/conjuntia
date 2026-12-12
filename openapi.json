@@ -1733,7 +1733,7 @@
           "residents"
         ],
         "summary": "Create Role",
-        "description": "Creates a role from the catalogue. Nobody creates one with a permission they do not\nhold (403). A role is never edited afterwards.",
+        "description": "Creates a role from the catalogue. Nobody creates one with a permission they do not\nhold (403). Its permissions can be edited later (`PATCH /roles/{role_id}`), never its name.",
         "operationId": "create_role_communities__community_id__roles_post",
         "security": [
           {
@@ -1826,6 +1826,376 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/roles/{role_id}": {
+      "patch": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "Edit Role",
+        "description": "Replaces a custom role's permissions and records who changed what and when. It takes\neffect at once for everyone holding the role. Needs every permission the role has and every\none it will have (403); a system role answers 422; the same permissions change nothing.",
+        "operationId": "edit_role_communities__community_id__roles__role_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Role Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditRoleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community or role not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another change to this role is in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A system role, or an invalid set of permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/roles/{role_id}/changes": {
+      "get": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "List Role Changes",
+        "description": "The edits of a role's permissions, newest first.",
+        "operationId": "list_role_changes_communities__community_id__roles__role_id__changes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "role_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Role Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoleChangeResponse"
+                  },
+                  "title": "Response List Role Changes Communities  Community Id  Roles  Role Id  Changes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community or role not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another change to this role is in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A system role, or an invalid set of permissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/people": {
+      "get": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "List People",
+        "description": "The community's persons by name, a page at a time: `q` is a part of the name,\n`with_account` keeps those who have (or lack) an account, as when choosing who receives a\nrole. Names and two flags only, never a document or an address.",
+        "operationId": "list_people_communities__community_id__people_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "with_account",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "With Account"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeoplePageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2540,6 +2910,106 @@
           },
           "404": {
             "description": "Community or unit not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/units/{unit_id}/coefficient-changes": {
+      "get": {
+        "tags": [
+          "residents"
+        ],
+        "summary": "List Coefficient Changes",
+        "description": "The audited changes of the unit's coefficient, newest first. Needs `units.manage`.",
+        "operationId": "list_coefficient_changes_communities__community_id__units__unit_id__coefficient_changes_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Unit Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CoefficientChangeResponse"
+                  },
+                  "title": "Response List Coefficient Changes Communities  Community Id  Units  Unit Id  Coefficient Changes Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community or unit not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -9023,6 +9493,10 @@
             "format": "uuid",
             "title": "Person Id"
           },
+          "person_full_name": {
+            "type": "string",
+            "title": "Person Full Name"
+          },
           "role_id": {
             "type": "string",
             "format": "uuid",
@@ -9032,6 +9506,17 @@
             "type": "string",
             "format": "uuid",
             "title": "Granted By"
+          },
+          "granted_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Granted By Name"
           },
           "valid_from": {
             "type": "string",
@@ -9055,8 +9540,10 @@
         "required": [
           "id",
           "person_id",
+          "person_full_name",
           "role_id",
           "granted_by",
+          "granted_by_name",
           "valid_from",
           "valid_until"
         ],
@@ -9229,6 +9716,59 @@
           "valid_until"
         ],
         "title": "CodeResponse"
+      },
+      "CoefficientChangeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "previous_coefficient": {
+            "type": "string",
+            "title": "Previous Coefficient"
+          },
+          "new_coefficient": {
+            "type": "string",
+            "title": "New Coefficient"
+          },
+          "changed_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Changed By"
+          },
+          "changed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Name"
+          },
+          "by_platform": {
+            "type": "boolean",
+            "title": "By Platform"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "previous_coefficient",
+          "new_coefficient",
+          "changed_by",
+          "changed_by_name",
+          "by_platform",
+          "changed_at"
+        ],
+        "title": "CoefficientChangeResponse"
       },
       "CoefficientConflictResponse": {
         "properties": {
@@ -9465,6 +10005,25 @@
         ],
         "title": "DocumentType",
         "description": "Approved 2026-12-04. A new type needs a migration (the database repeats the list)."
+      },
+      "EditRoleRequest": {
+        "properties": {
+          "permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Permissions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "permissions"
+        ],
+        "title": "EditRoleRequest",
+        "description": "The role's new permissions, all of them (not a difference)."
       },
       "EntryRefusedResponse": {
         "properties": {
@@ -10533,6 +11092,27 @@
         ],
         "title": "PassResponse"
       },
+      "PeoplePageResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonSummaryResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "PeoplePageResponse"
+      },
       "Permission": {
         "type": "string",
         "enum": [
@@ -10631,6 +11211,35 @@
         "type": "object",
         "title": "PersonRef",
         "description": "Who the relation is for: a person already registered (`person_id`, `units.manage`\nonly) or a new one (`person`). Exactly one."
+      },
+      "PersonSummaryResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "is_minor": {
+            "type": "boolean",
+            "title": "Is Minor"
+          },
+          "has_account": {
+            "type": "boolean",
+            "title": "Has Account"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "is_minor",
+          "has_account"
+        ],
+        "title": "PersonSummaryResponse"
       },
       "ProxyResponse": {
         "properties": {
@@ -11205,6 +11814,60 @@
           "consistent"
         ],
         "title": "ResultResponse"
+      },
+      "RoleChangeResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "previous_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "Previous Permissions"
+          },
+          "new_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/Permission"
+            },
+            "type": "array",
+            "title": "New Permissions"
+          },
+          "changed_by": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Changed By"
+          },
+          "changed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changed By Name"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "previous_permissions",
+          "new_permissions",
+          "changed_by",
+          "changed_by_name",
+          "changed_at"
+        ],
+        "title": "RoleChangeResponse"
       },
       "RoleResponse": {
         "properties": {
@@ -11835,6 +12498,14 @@
           "full_name": {
             "type": "string",
             "title": "Full Name"
+          },
+          "is_minor": {
+            "type": "boolean",
+            "title": "Is Minor"
+          },
+          "has_account": {
+            "type": "boolean",
+            "title": "Has Account"
           }
         },
         "type": "object",
@@ -11848,7 +12519,9 @@
           "valid_from",
           "valid_until",
           "not_renewing",
-          "full_name"
+          "full_name",
+          "is_minor",
+          "has_account"
         ],
         "title": "UnitPersonResponse"
       },

@@ -79,7 +79,7 @@ A platform administrator skips 3 and 5 and holds every staff permission (`Actor.
 - `person`: `id`, `account_id` (NULL), `full_name`, `document_type`, `document_number`, `is_minor`, `invited_email` (NULL), `created_at`. `UNIQUE (community_id, account_id)` where not null; `UNIQUE (community_id, document_type, document_number)` where not null; `CHECK (is_minor OR document_number IS NOT NULL)`; `CHECK (NOT is_minor OR account_id IS NULL)`. A minor is a flag the sponsor declares, not a birth date. The document is never logged and only `units.manage` holders read it.
 - `person_unit`: `id`, `person_id`, `unit_id`, `kind`, `slot`, `sponsor_person_id` (NULL), `valid_from`, `valid_until` (NULL). Validity is the half-open range `[valid_from, valid_until)`. Held by the database: `EXCLUDE USING gist (community_id WITH =, unit_id WITH =, kind WITH =, slot WITH =, tstzrange(valid_from, valid_until) WITH &&)`, with `slot` checked to 1..2 for owners, 1..4 for household and 1..6 for tenants; and a second exclusion on `(unit_id, person_id, kind)` so nobody holds a role twice. Needs `btree_gist`.
 - `membership`: `account_id`, `person_id`, written with the person's link to an account; unique on `(account_id, community_id)`. Ids only, no personal data. Two permissive policies: the standard one for everything, and `FOR SELECT USING (account_id = NULLIF(current_setting('app.account_id', true), '')::uuid)`. This is the second named exception of the RLS meta-test, tied to this table like `shared.job` (see `communities/CLAUDE.md`). `GET /me/communities` joins it with `communities.community`. Known limit: a former tenant still sees the community name in the picker; entering it answers `404`.
-- `role`: `id`, `name`, `permissions` (`text[]`, validated against the catalogue in the domain). `role_assignment`: `person_id`, `role_id`, `granted_by`, `valid_from`, `valid_until` (NULL, permanent).
+- `role`: `id`, `name`, `permissions` (`text[]`, validated against the catalogue in the domain; only this column may be updated, never on a system role). `role_change`: the append-only history of those edits (see "Editing a role"). `role_assignment`: `person_id`, `role_id`, `granted_by`, `valid_from`, `valid_until` (NULL, permanent).
 - `change_log`: append-only (no `UPDATE` or `DELETE` for the application role): who, when, subject, action, ids and dates only, never documents.
 
 ### `person_unit` rules
@@ -143,11 +143,19 @@ Where these contradict a line above, these win.
 ### Roles and administrators (M8.2a, technical decisions, 2026-12-07)
 
 - **Tables:** `role` (`id`, `community_id`, `name`, `permissions text[]`, `system`) and `role_assignment` (`id`, `community_id`, `person_id`, `role_id`, `granted_by`, `ended_by`, `valid_from`, `valid_until`), with RLS and composite foreign keys. `role`: the name is unique per community in any case (`UNIQUE` on `lower(name)`), at least one permission and all of them in the catalogue (`CHECK`). `role_assignment`: an exclusion on `(community_id, person_id, role_id, range)` so nobody holds a role twice at once; `ended_by` is set when someone ends it.
-- **Immutable and append-only:** the application role has no `UPDATE` or `DELETE` on `role` (a role is created, never edited) and no `DELETE` on `role_assignment` (it is ended). Migration and grants script both say so. Editing a custom role comes later, with its own decision.
+- **Immutable and append-only:** the application role has no `DELETE` on `role` or `role_assignment` (an assignment is ended). Since 2026-12-12 it may `UPDATE (permissions)` on `role` and nothing else (see "Editing a role"); the name, the community and `system` never change. Migration and grants script both say so.
 - **The last administrator:** ending an `administrator` assignment first takes a transaction advisory lock on that role (`pg_advisory_xact_lock`, waiting at most 5 seconds, then `RoleBusy`), then counts the assignments in force; one or fewer refuses with `LastAdministrator` (409). `FOR UPDATE` is not used because it needs the `UPDATE` privilege that roles do not give. The `(C)` test holds the decision open after the count, so it fails when the lock is removed.
 - **Who may grant (author, 2026-12-07):** nobody creates or assigns a role with a permission they do not hold; only an administrator assigns or ends `administrator`; nobody assigns a role to themselves. Refused with `RoleForbidden` (403). Since 2026-12-08 ending any assignment also needs `may_grant(role)` (see "Approved by the author (2026-12-08)"). The use cases take a `Grantor` (account, person or none for the platform, permissions held, whether administrator); M8.2c builds it from the `Actor`.
 - **Administrators are permanent (author, 2026-12-07):** an `administrator` assignment never has an end date, so the guard cannot be sidestepped by assigning someone for a day, and nothing expires by itself into a community with no administrator. Any number of administrators may exist; at least one must stay. "Active" means an assignment in force; the state of the account is not looked at (the platform administrator can always create a new first administrator).
-- **Audit:** `granted_by`, `ended_by` and the instants live on the assignment; roles carry no audit row because they are never edited.
+- **Audit:** `granted_by`, `ended_by` and the instants live on the assignment; since 2026-12-12 every edit of a role's permissions is a `role_change` row (see "Editing a role").
+
+### Editing a role (technical decisions, 2026-12-12; the author chose "edit permissions, with history")
+
+- **What changes:** only the `permissions` of a custom role (`PATCH /roles/{role_id}`, the whole new set). The name never changes. A system role answers 422 and the database refuses it too: the trigger `system_role_is_immutable` on `role` raises for any `UPDATE` of a row with `system` true (it is not `SECURITY DEFINER`).
+- **History:** `role_change` (`id`, `community_id`, `role_id`, `previous_permissions`, `new_permissions`, `changed_by` account, `changed_at`), append-only like `change_log` (no `UPDATE` or `DELETE` for the application role), RLS and a composite foreign key to `role`; `previous <> new`, both in the catalogue and non-empty. The same permissions change nothing and write no row (200). Its migration refuses to downgrade while it holds rows.
+- **Who may edit:** `community.configure`, plus every permission the role has now and every one it will have (`Grantor.may_edit`, 403): editing changes what everyone holding the role may do, so it needs what granting needs, in both directions. The effect is immediate (permissions are read on every request).
+- **`(C)`:** the edit takes the role's advisory lock first (the one assignments use), then reads the role, so two edits at once are chained: the second one's "before" is what the first left (`tests/residents/integration/test_role_edit_concurrency.py`).
+- **Not built:** retiring or renaming a role. A role that nobody should use any more has its assignments ended.
 
 ### Linking accounts to people (M8.2b, technical decisions, 2026-12-07)
 
@@ -175,7 +183,10 @@ All under `/communities/{community_id}`, `responses=` declared and in `openapi.j
 | Route | Who | Answers |
 | --- | --- | --- |
 | `GET /roles`, `POST /roles` | `community.configure` | 201; 403 a permission the creator lacks; 409 name taken in any case; 422 |
-| `GET /role-assignments` | `community.configure` | the assignments in force now |
+| `PATCH /roles/{role_id}` | `community.configure` | 200 with the role; 403 (a permission the editor lacks, before or after); 404; 409 the role is busy; 422 a system role or an empty or unknown set |
+| `GET /roles/{role_id}/changes` | `community.configure` | the role's edits, newest first, with the name of the person the editing account has here (`null` for the platform); 404 |
+| `GET /people` | `community.configure` | (2026-12-12) the community's persons by name, a page at a time: `q` (part of the name), `with_account`, `limit` (1 to 100, default 50), `offset`; answers `{items: [{id, full_name, is_minor, has_account}], total}`. Names and flags only, never a document or an address. For choosing who receives a role |
+| `GET /role-assignments` | `community.configure` | the assignments in force now, with `person_full_name` and `granted_by_name` (the person the granting account has here; `null` when the platform granted) |
 | `POST /role-assignments` | `community.configure` | 201; `until` is a calendar day, the end of that day in Bogotá; 403 (a permission the granter lacks, `administrator` by a non-administrator, to oneself); 404; 409 (holds it then); 422 (an `administrator` is permanent) |
 | `POST /role-assignments/{id}/end` | `community.configure` | 200; 409 the last administrator or the role is busy; 403; 404 |
 | `POST /administrators` | platform only | 201 `{person_id, assignment_id}`; 409 the document is registered, the address has no account, or its account already has a person here; 404 unknown community; 422 |
@@ -190,7 +201,8 @@ Under `/communities/{community_id}/units/{unit_id}` (`routes_people.py`; every b
 
 | Route | Who | Notes |
 | --- | --- | --- |
-| `GET /relations` | `units.manage`, or anyone with a relation to the unit | names, kinds, dates and the "not renewing" mark; never a document or an address; 403 otherwise |
+| `GET /relations` | `units.manage`, or anyone with a relation to the unit | names, kinds, dates and the "not renewing" mark, plus `is_minor` and `has_account` (2026-12-12, the only two account states the web tells apart; an adult waiting for an invitation has none yet); never a document or an address; 403 otherwise |
+| `GET /coefficient-changes` | `units.manage` | (2026-12-12) the unit's audited coefficient changes from `communities.api.unit_coefficient_changes`, newest first: both coefficients as six-decimal strings, `changed_by`, `changed_by_name` (the person that account has here, `null` when the platform changed it), `by_platform`; 404 for a missing or another community's unit. It lives here, not in `communities`, because only `residents` knows names |
 | `POST /owners` | `units.manage` | rule 1 |
 | `POST /tenants` | an owner of the unit (not the administrator) | `start` today to +90 days, `end` a day; the lease ends at the end of that day in Bogotá |
 | `POST /household` | the owner while the unit is not leased, or the tenant, under themselves; `units.manage` names `sponsor_person_id` | rule 2; a minor needs neither document nor email |
@@ -235,6 +247,7 @@ Exported: `PersonId`; `OwnerRemoved(community_id, unit_id, person_id, at)`, publ
 - A unit never ends up with 3 owners (H2); also when the code path skips the lock, because the exclusion constraint refuses it (`tests/residents/integration/test_people_concurrency.py`).
 - Fifth household member: 2 owners add the fifth member at the same time; there are never 5 (H3); also without the lock (same file). The "constraint only" variants of both fail when `ex_person_unit_slot` is removed; the locked variants hold through the lock alone.
 - The last administrator of a community is never removed: two administrators remove each other at once, one stays.
+- Two edits of one role at once are chained in its history (`tests/residents/integration/test_role_edit_concurrency.py`).
 - Staff registrations never pass the hourly cap: two at once for the last place leave one (`tests/residents/integration/test_staff_concurrency.py`).
 - Expired lease: once the simulated end date passes, the tenant, their household and their passes stop working in under 1 minute.
 

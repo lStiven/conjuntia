@@ -19,7 +19,13 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, model_validator
 
-from mi_conjunto.communities.api import UnitBusy, UnitId, community_rules, unit_coefficients
+from mi_conjunto.communities.api import (
+    UnitBusy,
+    UnitId,
+    community_rules,
+    unit_coefficient_changes,
+    unit_coefficients,
+)
 from mi_conjunto.residents.adapters.access import COMMUNITY_ACCESS_RESPONSES, CommunityAccess
 from mi_conjunto.residents.adapters.accounts import IdentityAccounts, IdentityInviter
 from mi_conjunto.residents.adapters.postgres_repositories import (
@@ -132,6 +138,22 @@ class RelationResponse(BaseModel):
 
 class UnitPersonResponse(RelationResponse):
     full_name: str
+    is_minor: bool
+    # Whether the person has an account: the only two states the screen tells apart (author,
+    # 2026-12-12). An adult still waiting for the invitation to be accepted has none yet.
+    has_account: bool
+
+
+class CoefficientChangeResponse(BaseModel):
+    id: UUID
+    # Coefficients are strings with six decimals, like every coefficient of the API.
+    previous_coefficient: str
+    new_coefficient: str
+    changed_by: UUID
+    # The person the account has in this community; `None` when the platform changed it.
+    changed_by_name: str | None
+    by_platform: bool
+    changed_at: datetime
 
 
 class RegisteredResponse(BaseModel):
@@ -277,12 +299,52 @@ def list_unit_people(
         )
         if not r.cancelled
     ]
-    names = PostgresPersonRepository(session).names(
+    people = PostgresPersonRepository(session).summaries(
         actor.community_id, {r.person_id for r in relations}
     )
     return [
-        UnitPersonResponse(**_relation_response(r).model_dump(), full_name=names[r.person_id])
+        UnitPersonResponse(
+            **_relation_response(r).model_dump(),
+            full_name=people[r.person_id].full_name,
+            is_minor=people[r.person_id].is_minor,
+            has_account=people[r.person_id].has_account,
+        )
         for r in relations
+    ]
+
+
+@router.get(
+    "/coefficient-changes",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        status.HTTP_404_NOT_FOUND: {
+            "model": ErrorResponse,
+            "description": "Community or unit not found",
+        },
+    },
+)
+def list_coefficient_changes(
+    unit_id: UUID, actor: Staff, session: DbSession
+) -> list[CoefficientChangeResponse]:
+    """The audited changes of the unit's coefficient, newest first. Needs `units.manage`."""
+    unit = UnitId(unit_id)
+    if unit not in unit_coefficients(session, actor.community_id, [unit]):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Unit not found")
+    changes = unit_coefficient_changes(session, actor.community_id, unit)
+    names = PostgresPersonRepository(session).names_by_account(
+        actor.community_id, {c.changed_by for c in changes}
+    )
+    return [
+        CoefficientChangeResponse(
+            id=c.id,
+            previous_coefficient=f"{c.previous:.6f}",
+            new_coefficient=f"{c.new:.6f}",
+            changed_by=c.changed_by,
+            changed_by_name=names.get(c.changed_by),
+            by_platform=c.by_platform,
+            changed_at=c.changed_at,
+        )
+        for c in changes
     ]
 
 

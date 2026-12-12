@@ -255,9 +255,10 @@ _CATALOGUE = ", ".join(repr(p.value) for p in Permission)
 
 
 class RoleRow(Base):
-    """A role of one community. Created, never edited or deleted (the application role has no
-    `UPDATE` or `DELETE`): the system roles are immutable by construction. The name is unique
-    in the community whatever its case."""
+    """A role of one community. Never deleted; the name never changes. The application role may
+    update only `permissions` (a custom role's edit, recorded in `role_change`), and a trigger
+    refuses any update of a system role: those stay immutable. The name is unique in the
+    community whatever its case."""
 
     __tablename__ = "role"
     __table_args__ = (
@@ -277,6 +278,38 @@ class RoleRow(Base):
     name: Mapped[str] = mapped_column(String(ROLE_NAME_MAX_LENGTH))
     permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
     system: Mapped[bool] = mapped_column(Boolean)
+
+
+class RoleChangeRow(Base):
+    """Every edit of a custom role's permissions: who, when, before and after. Append-only (the
+    application role has `SELECT` and `INSERT` only). The permissions of the role itself are
+    the only column of `role` the application role may update, and never on a system role."""
+
+    __tablename__ = "role_change"
+    __table_args__ = (
+        CheckConstraint(
+            f"cardinality(previous_permissions) >= 1 "
+            f"AND previous_permissions <@ ARRAY[{_CATALOGUE}]::text[] "
+            f"AND cardinality(new_permissions) >= 1 "
+            f"AND new_permissions <@ ARRAY[{_CATALOGUE}]::text[]",
+            name="permissions_in_catalogue",
+        ),
+        CheckConstraint("previous_permissions <> new_permissions", name="permissions_changed"),
+        ForeignKeyConstraint(
+            ["community_id", "role_id"],
+            [f"{SCHEMA}.role.community_id", f"{SCHEMA}.role.id"],
+            name="fk_role_change_role",
+        ),
+        Index("ix_role_change_community_id_role_id", "community_id", "role_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    role_id: Mapped[UUID]
+    previous_permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    new_permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    changed_by: Mapped[UUID]  # an identity account id; no foreign key across modules
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class RoleAssignmentRow(Base):

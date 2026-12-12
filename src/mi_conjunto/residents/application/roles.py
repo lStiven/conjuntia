@@ -17,6 +17,7 @@ from mi_conjunto.residents.application.ports import (
     DuplicateRole,
     LastAdministrator,
     PersonRepository,
+    RoleChangeRepository,
     RoleNotFound,
     RoleRepository,
 )
@@ -28,11 +29,67 @@ from mi_conjunto.residents.domain.roles import (
     Grantor,
     Role,
     RoleAssignment,
+    RoleChange,
     RoleForbidden,
     RoleId,
     RoleRefused,
 )
 from mi_conjunto.shared.api import Clock
+
+
+class RoleEditing:
+    """Edits the permissions of a custom role and keeps every edit (technical decision,
+    2026-12-12). Nothing commits here: the route does."""
+
+    def __init__(
+        self,
+        roles: RoleRepository,
+        changes: RoleChangeRepository,
+        clock: Clock,
+        new_id: Callable[[], UUID] = uuid4,
+    ) -> None:
+        self._roles = roles
+        self._changes = changes
+        self._clock = clock
+        self._new_id = new_id
+
+    def edit(
+        self,
+        community_id: CommunityId,
+        grantor: Grantor,
+        role_id: RoleId,
+        permissions: Iterable[Permission],
+    ) -> Role:
+        """Takes the role's lock first, so two edits at once record each other's result as
+        their "before". The same permissions change nothing and write nothing."""
+        if not self._roles.lock(community_id, role_id):
+            raise RoleNotFound("No such role in this community")
+        role = self._roles.get(community_id, role_id)
+        assert role is not None  # locked a moment ago, and roles are never deleted
+        edited = role.with_permissions(permissions)  # refuses a system role or an empty set
+        if not grantor.may_edit(role, edited.permissions):
+            raise RoleForbidden("Editing a role needs every permission it has and will have")
+        if edited.permissions == role.permissions:
+            return role
+        if not self._roles.set_permissions(edited):
+            raise RoleRefused("A system role keeps its permissions")
+        self._changes.add(
+            RoleChange(
+                id=self._new_id(),
+                community_id=community_id,
+                role_id=role_id,
+                previous=role.permissions,
+                new=edited.permissions,
+                changed_by=grantor.account_id,
+                changed_at=self._clock.now(),
+            )
+        )
+        return edited
+
+    def history(self, community_id: CommunityId, role_id: RoleId) -> list[RoleChange]:
+        if self._roles.get(community_id, role_id) is None:
+            raise RoleNotFound("No such role in this community")
+        return self._changes.for_role(community_id, role_id)
 
 
 class Roles:

@@ -26,6 +26,8 @@
 - `check_notice_period(now, event_at, rules)`: raises `NoticeTooShort` when an event is closer
   than the community's minimum days of notice; shared by assemblies and lottery.
 - `community_names`: the name of each community asked for, for a picker of communities.
+- `unit_coefficient_changes`: a unit's audited coefficient changes, newest first (who, when,
+  before and after). The session must carry the community context.
 """
 
 from collections.abc import Collection
@@ -33,9 +35,13 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from mi_conjunto.communities.adapters.postgres_coefficient_change_repository import (
+    PostgresCoefficientChangeRepository,
+)
 from mi_conjunto.communities.adapters.postgres_repository import PostgresCommunityRepository
 from mi_conjunto.communities.adapters.postgres_rules_repository import PostgresRulesRepository
 from mi_conjunto.communities.adapters.postgres_unit_repository import PostgresUnitRepository
+from mi_conjunto.communities.domain.coefficient_change import CoefficientChange
 from mi_conjunto.communities.domain.community import CommunityId, normalize_text
 from mi_conjunto.communities.domain.rules import (
     CommunityRules,
@@ -94,11 +100,18 @@ def community_names(
     return PostgresCommunityRepository(session).names(community_ids)
 
 
+def unit_coefficient_changes(
+    session: Session, community_id: CommunityId, unit_id: UnitId
+) -> list[CoefficientChange]:
+    return PostgresCoefficientChangeRepository(session).for_unit(community_id, unit_id)
+
+
 def community_ids(session: Session) -> list[CommunityId]:
     return PostgresCommunityRepository(session).ids()
 
 
 __all__ = [
+    "CoefficientChange",
     "CommunityId",
     "CommunityRules",
     "LotteryFrequency",
@@ -112,6 +125,7 @@ __all__ = [
     "community_rules",
     "community_unit_coefficients",
     "lock_unit",
+    "unit_coefficient_changes",
     "unit_coefficients",
     "unit_ids_by_key",
     "unit_labels",

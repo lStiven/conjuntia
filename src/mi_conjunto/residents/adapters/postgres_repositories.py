@@ -24,6 +24,7 @@ from mi_conjunto.residents.adapters.tables import (
     PersonRow,
     PersonUnitRow,
     RoleAssignmentRow,
+    RoleChangeRow,
     RoleRow,
 )
 from mi_conjunto.residents.application.ports import (
@@ -32,6 +33,7 @@ from mi_conjunto.residents.application.ports import (
     DueNotice,
     EndedRelation,
     PersonBusy,
+    PersonSummary,
     RoleBusy,
     StaffBusy,
 )
@@ -51,6 +53,7 @@ from mi_conjunto.residents.domain.roles import (
     AssignmentId,
     Role,
     RoleAssignment,
+    RoleChange,
     RoleId,
 )
 
@@ -157,6 +160,65 @@ class PostgresPersonRepository:
             )
         )
         return {PersonId(person_id): name for person_id, name in rows}
+
+    def names_by_account(
+        self, community_id: CommunityId, account_ids: Collection[UUID]
+    ) -> dict[UUID, str]:
+        """Full name of the person each account has in the community; an account with none
+        (a platform administrator) is absent."""
+        rows = self._session.execute(
+            select(PersonRow.account_id, PersonRow.full_name).where(
+                PersonRow.community_id == community_id, PersonRow.account_id.in_(account_ids)
+            )
+        )
+        return {account_id: name for account_id, name in rows if account_id is not None}
+
+    def summaries(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, PersonSummary]:
+        """Name, minor flag and whether there is an account, for those persons."""
+        rows = self._session.execute(
+            select(
+                PersonRow.id, PersonRow.full_name, PersonRow.is_minor, PersonRow.account_id
+            ).where(PersonRow.community_id == community_id, PersonRow.id.in_(person_ids))
+        )
+        return {
+            PersonId(id_): PersonSummary(PersonId(id_), name, minor, account is not None)
+            for id_, name, minor, account in rows
+        }
+
+    def page(
+        self,
+        community_id: CommunityId,
+        *,
+        search: str | None,
+        with_account: bool | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[PersonSummary], int]:
+        """A page of the community's persons by name, and how many match in all. `search` is a
+        part of the name, matched without regard to case."""
+        conditions = [PersonRow.community_id == community_id]
+        if search:
+            escaped = search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            conditions.append(PersonRow.full_name.ilike(f"%{escaped}%", escape="\\"))
+        if with_account is not None:
+            conditions.append(PersonRow.account_id.is_not(None) == with_account)
+        total = self._session.execute(
+            select(func.count()).select_from(PersonRow).where(*conditions)
+        ).scalar_one()
+        rows = self._session.execute(
+            select(PersonRow.id, PersonRow.full_name, PersonRow.is_minor, PersonRow.account_id)
+            .where(*conditions)
+            .order_by(PersonRow.full_name, PersonRow.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        found = [
+            PersonSummary(PersonId(id_), name, minor, account is not None)
+            for id_, name, minor, account in rows
+        ]
+        return found, total
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
         rows = self._session.scalars(
@@ -454,9 +516,22 @@ class PostgresRoleRepository:
         ).one_or_none()
         return None if row is None else _role(row)
 
+    def set_permissions(self, role: Role) -> bool:
+        updated = self._session.execute(
+            update(RoleRow)
+            .where(
+                RoleRow.community_id == role.community_id,
+                RoleRow.id == role.id,
+                RoleRow.system.is_(False),
+            )
+            .values(permissions=sorted(p.value for p in role.permissions))
+            .returning(RoleRow.id)
+        ).scalar_one_or_none()
+        return updated is not None
+
     def lock(self, community_id: CommunityId, role_id: RoleId) -> bool:
-        """An advisory lock of the transaction on the role: `FOR UPDATE` would need the
-        `UPDATE` privilege that roles, being immutable, do not give the application role."""
+        """An advisory lock of the transaction on the role, so edits and assignments of one
+        role queue up (an edit takes no row lock: only `permissions` may be updated)."""
         exists = self._session.execute(
             select(RoleRow.id).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
         ).scalar_one_or_none()
@@ -481,6 +556,43 @@ class PostgresRoleRepository:
             text("SELECT set_config('lock_timeout', :previous, true)"), {"previous": previous}
         )
         return True
+
+
+class PostgresRoleChangeRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, change: RoleChange) -> None:
+        self._session.execute(
+            insert(RoleChangeRow).values(
+                id=change.id,
+                community_id=change.community_id,
+                role_id=change.role_id,
+                previous_permissions=sorted(p.value for p in change.previous),
+                new_permissions=sorted(p.value for p in change.new),
+                changed_by=change.changed_by,
+                changed_at=change.changed_at,
+            )
+        )
+
+    def for_role(self, community_id: CommunityId, role_id: RoleId) -> list[RoleChange]:
+        rows = self._session.scalars(
+            select(RoleChangeRow)
+            .where(RoleChangeRow.community_id == community_id, RoleChangeRow.role_id == role_id)
+            .order_by(RoleChangeRow.changed_at.desc(), RoleChangeRow.id)
+        )
+        return [
+            RoleChange(
+                id=row.id,
+                community_id=CommunityId(row.community_id),
+                role_id=RoleId(row.role_id),
+                previous=frozenset(Permission(p) for p in row.previous_permissions),
+                new=frozenset(Permission(p) for p in row.new_permissions),
+                changed_by=row.changed_by,
+                changed_at=row.changed_at.astimezone(UTC),
+            )
+            for row in rows
+        ]
 
 
 class PostgresAssignmentRepository:

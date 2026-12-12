@@ -73,6 +73,12 @@ BEGIN
     -- change), never deleted.
     IF to_regclass('residents.role') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON residents.role FROM %I', app_role);
+        -- Only the permissions of a custom role are edited (a trigger refuses a system role);
+        -- each edit is recorded in the append-only `residents.role_change`.
+        EXECUTE format('GRANT UPDATE (permissions) ON residents.role TO %I', app_role);
+    END IF;
+    IF to_regclass('residents.role_change') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON residents.role_change FROM %I', app_role);
     END IF;
     IF to_regclass('residents.role_assignment') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON residents.role_assignment FROM %I', app_role);

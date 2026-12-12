@@ -56,6 +56,11 @@ class Grantor:
             return False
         return role.permissions <= self.permissions
 
+    def may_edit(self, role: Role, new_permissions: frozenset[Permission]) -> bool:
+        """Editing changes what everyone holding the role may do, so it needs every permission
+        the role has now and every one it would have (technical decision, 2026-12-12)."""
+        return role.permissions <= self.permissions and new_permissions <= self.permissions
+
 
 @dataclass(frozen=True, slots=True)
 class Role:
@@ -98,6 +103,25 @@ class Role:
     @classmethod
     def system_role(cls, id: RoleId, community_id: CommunityId, name: str) -> Role:
         return cls(id, community_id, name, SYSTEM_ROLES[name], system=True)
+
+    def with_permissions(self, permissions: Iterable[Permission]) -> Role:
+        """The same role with other permissions. A system role is never edited."""
+        if self.system:
+            raise RoleRefused("A system role keeps its permissions")
+        return replace(self, permissions=frozenset(permissions))
+
+
+@dataclass(frozen=True, slots=True)
+class RoleChange:
+    """One edit of a role's permissions, kept forever: who, when, before and after."""
+
+    id: UUID
+    community_id: CommunityId
+    role_id: RoleId
+    previous: frozenset[Permission]
+    new: frozenset[Permission]
+    changed_by: UUID  # the account
+    changed_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
