@@ -7,7 +7,11 @@ export type SectionGroup = "conjunto" | "operacion" | "decisiones" | "comunicaci
 
 /** The routes of the finished screens; a section gains its path in the change that builds it. */
 export type SectionRoute =
-  "/c/$communityId/unidades" | "/c/$communityId/reglas" | "/c/$communityId/estado-de-cuenta";
+  | "/c/$communityId/unidades"
+  | "/c/$communityId/residentes"
+  | "/c/$communityId/roles"
+  | "/c/$communityId/reglas"
+  | "/c/$communityId/estado-de-cuenta";
 
 interface SectionBase {
   readonly id: string;
@@ -79,8 +83,8 @@ export const SECTIONS: readonly Section[] = [
     icon: "users",
     ...s.people,
     group: "conjunto",
-    ready: false,
-    preview: "personas",
+    ready: true,
+    to: "/c/$communityId/residentes",
     visibleTo: holds("units.manage"),
   },
   {
@@ -88,8 +92,8 @@ export const SECTIONS: readonly Section[] = [
     icon: "key",
     ...s.roles,
     group: "conjunto",
-    ready: false,
-    preview: "roles",
+    ready: true,
+    to: "/c/$communityId/roles",
     visibleTo: holds("community.configure"),
   },
   {

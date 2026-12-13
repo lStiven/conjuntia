@@ -64,8 +64,8 @@ describe("visible sections", () => {
       ),
     ).toEqual([
       ["units", true],
-      ["people", false],
-      ["roles", false],
+      ["people", true],
+      ["roles", true],
       ["rules", true],
       ["account", true],
       ["notices", false],
@@ -93,7 +93,7 @@ describe("visible preview", () => {
   it("opens only a preview of a section the person sees", () => {
     const gate = { ...STANDING, permissions: ["gatehouse.operate" as const] };
     expect(visiblePreview(gate, "porteria")).toBe("porteria");
-    expect(visiblePreview(gate, "roles")).toBeNull();
+    expect(visiblePreview(gate, "avisos")).toBeNull();
     expect(visiblePreview(gate, "no-existe")).toBeNull();
   });
 

@@ -56,13 +56,6 @@ export interface TodoItem {
   readonly action: string;
 }
 
-export interface Person {
-  readonly initials: string;
-  readonly name: string;
-  readonly role: string;
-  readonly pill: Pill;
-}
-
 export interface Field {
   readonly label: string;
   readonly value: string;
@@ -99,14 +92,6 @@ export type PreviewCard =
   | (CardBase & { readonly kind: "feed"; readonly items: readonly FeedItem[] })
   | (CardBase & { readonly kind: "events"; readonly items: readonly EventItem[] })
   | (CardBase & { readonly kind: "todo"; readonly items: readonly TodoItem[] })
-  | (CardBase & {
-      readonly kind: "people";
-      readonly groups: readonly {
-        readonly title: string;
-        readonly note: string;
-        readonly people: readonly Person[];
-      }[];
-    })
   | (CardBase & {
       readonly kind: "form";
       readonly fields: readonly Field[];
