@@ -428,58 +428,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.preview-people {
-  display: grid;
-  gap: 20px;
-
-  & h3 {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 12px;
-    margin-bottom: 12px;
-    font-size: 14px;
-    font-weight: 650;
-  }
-  & h3 .muted {
-    display: inline;
-  }
-  & ul {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  }
-}
-
-.person {
-  display: grid;
-  grid-template-columns: 2.8rem minmax(0, 1fr);
-  gap: 2px 12px;
-  align-items: start;
-  justify-items: start;
-  padding: 14px;
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
-  background: var(--raised);
-
-  & > :not(.avatar) {
-    grid-column: 2;
-  }
-}
-
-.avatar {
-  grid-row: span 3;
-  display: grid;
-  place-items: center;
-  width: 2.8rem;
-  height: 2.8rem;
-  border-radius: 99px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 700;
-}
-
 .preview-form fieldset {
   display: grid;
   gap: 14px;

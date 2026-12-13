@@ -1,0 +1,103 @@
+/* Roles screen. Panels, pills, tables and the people styles (buttons, forms, feed) are shared. */
+
+.roles {
+  & .roles-grid {
+    display: grid;
+    gap: 24px;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+
+    @media (min-width: 1000px) {
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    }
+  }
+  & .roles-side {
+    display: grid;
+    gap: 24px;
+  }
+  & .role-list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  & .role-item {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+  }
+  & .role-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  & .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .chip {
+    padding: 2px 10px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    font-size: 13px;
+  }
+  & .perm {
+    display: grid;
+    gap: 6px;
+    border: 0;
+    padding: 0;
+  }
+  & .add-form,
+  & .person-actions,
+  & .confirm,
+  & .feed {
+    display: grid;
+  }
+  & .person-actions,
+  & .confirm {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  & .add-form {
+    gap: 12px;
+  }
+  & .feed {
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    & time {
+      color: var(--muted);
+      font-size: 13px;
+    }
+  }
+  & .btn.small {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+  & .field select {
+    height: 48px;
+    padding: 0 12px;
+    border-radius: var(--r-ctl);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+  }
+  & .picker {
+    display: grid;
+    gap: 8px;
+  }
+}

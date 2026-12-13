@@ -220,30 +220,6 @@ function CardBody({ card }: { card: PreviewCard }) {
           ))}
         </ul>
       );
-    case "people":
-      return (
-        <div className="preview-people">
-          {card.groups.map((group) => (
-            <div key={group.title}>
-              <h3>
-                {group.title} <span className="muted">{group.note}</span>
-              </h3>
-              <ul>
-                {group.people.map((person) => (
-                  <li key={person.name} className="person">
-                    <span className="avatar" aria-hidden="true">
-                      {person.initials}
-                    </span>
-                    <strong>{person.name}</strong>
-                    <span className="muted">{person.role}</span>
-                    <StatePill pill={person.pill} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      );
     case "form":
       return (
         <form className="preview-form" onSubmit={(event) => event.preventDefault()}>

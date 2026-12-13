@@ -26,7 +26,7 @@ const t = texts;
  * and the tolerance is shown only when this person may read the rules.
  */
 export function UnitsPage() {
-  const { communityId } = useParams({ from: "/c/$communityId/unidades" });
+  const { communityId } = useParams({ from: "/c/$communityId/unidades/" });
   const units = useListUnitsCommunitiesCommunityIdUnitsGet(communityId);
   const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
   const mayReadRules = standing.data?.permissions.includes("community.configure") === true;
@@ -156,7 +156,15 @@ function UnitsBody({
                 {list.map((unit) => (
                   <tr key={unit.id}>
                     <td>{unit.tower}</td>
-                    <td>{unit.number}</td>
+                    <td>
+                      <Link
+                        to="/c/$communityId/unidades/$unitId"
+                        params={{ communityId, unitId: unit.id }}
+                        aria-label={t.list.open(unit.tower, unit.number)}
+                      >
+                        {unit.number}
+                      </Link>
+                    </td>
                     <td className="num">{withComma(unit.coefficient)} %</td>
                   </tr>
                 ))}

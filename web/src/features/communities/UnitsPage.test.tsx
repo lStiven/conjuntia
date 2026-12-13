@@ -74,6 +74,10 @@ describe("units screen", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Unidades" })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Unidades del conjunto" });
     expect(within(table).getByText("0,412000 %")).toBeInTheDocument();
+    // Each unit opens its people and coefficient screen (1.2).
+    expect(
+      within(table).getByRole("link", { name: "Ver la unidad: torre 2, apto 504" }),
+    ).toHaveAttribute("href", expect.stringMatching(new RegExp(`^/c/${COMMUNITY_ID}/unidades/`)));
     expect(within(table).getAllByRole("row")).toHaveLength(3);
     expect(screen.getByText("0,810500")).toBeInTheDocument();
     expect(screen.getByText("2 unidades")).toBeInTheDocument();

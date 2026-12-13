@@ -51,6 +51,7 @@ export const texts = {
     tower: "Torre",
     number: "Número",
     coefficient: "Coeficiente",
+    open: (tower: string, number: string) => `Ver la unidad: torre ${tower}, apto ${number}`,
   },
   upload: {
     title: "Cargar unidades desde un CSV",

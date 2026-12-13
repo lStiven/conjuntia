@@ -145,9 +145,9 @@ describe("community shell and start", () => {
   it("answers a preview the person does not see, or an unknown one, as not found", async () => {
     setAccessToken("token-1");
     server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
-    renderAt(`${HOME}/roles`);
+    renderAt(`${HOME}/avisos`);
     expect(await screen.findByText("No encontramos esta página.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Roles" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Avisos" })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("link", { name: "Volver al inicio" }));
     expect(

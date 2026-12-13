@@ -1,0 +1,182 @@
+/* People screens (a unit's residents, the directory). Panels, pills and tables come from
+ * communities.css, which the units screens own; this file adds only what is new. */
+
+.people {
+  & .unit-grid {
+    display: grid;
+    gap: 24px;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+
+    @media (min-width: 1000px) {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+  }
+  & .unit-side {
+    display: grid;
+    gap: 24px;
+  }
+  & .people-group {
+    display: grid;
+    gap: 12px;
+    padding-block: 12px;
+
+    & h3 {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: baseline;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+  & .people-list {
+    display: grid;
+    gap: 12px;
+  }
+  & .person {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+  }
+  & .person-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  & .person-who {
+    display: grid;
+    flex: 1 1 14rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  & .person-state {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  & .avatar {
+    display: grid;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  & .person-actions,
+  & .confirm {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  & .btn.small {
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 14px;
+  }
+  & .add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: center;
+    padding: 14px;
+    border: 1px dashed var(--line);
+    border-radius: var(--r-ctl);
+  }
+  & .add-form,
+  & .inline-form {
+    display: grid;
+    gap: 12px;
+    align-items: end;
+  }
+  & .inline-form {
+    grid-template-columns: repeat(auto-fit, minmax(12rem, max-content));
+  }
+  & .add-form {
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
+
+    & fieldset {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      border: 0;
+      padding: 0;
+    }
+    & select,
+    & .field select {
+      height: 48px;
+      padding: 0 12px;
+      border-radius: var(--r-ctl);
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 400;
+    }
+  }
+  & .field select {
+    height: 48px;
+    padding: 0 12px;
+    border-radius: var(--r-ctl);
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 400;
+  }
+  & .facts {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+
+    & div {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    & dt {
+      color: var(--muted);
+    }
+    & dd {
+      margin: 0;
+      font-weight: 650;
+    }
+  }
+  & .feed {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    & li {
+      display: grid;
+      gap: 2px;
+    }
+    & time {
+      color: var(--muted);
+      font-size: 13px;
+    }
+  }
+  & .pager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+  & .picker {
+    display: grid;
+    gap: 8px;
+  }
+}
