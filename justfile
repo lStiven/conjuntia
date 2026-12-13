@@ -30,11 +30,15 @@ types:
 
 # pytest with -W error::DeprecationWarning; optionally a single module
 test module="":
-    uv run pytest -W error::DeprecationWarning {{ if module == "" { "tests" } else { "tests/" + module } }}
+    scripts/test-lock.sh run uv run pytest -W error::DeprecationWarning {{ if module == "" { "tests" } else { "tests/" + module } }}
+
+# Says whether another session is running tests (they share one database and one .coverage file)
+test-status:
+    scripts/test-lock.sh status
 
 # Per-module coverage; fails if any module drops below 90 %
 coverage module="":
-    uv run python scripts/module_coverage.py {{ module }}
+    scripts/test-lock.sh run uv run python scripts/module_coverage.py {{ module }}
 
 # pyright over src, tests, scripts and migrations (the editor's analyzer; mypy stays the authority)
 pyright:
@@ -94,7 +98,7 @@ web-check:
 # every run) and drives it over HTTP. Not part of `check`; never run it from two sessions at once.
 # Optionally a path or -k expression: just e2e tests/e2e/api -k login
 e2e *args="tests/e2e":
-    E2E=1 uv run pytest -W error::DeprecationWarning {{ args }}
+    E2E=1 scripts/test-lock.sh run uv run pytest -W error::DeprecationWarning {{ args }}
 
 # Backend gate: lint + types + pyright + coverage + audit
 api-check: lint types pyright coverage audit

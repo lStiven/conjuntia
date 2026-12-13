@@ -7,13 +7,17 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.residents.adapters import postgres_repositories
+from mi_conjunto.residents.adapters.postgres_repositories import PostgresRoleRepository
 from mi_conjunto.residents.domain.permissions import Permission
+from mi_conjunto.residents.domain.roles import RoleId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock, local_date
 
@@ -350,3 +354,38 @@ def test_a_role_is_invisible_to_another_community(
 
     assert stray.status_code == 404
     assert CommunityId(other) != CommunityId(mine)
+
+
+def test_assigning_a_role_that_is_being_changed_answers_409_not_500(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Assigning takes the role's lock; when another change holds it past the wait, the route
+    answers 409 like ending an assignment does."""
+    monkeypatch.setattr(postgres_repositories, "ROLE_LOCK_TIMEOUT_MS", 200)
+    community = new_community(session_factory)
+    _, bea = member(session_factory, open_account, clock, community)
+    _, cai = member(session_factory, open_account, clock, community, CAI)
+    make_administrator(session_factory, clock, community, bea)
+    headers = auth_headers(BEA)
+    role = client.post(
+        f"/communities/{community}/roles",
+        json={"name": "Tesorería", "permissions": ["units.manage"]},
+        headers=headers,
+    ).json()["id"]
+
+    with session_factory() as holder:
+        set_community_context(holder, community)
+        assert PostgresRoleRepository(holder).lock(community, RoleId(UUID(role)))
+        busy = client.post(
+            f"/communities/{community}/role-assignments",
+            json={"person_id": str(cai), "role_id": role},
+            headers=headers,
+        )
+        holder.rollback()
+
+    assert busy.status_code == 409

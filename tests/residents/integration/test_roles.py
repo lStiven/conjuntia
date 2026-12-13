@@ -14,6 +14,8 @@ from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.adapters import postgres_repositories
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
+    PostgresGrantors,
+    PostgresRoleChangeRepository,
     PostgresRoleRepository,
 )
 from mi_conjunto.residents.adapters.tables import RoleAssignmentRow, RoleRow
@@ -25,6 +27,7 @@ from mi_conjunto.residents.application.ports import (
     RoleBusy,
     RoleNotFound,
 )
+from mi_conjunto.residents.application.roles import RoleEditing
 from mi_conjunto.residents.domain.permissions import Permission
 from mi_conjunto.residents.domain.person import Person
 from mi_conjunto.residents.domain.roles import (
@@ -430,14 +433,31 @@ def test_the_role_lock_gives_up_with_role_busy_instead_of_waiting_forever(
         holder.rollback()
 
 
-def holder(person: Person, *permissions: Permission, administrator: bool = False) -> Grantor:
-    return Grantor(person.account_id or uuid4(), person.id, frozenset(permissions), administrator)
+def holder(
+    session_factory: sessionmaker[Session],
+    community: CommunityId,
+    person: Person,
+    *permissions: Permission,
+) -> Grantor:
+    """The person really holds a role with those permissions: the use cases read what a
+    grantor holds again inside the transaction, so a made-up `Grantor` would hold nothing."""
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        role = use.create_role(community, GRANTOR, f"Holder {uuid4().hex[:8]}", permissions)
+        use.assign(community, GRANTOR, person.id, role.id, None)
+    return Grantor(person.account_id or uuid4(), person.id, frozenset(permissions), False)
 
 
 def test_nobody_grants_a_permission_they_do_not_hold(
     session_factory: sessionmaker[Session], community: CommunityId
 ) -> None:
-    council = holder(linked(session_factory, community), Permission.COMMUNITY_CONFIGURE)
+    council = holder(
+        session_factory,
+        community,
+        linked(session_factory, community),
+        Permission.COMMUNITY_CONFIGURE,
+    )
     with session_factory.begin() as session:
         set_community_context(session, community)
         roles(session).create_role(community, council, "Editor", [Permission.COMMUNITY_CONFIGURE])
@@ -456,7 +476,9 @@ def test_only_an_administrator_assigns_or_ends_administrator(
 ) -> None:
     ids = seed(session_factory, community)
     member, target = linked(session_factory, community), linked(session_factory, community)
-    council = holder(member, *Permission)  # every permission, but not the administrator role
+    council = holder(
+        session_factory, community, member, *Permission
+    )  # every permission, but not the administrator role
     with session_factory.begin() as session, pytest.raises(RoleForbidden):
         set_community_context(session, community)
         roles(session).assign(community, council, target.id, ids[ADMINISTRATOR], None)
@@ -464,7 +486,9 @@ def test_only_an_administrator_assigns_or_ends_administrator(
         set_community_context(session, community)
         use = roles(session)
         one = use.assign(community, GRANTOR, target.id, ids[ADMINISTRATOR], None)
-        use.assign(community, GRANTOR, member.id, ids[ADMINISTRATOR], None)
+        use.assign(
+            community, GRANTOR, linked(session_factory, community).id, ids[ADMINISTRATOR], None
+        )
     with session_factory.begin() as session, pytest.raises(RoleForbidden):
         set_community_context(session, community)
         roles(session).end(community, council, one.id)
@@ -478,7 +502,17 @@ def test_nobody_assigns_a_role_to_themselves(
     with session_factory.begin() as session, pytest.raises(RoleForbidden, match="themselves"):
         set_community_context(session, community)
         roles(session).assign(
-            community, holder(person, Permission.GATEHOUSE_OPERATE), person.id, ids[GUARD], None
+            community,
+            holder(
+                session_factory,
+                community,
+                person,
+                Permission.COMMUNITY_CONFIGURE,
+                Permission.GATEHOUSE_OPERATE,
+            ),
+            person.id,
+            ids[GUARD],
+            None,
         )
 
 
@@ -489,7 +523,12 @@ def test_a_delegate_cannot_end_the_assignment_of_a_role_with_permissions_they_do
     with only `community.configure` cannot end someone's `units.manage` assignment (the route
     runs the same `Roles.end` and answers 403), while one who holds the permissions can."""
     seed(session_factory, community)
-    delegate = holder(linked(session_factory, community), Permission.COMMUNITY_CONFIGURE)
+    delegate = holder(
+        session_factory,
+        community,
+        linked(session_factory, community),
+        Permission.COMMUNITY_CONFIGURE,
+    )
     target = linked(session_factory, community)
     with session_factory.begin() as session:
         set_community_context(session, community)
@@ -508,8 +547,116 @@ def test_a_delegate_cannot_end_the_assignment_of_a_role_with_permissions_they_do
         ).one()
     assert row.valid_until is None and row.ended_by is None
 
-    equal = holder(linked(session_factory, community), Permission.UNITS_MANAGE)
+    equal = holder(
+        session_factory,
+        community,
+        linked(session_factory, community),
+        Permission.COMMUNITY_CONFIGURE,
+        Permission.UNITS_MANAGE,
+    )
     with session_factory.begin() as session:
         set_community_context(session, community)
         ended = roles(session).end(community, equal, assignment.id)
     assert ended.valid_until is not None
+
+
+def test_a_grantor_whose_permission_was_taken_away_after_the_request_read_it_is_refused(
+    session_factory: sessionmaker[Session], community: CommunityId
+) -> None:
+    """The request read the delegate's permissions, then another administrator edited the role
+    that gave them `units.manage`. Editing a second role to hold `units.manage` is judged with
+    what the delegate holds now, not with the copy the request took: the edit would hand a
+    permission the delegate no longer has to everyone holding that role."""
+    seed(session_factory, community)
+    person = linked(session_factory, community)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        source = use.create_role(
+            community,
+            GRANTOR,
+            "Source",
+            [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE],
+        )
+        target = use.create_role(community, GRANTOR, "Target", [Permission.COMMUNITY_CONFIGURE])
+        use.assign(community, GRANTOR, person.id, source.id, None)
+    copy_of_the_request = Grantor(
+        person.account_id or uuid4(),
+        person.id,
+        frozenset({Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE}),
+        False,
+    )
+    with session_factory.begin() as session:  # the other administrator's edit commits
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(community, GRANTOR, source.id, [Permission.COMMUNITY_CONFIGURE])
+
+    with session_factory.begin() as session, pytest.raises(RoleForbidden):
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(
+            community,
+            copy_of_the_request,
+            target.id,
+            [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE],
+        )
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        staff = roles(session).create_role(community, GRANTOR, "Staff", [Permission.UNITS_MANAGE])
+    with session_factory.begin() as session, pytest.raises(RoleForbidden):  # assigning, too
+        set_community_context(session, community)
+        roles(session).assign(
+            community, copy_of_the_request, linked(session_factory, community).id, staff.id, None
+        )
+
+
+def test_a_grantor_who_lost_community_configure_after_the_request_is_refused(
+    session_factory: sessionmaker[Session], community: CommunityId
+) -> None:
+    """The route checked `community.configure` on a copy read before the lock. If another
+    administrator took it away meanwhile (by editing a different role), the change is refused
+    even when the target role holds nothing the grantor lacks."""
+    seed(session_factory, community)
+    person = linked(session_factory, community)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = roles(session)
+        source = use.create_role(
+            community,
+            GRANTOR,
+            "Source",
+            [Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE],
+        )
+        target = use.create_role(community, GRANTOR, "Target", [Permission.UNITS_MANAGE])
+        use.assign(community, GRANTOR, person.id, source.id, None)
+    copy_of_the_request = Grantor(
+        person.account_id or uuid4(),
+        person.id,
+        frozenset({Permission.COMMUNITY_CONFIGURE, Permission.UNITS_MANAGE}),
+        False,
+    )
+    with session_factory.begin() as session:  # the other administrator's edit commits
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(community, GRANTOR, source.id, [Permission.UNITS_MANAGE])
+
+    with session_factory.begin() as session, pytest.raises(RoleForbidden, match="configure"):
+        set_community_context(session, community)
+        RoleEditing(
+            PostgresRoleRepository(session),
+            PostgresRoleChangeRepository(session),
+            PostgresGrantors(session, ManualClock(NOW)),
+            ManualClock(NOW),
+        ).edit(community, copy_of_the_request, target.id, [Permission.UNITS_MANAGE])

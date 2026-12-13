@@ -28,6 +28,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - `verify.py` records the source state when a session starts and, at the end of each turn, runs ruff, mypy, the affected tests and per-module coverage on the backend files this session changed. `verify_web.py` does the same for `web/` (typecheck, type-aware lint, related tests). Each one checks only its own area and only this session's work: a session that touched only `web/` never runs backend tests, and the reverse. Changes left by another session or a branch switch are not attributed. They are partial checks and never replace `just check-changed`.
 - The hooks attribute work through the Edit and Write tools. Edit files with those tools, not with scripts or heredocs, so the right checks run.
 - Sessions sharing one checkout share its branch, its files and the `_test` database: two test runs at once wipe each other's data. Run parallel sessions in separate worktrees, and never run integration tests in two of them at the same time.
+- One test run at a time on the machine, enforced by `scripts/test-lock.sh` (a `flock` the OS releases if the holder dies). `just test`, `just coverage` (so `api-check`/`check`) and `just e2e` take it and wait, printing who holds it, up to `TEST_LOCK_WAIT_SECONDS` (1800). Before launching any test or coverage command, run `just test-status`: if it says BUSY, do not start yours; do other work or wait. Always run tests through `just`, never `uv run pytest` by hand (it skips the lock, and the DB lock in `tests/conftest.py` only covers the database, not `.coverage`). Run long suites with `run_in_background` so a wait is not a tool timeout.
 
 ## Where the rules live
 
@@ -52,7 +53,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - Routes are `def`, not `async def`, so blocking database calls run in the threadpool. Use `async def` only when every I/O call inside is genuinely async.
 - One `Session` per request, shared by the route and its dependencies. Repositories never `commit()`; the route commits before answering.
 - One PostgreSQL schema and one `MetaData` per module, with the constraint naming convention from `shared`.
-- Migrations are reversible, compatible with the previous version of the code, and pass `tests/test_migrations.py`. Never edit a merged migration; add a new one.
+- Migrations are reversible, compatible with the previous version of the code, and pass `tests/test_migrations.py`. Never edit a merged migration; add a new one (until the first release the history may be consolidated into one initial migration: `ROADMAP.md`, M15).
 - Exact quantities and coefficients use `Decimal` or `int`, never `float`. Timestamps are UTC and come from `Clock`.
 - History is never hard-deleted: close a record with `valid_until` or a terminal state.
 - An invariant that two simultaneous requests could break is held by PostgreSQL (unique constraint with `INSERT ... ON CONFLICT`, `SELECT ... FOR UPDATE`, exclusion constraint, `FOR UPDATE SKIP LOCKED`), never by an application `if` alone. Every rule marked `(C)` gets a test that fires the requests concurrently against real PostgreSQL (see the `concurrency-test` skill).

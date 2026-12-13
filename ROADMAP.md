@@ -307,6 +307,8 @@ Needs: M8.
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill
 - [ ] Security review of the whole API
+- [ ] The first release ships with **one initial migration** (author, 2026-12-13): until then nothing is deployed, so the migration history may be consolidated, as it already was in M8.1. From the first release on, "never edit a merged migration" holds with no exception. Because no earlier version ever runs in production, the first release has no old version running next to it, so the version-overlap findings CodeRabbit raised on PR #50 (the role lock moving from one key per role to one per community, and a grant taken without that lock) do not apply to it
+- [ ] Deploys after the first release (author, 2026-12-13; tightened the same day at the author's request after CodeRabbit on PR #50 showed that the new version taking the old locks is not enough. It applies to each later change when it is deployed, not to a deploy already under way): a change that alters how concurrent writes are ordered (a different advisory lock key, a lock the old code did not take, a constraint the old code does not expect) is deployed **without overlap**: the old version stops serving writes before the new one starts. Overlap is allowed only when every old writer that may run beside the new version already takes all the locks the new version relies on, in the same fixed order; taking the old version's locks in the new one is not enough, because the old writers still skip the new ones. The deploy procedure states, for each such change, which case applies
 
 ### Web app (parallel track)
 

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
+    PostgresGrantors,
     PostgresPersonRepository,
     PostgresRoleRepository,
 )
@@ -59,6 +60,7 @@ def test_two_administrators_ending_each_other_at_once_leave_one(
                 PostgresPersonRepository(session),
                 PostgresRoleRepository(session),
                 SlowCount(session),
+                PostgresGrantors(session, ManualClock(NOW)),
                 ManualClock(NOW),
             )
             start.wait()

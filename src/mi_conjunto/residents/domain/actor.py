@@ -73,7 +73,13 @@ class Actor:
 
     def grantor(self) -> Grantor:
         """The actor as someone who creates roles and assigns or ends them."""
-        return Grantor(self.account_id, self.person_id, self.permissions, self.administrator)
+        return Grantor(
+            self.account_id,
+            self.person_id,
+            self.permissions,
+            self.administrator,
+            self.is_platform,
+        )
 
     def has(self, permission: Permission) -> bool:
         return permission in self.permissions

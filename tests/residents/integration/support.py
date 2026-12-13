@@ -22,6 +22,7 @@ from mi_conjunto.residents.adapters.accounts import IdentityAccounts
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresGrantors,
     PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
@@ -132,11 +133,13 @@ def register(
 
 
 def roles(session: Session, clock: Clock | None = None) -> Roles:
+    clock = clock or ManualClock(NOW)
     return Roles(
         PostgresPersonRepository(session),
         PostgresRoleRepository(session),
         PostgresAssignmentRepository(session),
-        clock or ManualClock(NOW),
+        PostgresGrantors(session, clock),
+        clock,
     )
 
 
@@ -168,6 +171,7 @@ def member(
     clock: ManualClock,
     community: CommunityId,
     email: str = BEA,
+    full_name: str = "Bea Ruiz",
 ) -> tuple[AccountId, PersonId]:
     """An account with a person in the community (linked at registration)."""
     account = open_account(email)
@@ -176,7 +180,7 @@ def member(
         person = people(session, clock).register_person(
             community,
             ADMIN,
-            full_name="Bea Ruiz",
+            full_name=full_name,
             document_type=DocumentType.CC,
             document_number=str(zlib.crc32(email.encode()))[:8],
             is_minor=False,

@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-from sqlalchemy import insert
+from datetime import UTC
+
+from sqlalchemy import insert, select
 from sqlalchemy.orm import Session
 
 from mi_conjunto.communities.adapters.tables import CoefficientChangeRow
-from mi_conjunto.communities.domain.coefficient_change import CoefficientChange
+from mi_conjunto.communities.domain.coefficient_change import (
+    CoefficientChange,
+    CoefficientChangeId,
+)
+from mi_conjunto.communities.domain.community import CommunityId
+from mi_conjunto.communities.domain.unit import UnitId
 
 
 class PostgresCoefficientChangeRepository:
@@ -29,3 +36,27 @@ class PostgresCoefficientChangeRepository:
                 changed_at=change.changed_at,
             )
         )
+
+    def for_unit(self, community_id: CommunityId, unit_id: UnitId) -> list[CoefficientChange]:
+        """The unit's changes, newest first."""
+        rows = self._session.scalars(
+            select(CoefficientChangeRow)
+            .where(
+                CoefficientChangeRow.community_id == community_id,
+                CoefficientChangeRow.unit_id == unit_id,
+            )
+            .order_by(CoefficientChangeRow.changed_at.desc(), CoefficientChangeRow.id)
+        )
+        return [
+            CoefficientChange(
+                id=CoefficientChangeId(row.id),
+                community_id=CommunityId(row.community_id),
+                unit_id=UnitId(row.unit_id),
+                previous=row.previous_coefficient,
+                new=row.new_coefficient,
+                changed_by=row.changed_by,
+                changed_at=row.changed_at.astimezone(UTC),
+                by_platform=row.by_platform,
+            )
+            for row in rows
+        ]
