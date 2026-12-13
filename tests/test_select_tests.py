@@ -28,6 +28,8 @@ GUARDS = {
     "tests/test_body_limits.py",
 }
 CATALOGUE_TEST = "tests/residents/unit/test_permission_catalogue.py"
+# The selector's own tests read the backend tests and the module documents (bottom section).
+SELECTOR = {"tests/test_select_tests.py"}
 
 # The real layout in small: `base` <- `middle` <- `top` by imports; `reader` uses `middle` only
 # from its tests; `alone` imports nothing. main.py wires `top`'s reaction to an event of `alone`
@@ -158,7 +160,6 @@ def test_no_change_runs_nothing(repo: Path) -> None:
         ".githooks/pre-push",
         "tests/e2e/README.md",
         ".gitignore",
-        "web/.gitignore",
         ".env.example",
         "compose.yaml",
     ],
@@ -178,7 +179,14 @@ def test_python_tooling_runs_the_backend_static_checks_that_see_it(repo: Path, f
 
 
 @pytest.mark.parametrize(
-    "file", ["web/CLAUDE.md", "web/ROADMAP.md", "web/e2e/x.spec.ts", "web/.prettierignore"]
+    "file",
+    [
+        "web/CLAUDE.md",
+        "web/ROADMAP.md",
+        "web/e2e/x.spec.ts",
+        "web/.prettierignore",
+        "web/.gitignore",  # Prettier skips what it ignores
+    ],
 )
 def test_web_documentation_and_tooling_run_the_frontend_static_checks(
     repo: Path, file: str
@@ -193,7 +201,7 @@ def test_a_module_claude_md_runs_the_tests_that_read_it(repo: Path) -> None:
     # The permission catalogue is checked against it; the architecture test requires it.
     plan = _plan(repo, "src/mi_conjunto/top/CLAUDE.md")
     assert _areas(plan) == ("some", "none")
-    assert plan["api_tests"] == {"tests/test_architecture.py", CATALOGUE_TEST}
+    assert plan["api_tests"] == {"tests/test_architecture.py", CATALOGUE_TEST} | SELECTOR
     assert plan["api_modules"] == set()
 
 
@@ -219,14 +227,14 @@ def test_a_change_runs_every_module_that_depends_on_it_even_indirectly(repo: Pat
 
 def test_imports_from_a_modules_tests_count(repo: Path) -> None:
     plan = _plan(repo, "tests/middle/support.py")
-    assert (
-        plan["api_tests"] == {"tests/middle", "tests/reader", "tests/top", "tests/alone"} | GUARDS
+    assert plan["api_tests"] == (
+        {"tests/middle", "tests/reader", "tests/top", "tests/alone"} | GUARDS | SELECTOR
     )
 
 
 def test_a_new_module_runs_its_own_tests(repo: Path) -> None:
     plan = _plan(repo, "src/mi_conjunto/brand_new/__init__.py", "tests/brand_new/unit/test_n.py")
-    assert plan["api_tests"] == {"tests/brand_new"} | GUARDS
+    assert plan["api_tests"] == {"tests/brand_new"} | GUARDS | SELECTOR
 
 
 def test_a_new_module_with_no_tests_yet_runs_only_the_guards(repo: Path) -> None:
@@ -235,11 +243,12 @@ def test_a_new_module_with_no_tests_yet_runs_only_the_guards(repo: Path) -> None
     assert plan["api_modules"] == {"brand_new"}  # and its coverage is measured: 0 % fails
 
 
-def test_a_deleted_root_test_runs_no_test(repo: Path) -> None:
+def test_a_deleted_root_test_runs_only_the_selector_tests(repo: Path) -> None:
+    # Nothing left to run of its own; the selector's tests check what the rest still reads.
     _git(repo, "rm", "-q", "tests/test_app.py")
     plan = _plan(repo)
     assert _areas(plan) == ("some", "none")
-    assert plan["api_tests"] == set()
+    assert plan["api_tests"] == SELECTOR
 
 
 def test_a_deleted_web_file_is_no_target(repo: Path) -> None:
@@ -313,7 +322,7 @@ def test_what_every_module_stands_on_runs_the_whole_backend(repo: Path, file: st
 
 def test_a_root_test_runs_itself(repo: Path) -> None:
     plan = _plan(repo, "tests/test_app.py")
-    assert plan["api_tests"] == {"tests/test_app.py"}
+    assert plan["api_tests"] == {"tests/test_app.py"} | SELECTOR
     assert plan["api_modules"] == set()
 
 
@@ -398,7 +407,6 @@ def test_the_page_shell_runs_only_the_static_checks_and_build(repo: Path) -> Non
     [
         "web/package.json",
         "web/pnpm-lock.yaml",
-        "web/vitest.config.ts",
         "web/tests/setup.ts",
         "web/public/appearance-boot.js",  # a test reads it as text: no import to follow
     ],
@@ -407,6 +415,13 @@ def test_frontend_dependencies_and_configuration_run_the_whole_frontend(
     repo: Path, file: str
 ) -> None:
     assert _areas(_plan(repo, file)) == ("none", "all")
+
+
+def test_the_vitest_configuration_also_runs_the_selector_tests(repo: Path) -> None:
+    # Its coverage units must stay the selector's WEB_UNITS, which a selector test checks.
+    plan = _plan(repo, "web/vitest.config.ts")
+    assert _areas(plan) == ("some", "all")
+    assert plan["api_tests"] == SELECTOR
 
 
 # --- everything else ---------------------------------------------------------------------------

@@ -24,7 +24,10 @@ How each changed file counts (first rule that matches; RULES below):
   - Documentation and tooling with no code (*.md, docs/, .claude/, .devcontainer/, .githooks/,
     the e2e suites, which the gate does not run, compose.yaml, .gitignore, .env.example): nothing.
     Unless a check still sees it: a Python file there gets ruff and the type checks, a file
-    under web/ (Markdown, the e2e suite, .prettierignore) gets the frontend's static checks.
+    under web/ (Markdown, the e2e suite, .prettierignore, .gitignore) gets the frontend's
+    static checks.
+  - A backend test, a module's CLAUDE.md or web/vitest.config.ts also runs this script's
+    tests (SELECTOR_READS), which check the rules against the files tests read.
   - A file a named test runs or reads (NAMED_TESTS: a module's CLAUDE.md, export_openapi.py):
     those tests.
   - A backend module (`src/mi_conjunto/<m>/`, `tests/<m>/`): the tests of that module and of
@@ -83,6 +86,12 @@ GUARDS = (
     "tests/test_body_limits.py",
 )
 SELECTOR_TESTS = ("tests/test_select_tests.py",)
+# What the selector's own tests read to check the rules against the repository: the backend
+# tests (the files they read), the module documents and vitest's coverage units. A change to
+# them runs the selector's tests too. A web test that reads a file is caught by master's run.
+SELECTOR_READS = "|".join(
+    (r"tests/(?!e2e/).+\.py", r"src/mi_conjunto/[a-z_]+/CLAUDE\.md", r"web/vitest\.config\.ts")
+)
 
 # Files that are not module code but that named tests run or read: a change runs those tests.
 # tests/test_select_tests.py checks that every file a test reads is selected for that test.
@@ -114,7 +123,8 @@ EVERYTHING = "everything"
 RULES: tuple[tuple[str, str], ...] = (
     *((pattern, API_NAMED) for pattern, _ in NAMED_TESTS),
     # Prettier checks every file under web/ (Markdown too) and oxlint lints the e2e code there.
-    (r"web/.+\.md|web/e2e/.+|web/\.prettierignore", WEB_STATIC),
+    # Prettier also skips what web/.gitignore ignores (the generated client).
+    (r"web/.+\.md|web/e2e/.+|web/\.prettierignore|web/\.gitignore", WEB_STATIC),
     # Ruff checks every Python file in the repository, the hooks and the e2e suite included.
     (r"(docs|\.claude|\.devcontainer|\.githooks|tests/e2e)/.+\.py", API_STATIC),
     (r".*\.md", NOTHING),
@@ -320,6 +330,9 @@ def plan(changed: Iterable[str], root: Path) -> Plan:
         if what == NOTHING:
             continue
         result.reasons.append(f"{path}: {what}")
+        if re.fullmatch(SELECTOR_READS, path):
+            result.need_api()
+            result.api_tests.update(SELECTOR_TESTS)
         if what == EVERYTHING:
             result.need_api(everything=True)
             result.need_web(everything=True)
