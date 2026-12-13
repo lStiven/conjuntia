@@ -1,11 +1,17 @@
 """`scripts/affected_modules.py` picks the backend modules the pre-push hook tests."""
 
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "affected_modules.py"
+
+# Inside a git hook (the pre-push runs these tests) git exports GIT_DIR, GIT_INDEX_FILE and
+# friends, pointing at the real repository: inherited, they would make every git command here
+# act on it instead of the temporary one. Each subprocess gets the environment without them.
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
 
 # A small tree with the real layout: `base` <- `middle` <- `top`, `alone` imports nothing,
 # and `reader` uses `middle` only from its tests.
@@ -30,6 +36,7 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         cwd=repo,
+        env=CLEAN_ENV,
         check=True,
         capture_output=True,
     )
@@ -51,6 +58,7 @@ def _run(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["python", "-I", str(SCRIPT), *args],
         cwd=repo,
+        env=CLEAN_ENV,
         check=False,
         capture_output=True,
         text=True,
