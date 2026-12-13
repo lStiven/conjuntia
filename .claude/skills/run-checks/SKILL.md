@@ -10,9 +10,9 @@ The point is to keep long output out of the conversation: run the command with i
 
 ## What to run
 
-Run exactly what the user asks. If nothing specific, run `just check-changed`: it runs only the gates the branch needs, picked by `scripts/changed-areas.sh`. Useful forms:
+Run exactly what the user asks. If nothing specific, run `just check-changed`: it runs the tests the branch can break, as the PR will. Useful forms:
 
-- `just check-changed`: `just web-check` when only `web/` changed; both gates when the backend or `openapi.json` changed; nothing when only documentation changed. In the backend it needs no database: lint, types, pyright, audit, the architecture test and the unit tests of the modules `scripts/affected_modules.py` prints (changed ones and their dependents; all of them when it prints `all`). No integration test and no coverage: for those, run `just coverage <module>`; CI runs everything.
+- `just check-changed`: the tests of what the branch touches and of what depends on it (integration and coverage included), nothing when no code changed; the rules live in `scripts/select_tests.py`. Its first lines say why each area runs; `python3 scripts/select_tests.py plan "$(git merge-base HEAD origin/master)"` shows the plan without running it.
 - `just api-check`: lint, `mypy --strict src`, pyright, per-module coverage (runs the whole backend test suite), pip-audit.
 - `just web-check`: the frontend's format check, types, type-aware lint, tests with per-feature coverage, build and audit.
 - `just check`: both gates, whatever changed.

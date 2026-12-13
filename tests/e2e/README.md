@@ -65,7 +65,7 @@ Los IDs y lo que verifica cada uno están en el plan detallado.
 
 ## CI (pendiente)
 
-Decisión del autor: las e2e correrán por PR, solo si el cambio puede afectarlas (`src/`, `migrations/`, scripts de roles, dependencias, `openapi.json`, `web/`, `tests/e2e/`). Documentación y otros tests no las activan. Requiere un gate nuevo en `scripts/changed-areas.sh` y un job `e2e` en `.github/workflows/ci.yml`. Nada de esto existe todavía.
+Decisión del autor: las e2e correrán por PR, solo si el cambio puede afectarlas (`src/`, `migrations/`, scripts de roles, dependencias, `openapi.json`, `web/`, `tests/e2e/`). Documentación y otros tests no las activan. Requiere un gate nuevo en `scripts/select_tests.py` y un job `e2e` en `.github/workflows/ci.yml`. Nada de esto existe todavía.
 
 ## Reglas para añadir pruebas
 
