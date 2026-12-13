@@ -1,5 +1,6 @@
 """`scripts/changed-areas.sh` decides which gates run, in pre-push and in CI alike."""
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -7,11 +8,17 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "changed-areas.sh"
 
+# Inside a git hook (the pre-push can run these tests) git exports GIT_DIR, GIT_INDEX_FILE and
+# friends, pointing at the real repository: inherited, they would make every git command here
+# act on it instead of the temporary one. Each subprocess gets the environment without them.
+CLEAN_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
 
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
         cwd=repo,
+        env=CLEAN_ENV,
         check=True,
         capture_output=True,
     )
@@ -32,7 +39,7 @@ def _areas(repo: Path, *changed: str) -> dict[str, str]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("change\n")
     result = subprocess.run(
-        [str(SCRIPT), "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+        [str(SCRIPT), "HEAD"], cwd=repo, env=CLEAN_ENV, check=True, capture_output=True, text=True
     )
     return dict(line.split("=") for line in result.stdout.splitlines())
 
@@ -98,6 +105,6 @@ def test_a_committed_change_is_compared_with_the_base(repo: Path) -> None:
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "web")
     result = subprocess.run(
-        [str(SCRIPT), "HEAD~1"], cwd=repo, check=True, capture_output=True, text=True
+        [str(SCRIPT), "HEAD~1"], cwd=repo, env=CLEAN_ENV, check=True, capture_output=True, text=True
     )
     assert result.stdout.splitlines() == ["api=false", "web=true"]
