@@ -53,7 +53,7 @@ Modular monolith backend for Colombian residential communities (*conjuntos resid
 - Routes are `def`, not `async def`, so blocking database calls run in the threadpool. Use `async def` only when every I/O call inside is genuinely async.
 - One `Session` per request, shared by the route and its dependencies. Repositories never `commit()`; the route commits before answering.
 - One PostgreSQL schema and one `MetaData` per module, with the constraint naming convention from `shared`.
-- Migrations are reversible, compatible with the previous version of the code, and pass `tests/test_migrations.py`. Never edit a merged migration; add a new one.
+- Migrations are reversible, compatible with the previous version of the code, and pass `tests/test_migrations.py`. Never edit a merged migration; add a new one (until the first release the history may be consolidated into one initial migration: `ROADMAP.md`, M15).
 - Exact quantities and coefficients use `Decimal` or `int`, never `float`. Timestamps are UTC and come from `Clock`.
 - History is never hard-deleted: close a record with `valid_until` or a terminal state.
 - An invariant that two simultaneous requests could break is held by PostgreSQL (unique constraint with `INSERT ... ON CONFLICT`, `SELECT ... FOR UPDATE`, exclusion constraint, `FOR UPDATE SKIP LOCKED`), never by an application `if` alone. Every rule marked `(C)` gets a test that fires the requests concurrently against real PostgreSQL (see the `concurrency-test` skill).

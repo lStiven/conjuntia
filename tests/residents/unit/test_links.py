@@ -12,7 +12,7 @@ import pytest
 
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.application.links import Links
-from mi_conjunto.residents.application.ports import AccountAlreadyLinked
+from mi_conjunto.residents.application.ports import AccountAlreadyLinked, PersonSummary
 from mi_conjunto.residents.domain.person import (
     Document,
     DocumentType,
@@ -54,6 +54,30 @@ class FakePersons:
     def names(
         self, community_id: CommunityId, person_ids: Collection[PersonId]
     ) -> dict[PersonId, str]:
+        raise NotImplementedError
+
+    def names_by_account(
+        self, community_id: CommunityId, account_ids: Collection[UUID]
+    ) -> dict[UUID, str]:
+        raise NotImplementedError
+
+    def summaries(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, PersonSummary]:
+        raise NotImplementedError
+
+    def page(
+        self,
+        community_id: CommunityId,
+        *,
+        search: str | None,
+        with_account: bool | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[PersonSummary], int]:
+        raise NotImplementedError
+
+    def count_minors(self, community_id: CommunityId) -> int:
         raise NotImplementedError
 
     def link(self, person: Person) -> bool:
