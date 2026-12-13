@@ -26,6 +26,10 @@ describe("dates", () => {
     expect(dayOf("2026-12-31")).toMatch(/^31 dic 2026$/);
   });
 
+  it("keeps a year below 100 instead of reading it as 19xx", () => {
+    expect(dayOf("0050-03-04")).not.toContain("19");
+  });
+
   it("gives back what it cannot read", () => {
     expect(dayOf("pronto")).toBe("pronto");
   });

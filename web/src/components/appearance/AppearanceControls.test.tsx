@@ -11,6 +11,8 @@ import {
   THEME_KEY,
   getAppearance,
   loadAppearance,
+  setPalette,
+  setTheme,
 } from "./appearance";
 
 function stubSystemNight(night: boolean): void {
@@ -124,6 +126,35 @@ describe("AppearanceControls", () => {
     expect(screen.queryByRole("group", { name: "Tema" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Apariencia: tema y colores" }));
     expect(screen.getByRole("group", { name: "Tema" })).toBeVisible();
+  });
+});
+
+describe("the view transition", () => {
+  // jsdom has no View Transitions API: a stand-in that runs the change at once.
+  const start = vi.fn<(change: () => void) => void>((change) => {
+    change();
+  });
+
+  beforeEach(() => {
+    stubSystemNight(false);
+    start.mockClear();
+    Object.defineProperty(document, "startViewTransition", { configurable: true, value: start });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, "startViewTransition");
+  });
+
+  it("cross-fades a change of day or night", () => {
+    setTheme("dark");
+    expect(start).toHaveBeenCalledOnce();
+    expect(root.dataset["theme"]).toBe("dark");
+  });
+
+  it("applies a change of palette at once, so the page stays usable while choosing", () => {
+    setPalette("violeta");
+    expect(start).not.toHaveBeenCalled();
+    expect(root.dataset["palette"]).toBe("violeta");
   });
 });
 

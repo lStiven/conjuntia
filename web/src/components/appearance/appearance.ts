@@ -65,10 +65,12 @@ function apply(appearance: Appearance): void {
 
 /**
  * A change of day or night cross-fades the whole page through the View Transitions API
- * (animated theme switching). Without the API, or with reduced motion, it applies at once.
+ * (animated theme switching). Without the API, or with reduced motion, it applies at once. A
+ * palette change always applies at once: while a view transition runs, its snapshot covers the
+ * page and takes the pointer, and the person is still choosing among the palettes.
  */
 function applyAnimated(next: Appearance): void {
-  const changesTheme = next.theme !== current.theme || next.palette !== current.palette;
+  const changesTheme = next.theme !== current.theme;
   if (
     !changesTheme ||
     typeof document.startViewTransition !== "function" ||

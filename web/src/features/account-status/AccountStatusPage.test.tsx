@@ -74,12 +74,18 @@ async function lookUp(tower = "2", number = "504") {
   return user;
 }
 
-const csv = () => new File(["tower,number,kind\n2,504,fine\n"], "pendientes.csv", { type: "" });
+// Each card takes its own columns: opening has five, closing has three.
+const OPEN_CSV = "tower,number,kind,reason,incurred_on\n2,504,fine,Ruido,2026-12-01\n";
+const CLOSE_CSV = "tower,number,kind\n2,504,fine\n";
 
 async function sendFile(card: string, button: string) {
   const user = userEvent.setup();
   const section = await screen.findByRole("region", { name: card });
-  await user.upload(within(section).getByLabelText("Archivo CSV"), csv());
+  const content = card.startsWith("Cerrar") ? CLOSE_CSV : OPEN_CSV;
+  await user.upload(
+    within(section).getByLabelText("Archivo CSV"),
+    new File([content], "pendientes.csv", { type: "" }),
+  );
   await user.click(within(section).getByRole("button", { name: button }));
   return { user, section };
 }
@@ -330,32 +336,38 @@ describe("account status screen", () => {
   });
 
   it("closes many items from a CSV and lists the units that had nothing open", async () => {
+    let body: string | null = null;
     open([]);
     server.use(
-      http.post("*/api/communities/:id/account-status/items/close", () =>
-        HttpResponse.json({
+      http.post("*/api/communities/:id/account-status/items/close", async ({ request }) => {
+        body = await request.text();
+        return HttpResponse.json({
           items_closed: 1,
           skipped: [{ line: 2, reason: "nothing open" }],
-        }),
-      ),
+        });
+      }),
     );
     const { section } = await sendFile("Cerrar pendientes (CSV)", "Cerrar pendientes");
+    await within(section).findByText(/1 pendiente cerrado\./);
+    expect(body).toBe(CLOSE_CSV);
     expect(await within(section).findByText(/1 pendiente cerrado\./)).toBeVisible();
     expect(within(section).getByText(/1 fila omitida/)).toBeVisible();
     expect(within(section).getByText("nothing open")).toHaveAttribute("lang", "en");
   });
 
   it("sends the file as it is, with one idempotency key, and lets it go once applied", async () => {
-    const seen: { type: string | null; key: string | null; calls: number } = {
+    const seen: { type: string | null; key: string | null; body: string | null; calls: number } = {
       type: null,
       key: null,
+      body: null,
       calls: 0,
     };
     open([]);
     server.use(
-      http.post("*/api/communities/:id/account-status/items", ({ request }) => {
+      http.post("*/api/communities/:id/account-status/items", async ({ request }) => {
         seen.type = request.headers.get("content-type");
         seen.key = request.headers.get("idempotency-key");
+        seen.body = await request.text();
         seen.calls += 1;
         return HttpResponse.json({ items_opened: 2 }, { status: 201 });
       }),
@@ -363,6 +375,8 @@ describe("account status screen", () => {
     const { user, section } = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
     await within(section).findByText(/2 pendientes registrados/);
     expect(seen.type).toBe("text/csv");
+    // The bytes of the picked file, not an empty or transformed body.
+    expect(seen.body).toBe(OPEN_CSV);
     expect(seen.key).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
     // The same file cannot be sent twice by a second click: a new pick is needed.
     await user.click(within(section).getByRole("button", { name: "Cargar pendientes" }));
@@ -643,6 +657,58 @@ describe("account status screen", () => {
     await lookUp();
     expect(await screen.findByText(/No tienes permiso para ver el estado de cuenta/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+  });
+
+  it("offers to sign in after a 401 on the unit's items, with no retry", async () => {
+    open([]);
+    server.use(
+      http.get("*/api/communities/:id/account-status/units/:unit/items", () =>
+        HttpResponse.json({ detail: "x" }, { status: 401 }),
+      ),
+      http.post("*/api/identity/refresh", () =>
+        HttpResponse.json({ detail: "x" }, { status: 401 }),
+      ),
+    );
+    await lookUp();
+    expect(await screen.findByText(/Tu sesión terminó/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ingresar" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+  });
+
+  it("says the unit was not found after a 404 on its items, with no retry", async () => {
+    open([]);
+    server.use(
+      http.get("*/api/communities/:id/account-status/units/:unit/items", () =>
+        HttpResponse.json({ detail: "x" }, { status: 404 }),
+      ),
+    );
+    await lookUp();
+    expect(await screen.findByText(/No encontramos esta unidad/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+  });
+
+  it("does not send a registration twice when the reason is edited while it is on its way", async () => {
+    let calls = 0;
+    open([]);
+    server.use(
+      http.post("*/api/communities/:id/account-status/units/:unit/items", async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return HttpResponse.json(OPEN_FEE, { status: 201 });
+      }),
+    );
+    const user = await lookUp();
+    await user.type(await screen.findByLabelText(/^Motivo/), "Diciembre");
+    await user.click(screen.getByRole("button", { name: "Registrar pendiente" }));
+    // Typing while it is pending must not make the button look idle again.
+    await user.type(screen.getByLabelText(/^Motivo/), "x");
+    expect(screen.getByRole("button", { name: "Registrando…" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "Registrando…" }));
+    await screen.findByText("Pendiente registrado.");
+    expect(calls).toBe(1);
   });
 
   it("offers a retry when the unit's items fail to load", async () => {

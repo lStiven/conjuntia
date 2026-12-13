@@ -122,6 +122,44 @@ function LoadError({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
+/**
+ * A unit's items that did not load. Some answers are final and a retry cannot help: the session
+ * is over (sign in), the person lost the permission, or the unit is gone. The rest can be tried again.
+ */
+function ItemsError({ error, retry }: { error: unknown; retry: () => void }) {
+  const status = statusOf(error);
+  const message =
+    status === 401
+      ? t.sessionEnded
+      : status === 403
+        ? t.forbidden
+        : status === 404
+          ? t.unit.notFound
+          : t.unit.failed;
+  return (
+    <>
+      <p className="notice warn" role="alert">
+        <StateShape shape="warn" />
+        <span>{message}</span>
+      </p>
+      <div className="actions">
+        {status === 401 ? (
+          <Link to="/ingresar" className="btn main">
+            {t.signIn}
+          </Link>
+        ) : (
+          status !== 403 &&
+          status !== 404 && (
+            <button type="button" className="btn" onClick={retry}>
+              {t.retry}
+            </button>
+          )
+        )}
+      </div>
+    </>
+  );
+}
+
 function SearchCard({
   empty,
   notFound,
@@ -277,21 +315,7 @@ function ItemsCard({
           <Skeleton height="18px" />
         </SkeletonStatus>
       )}
-      {items.isError && (
-        <>
-          <p className="notice warn" role="alert">
-            <StateShape shape="warn" />
-            <span>{statusOf(items.error) === 403 ? t.forbidden : t.unit.failed}</span>
-          </p>
-          {statusOf(items.error) !== 403 && (
-            <div className="actions">
-              <button type="button" className="btn" onClick={() => void items.refetch()}>
-                {t.retry}
-              </button>
-            </div>
-          )}
-        </>
-      )}
+      {items.isError && <ItemsError error={items.error} retry={() => void items.refetch()} />}
       {items.isSuccess &&
         (items.data.length === 0 ? (
           <p className="notice info">
@@ -459,7 +483,11 @@ function RegisterCard({ communityId, unitId }: { communityId: string; unitId: st
             onChange={(event) => {
               setReason(event.target.value);
               setMissingReason(false);
-              mark.reset();
+              // Resetting a request still in flight would make it look idle and let the form
+              // be sent twice: the answer is cleared only once it has settled.
+              if (!mark.isPending) {
+                mark.reset();
+              }
             }}
           />
           <span className="muted" id="account-reason-hint">
@@ -475,7 +503,9 @@ function RegisterCard({ communityId, unitId }: { communityId: string; unitId: st
             aria-describedby="account-date-hint"
             onChange={(event) => {
               setDate(event.target.value);
-              mark.reset();
+              if (!mark.isPending) {
+                mark.reset();
+              }
             }}
           />
           <span className="muted" id="account-date-hint">

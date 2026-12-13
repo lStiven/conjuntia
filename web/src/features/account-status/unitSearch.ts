@@ -33,11 +33,9 @@ function compact(date: Date): string {
 
 /** "2026-11-01" as "1 nov 2026": the date is a calendar day, so it never goes through a zone. */
 export function dayOf(isoDate: string): string {
-  const [year, month, day] = isoDate.split("-").map(Number);
-  if (year === undefined || month === undefined || day === undefined) {
-    return isoDate;
-  }
-  return compact(new Date(Date.UTC(year, month - 1, day, 12)));
+  // Parsed from the ISO text, not through `Date.UTC`, which reads the years 0 to 99 as 1900 to 1999.
+  const noon = new Date(`${isoDate}T12:00:00Z`);
+  return Number.isNaN(noon.getTime()) ? isoDate : compact(noon);
 }
 
 /** An instant, as the calendar day it was in Bogotá. */

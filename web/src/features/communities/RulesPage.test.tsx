@@ -57,6 +57,31 @@ function openGroups() {
 const column = (name: string) => screen.getByRole("region", { name }).closest(".rules-col");
 const pendingCard = () => screen.getByRole("region", { name: "Cambios sin guardar" });
 
+/** Saves one rule; the read that follows the save fails with `status`. */
+async function saveThenFailTheRead(status: number) {
+  let reads = 0;
+  open({
+    rules: () => {
+      reads += 1;
+      return reads === 1
+        ? HttpResponse.json(RULES)
+        : HttpResponse.json({ detail: "x" }, { status });
+    },
+  });
+  server.use(
+    http.patch("*/api/communities/:id/rules", () =>
+      HttpResponse.json({
+        rules: { ...RULES, min_notice_days: 16 },
+        changed: ["min_notice_days"],
+      }),
+    ),
+  );
+  const user = userEvent.setup();
+  await setRule(user, "Días mínimos de aviso", "16");
+  await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  return user;
+}
+
 /** Opens a rule, types a value and keeps it with "Listo". */
 async function setRule(user: UserEvent, label: string, value: string) {
   await user.click(await editButton(label));
@@ -275,9 +300,18 @@ describe("rules screen", () => {
   it("sends only the rules that changed, then shows them saved and the history lit", async () => {
     let sent: unknown;
     let historyCalls = 0;
+    const saved = {
+      ...RULES,
+      max_proxies_per_person: 3,
+      lottery_frequency: "quarterly",
+      coefficient_tolerance: "0.100",
+    };
+    // The server keeps what was saved: the read that follows the save must give it back.
+    let stored: typeof RULES | typeof saved = RULES;
     const earlier = change("min_notice_days", "20", "15", true);
     const fresh = change("max_proxies_per_person", "2", "3");
     open({
+      rules: () => HttpResponse.json(stored),
       changes: () => {
         historyCalls += 1;
         return HttpResponse.json(historyCalls === 1 ? [earlier] : [fresh, earlier]);
@@ -286,13 +320,9 @@ describe("rules screen", () => {
     server.use(
       http.patch("*/api/communities/:id/rules", async ({ request }) => {
         sent = await request.json();
+        stored = saved;
         return HttpResponse.json({
-          rules: {
-            ...RULES,
-            max_proxies_per_person: 3,
-            lottery_frequency: "quarterly",
-            coefficient_tolerance: "0.100",
-          },
+          rules: saved,
           changed: ["max_proxies_per_person", "lottery_frequency", "coefficient_tolerance"],
         });
       }),
@@ -785,6 +815,23 @@ describe("rules screen", () => {
   it("answers a community it cannot find", async () => {
     open({ rules: () => HttpResponse.json({ detail: "x" }, { status: 404 }) });
     expect(await screen.findByRole("alert")).toHaveTextContent("No encontramos este conjunto.");
+  });
+
+  it("keeps the rules and offers to retry when a later read fails for a passing reason", async () => {
+    const user = await saveThenFailTheRead(500);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar las reglas.");
+    expect(screen.getByRole("button", { name: "Editar Días mínimos de aviso" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+    expect(screen.getByRole("button", { name: "Reintentar" })).toBeVisible();
+  });
+
+  it("drops the rules from the screen when a later read says the access is gone", async () => {
+    await saveThenFailTheRead(403);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No tienes permiso para ver las reglas de este conjunto.",
+    );
+    expect(screen.queryByRole("button", { name: /^Editar / })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
   });
 
   it("answers a malformed address as not found", async () => {
