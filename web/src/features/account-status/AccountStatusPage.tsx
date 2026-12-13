@@ -2,6 +2,7 @@ import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/reac
 import { Link, useParams } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { accountOf, getAccessToken, getSessionGeneration } from "../../auth/session";
 import {
   closeItemsCommunitiesCommunityIdAccountStatusItemsClosePost,
   getListItemsCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsGetQueryKey,
@@ -17,8 +18,9 @@ import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import "./account-status.css";
-import { operationKey, type Operation } from "./operationKeys";
-import { describeError, type Problem } from "./problem";
+import { prepareKey, type Operation } from "./operationKeys";
+import { describeError, SessionChanged, type Problem } from "./problem";
+import { tokenSettled } from "./tokenSettled";
 import { texts } from "./texts";
 import { dayOf, findUnit, instantDay } from "./unitSearch";
 
@@ -515,11 +517,26 @@ async function refreshItems(queryClient: ReturnType<typeof useQueryClient>, comm
   });
 }
 
+/** The longest an upload waits, in all, for a renewal another request started. */
+const RENEWAL_WAIT_MS = 10_000;
+
 /**
- * Sends a CSV with the key this file was last sent with (`operationKeys.ts`), so a retry after a
- * lost answer, even after a reload, replays the original receipt. Any answer that says what
- * happened lets the key go: a success, or a 4xx (a refused file records nothing). A network
- * failure or a 5xx keeps it, since the file may have been applied (a proxy's 504, for one).
+ * The answers that refuse the file itself: the backend records nothing for them (the file is read
+ * and checked before its key is looked up), so the key is free for the corrected file.
+ */
+const FILE_REFUSED = new Set([400, 413, 415, 422]);
+
+/**
+ * Sends a CSV with the key this file was last sent with (`operationKeys.ts`), so a retry replays
+ * the original receipt. The key is let go only when the answer settles the operation: a success,
+ * or a refusal of the file itself. Every other answer keeps it, because it says nothing about an
+ * earlier attempt that may have been applied: a network failure, a 5xx, a 409 (the first request
+ * is still running, or the key was used for another file), a 401 or 403 on a retry. The account
+ * and session are read before the file is hashed and checked again right before the request
+ * leaves; the key is taken and the request started with no `await` in between (`apiFetch` reads
+ * the token as it starts), so an upload started by one person never goes out as the next one,
+ * and one that does not go out takes no key. A token another request is renewing is waited
+ * for, `RENEWAL_WAIT_MS` in all.
  */
 async function sendWithKey<T>(
   communityId: string,
@@ -527,13 +544,29 @@ async function sendWithKey<T>(
   file: File,
   send: (headers: { "Idempotency-Key": string }) => Promise<T>,
 ): Promise<T> {
-  const { key, forget } = await operationKey(communityId, operation, file);
+  const session = getSessionGeneration();
+  const deadline = Date.now() + RENEWAL_WAIT_MS;
+  await tokenSettled(session, deadline);
+  const before = getAccessToken();
+  if (before === null || session !== getSessionGeneration()) {
+    throw new SessionChanged(); // no renewal came, or someone signed out or in
+  }
+  const account = accountOf(before);
+  const prepared = await prepareKey(account, communityId, operation, file);
+  await tokenSettled(session, deadline);
+  const token = getAccessToken();
+  if (token === null || session !== getSessionGeneration() || account !== accountOf(token)) {
+    // No renewal came, someone signed out or in meanwhile, or the token now names a different
+    // account than the one read before hashing (an unreadable one turning readable counts too).
+    throw new SessionChanged();
+  }
+  const { key, forget } = prepared.take();
   try {
     const answer = await send({ "Idempotency-Key": key });
     forget();
     return answer;
   } catch (error) {
-    if (error instanceof ApiError && error.status < 500) {
+    if (error instanceof ApiError && FILE_REFUSED.has(error.status)) {
       forget();
     }
     throw error;

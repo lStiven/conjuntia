@@ -11,6 +11,14 @@ export interface Problem {
   readonly signInInstead: boolean;
 }
 
+/**
+ * The session that started an upload ended (sign-out, or another account signed in) before the
+ * request left: it is never sent, so it can never run as the next person.
+ */
+export class SessionChanged extends Error {
+  override readonly name = "SessionChanged";
+}
+
 /** What was being asked, because the same status means different things for each. */
 export type Action = "file" | "register" | "close";
 
@@ -45,6 +53,9 @@ export function describeError(error: unknown, action: Action): Problem {
   const plain = { rows: NO_ROWS, truncated: false, signInInstead: false } as const;
   if (error instanceof NetworkError) {
     return { ...plain, message: problems.offline };
+  }
+  if (error instanceof SessionChanged) {
+    return { ...plain, signInInstead: true, message: problems.sessionEnded };
   }
   if (!(error instanceof ApiError)) {
     return { ...plain, message: problems.unexpected };

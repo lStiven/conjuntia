@@ -1,11 +1,15 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { COMMUNITY_ID, STANDING, communityHandlers, unitBody } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
-import { setAccessToken } from "../../auth/session";
+import { replaceSession, setAccessToken } from "../../auth/session";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const PAGE = `/c/${COMMUNITY_ID}/estado-de-cuenta`;
 const MANAGER = { ...STANDING, permissions: ["units.manage" as const] };
@@ -33,8 +37,25 @@ const CLOSED_FINE = {
   closed_by: "00000000-0000-4000-8000-000000000001",
 };
 
+const ACCOUNT = "00000000-0000-4000-8000-00000000a001";
+const OTHER = "00000000-0000-4000-8000-00000000a002";
+
+/** A token shaped like the backend's JWT: only the `sub` claim matters to the client. */
+function tokenOf(account: string): string {
+  return `h.${btoa(JSON.stringify({ sub: account })).replaceAll("=", "")}.s`;
+}
+
+/** Runs `change` while the next upload's file is being hashed, before the request leaves. */
+function whileHashing(change: () => void): void {
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(async (algorithm, data) => {
+    change();
+    return digest(algorithm, data);
+  });
+}
+
 function open(items: unknown[] = [], units: unknown[] = [UNIT]) {
-  setAccessToken("token-1");
+  setAccessToken(tokenOf(ACCOUNT));
   server.use(
     ...communityHandlers(MANAGER),
     http.get("*/api/communities/:id/units", () => HttpResponse.json(units)),
@@ -438,20 +459,123 @@ describe("account status screen", () => {
     },
   );
 
-  it("lets the key go when the file is refused, since a refused file records nothing", async () => {
-    const keys: (string | null)[] = [];
+  it.each([400, 413, 415, 422])(
+    "lets the key go on a %s, since a refused file records nothing",
+    async (status) => {
+      const keys: (string | null)[] = [];
+      open([]);
+      server.use(
+        http.post("*/api/communities/:id/account-status/items", ({ request }) => {
+          keys.push(request.headers.get("idempotency-key"));
+          return HttpResponse.json({ detail: "x" }, { status });
+        }),
+      );
+      await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+      await waitFor(() => expect(keys).toHaveLength(1));
+      await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[1]).not.toBe(keys[0]);
+    },
+  );
+
+  it.each([401, 403, 404, 408, 409, 429, 500, 503])(
+    "keeps the key on a %s, which says nothing about an earlier attempt",
+    async (status) => {
+      const keys: (string | null)[] = [];
+      open([]);
+      server.use(
+        http.post("*/api/communities/:id/account-status/items", ({ request }) => {
+          keys.push(request.headers.get("idempotency-key"));
+          return HttpResponse.json({ detail: "x" }, { status });
+        }),
+      );
+      const { section } = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+      await waitFor(() => expect(keys).toHaveLength(1));
+      // The first send has settled (its button is no longer "Enviando…").
+      await within(section).findByRole("button", { name: "Cargar pendientes" });
+      // A 401 ends the session; the same person signing in again finds the same key.
+      replaceSession(tokenOf(ACCOUNT));
+      await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+      await waitFor(() => expect(keys).toHaveLength(2));
+      expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+      expect(keys[1]).toBe(keys[0]);
+    },
+  );
+
+  it.each([
+    ["another person signs in", () => replaceSession(tokenOf(OTHER))],
+    ["the person signs out", () => replaceSession(null)],
+    ["the token turns into another account's", () => setAccessToken(tokenOf(OTHER))],
+  ])("never sends an upload when, while the file is read, %s", async (_, change) => {
+    let calls = 0;
+    open([]);
+    server.use(
+      http.post("*/api/communities/:id/account-status/items", () => {
+        calls += 1;
+        return HttpResponse.json({ items_opened: 1 }, { status: 201 });
+      }),
+    );
+    whileHashing(change);
+    const { section } = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    expect(await within(section).findByRole("link", { name: "Ingresar" })).toBeVisible();
+    expect(within(section).getByText(/Tu sesión terminó/)).toBeVisible();
+    expect(calls).toBe(0);
+  });
+
+  it("waits for a renewal another request started, then sends as the same person", async () => {
+    const auth: (string | null)[] = [];
     open([]);
     server.use(
       http.post("*/api/communities/:id/account-status/items", ({ request }) => {
-        keys.push(request.headers.get("idempotency-key"));
-        return HttpResponse.json({ detail: "x" }, { status: 409 });
+        auth.push(request.headers.get("authorization"));
+        return HttpResponse.json({ items_opened: 1 }, { status: 201 });
       }),
     );
-    const first = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
-    await within(first.section).findByText(/Otra carga está en curso/);
+    const renewed = tokenOf(ACCOUNT);
+    whileHashing(() => {
+      setAccessToken(null); // another request's 401 dropped the token and is renewing it
+      setTimeout(() => setAccessToken(renewed), 20);
+    });
+    const { section } = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    expect(await within(section).findByText(/1 pendiente registrado/)).toBeVisible();
+    expect(auth).toEqual([`Bearer ${renewed}`]);
+  });
+
+  it("a send that took the key while another was in flight still replays after it", async () => {
+    const keys: (string | null)[] = [];
+    let first = true;
+    const firstAnswer = Promise.withResolvers<void>();
+    open([]);
+    server.use(
+      http.post("*/api/communities/:id/account-status/items", async ({ request }) => {
+        keys.push(request.headers.get("idempotency-key"));
+        if (first) {
+          first = false;
+          // The first upload is slow; the screen is left and opened again meanwhile.
+          await firstAnswer.promise;
+          return HttpResponse.json({ items_opened: 1 }, { status: 201 });
+        }
+        return keys.length === 2
+          ? HttpResponse.json({ detail: "x" }, { status: 409 }) // still running
+          : HttpResponse.json({ items_opened: 1 }, { status: 201 }); // the replay
+      }),
+    );
     await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
-    await waitFor(() => expect(keys).toHaveLength(2));
-    expect(keys[1]).not.toBe(keys[0]);
+    await waitFor(() => expect(keys).toHaveLength(1));
+    cleanup(); // the screen is left; the first request goes on
+    open([]);
+    const again = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    await within(again.section).findByText(/Otra carga está en curso/);
+    // The first one is applied now, on a screen nobody sees; its answer reaches `forget`, which
+    // reads the key's slot before deciding.
+    const reads = vi.spyOn(Storage.prototype, "getItem");
+    const slotReads = () =>
+      reads.mock.calls.filter(([name]) => name.startsWith("mi-conjunto:csv-key:")).length;
+    firstAnswer.resolve();
+    await waitFor(() => expect(slotReads()).toBe(1));
+    await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    await waitFor(() => expect(keys).toHaveLength(3));
+    expect(new Set(keys).size).toBe(1); // one operation: the third send replays the first
   });
 
   it.each([
