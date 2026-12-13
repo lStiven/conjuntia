@@ -1,11 +1,21 @@
 name: CI
 
+# One run per change: a branch with an open PR is checked by `pull_request` only. `push` is
+# kept for master, where it checks what each merge brought in.
 on:
   push:
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
+
+# A newer commit on the same PR makes the run in progress obsolete. Each master run gets its own
+# group (its run id): a shared group would cancel a *pending* run when a third merge arrives, even
+# with cancel-in-progress off, and that merge would never be validated.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides which gates the change needs, with the same script as `just check-changed`

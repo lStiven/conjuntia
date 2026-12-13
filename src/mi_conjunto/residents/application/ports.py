@@ -12,7 +12,14 @@ from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.residents.domain.change_log import ChangeLogEntry
 from mi_conjunto.residents.domain.person import Person, PersonId
 from mi_conjunto.residents.domain.relations import Relation
-from mi_conjunto.residents.domain.roles import AssignmentId, Role, RoleAssignment, RoleId
+from mi_conjunto.residents.domain.roles import (
+    AssignmentId,
+    Grantor,
+    Role,
+    RoleAssignment,
+    RoleChange,
+    RoleId,
+)
 from mi_conjunto.shared.api import DomainError
 
 
@@ -76,6 +83,16 @@ class UnitNotFound(DomainError):
     """The unit does not exist in this community (or is another community's): 404."""
 
 
+@dataclass(frozen=True, slots=True)
+class PersonSummary:
+    """What a list of the community's persons shows: never a document or an address."""
+
+    id: PersonId
+    full_name: str
+    is_minor: bool
+    has_account: bool
+
+
 class PersonRepository(Protocol):
     def add(self, person: Person) -> bool:
         """`False` if the document is already registered in the community."""
@@ -92,6 +109,34 @@ class PersonRepository(Protocol):
         self, community_id: CommunityId, person_ids: Collection[PersonId]
     ) -> dict[PersonId, str]:
         """Full names of those persons (not their documents), for lists a member may read."""
+        ...
+
+    def names_by_account(
+        self, community_id: CommunityId, account_ids: Collection[UUID]
+    ) -> dict[UUID, str]:
+        """Full name of the person each account has here; an account with none is absent."""
+        ...
+
+    def summaries(
+        self, community_id: CommunityId, person_ids: Collection[PersonId]
+    ) -> dict[PersonId, PersonSummary]:
+        """Name, minor flag and whether there is an account, for those persons."""
+        ...
+
+    def page(
+        self,
+        community_id: CommunityId,
+        *,
+        search: str | None,
+        with_account: bool | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[PersonSummary], int]:
+        """A page of adults by name and how many match in all (minors are never listed)."""
+        ...
+
+    def count_minors(self, community_id: CommunityId) -> int:
+        """How many minors the community has registered."""
         ...
 
     def waiting_for(self, community_id: CommunityId, email: str) -> list[Person]:
@@ -184,6 +229,32 @@ class RoleRepository(Protocol):
         """Until the transaction ends, so assignments of that role are changed one request at
         a time; `False` if the role is not in the community. Raises `RoleBusy` after waiting
         `LOCK_TIMEOUT_MS`."""
+        ...
+
+    def set_permissions(self, role: Role) -> bool:
+        """Stores the permissions of a custom role; `False` for a system role or a role that is
+        not in the community. The caller holds the role's lock and records the change."""
+        ...
+
+
+class GrantorSource(Protocol):
+    """What the acting account holds right now, read inside the transaction."""
+
+    def current(self, community_id: CommunityId, grantor: Grantor) -> Grantor:
+        """The grantor with the permissions their roles give at this instant. The request's
+        own copy was read before the role's lock was taken, so a use case that judges a role
+        under its lock asks again: an edit that removed a permission from the grantor in the
+        meantime must count. A platform grantor (no person) is returned unchanged."""
+        ...
+
+
+class RoleChangeRepository(Protocol):
+    """The append-only history of the permissions of the community's roles."""
+
+    def add(self, change: RoleChange) -> None: ...
+
+    def for_role(self, community_id: CommunityId, role_id: RoleId) -> list[RoleChange]:
+        """The role's edits, newest first."""
         ...
 
 

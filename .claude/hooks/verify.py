@@ -55,7 +55,7 @@ PYTEST = (
 )
 
 MAX_BLOCKS = 3
-STEP_TIMEOUT = 300
+STEP_TIMEOUT = 600
 TAIL_LINES = 60
 
 EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})

@@ -8,11 +8,12 @@ message (domain messages never carry a document or an address).
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from mi_conjunto.communities.api import CommunityId, community_exists, community_rules
@@ -22,9 +23,11 @@ from mi_conjunto.residents.adapters.accounts import IdentityAccounts, IdentityIn
 from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresAssignmentRepository,
     PostgresChangeLog,
+    PostgresGrantors,
     PostgresMembershipRepository,
     PostgresPersonRepository,
     PostgresRelationRepository,
+    PostgresRoleChangeRepository,
     PostgresRoleRepository,
 )
 from mi_conjunto.residents.application.invitations import CompleteLink, Completion
@@ -45,7 +48,7 @@ from mi_conjunto.residents.application.ports import (
     RoleNotFound,
     StaffBusy,
 )
-from mi_conjunto.residents.application.roles import Roles
+from mi_conjunto.residents.application.roles import RoleEditing, Roles
 from mi_conjunto.residents.application.staff import RegisterStaff
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.permissions import Permission
@@ -105,13 +108,48 @@ class AssignRoleRequest(BaseModel):
     until: date | None = Field(default=None, le=LAST_DAY)
 
 
+class EditRoleRequest(BaseModel):
+    """The role's new permissions, all of them (not a difference)."""
+
+    permissions: list[Permission] = Field(min_length=1, max_length=len(Permission))
+
+
+class RoleChangeResponse(BaseModel):
+    id: UUID
+    previous_permissions: list[Permission]
+    new_permissions: list[Permission]
+    changed_by: UUID
+    # The person the account has in this community; `None` for a platform administrator.
+    changed_by_name: str | None
+    changed_at: datetime
+
+
 class AssignmentResponse(BaseModel):
     id: UUID
     person_id: UUID
+    # Names only, never a document or an address.
+    person_full_name: str
     role_id: UUID
     granted_by: UUID
+    # The person the granting account has in this community; `None` when the platform granted.
+    granted_by_name: str | None
     valid_from: datetime
     valid_until: datetime | None
+
+
+class PersonSummaryResponse(BaseModel):
+    id: UUID
+    full_name: str
+    has_account: bool
+
+
+class PeoplePageResponse(BaseModel):
+    items: list[PersonSummaryResponse]
+    total: int
+    # Household members the list does not name (minors): only how many there are, for the whole
+    # community, whatever the search or the page. Their names are in their unit, for whoever
+    # manages it.
+    unlisted_household_members: int
 
 
 class FirstAdministratorRequest(BaseModel):
@@ -143,6 +181,7 @@ def _roles(session: DbSession, clock: AppClock) -> Roles:
         PostgresPersonRepository(session),
         PostgresRoleRepository(session),
         PostgresAssignmentRepository(session),
+        PostgresGrantors(session, clock),
         clock,
     )
 
@@ -156,15 +195,27 @@ def _role_response(role: Role) -> RoleResponse:
     )
 
 
-def _assignment_response(assignment: RoleAssignment) -> AssignmentResponse:
-    return AssignmentResponse(
-        id=assignment.id,
-        person_id=assignment.person_id,
-        role_id=assignment.role_id,
-        granted_by=assignment.granted_by,
-        valid_from=assignment.valid_from,
-        valid_until=assignment.valid_until,
-    )
+def _assignment_responses(
+    session: DbSession, community_id: CommunityId, assignments: Sequence[RoleAssignment]
+) -> list[AssignmentResponse]:
+    """The assignments with the names of the person and of whoever granted them, read in two
+    queries for the whole list."""
+    persons = PostgresPersonRepository(session)
+    person_names = persons.names(community_id, {a.person_id for a in assignments})
+    granter_names = persons.names_by_account(community_id, {a.granted_by for a in assignments})
+    return [
+        AssignmentResponse(
+            id=a.id,
+            person_id=a.person_id,
+            person_full_name=person_names[a.person_id],
+            role_id=a.role_id,
+            granted_by=a.granted_by,
+            granted_by_name=None if a.by_platform else granter_names.get(a.granted_by),
+            valid_from=a.valid_from,
+            valid_until=a.valid_until,
+        )
+        for a in assignments
+    ]
 
 
 @router.get("/roles", responses=COMMUNITY_ACCESS_RESPONSES)
@@ -187,7 +238,7 @@ def create_role(
     body: CreateRoleRequest, actor: Configure, session: DbSession, clock: AppClock
 ) -> RoleResponse:
     """Creates a role from the catalogue. Nobody creates one with a permission they do not
-    hold (403). A role is never edited afterwards."""
+    hold (403). Its permissions can be edited later (`PATCH /roles/{role_id}`), never its name."""
     try:
         role = _roles(session, clock).create_role(
             actor.community_id, actor.grantor(), body.name, body.permissions
@@ -202,13 +253,109 @@ def create_role(
     return _role_response(role)
 
 
+_ROLE_ERRORS: dict[int | str, dict[str, object]] = {
+    **COMMUNITY_ACCESS_RESPONSES,
+    status.HTTP_404_NOT_FOUND: _error("Community or role not found"),
+    status.HTTP_409_CONFLICT: _error("Another change to this role is in progress"),
+    status.HTTP_422_UNPROCESSABLE_CONTENT: _unprocessable(
+        "A system role, or an invalid set of permissions"
+    ),
+}
+
+
+@router.patch("/roles/{role_id}", responses=_ROLE_ERRORS)
+def edit_role(
+    role_id: UUID, body: EditRoleRequest, actor: Configure, session: DbSession, clock: AppClock
+) -> RoleResponse:
+    """Replaces a custom role's permissions and records who changed what and when. It takes
+    effect at once for everyone holding the role. Needs every permission the role has and every
+    one it will have (403); a system role answers 422; the same permissions change nothing."""
+    editing = RoleEditing(
+        PostgresRoleRepository(session),
+        PostgresRoleChangeRepository(session),
+        PostgresGrantors(session, clock),
+        clock,
+    )
+    try:
+        role = editing.edit(actor.community_id, actor.grantor(), RoleId(role_id), body.permissions)
+    except RoleNotFound as error:
+        raise _refused(error, status.HTTP_404_NOT_FOUND) from error
+    except RoleForbidden as error:
+        raise _refused(error, status.HTTP_403_FORBIDDEN) from error
+    except RoleRefused as error:
+        raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
+    except RoleBusy as error:
+        raise _refused(error, status.HTTP_409_CONFLICT) from error
+    session.commit()
+    return _role_response(role)
+
+
+@router.get("/roles/{role_id}/changes", responses=_ROLE_ERRORS)
+def list_role_changes(
+    role_id: UUID, actor: Configure, session: DbSession, clock: AppClock
+) -> list[RoleChangeResponse]:
+    """The edits of a role's permissions, newest first."""
+    editing = RoleEditing(
+        PostgresRoleRepository(session),
+        PostgresRoleChangeRepository(session),
+        PostgresGrantors(session, clock),
+        clock,
+    )
+    try:
+        changes = editing.history(actor.community_id, RoleId(role_id))
+    except RoleNotFound as error:
+        raise _refused(error, status.HTTP_404_NOT_FOUND) from error
+    names = PostgresPersonRepository(session).names_by_account(
+        actor.community_id, {c.changed_by for c in changes}
+    )
+    return [
+        RoleChangeResponse(
+            id=c.id,
+            previous_permissions=sorted(c.previous),
+            new_permissions=sorted(c.new),
+            changed_by=c.changed_by,
+            changed_by_name=None if c.by_platform else names.get(c.changed_by),
+            changed_at=c.changed_at,
+        )
+        for c in changes
+    ]
+
+
+@router.get("/people", responses=COMMUNITY_ACCESS_RESPONSES)
+def list_people(
+    actor: Configure,
+    session: DbSession,
+    q: Annotated[str | None, Query(min_length=1, max_length=FULL_NAME_MAX_LENGTH)] = None,
+    with_account: bool | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+) -> PeoplePageResponse:
+    """The community's adults by name, a page at a time: `q` is a part of the name,
+    `with_account` keeps those who have (or lack) an account, as when choosing who receives a
+    role. A name and whether there is an account, never a document or an address. Minors are
+    not named: `unlisted_household_members` counts them (author, 2026-12-12), and the count
+    ignores `q` so a search can never reveal whether a given name is one of them."""
+    persons = PostgresPersonRepository(session)
+    found, total = persons.page(
+        actor.community_id, search=q, with_account=with_account, limit=limit, offset=offset
+    )
+    return PeoplePageResponse(
+        items=[
+            PersonSummaryResponse(id=p.id, full_name=p.full_name, has_account=p.has_account)
+            for p in found
+        ],
+        total=total,
+        unlisted_household_members=persons.count_minors(actor.community_id),
+    )
+
+
 @router.get("/role-assignments", responses=COMMUNITY_ACCESS_RESPONSES)
 def list_role_assignments(
     actor: Configure, session: DbSession, clock: AppClock
 ) -> list[AssignmentResponse]:
     """The assignments in force now."""
     found = PostgresAssignmentRepository(session).in_force(actor.community_id, clock.now())
-    return [_assignment_response(assignment) for assignment in found]
+    return _assignment_responses(session, actor.community_id, found)
 
 
 _ASSIGNMENT_ERRORS: dict[int | str, dict[str, object]] = {
@@ -245,10 +392,10 @@ def assign_role(
         raise _refused(error, status.HTTP_403_FORBIDDEN) from error
     except RoleRefused as error:
         raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
-    except AssignmentConflict as error:
+    except (AssignmentConflict, RoleBusy) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
-    return _assignment_response(assignment)
+    return _assignment_responses(session, actor.community_id, [assignment])[0]
 
 
 @router.post("/role-assignments/{assignment_id}/end", responses=_ASSIGNMENT_ERRORS)
@@ -269,7 +416,7 @@ def end_role_assignment(
     except (LastAdministrator, RoleBusy, RoleRefused) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
-    return _assignment_response(ended)
+    return _assignment_responses(session, actor.community_id, [ended])[0]
 
 
 @router.post(
@@ -323,7 +470,7 @@ def create_first_administrator(
         )
     except InvalidPerson as error:
         raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
-    except (DuplicateDocument, NoAccountForAddress, AccountAlreadyLinked) as error:
+    except (DuplicateDocument, NoAccountForAddress, AccountAlreadyLinked, RoleBusy) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()
     return FirstAdministratorResponse(person_id=person.id, assignment_id=assignment.id)
