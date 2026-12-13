@@ -10,11 +10,12 @@ on:
 permissions:
   contents: read
 
-# A newer commit on the same PR (or branch) makes the run in progress obsolete. Master is never
-# cancelled, so every merge keeps its own result.
+# A newer commit on the same PR makes the run in progress obsolete. Each master run gets its own
+# group (its run id): a shared group would cancel a *pending* run when a third merge arrives, even
+# with cancel-in-progress off, and that merge would never be validated.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Decides which gates the change needs, with the same script as `just check-changed`

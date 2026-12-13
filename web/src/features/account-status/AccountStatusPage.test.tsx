@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -214,6 +214,32 @@ describe("account status screen", () => {
     expect(body).toEqual({ kind: "administration_fee", reason: "Diciembre", incurred_on: null });
   });
 
+  it("holds the form still while a registration is in flight, so it is never sent twice", async () => {
+    let calls = 0;
+    const held = Promise.withResolvers<void>();
+    open([]);
+    server.use(
+      http.post("*/api/communities/:id/account-status/units/:unit/items", async () => {
+        calls += 1;
+        await held.promise;
+        return HttpResponse.json(OPEN_FEE, { status: 201 });
+      }),
+    );
+    const user = await lookUp();
+    const reason = await screen.findByLabelText(/^Motivo/);
+    await user.type(reason, "Cuota");
+    await user.click(screen.getByRole("button", { name: "Registrar pendiente" }));
+    await waitFor(() => expect(calls).toBe(1));
+    expect(reason).toHaveAttribute("readonly");
+    expect(screen.getByRole("radio", { name: "Multa" })).toBeDisabled();
+    await user.type(reason, " ");
+    await user.click(screen.getByRole("button", { name: /Registrando|Registrar pendiente/ }));
+    expect(reason).toHaveValue("Cuota");
+    held.resolve();
+    expect(await screen.findByText("Pendiente registrado.")).toBeVisible();
+    expect(calls).toBe(1);
+  });
+
   it("asks for the reason before sending anything", async () => {
     let asked = false;
     open([]);
@@ -370,6 +396,62 @@ describe("account status screen", () => {
     server.use(http.post("*/api/communities/:id/account-status/items", () => HttpResponse.error()));
     const { section } = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
     expect(await within(section).findByText(/No pudimos conectar/)).toBeVisible();
+  });
+
+  it.each([
+    ["Cargar pendientes (CSV)", "Cargar pendientes", "items"],
+    ["Cerrar pendientes (CSV)", "Cerrar pendientes", "items/close"],
+  ])(
+    "%s: after a lost answer and a reload, the same file goes with the same key",
+    async (card, button, path) => {
+      const keys: (string | null)[] = [];
+      let lose = true;
+      open([]);
+      server.use(
+        http.post(`*/api/communities/:id/account-status/${path}`, ({ request }) => {
+          keys.push(request.headers.get("idempotency-key"));
+          if (lose) {
+            return HttpResponse.error();
+          }
+          return path === "items"
+            ? HttpResponse.json({ items_opened: 1 }, { status: 201 })
+            : HttpResponse.json({ items_closed: 1, skipped: [] });
+        }),
+      );
+      const first = await sendFile(card, button);
+      expect(await within(first.section).findByText(/No pudimos conectar/)).toBeVisible();
+
+      cleanup(); // the page reloads: nothing in memory survives
+      lose = false;
+      open([]);
+      const second = await sendFile(card, button);
+      expect(
+        await within(second.section).findByText(/1 pendiente (registrado|cerrado)/),
+      ).toBeVisible();
+
+      // The answer arrived, so the same file picked again is a new operation.
+      await sendFile(card, button);
+      await waitFor(() => expect(keys).toHaveLength(3));
+      expect(keys[0]).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    },
+  );
+
+  it("lets the key go when the file is refused, since a refused file records nothing", async () => {
+    const keys: (string | null)[] = [];
+    open([]);
+    server.use(
+      http.post("*/api/communities/:id/account-status/items", ({ request }) => {
+        keys.push(request.headers.get("idempotency-key"));
+        return HttpResponse.json({ detail: "x" }, { status: 409 });
+      }),
+    );
+    const first = await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    await within(first.section).findByText(/Otra carga está en curso/);
+    await sendFile("Cargar pendientes (CSV)", "Cargar pendientes");
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[1]).not.toBe(keys[0]);
   });
 
   it.each([

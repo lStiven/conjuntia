@@ -49,9 +49,10 @@ class SlowGet(PostgresRoleRepository):
 def test_an_assignment_waits_for_an_edit_and_is_judged_against_the_edited_role(
     session_factory: sessionmaker[Session],
 ) -> None:
-    """The granter holds only `reservations.approve`. An edit that adds `units.manage` is open
-    when they assign the role: without the role lock they would judge the old role and give its
-    holder a permission they lack."""
+    """The granter holds `community.configure` (every assignment needs it) and
+    `reservations.approve`, so the original role is theirs to grant. An edit that adds
+    `units.manage` is open when they assign the role: without the role lock they would judge
+    the old role and give its holder a permission they lack."""
     community = new_community(session_factory)
     with session_factory.begin() as session:
         set_community_context(session, community)
@@ -59,7 +60,13 @@ def test_an_assignment_waits_for_an_edit_and_is_judged_against_the_edited_role(
             community, GRANTOR, "Consejo", [Permission.RESERVATIONS_APPROVE]
         )
     holder = linked(session_factory, community)
-    granter = Grantor(uuid4(), None, frozenset({Permission.RESERVATIONS_APPROVE}), False)
+    granter = Grantor(
+        uuid4(),
+        None,
+        frozenset({Permission.COMMUNITY_CONFIGURE, Permission.RESERVATIONS_APPROVE}),
+        False,
+    )
+    assert granter.may_grant(role)  # only the edited role is refused
 
     inside_the_lock = Event()
 
