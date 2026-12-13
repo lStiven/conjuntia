@@ -5,7 +5,7 @@ import { SECTIONS, sectionGroups, visiblePreview, visibleSections } from "./sect
 
 const ids = (standing: Parameters<typeof visibleSections>[0]) =>
   visibleSections(standing).map((section) => section.id);
-const OWNER = { unit_id: "u1", kind: "owner" } as const;
+const OWNER = { unit_id: "u1", tower: "A", number: "101", kind: "owner" } as const;
 
 describe("visible sections", () => {
   it("shows a person with no role and no unit nothing", () => {
@@ -43,18 +43,21 @@ describe("visible sections", () => {
   });
 
   it("gives a tenant their unit and its account status, but not the assemblies", () => {
-    expect(ids({ ...STANDING, relations: [{ unit_id: "u1", kind: "tenant" }] })).toEqual([
-      "my-account",
-      "my-unit",
-      "inbox",
-    ]);
+    expect(
+      ids({
+        ...STANDING,
+        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "tenant" }],
+      }),
+    ).toEqual(["my-account", "my-unit", "inbox"]);
   });
 
   it("gives a household member only their unit and the inbox", () => {
-    expect(ids({ ...STANDING, relations: [{ unit_id: "u1", kind: "household" }] })).toEqual([
-      "my-unit",
-      "inbox",
-    ]);
+    expect(
+      ids({
+        ...STANDING,
+        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "household" }],
+      }),
+    ).toEqual(["my-unit", "inbox"]);
   });
 
   it("shows the unconnected sections too, as previews, in production as well", () => {

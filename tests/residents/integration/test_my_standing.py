@@ -46,7 +46,8 @@ def test_an_owner_holds_no_permission_and_lists_their_unit(
         "person_id": str(bea),
         "is_platform_administrator": False,
         "permissions": [],
-        "relations": [{"unit_id": str(unit), "kind": "owner"}],
+        "relations": [{"unit_id": str(unit), "tower": "A", "number": "101", "kind": "owner"}],
+        "temporary_pass_days": 1,
     }
 
 
@@ -156,4 +157,34 @@ def test_a_person_with_a_role_and_a_unit_gets_both(
     body = client.get(f"/communities/{community}/me", headers=auth_headers(BEA)).json()
 
     assert set(body["permissions"]) == STAFF
-    assert body["relations"] == [{"unit_id": str(unit), "kind": "owner"}]
+    assert body["relations"] == [
+        {"unit_id": str(unit), "tower": "A", "number": "101", "kind": "owner"}
+    ]
+
+
+def test_the_pass_length_is_the_communitys_rule_for_a_resident_and_for_staff(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    unit = new_unit(session_factory, community)
+    _, bea = member(session_factory, open_account, clock, community)
+    _, cai = member(session_factory, open_account, clock, community, CAI)
+    make_administrator(session_factory, clock, community, bea)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        people(session, clock).register_owner(community, unit, cai, ADMIN)
+    open_account("root@example.com", administrator=True)
+    changed = client.patch(
+        f"/communities/{community}/rules",
+        json={"temporary_pass_days": 2},
+        headers=auth_headers(BEA),
+    )
+    assert changed.status_code == 200, changed.text
+
+    for email in (CAI, BEA, "root@example.com"):
+        body = client.get(f"/communities/{community}/me", headers=auth_headers(email)).json()
+        assert body["temporary_pass_days"] == 2

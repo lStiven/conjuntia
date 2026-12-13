@@ -20,7 +20,13 @@ from uuid import UUID
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from mi_conjunto.communities.api import community_names
+from mi_conjunto.communities.api import (
+    CommunityId,
+    UnitId,
+    community_names,
+    community_rules,
+    unit_labels,
+)
 from mi_conjunto.identity.api import AUTHENTICATED_RESPONSES, CurrentAccountId
 from mi_conjunto.residents.adapters.access import COMMUNITY_ACCESS_RESPONSES, CommunityAccess
 from mi_conjunto.residents.adapters.postgres_repositories import PostgresMembershipRepository
@@ -64,6 +70,9 @@ def my_communities(account_id: CurrentAccountId, session: DbSession) -> MyCommun
 
 class MyRelation(BaseModel):
     unit_id: UUID
+    # The unit's label, so a resident's own unit is named without `units.manage`.
+    tower: str
+    number: str
     kind: RelationKind
 
 
@@ -75,16 +84,28 @@ class MyStanding(BaseModel):
     is_platform_administrator: bool
     permissions: list[Permission]
     relations: list[MyRelation]
+    # How long a temporary pass lasts here (1 or 2 days): the rule itself needs
+    # `community.configure`, and a resident issuing a pass must know the length.
+    temporary_pass_days: int
 
 
 @router.get("/communities/{community_id}/me", responses=COMMUNITY_ACCESS_RESPONSES)
-def my_standing(actor: Annotated[Actor, CommunityAccess()]) -> MyStanding:
+def my_standing(actor: Annotated[Actor, CommunityAccess()], session: DbSession) -> MyStanding:
+    community = CommunityId(actor.community_id)
+    labels = unit_labels(session, community, {UnitId(r.unit_id) for r in actor.relations})
     return MyStanding(
         person_id=actor.person_id,
         is_platform_administrator=actor.is_platform,
         permissions=sorted(actor.permissions),
         relations=[
-            MyRelation(unit_id=relation.unit_id, kind=relation.kind)
+            MyRelation(
+                unit_id=relation.unit_id,
+                tower=labels[relation.unit_id][0],
+                number=labels[relation.unit_id][1],
+                kind=relation.kind,
+            )
             for relation in sorted(actor.relations, key=lambda r: (str(r.unit_id), r.kind))
+            if relation.unit_id in labels
         ],
+        temporary_pass_days=community_rules(session, community).temporary_pass_days,
     )

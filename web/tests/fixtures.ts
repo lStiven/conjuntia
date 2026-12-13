@@ -17,6 +17,7 @@ export const STANDING: MyStanding = {
   is_platform_administrator: false,
   permissions: [],
   relations: [],
+  temporary_pass_days: 1,
 };
 
 /** A community's rules as `GET /communities/{id}/rules` answers them. */

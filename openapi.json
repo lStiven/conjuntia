@@ -10733,6 +10733,10 @@
             "format": "uuid",
             "title": "Gate Id"
           },
+          "gate_name": {
+            "type": "string",
+            "title": "Gate Name"
+          },
           "unit_id": {
             "type": "string",
             "format": "uuid",
@@ -10756,6 +10760,7 @@
         "required": [
           "event_id",
           "gate_id",
+          "gate_name",
           "unit_id",
           "kind",
           "via",
@@ -10812,6 +10817,14 @@
             "format": "uuid",
             "title": "Unit Id"
           },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
           "kind": {
             "$ref": "#/components/schemas/RelationKind"
           }
@@ -10819,6 +10832,8 @@
         "type": "object",
         "required": [
           "unit_id",
+          "tower",
+          "number",
           "kind"
         ],
         "title": "MyRelation"
@@ -10854,6 +10869,10 @@
             },
             "type": "array",
             "title": "Relations"
+          },
+          "temporary_pass_days": {
+            "type": "integer",
+            "title": "Temporary Pass Days"
           }
         },
         "type": "object",
@@ -10861,7 +10880,8 @@
           "person_id",
           "is_platform_administrator",
           "permissions",
-          "relations"
+          "relations",
+          "temporary_pass_days"
         ],
         "title": "MyStanding",
         "description": "`person_id` is null for a platform administrator, who holds every staff permission and\nno relation to a unit."
@@ -11351,6 +11371,18 @@
             ],
             "title": "Voided At"
           },
+          "entered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered At"
+          },
           "token": {
             "anyOf": [
               {
@@ -11373,6 +11405,7 @@
           "status",
           "issued_at",
           "voided_at",
+          "entered_at",
           "token"
         ],
         "title": "QrResponse"
@@ -12239,6 +12272,10 @@
             "format": "uuid",
             "title": "Gate Id"
           },
+          "gate_name": {
+            "type": "string",
+            "title": "Gate Name"
+          },
           "unit_id": {
             "type": "string",
             "format": "uuid",
@@ -12274,6 +12311,7 @@
         "required": [
           "event_id",
           "gate_id",
+          "gate_name",
           "unit_id",
           "kind",
           "via",

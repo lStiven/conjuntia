@@ -125,6 +125,8 @@ class QrView:
 
     qr: VisitQr
     visitor_name: str | None
+    # When the visitor came in with it (the one entry a code allows); `None` while unused.
+    entered_at: datetime | None = None
 
 
 def pass_window(first_day: date, days: int) -> tuple[datetime, datetime]:

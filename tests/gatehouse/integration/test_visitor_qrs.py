@@ -4,7 +4,7 @@ permissions and tenant isolation."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -112,6 +112,97 @@ def test_an_owner_issues_a_code_and_the_gate_lets_one_person_in_once(
     assert row.document == "1020304050"
     assert row.document_hmac is not None
     assert row.document_hmac != "1020304050"
+
+
+def test_the_list_says_when_a_code_was_used(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    used = w.issue("Ana Gil").json()
+    unused = w.issue("Luis Paz").json()
+    assert used["entered_at"] is None
+    clock.advance(timedelta(minutes=5))
+    scanned_at = clock.now()
+    assert w.scan(used["token"]).status_code == 200
+
+    listed = {
+        item["id"]: item["entered_at"]
+        for item in client.get(f"{w.base}/units/{w.b.unit}/visitor-qrs", headers=w.owner).json()
+    }
+    voided = w.void(used["id"]).json()
+
+    assert datetime.fromisoformat(listed[used["id"]]) == scanned_at
+    assert listed[unused["id"]] is None
+    assert datetime.fromisoformat(voided["entered_at"]) == scanned_at
+
+
+def test_an_owner_does_not_see_entries_from_before_their_relation_began(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    issued = w.issue().json()
+    assert w.scan(issued["token"]).status_code == 200
+    clock.advance(timedelta(hours=1))
+    w.owner = w.login(OWNER)
+    with session_factory.begin() as session:  # the relation now began after the entry
+        set_community_context(session, w.b.community)
+        session.execute(
+            text("UPDATE residents.person_unit SET valid_from = :at WHERE kind = 'owner'"),
+            {"at": clock.now()},
+        )
+
+    listed = client.get(f"{w.base}/units/{w.b.unit}/visitor-qrs", headers=w.owner).json()
+
+    assert [item["entered_at"] for item in listed] == [None]
+
+
+def test_a_manager_without_the_gate_permission_does_not_see_entries(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+) -> None:
+    from tests.residents.integration.support import GRANTOR, member, roles
+
+    from mi_conjunto.residents.domain.permissions import Permission
+    from mi_conjunto.residents.domain.roles import ADMINISTRATOR
+
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    issued = w.issue().json()
+    assert w.scan(issued["token"]).status_code == 200
+    _, manager = member(session_factory, open_account, clock, w.b.community, "mgr@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, w.b.community)
+        use = roles(session, clock)
+        role = use.create_role(w.b.community, GRANTOR, "Gestor", [Permission.UNITS_MANAGE])
+        use.assign(w.b.community, GRANTOR, manager, role.id, None)
+
+    listed = client.get(
+        f"{w.base}/units/{w.b.unit}/visitor-qrs", headers=auth_headers("mgr@example.com")
+    )
+
+    assert listed.status_code == 200
+    assert [item["entered_at"] for item in listed.json()] == [None]
+    # An administrator holds `units.manage` and `gatehouse.operate`: the instant is theirs too.
+    _, boss = member(session_factory, open_account, clock, w.b.community, "boss@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, w.b.community)
+        use = roles(session, clock)
+        admin = use.seed_system_roles(w.b.community)[ADMINISTRATOR]
+        use.assign(w.b.community, GRANTOR, boss, admin.id, None)
+    seen = client.get(
+        f"{w.base}/units/{w.b.unit}/visitor-qrs", headers=auth_headers("boss@example.com")
+    ).json()
+    assert seen[0]["entered_at"] is not None
 
 
 def test_the_same_code_can_be_shown_again_from_the_list(

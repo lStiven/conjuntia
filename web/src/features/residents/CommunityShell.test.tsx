@@ -59,7 +59,10 @@ describe("community shell and start", () => {
   it("gives a resident the cards of their unit", async () => {
     setAccessToken("token-1");
     server.use(
-      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "owner" }] }),
+      ...communityHandlers({
+        ...STANDING,
+        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "owner" }],
+      }),
     );
     renderAt(HOME);
     expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
@@ -73,7 +76,10 @@ describe("community shell and start", () => {
   it("never shows a household member their unit's account status", async () => {
     setAccessToken("token-1");
     server.use(
-      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "household" }] }),
+      ...communityHandlers({
+        ...STANDING,
+        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "household" }],
+      }),
     );
     renderAt(HOME);
     expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
@@ -83,7 +89,10 @@ describe("community shell and start", () => {
   it("opens an owner's own account status, never the staff screen of every unit", async () => {
     setAccessToken("token-1");
     server.use(
-      ...communityHandlers({ ...STANDING, relations: [{ unit_id: "u1", kind: "owner" }] }),
+      ...communityHandlers({
+        ...STANDING,
+        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "owner" }],
+      }),
     );
     renderAt(HOME);
     const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
@@ -183,6 +192,7 @@ describe("community shell and start", () => {
         is_platform_administrator: true,
         permissions: ["units.manage", "community.configure"],
         relations: [],
+        temporary_pass_days: 1,
       }),
       http.get("*/api/communities/:id/units", () =>
         HttpResponse.json([unitBody("1", "101", "60.000000"), unitBody("1", "102", "39.990000")]),
