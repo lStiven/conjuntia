@@ -1,10 +1,6 @@
 """Module-by-module coverage: fails if any module drops below the threshold.
 
-Usage: python scripts/module_coverage.py [--root-tests] [module ...]
-
-With no module, the whole suite runs and every module is measured. With modules, only
-their tests run and only they are measured; `--root-tests` adds the root tests
-(`tests/test_*.py`: architecture, migrations, contract, roles), as the pre-push hook does.
+Usage: python scripts/module_coverage.py [module]
 
 The threshold is measured per module rather than as a global average, so a
 well-tested module cannot hide another one that has no tests.
@@ -26,23 +22,15 @@ def modules() -> list[str]:
     return sorted(p.name for p in PACKAGE.iterdir() if (p / "__init__.py").is_file())
 
 
-def root_tests() -> list[str]:
-    return sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "tests").glob("test_*.py"))
-
-
 def main(arguments: list[str]) -> int:
-    with_root = "--root-tests" in arguments
-    selected = [a for a in arguments if a != "--root-tests"]
     known = modules()
-    requested = selected or known
+    requested = arguments or known
     unknown = [m for m in requested if m not in known]
     if unknown:
         print(f"Unknown module: {', '.join(unknown)}. Available: {', '.join(known)}")
         return 2
 
-    paths = [f"tests/{m}" for m in selected] or ["tests"]
-    if with_root and selected:
-        paths += root_tests()
+    paths = [f"tests/{m}" for m in arguments] or ["tests"]
     tests = subprocess.run(
         [
             sys.executable,

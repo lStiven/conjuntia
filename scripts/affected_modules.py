@@ -1,4 +1,4 @@
-"""Which backend modules can a change break? The pre-push hook tests only those.
+"""Whose unit tests can a change break? The pre-push hook runs only those.
 
 Usage: python scripts/affected_modules.py <base-commit>
 
@@ -12,17 +12,15 @@ graph is read from the imports of `src/mi_conjunto/<module>/` and `tests/<module
 (`mi_conjunto.<x>` and `tests.<x>`). `shared` is the base every module and the test fixtures
 stand on, so a change in it runs everything.
 
-Imports are not the only coupling: `main.py` wires one module's reactions to another's
-events (`bus.subscribe(Event, reaction)`) and one module's job kinds to another's handlers
-(the `{KIND: Handler(...)}` mapping), and every integration test runs the whole app. So the
-module that publishes an event, or owns a job kind, also depends on the modules that react to
-it or handle it: its tests run their code. A wiring the script cannot read this way (a
-subscription outside `main.py`, a dynamic import) is a known limit; CI runs everything.
+The graph is right for unit tests, which run a module's code and what it imports. It is not
+for integration tests: they run the whole app, where `main.py` wires one module's reactions
+and job handlers to another's events and jobs, so every module's integration tests can run
+almost any other module. That is why the pre-push hook runs no integration test and CI runs
+them all (decided 2026-12-13).
 
 Anything that is not a module's own file and is not documentation, the web app or a root
-test (`tests/test_*.py`, which always run) affects everything: the app wiring, settings,
-`tests/conftest.py`, migrations, dependencies, scripts, the justfile, CI. Failing safe beats
-skipping a test. CI never uses this script: it always runs the whole suite.
+test (`tests/test_*.py`) affects everything: the app wiring, settings, `tests/conftest.py`,
+migrations, dependencies, scripts, the justfile, CI. Failing safe beats skipping a test.
 """
 
 from __future__ import annotations
@@ -52,16 +50,14 @@ def modules(root: Path) -> list[str]:
     return sorted(p.name for p in (root / PACKAGE).iterdir() if (p / "__init__.py").is_file())
 
 
-def _imported(tree: ast.AST) -> Iterable[tuple[str, str]]:
-    """Each imported dotted name, with the local name it is bound to."""
+def _imported(tree: ast.AST) -> Iterable[str]:
+    """Each imported dotted name."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                yield alias.name, alias.asname or alias.name.split(".")[0]
+            yield from (alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            for alias in node.names:
-                # `from mi_conjunto import residents` names the module in the alias.
-                yield f"{node.module}.{alias.name}", alias.asname or alias.name
+            # `from mi_conjunto import residents` names the module in the alias.
+            yield from (f"{node.module}.{alias.name}" for alias in node.names)
 
 
 def _module_of(dotted: str) -> str | None:
@@ -69,64 +65,16 @@ def _module_of(dotted: str) -> str | None:
     return parts[1] if len(parts) > 1 and parts[0] in ("mi_conjunto", "tests") else None
 
 
-def _names(node: ast.AST, assigned: dict[str, ast.expr], seen: frozenset[str]) -> set[str]:
-    """The names an expression uses, following local assignments (`voids = Void(...)`)."""
-    found: set[str] = set()
-    for child in ast.walk(node):
-        if isinstance(child, ast.Name) and child.id not in seen:
-            found.add(child.id)
-            if child.id in assigned:
-                found |= _names(assigned[child.id], assigned, seen | {child.id})
-    return found
-
-
-def wiring(root: Path, known: list[str]) -> set[tuple[str, str]]:
-    """(owner, user) pairs from `main.py`: the owner's tests run the user's code."""
-    main = root / PACKAGE / "main.py"
-    if not main.is_file():
-        return set()
-    tree = ast.parse(main.read_text(encoding="utf-8"))
-    origin = {local: m for dotted, local in _imported(tree) if (m := _module_of(dotted))}
-    assigned = {
-        target.id: node.value
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        for target in node.targets
-        if isinstance(target, ast.Name)
-    }
-
-    def owners(node: ast.AST) -> set[str]:
-        return {origin[n] for n in _names(node, assigned, frozenset()) if n in origin}
-
-    pairs: set[tuple[str, str]] = set()
-    for node in ast.walk(tree):
-        wired: list[tuple[ast.AST, ast.AST]] = []
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "subscribe"
-            and len(node.args) == 2
-        ):
-            wired.append((node.args[0], node.args[1]))
-        elif isinstance(node, ast.Dict):
-            wired += [(k, v) for k, v in zip(node.keys, node.values, strict=True) if k]
-        for key, value in wired:
-            pairs |= {(o, u) for o in owners(key) for u in owners(value) if o != u}
-    return {(o, u) for o, u in pairs if o in known and u in known}
-
-
 def dependencies(root: Path, known: list[str]) -> dict[str, set[str]]:
-    """For each module, the other modules whose code its source or its tests can run."""
+    """For each module, the other modules its source or its tests import."""
     graph: dict[str, set[str]] = {}
     for module in known:
         uses: set[str] = set()
         for folder in (root / PACKAGE / module, root / TESTS / module):
             for file in folder.rglob("*.py"):
                 tree = ast.parse(file.read_text(encoding="utf-8"))
-                uses |= {m for dotted, _ in _imported(tree) if (m := _module_of(dotted))}
+                uses |= {m for dotted in _imported(tree) if (m := _module_of(dotted))}
         graph[module] = (uses & set(known)) - {module}
-    for owner_module, user in wiring(root, known):
-        graph[owner_module].add(user)
     return graph
 
 

@@ -158,39 +158,5 @@ def test_importing_a_module_from_the_package_counts(repo: Path) -> None:
     assert _affected(repo, "src/mi_conjunto/base/__init__.py") == "alone base middle reader top"
 
 
-REACTION = """\
-from mi_conjunto.alone.api import AloneHappened
-from mi_conjunto.top.api import TopReaction
-
-def subscribe_reactions(bus, clock):
-    reaction = TopReaction(clock)
-    bus.subscribe(AloneHappened, reaction.on_it)
-"""
-JOB = """\
-from mi_conjunto.alone.api import ALONE_JOB
-from mi_conjunto.top.api import TopHandler as Handler
-
-def job_handlers(clock):
-    return {ALONE_JOB: Handler(clock)}
-"""
-
-
-@pytest.mark.parametrize("main", [REACTION, JOB], ids=["reaction", "job"])
-def test_a_module_depends_on_whoever_handles_its_events_or_jobs(repo: Path, main: str) -> None:
-    (repo / "src/mi_conjunto/main.py").write_text(main)
-    _git(repo, "commit", "-qam", "wiring")
-    # `alone` imports nothing, but its tests run `top`'s reaction or handler through the app.
-    assert _affected(repo, "src/mi_conjunto/top/__init__.py") == "alone top"
-
-
-@pytest.mark.parametrize("main", [REACTION, JOB], ids=["reaction", "job"])
-def test_handling_another_modules_events_adds_no_dependency_the_other_way(
-    repo: Path, main: str
-) -> None:
-    (repo / "src/mi_conjunto/main.py").write_text(main)
-    _git(repo, "commit", "-qam", "wiring")
-    assert _affected(repo, "src/mi_conjunto/alone/__init__.py") == "alone"
-
-
 def test_the_base_commit_is_required(repo: Path) -> None:
     assert _run(repo).returncode == 2

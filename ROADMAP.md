@@ -25,7 +25,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 2. Inspect the owning module's `CLAUDE.md` and the corresponding approved rules/stories in the project document.
 3. Resolve blocking decisions before implementation; record the approved outcome.
 4. Implement and test a small end-to-end feature slice, including security and concurrency where applicable.
-5. Run targeted checks during work and `just check-changed` for the final local gate (the areas the branch needs and the tests of the affected modules; CI then runs the whole suite); report genuine results.
+5. Run targeted checks during work and `just check-changed` for the final local gate (the areas the branch needs and the unit tests of the affected modules), plus `just coverage <module>` for each backend module changed; CI then runs the whole suite; report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
 ## Where we are (last documented: 2026-12-09)
