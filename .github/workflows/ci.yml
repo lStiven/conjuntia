@@ -18,25 +18,24 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Decides which areas the change touches, with the same script as `just check-changed`
-  # (scripts/changed-areas.sh). Each area that runs, runs whole (every test, integration and
-  # coverage included): CI is the gate that blocks the merge, and only the pre-push hook narrows
-  # the tests to the modules a change can break. The workflow always starts, so the required
-  # checks always report: a job skipped by its `if` counts as passed, while a path filter on the
-  # trigger would leave them pending forever.
-  #   documentation only    -> no gate
-  #   only web/             -> web
-  #   backend or contract   -> check (backend) and web (the contract may have changed)
-  changes:
+  # Plans the run with the same rules as the pre-push hook (scripts/select_tests.py, run by
+  # `just check-changed`): a PR runs the tests of what it touches and of what depends on it; master
+  # runs each area a merge touched whole (--full), the safety net for what a selection could miss;
+  # a change with no code runs nothing. The workflow always starts, so the required checks always
+  # report: a job skipped by its `if` counts as passed, while a path filter on the trigger would
+  # leave them pending forever.
+  plan:
     runs-on: ubuntu-latest
     outputs:
-      api: ${{ steps.areas.outputs.api }}
-      web: ${{ steps.areas.outputs.web }}
+      base: ${{ steps.plan.outputs.base }}
+      full: ${{ steps.plan.outputs.full }}
+      api: ${{ steps.plan.outputs.api }}
+      web: ${{ steps.plan.outputs.web }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - id: areas
+      - id: plan
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
@@ -44,23 +43,28 @@ jobs:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          full=""
           if [ "$EVENT" = pull_request ]; then
             base=$PR_BASE_SHA
           elif [ "$REF" = refs/heads/master ]; then
             base=$PUSH_BEFORE_SHA  # what this merge or push brought in
+            full=--full
           else
             base=origin/master  # a branch push: everything the branch changed, as pre-push does
           fi
-          if ! fork=$(git merge-base HEAD "$base"); then
-            echo "No common base with $base: every gate runs" >&2
-            printf 'api=true\nweb=true\n' | tee -a "$GITHUB_OUTPUT"
+          if ! git merge-base HEAD "$base" >/dev/null; then
+            echo "No common base with $base: every gate runs whole" >&2
+            printf 'base=\nfull=--full\napi=all\nweb=all\n' | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
-          scripts/changed-areas.sh "$fork" | tee -a "$GITHUB_OUTPUT"
+          eval "$(python3 scripts/select_tests.py plan "$(git merge-base HEAD "$base")" $full)"
+          echo "$summary"
+          printf 'base=%s\nfull=%s\napi=%s\nweb=%s\n' "$base" "$full" "$api" "$web" \
+            | tee -a "$GITHUB_OUTPUT"
 
   check:
-    needs: changes
-    if: needs.changes.outputs.api == 'true'
+    needs: plan
+    if: needs.plan.outputs.api != 'none'
     runs-on: ubuntu-latest
     # Integration tests need Postgres. This database lives only during the job, so its
     # password is not a secret.
@@ -99,6 +103,8 @@ jobs:
           - 8000:8000
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the plan compares with the base
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
@@ -110,14 +116,20 @@ jobs:
         env:
           PGHOST: localhost
           PGPASSWORD: ci-throwaway
-      - run: just api-check
+      - env:
+          BASE: ${{ needs.plan.outputs.base }}
+          FULL: ${{ needs.plan.outputs.full }}
+        run: |
+          if [ -z "$BASE" ]; then just api-check; else just check-changed "$BASE" api "$FULL"; fi
 
   web:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
+    needs: plan
+    if: needs.plan.outputs.web != 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the plan compares with the base
       # Versions come from the repository: packageManager in web/package.json and web/.node-version.
       - uses: pnpm/action-setup@v4
         with:
@@ -129,4 +141,8 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - uses: extractions/setup-just@v3
       - run: pnpm --dir web install --frozen-lockfile
-      - run: just web-check
+      - env:
+          BASE: ${{ needs.plan.outputs.base }}
+          FULL: ${{ needs.plan.outputs.full }}
+        run: |
+          if [ -z "$BASE" ]; then just web-check; else just check-changed "$BASE" web "$FULL"; fi

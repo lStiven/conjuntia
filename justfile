@@ -103,36 +103,12 @@ e2e *args="tests/e2e":
 # Backend gate: lint + types + pyright + coverage + audit
 api-check: lint types pyright coverage audit
 
-# The full gate: backend and frontend, whatever changed. CI runs exactly this on every PR.
+# The full gate: backend and frontend, whatever changed. Master runs it after a merge with code.
 check: api-check web-check
 
-# The gate for what this branch changed against master (pre-push): a fast local check with no
-# database, never a replacement for CI, which runs each area it touches whole (integration tests
-# and per-module coverage included). scripts/changed-areas.sh picks the areas, for CI too: only
-# web/ runs web-check; backend files (or anything unknown) run the backend checks and web-check,
-# because the backend can change the contract the web app is generated from; openapi.json runs
-# both. Documentation alone runs nothing. Backend checks: lint, mypy, pyright and audit whole, the
-# root tests that need no database (listed below), and the unit tests of the modules
-# scripts/affected_modules.py picks (changed ones and those that import them; all of them when it
-# prints `all`).
-check-changed base="origin/master":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    fork=$(git merge-base HEAD "{{ base }}")
-    eval "$(scripts/changed-areas.sh "$fork")"
-    if ! $web && ! $api; then echo "check-changed: no code changed, nothing to check"; exit 0; fi
-    if $api; then
-        modules=$(uv run python scripts/affected_modules.py "$fork")
-        if [ "$modules" = all ]; then modules=$(cd src/mi_conjunto && ls -d */ | tr -d /); fi
-        tests=(tests/test_architecture.py tests/test_affected_modules.py tests/test_app.py
-            tests/test_body_limits.py tests/test_openapi_contract.py tests/test_settings.py)
-        for module in $modules; do
-            if [ -d "tests/$module/unit" ]; then tests+=("tests/$module/unit"); fi
-        done
-        echo "check-changed: backend changed; unit tests of: $(echo ${modules:-no module})"
-        just lint types pyright
-        uv run pytest -W error::DeprecationWarning "${tests[@]}"
-        just audit
-    fi
-    $web && echo "check-changed: web/ or the contract changed -> just web-check" && just web-check
-    echo "check-changed: passed (api: $api, web: $web)"
+# The gate for what this branch changed against <base>: the tests of what it touches and of what
+# depends on it, nothing when no code changed. The pre-push hook and every CI job run this; the
+# rules are in scripts/select_tests.py. area: all, api or web; full: `--full` (master after a merge).
+# Shows the plan without running it: python3 scripts/select_tests.py plan "$(git merge-base HEAD origin/master)"
+check-changed base="origin/master" area="all" full="":
+    scripts/check-changed.sh "{{ base }}" "{{ area }}" {{ full }}
