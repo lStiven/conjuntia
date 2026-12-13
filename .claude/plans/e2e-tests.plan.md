@@ -76,14 +76,14 @@ Solo lo construido: landing, `/ingresar`, `/inicio`. Archivos previstos: `web/pl
 
 **Criterio** (decisión del autor): corren por PR, pero solo cuando el cambio puede alterar su resultado. No corren en el pre-push (son lentas); `just check-changed` no cambia.
 
-1. `scripts/changed-areas.sh` añade dos salidas:
+1. `scripts/select_tests.py` (que reemplazó a `scripts/changed-areas.sh` el 2026-12-13) añade dos salidas al plan:
    - `e2e_api=true` si cambia `src/`, `migrations/`, `alembic.ini`, `scripts/app-role-grants.sql`, `scripts/create-app-role.sh`, `pyproject.toml`, `uv.lock`, `openapi.json`, `tests/e2e/`, `justfile` o `.github/workflows/ci.yml`.
    - `e2e_web=true` si cambia `web/` (salvo solo pruebas Vitest y documentación), `openapi.json`, `tests/e2e/` o `web/e2e/`.
    - No las activan: `*.md`, `.claude/`, `.githooks/`, `.devcontainer/`, `tests/` fuera de `e2e`, ni `scripts/` que no sean los de arriba.
    - Archivo desconocido: activa (falla seguro), como hoy.
    - El `eval` de `just check-changed` ignora las salidas nuevas: el pre-push no cambia.
-2. `tests/test_changed_areas.py` prueba el clasificador sobre un repositorio git temporal, un caso por regla (documentación, solo web, backend, migración, `openapi.json`, `tests/e2e`, desconocido).
-3. `ci.yml`: el job `changes` expone `e2e_api` y `e2e_web`; nuevo job `e2e` con `if: needs.changes.outputs.e2e_api == 'true' || needs.changes.outputs.e2e_web == 'true'` (un job omitido cuenta como pasado, así los checks requeridos siempre reportan). Servicios Postgres 17 y DynamoDB Local como en `check`; `scripts/create-app-role.sh`; secretos **desechables** generados en el job (`JWT_SECRET`, `JOB_RUNNER_SECRET`, `INVITATION_SECRET`, `GATEHOUSE_SECRET` distintos entre sí y de 32+ caracteres, más `WEB_BASE_URL`), nunca los reales.
+2. `tests/test_select_tests.py` prueba esas salidas sobre su repositorio git temporal, un caso por regla (documentación, solo web, backend, migración, `openapi.json`, `tests/e2e`, desconocido).
+3. `ci.yml`: el job `plan` expone `e2e_api` y `e2e_web`; nuevo job `e2e` con `if: needs.plan.outputs.e2e_api == 'true' || needs.plan.outputs.e2e_web == 'true'` (un job omitido cuenta como pasado, así los checks requeridos siempre reportan). Servicios Postgres 17 y DynamoDB Local como en `check`; `scripts/create-app-role.sh`; secretos **desechables** generados en el job (`JWT_SECRET`, `JOB_RUNNER_SECRET`, `INVITATION_SECRET`, `GATEHOUSE_SECRET` distintos entre sí y de 32+ caracteres, más `WEB_BASE_URL`), nunca los reales.
    - Paso API: `just e2e tests/e2e/api` (si `e2e_api`).
    - Paso web: `playwright install --with-deps chromium` y `just e2e-web` (si `e2e_web`).
    - Paso velocidad: humo con presupuestos holgados; las cifras, al resumen del job.
