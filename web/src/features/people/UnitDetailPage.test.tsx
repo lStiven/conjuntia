@@ -131,17 +131,6 @@ describe("unit people screen", () => {
     ).toHaveAttribute("href", `/c/${COMMUNITY_ID}/unidades`);
   });
 
-  it("leaves out whoever's relation already ended", async () => {
-    open({
-      relations: [
-        CARLOS,
-        relation({ id: "r9", full_name: "Antiguo Dueño", valid_until: "2020-01-01T05:00:00Z" }),
-      ],
-    });
-    await heading();
-    expect(screen.queryByText("Antiguo Dueño")).not.toBeInTheDocument();
-  });
-
   it("explains an empty unit and that a household needs an owner first", async () => {
     open({ relations: [], changes: [] });
     await heading();
@@ -167,7 +156,7 @@ describe("unit people screen", () => {
     await user.click(within(row).getByRole("button", { name: "Cancelar" }));
     await user.click(within(row).getByRole("button", { name: "Cerrar relación" }));
     await user.click(within(row).getByRole("button", { name: "Sí, cerrar" }));
-    expect(await within(row).findByText("La relación quedó cerrada.")).toBeInTheDocument();
+    expect(await screen.findByText("La relación quedó cerrada.")).toBeInTheDocument();
     expect(closed).toBe(1);
   });
 
@@ -390,13 +379,37 @@ describe("unit people screen", () => {
     expect(sent).toEqual({ person_id: "p7" });
   });
 
-  it("does not offer the search without the permission to list people", async () => {
+  it("does not offer an already registered person without the permission to list people", async () => {
     open({ relations: [] });
     await heading();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Agregar propietario" }));
-    await user.click(screen.getByLabelText("Persona ya registrada"));
-    expect(screen.getByText(/necesita el permiso de configurar el conjunto/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Agregar propietario" }));
+    expect(screen.getByLabelText("Persona nueva")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Persona ya registrada")).not.toBeInTheDocument();
+  });
+
+  it("offers only the tenant as sponsor while the unit is leased", async () => {
+    open({ relations: [CARLOS, LUISA] });
+    await heading();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Agregar al hogar" }));
+    const options = within(screen.getByLabelText("A cargo de")).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "Elige quién lo tiene a cargo",
+      "Luisa Ortiz",
+    ]);
+  });
+
+  it("limits the new last day of a lease to after its start and before its current end", async () => {
+    open({
+      relations: [
+        CARLOS,
+        { ...LUISA, valid_from: "2099-02-01T05:00:00Z", valid_until: "2100-02-01T05:00:00Z" },
+      ],
+    });
+    await heading();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Acortar contrato" }));
+    const input = screen.getByLabelText("Nuevo último día del contrato");
+    expect(input).toHaveAttribute("min", "2099-02-01");
+    expect(input).toHaveAttribute("max", "2100-01-30");
   });
 
   it("changes the coefficient and reads the exact new total", async () => {

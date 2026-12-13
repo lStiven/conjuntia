@@ -85,8 +85,6 @@ export function UnitDetailPage() {
   const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
   const title = unit.isSuccess ? t.unit.title(unit.data.tower, unit.data.number) : t.unit.back;
   const heading = usePageHeading(title);
-  // Read once, so a re-render never moves the line between current and ended people.
-  const [now] = useState(() => Date.now());
 
   return (
     <div className="units people">
@@ -120,10 +118,7 @@ export function UnitDetailPage() {
           <PeoplePanel
             communityId={communityId}
             unitId={unitId}
-            people={relations.data.filter(
-              (person) =>
-                person.valid_until === null || new Date(person.valid_until).getTime() > now,
-            )}
+            people={relations.data}
             mayFind={standing.data?.permissions.includes("community.configure") === true}
           />
           <div className="unit-side">
@@ -187,12 +182,16 @@ function PeoplePanel({
   const household = people.filter((person) => person.kind === "household");
   const nameOf = (personId: string | null) =>
     people.find((person) => person.person_id === personId)?.full_name ?? null;
-  const holders = [...owners, ...tenants];
+  // While a unit is leased only the tenant sponsors household (residents/CLAUDE.md).
+  const sponsors = tenants.length > 0 ? tenants : [...owners, ...tenants];
+  const [closed, setClosed] = useState(false);
   return (
     <section className="panel" aria-labelledby="unit-people">
       <div className="panel-head">
         <h2 id="unit-people">{t.unit.people}</h2>
       </div>
+      {/* Here, not in the row: a closed relation leaves the list and takes its row's message. */}
+      {closed && <FeedbackLine feedback={{ ok: true, message: t.actions.closed }} />}
       <Group title={t.unit.owners} note={t.unit.registered(owners.length)}>
         {owners.map((person) => (
           <PersonRow
@@ -200,6 +199,9 @@ function PeoplePanel({
             communityId={communityId}
             unitId={unitId}
             person={person}
+            onClosed={() => {
+              setClosed(true);
+            }}
             detail={t.unit.ownerSince(longDay(person.valid_from))}
             warnClose
           />
@@ -222,6 +224,9 @@ function PeoplePanel({
             communityId={communityId}
             unitId={unitId}
             person={person}
+            onClosed={() => {
+              setClosed(true);
+            }}
             detail={
               person.valid_until === null
                 ? longDay(person.valid_from)
@@ -240,6 +245,9 @@ function PeoplePanel({
             communityId={communityId}
             unitId={unitId}
             person={person}
+            onClosed={() => {
+              setClosed(true);
+            }}
             detail={t.unit.householdSince(
               longDay(person.valid_from),
               nameOf(person.sponsor_person_id),
@@ -248,7 +256,7 @@ function PeoplePanel({
         ))}
         {household.length === 0 && <p className="muted">{t.unit.none}</p>}
         {household.length < MAX_HOUSEHOLD &&
-          (holders.length === 0 ? (
+          (sponsors.length === 0 ? (
             <p className="notice info">
               <StateShape shape="info" />
               <span>{t.add.noOwner}</span>
@@ -259,12 +267,22 @@ function PeoplePanel({
               communityId={communityId}
               unitId={unitId}
               mayFind={mayFind}
-              sponsors={holders}
+              sponsors={sponsors}
             />
           ))}
       </Group>
     </section>
   );
+}
+
+/** The later of two `YYYY-MM-DD` days (they sort as text). */
+function laterDay(a: string, b: string): string {
+  return a > b ? a : b;
+}
+
+/** The calendar day before a `YYYY-MM-DD` day. */
+function dayBefore(day: string): string {
+  return new Date(new Date(`${day}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
 }
 
 /** A lease's `valid_until` is the next local midnight: the last day is the one before. */
@@ -299,6 +317,7 @@ function PersonRow({
   detail,
   warnClose = false,
   tenant = false,
+  onClosed,
 }: {
   communityId: string;
   unitId: string;
@@ -306,6 +325,7 @@ function PersonRow({
   detail: string;
   warnClose?: boolean;
   tenant?: boolean;
+  onClosed: () => void;
 }) {
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -323,7 +343,7 @@ function PersonRow({
   const close = useCloseRelationCommunitiesCommunityIdUnitsUnitIdRelationsRelationIdClosePost({
     mutation: {
       onSuccess: async () => {
-        setFeedback({ ok: true, message: t.actions.closed });
+        onClosed();
         await refresh();
       },
       onError: async (error) => {
@@ -470,8 +490,12 @@ function PersonRow({
               type="date"
               required
               value={until}
-              min={today}
-              max={person.valid_until === null ? undefined : leaseLastDay(person.valid_until)}
+              min={laterDay(today, bogotaDay(new Date(person.valid_from)))}
+              max={
+                person.valid_until === null
+                  ? undefined
+                  : dayBefore(leaseLastDay(person.valid_until))
+              }
               onChange={(event) => {
                 setUntil(event.target.value);
               }}
@@ -625,24 +649,22 @@ function AddPerson({
           />
           {t.add.modeNew}
         </label>
-        <label className="rule-option">
-          <input
-            type="radio"
-            name={`mode-${kind}`}
-            checked={existing}
-            onChange={() => {
-              setExisting(true);
-            }}
-          />
-          {t.add.modeExisting}
-        </label>
+        {mayFind && (
+          <label className="rule-option">
+            <input
+              type="radio"
+              name={`mode-${kind}`}
+              checked={existing}
+              onChange={() => {
+                setExisting(true);
+              }}
+            />
+            {t.add.modeExisting}
+          </label>
+        )}
       </fieldset>
       {existing ? (
-        mayFind ? (
-          <PersonPicker communityId={communityId} value={picked} onChange={setPicked} />
-        ) : (
-          <p className="muted">{t.add.pickForbidden}</p>
-        )
+        <PersonPicker communityId={communityId} value={picked} onChange={setPicked} />
       ) : (
         <>
           <label className="field">

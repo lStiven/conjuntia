@@ -178,10 +178,9 @@ export const texts = {
     conflict: {
       load: "Otro cambio está en curso. Inténtalo de nuevo.",
       register:
-        "No se pudo registrar: la unidad ya no tiene cupo, la persona ya está en ella con otra relación o su documento ya existe. Recarga y revisa.",
+        "No se pudo registrar: la unidad ya no tiene cupo, la persona ya está en ella con otra relación, su documento o su cuenta ya existen en el conjunto, o hay otro cambio en curso. Recarga y revisa.",
       close: "Otro cambio sobre la unidad está en curso. Inténtalo de nuevo.",
-      lease:
-        "No se puede cambiar este contrato: está marcado como «no renueva» o choca con otro arrendatario.",
+      lease: "Otro cambio sobre la unidad está en curso. Inténtalo de nuevo.",
       invite: "La persona ya activó su cuenta o su invitación está en curso.",
       coefficient:
         "No se pudo guardar: otro cambio de coeficientes está en curso o el total pasaría de 100 %. Inténtalo de nuevo.",
@@ -192,7 +191,8 @@ export const texts = {
       register:
         "El servidor rechazó los datos. Revisa el nombre, el documento y el correo, y que quien lo tiene a cargo sea propietario o arrendatario vigente.",
       close: "No se puede cerrar esta relación.",
-      lease: "La fecha no es válida: no puede ser de antes de hoy ni alargar el contrato.",
+      lease:
+        "La fecha no es válida: debe ser posterior a hoy y al inicio del contrato, y anterior al último día actual.",
       invite: "Esta persona no se puede invitar: no tiene un correo registrado.",
       coefficient:
         "El coeficiente no es válido. Usa un número con punto decimal, por ejemplo 0.412000.",

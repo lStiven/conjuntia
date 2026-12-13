@@ -113,12 +113,14 @@ describe("roles screen", () => {
     await loaded();
     expect(screen.getByText("3 roles")).toBeInTheDocument();
     expect(within(itemOf("Portero")).getByText("Operar la portería")).toBeInTheDocument();
-    expect(within(itemOf("Consejo")).getByText("Creado por ti")).toBeInTheDocument();
+    expect(within(itemOf("Consejo")).getByText("Creado en el conjunto")).toBeInTheDocument();
     expect(within(itemOf("Administrador")).getByText("Del sistema")).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Asignaciones de roles" });
     expect(within(table).getAllByText("Laura Pérez")).toHaveLength(2);
     expect(within(table).getByText("Plataforma")).toBeInTheDocument();
     expect(within(table).getByText("Sin fecha de fin")).toBeInTheDocument();
+    // The stored end is the next local midnight: the last day is the day before.
+    expect(within(table).getByText(/30 de mar de 2027/)).toBeInTheDocument();
     expect(screen.getByText("2 vigentes")).toBeInTheDocument();
   });
 
@@ -352,6 +354,7 @@ describe("roles screen", () => {
     await user.click(screen.getByRole("button", { name: "Sí, terminar" }));
     await screen.findByRole("button", { name });
     expect(ended).toBe(1);
+    expect(screen.getByText("La asignación terminó.")).toBeInTheDocument();
   });
 
   it("keeps at least one administrator: the refusal is explained", async () => {

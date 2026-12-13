@@ -46,7 +46,7 @@ export const texts = {
     permissions: "Permisos",
     kind: "Tipo",
     system: "Del sistema",
-    custom: "Creado por ti",
+    custom: "Creado en el conjunto",
     edit: "Editar permisos",
     history: "Historial",
     hideHistory: "Ocultar historial",
@@ -165,7 +165,8 @@ export const texts = {
       load: "La solicitud no es válida.",
       create: "El nombre o los permisos no son válidos (hasta 60 letras y al menos un permiso).",
       edit: "Los permisos no son válidos, o es un rol del sistema, que no se edita.",
-      assign: "La fecha no es válida: debe ser posterior a hoy.",
+      assign:
+        "No se pudo asignar: la persona debe tener cuenta, el rol de administrador no lleva fecha de fin y la fecha no puede ser de antes de hoy.",
       end: "No se puede terminar esta asignación.",
       staff: "Revisa el nombre, el documento y el correo.",
       history: "La solicitud no es válida.",

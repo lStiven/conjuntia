@@ -94,6 +94,8 @@ const dayFormat = new Intl.DateTimeFormat("es-CO", {
   timeZone: "America/Bogota",
 });
 const day = (iso: string) => dayFormat.format(new Date(iso));
+/** An assignment's `valid_until` is the next local midnight: the last day is the one before. */
+const lastDay = (iso: string) => day(new Date(new Date(iso).getTime() - 60_000).toISOString());
 
 function labelsOf(permissions: readonly Permission[]): string {
   const sorted = PERMISSION_ORDER.filter((permission) => permissions.includes(permission));
@@ -474,12 +476,15 @@ function AssignmentsCard({
   roles: readonly RoleResponse[];
   assignments: readonly AssignmentResponse[];
 }) {
+  const [ended, setEnded] = useState(false);
   return (
     <section className="panel" aria-labelledby="role-assignments">
       <div className="panel-head">
         <h2 id="role-assignments">{t.assignments.title}</h2>
         <span className="muted">{t.assignments.count(assignments.length)}</span>
       </div>
+      {/* Here, not in the row: an ended assignment leaves the list and takes its row's message. */}
+      {ended && <FeedbackLine feedback={{ ok: true, message: t.assignments.ended }} />}
       {assignments.length === 0 ? (
         <p className="muted">{t.assignments.empty}</p>
       ) : (
@@ -500,6 +505,9 @@ function AssignmentsCard({
             <tbody>
               {assignments.map((assignment) => (
                 <AssignmentRow
+                  onEnded={() => {
+                    setEnded(true);
+                  }}
                   key={assignment.id}
                   communityId={communityId}
                   assignment={assignment}
@@ -522,10 +530,12 @@ function AssignmentRow({
   communityId,
   assignment,
   roleName,
+  onEnded,
 }: {
   communityId: string;
   assignment: AssignmentResponse;
   roleName: string;
+  onEnded: () => void;
 }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
@@ -534,6 +544,7 @@ function AssignmentRow({
     mutation: {
       onSuccess: async () => {
         setConfirming(false);
+        onEnded();
         await queryClient.invalidateQueries({
           queryKey:
             getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey(communityId),
@@ -556,7 +567,9 @@ function AssignmentRow({
       </td>
       <td>{roleName}</td>
       <td>{day(assignment.valid_from)}</td>
-      <td>{assignment.valid_until === null ? t.assignments.noEnd : day(assignment.valid_until)}</td>
+      <td>
+        {assignment.valid_until === null ? t.assignments.noEnd : lastDay(assignment.valid_until)}
+      </td>
       <td>{assignment.granted_by_name ?? t.assignments.platform}</td>
       <td>
         {confirming ? (
@@ -660,7 +673,7 @@ function AssignCard({
           });
         }}
       >
-        <PersonPicker communityId={communityId} value={person} onChange={setPerson} />
+        <PersonPicker communityId={communityId} value={person} onChange={setPerson} withAccount />
         <label className="field">
           {t.assign.role}
           <select

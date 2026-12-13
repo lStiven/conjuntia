@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useDeferredValue, useState, type SubmitEvent } from "react";
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
@@ -157,7 +157,9 @@ function Directory({ communityId }: { communityId: string }) {
     ...(q === "" ? {} : { q }),
     ...(filter === "all" ? {} : { with_account: filter === "with" }),
   };
-  const people = useListPeopleCommunitiesCommunityIdPeopleGet(communityId, params);
+  const people = useListPeopleCommunitiesCommunityIdPeopleGet(communityId, params, {
+    query: { placeholderData: keepPreviousData },
+  });
   const invite = useCompleteLinkCommunitiesCommunityIdPeoplePersonIdInvitationPost({
     mutation: {
       onSuccess: async (answer) => {
