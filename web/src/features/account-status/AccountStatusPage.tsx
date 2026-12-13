@@ -1,14 +1,15 @@
-import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/client";
+import { accountOf, getAccessToken, getSessionGeneration } from "../../auth/session";
 import {
+  closeItemsCommunitiesCommunityIdAccountStatusItemsClosePost,
   getListItemsCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsGetQueryKey,
+  openItemsCommunitiesCommunityIdAccountStatusItemsPost,
   useCloseItemCommunitiesCommunityIdAccountStatusItemsItemIdClosePost,
-  useCloseItemsCommunitiesCommunityIdAccountStatusItemsClosePost,
   useListItemsCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsGet,
   useMarkItemCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsPost,
-  useOpenItemsCommunitiesCommunityIdAccountStatusItemsPost,
 } from "../../api/generated/account-status/account-status";
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
 import type { ItemKind, ItemResponse, UnitResponse } from "../../api/generated/model";
@@ -17,7 +18,9 @@ import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import "./account-status.css";
-import { describeError, type Problem } from "./problem";
+import { prepareKey, type Operation } from "./operationKeys";
+import { describeError, SessionChanged, type Problem } from "./problem";
+import { tokenSettled } from "./tokenSettled";
 import { texts } from "./texts";
 import { dayOf, findUnit, instantDay } from "./unitSearch";
 
@@ -452,7 +455,9 @@ function RegisterCard({ communityId, unitId }: { communityId: string; unitId: st
           });
         }}
       >
-        <fieldset className="rule-options">
+        {/* While a registration is in flight its fields hold still (read-only, kind locked), so
+            the guard above stays on and the same reason cannot be sent twice. */}
+        <fieldset className="rule-options" disabled={mark.isPending}>
           <legend>{t.register.kind}</legend>
           {KINDS.map((option) => (
             <label key={option} className="rule-option">
@@ -473,6 +478,7 @@ function RegisterCard({ communityId, unitId }: { communityId: string; unitId: st
             value={reason}
             maxLength={200}
             autoComplete="off"
+            readOnly={mark.isPending}
             aria-describedby="account-reason-hint"
             onChange={(event) => {
               setReason(event.target.value);
@@ -493,6 +499,7 @@ function RegisterCard({ communityId, unitId }: { communityId: string; unitId: st
           <input
             type="date"
             value={date}
+            readOnly={mark.isPending}
             aria-describedby="account-date-hint"
             onChange={(event) => {
               setDate(event.target.value);
@@ -540,13 +547,70 @@ async function refreshItems(queryClient: ReturnType<typeof useQueryClient>, comm
   });
 }
 
+/** The longest an upload waits, in all, for a renewal another request started. */
+const RENEWAL_WAIT_MS = 10_000;
+
+/**
+ * The answers that refuse the file itself: the backend records nothing for them (the file is read
+ * and checked before its key is looked up), so the key is free for the corrected file.
+ */
+const FILE_REFUSED = new Set([400, 413, 415, 422]);
+
+/**
+ * Sends a CSV with the key this file was last sent with (`operationKeys.ts`), so a retry replays
+ * the original receipt. The key is let go only when the answer settles the operation: a success,
+ * or a refusal of the file itself. Every other answer keeps it, because it says nothing about an
+ * earlier attempt that may have been applied: a network failure, a 5xx, a 409 (the first request
+ * is still running, or the key was used for another file), a 401 or 403 on a retry. The account
+ * and session are read before the file is hashed and checked again right before the request
+ * leaves; the key is taken and the request started with no `await` in between (`apiFetch` reads
+ * the token as it starts), so an upload started by one person never goes out as the next one,
+ * and one that does not go out takes no key. A token another request is renewing is waited
+ * for, `RENEWAL_WAIT_MS` in all.
+ */
+async function sendWithKey<T>(
+  communityId: string,
+  operation: Operation,
+  file: File,
+  send: (headers: { "Idempotency-Key": string }) => Promise<T>,
+): Promise<T> {
+  const session = getSessionGeneration();
+  const deadline = Date.now() + RENEWAL_WAIT_MS;
+  await tokenSettled(session, deadline);
+  const before = getAccessToken();
+  if (before === null || session !== getSessionGeneration()) {
+    throw new SessionChanged(); // no renewal came, or someone signed out or in
+  }
+  const account = accountOf(before);
+  const prepared = await prepareKey(account, communityId, operation, file);
+  await tokenSettled(session, deadline);
+  const token = getAccessToken();
+  if (token === null || session !== getSessionGeneration() || account !== accountOf(token)) {
+    // No renewal came, someone signed out or in meanwhile, or the token now names a different
+    // account than the one read before hashing (an unreadable one turning readable counts too).
+    throw new SessionChanged();
+  }
+  const { key, forget } = prepared.take();
+  try {
+    const answer = await send({ "Idempotency-Key": key });
+    forget();
+    return answer;
+  } catch (error) {
+    if (error instanceof ApiError && FILE_REFUSED.has(error.status)) {
+      forget();
+    }
+    throw error;
+  }
+}
+
 function OpenFileCard({ communityId }: { communityId: string }) {
   const queryClient = useQueryClient();
-  // One key per file picked: a file sent again (a retry after a lost answer) changes nothing.
-  const [key, setKey] = useState<string | undefined>(undefined);
-  const send = useOpenItemsCommunitiesCommunityIdAccountStatusItemsPost({
-    mutation: { onSuccess: () => refreshItems(queryClient, communityId) },
-    request: key === undefined ? undefined : { headers: { "Idempotency-Key": key } },
+  const send = useMutation({
+    mutationFn: (file: File) =>
+      sendWithKey(communityId, "open", file, (headers) =>
+        openItemsCommunitiesCommunityIdAccountStatusItemsPost(communityId, file, { headers }),
+      ),
+    onSuccess: () => refreshItems(queryClient, communityId),
   });
   return (
     <FileCard
@@ -557,11 +621,8 @@ function OpenFileCard({ communityId }: { communityId: string }) {
       pending={send.isPending}
       problem={send.isError ? describeError(send.error, "file") : null}
       done={send.isSuccess}
-      onPick={() => {
-        send.reset();
-        setKey(crypto.randomUUID());
-      }}
-      onSend={(file) => send.mutate({ communityId, data: file })}
+      onPick={() => send.reset()}
+      onSend={(file) => send.mutate(file)}
       result={
         send.isSuccess ? (
           <div className="notice ok">
@@ -578,11 +639,12 @@ function OpenFileCard({ communityId }: { communityId: string }) {
 
 function CloseFileCard({ communityId }: { communityId: string }) {
   const queryClient = useQueryClient();
-  // One key per file picked: a file sent again (a retry after a lost answer) changes nothing.
-  const [key, setKey] = useState<string | undefined>(undefined);
-  const send = useCloseItemsCommunitiesCommunityIdAccountStatusItemsClosePost({
-    mutation: { onSuccess: () => refreshItems(queryClient, communityId) },
-    request: key === undefined ? undefined : { headers: { "Idempotency-Key": key } },
+  const send = useMutation({
+    mutationFn: (file: File) =>
+      sendWithKey(communityId, "close", file, (headers) =>
+        closeItemsCommunitiesCommunityIdAccountStatusItemsClosePost(communityId, file, { headers }),
+      ),
+    onSuccess: () => refreshItems(queryClient, communityId),
   });
   return (
     <FileCard
@@ -593,11 +655,8 @@ function CloseFileCard({ communityId }: { communityId: string }) {
       pending={send.isPending}
       problem={send.isError ? describeError(send.error, "file") : null}
       done={send.isSuccess}
-      onPick={() => {
-        send.reset();
-        setKey(crypto.randomUUID());
-      }}
-      onSend={(file) => send.mutate({ communityId, data: file })}
+      onPick={() => send.reset()}
+      onSend={(file) => send.mutate(file)}
       result={
         send.isSuccess ? (
           <div className="notice ok">

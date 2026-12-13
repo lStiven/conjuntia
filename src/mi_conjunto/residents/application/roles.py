@@ -38,6 +38,13 @@ from mi_conjunto.residents.domain.roles import (
 from mi_conjunto.shared.api import Clock
 
 
+def _still_configures(grantor: Grantor) -> None:
+    """The route checked `community.configure` on a copy read before the lock; the authority
+    read again under it must still include it, whatever the target role holds."""
+    if Permission.COMMUNITY_CONFIGURE not in grantor.permissions:
+        raise RoleForbidden("Roles and assignments need community.configure")
+
+
 class RoleEditing:
     """Edits the permissions of a custom role and keeps every edit (technical decision,
     2026-12-12). Nothing commits here: the route does."""
@@ -73,6 +80,7 @@ class RoleEditing:
         # The authority is read again under the lock: the request's copy may predate an edit
         # of another role the grantor holds that took a permission away.
         grantor = self._grantors.current(community_id, grantor)
+        _still_configures(grantor)
         if not grantor.may_edit(role, edited.permissions):
             raise RoleForbidden("Editing a role needs every permission it has and will have")
         if edited.permissions == role.permissions:
@@ -160,6 +168,7 @@ class Roles:
         if person is None or role is None:
             raise RoleNotFound("No such person or role in this community")
         grantor = self._grantors.current(community_id, grantor)
+        _still_configures(grantor)
         if not grantor.may_grant(role):
             raise RoleForbidden("That role holds a permission the granter does not hold")
         if person.id == grantor.person_id:
@@ -189,6 +198,7 @@ class Roles:
         if not self._roles.lock(community_id, found.role_id):
             raise AssignmentNotFound("No such assignment in this community")
         grantor = self._grantors.current(community_id, grantor)
+        _still_configures(grantor)
         role = self._roles.get(community_id, found.role_id)
         assert role is not None  # locked a moment ago
         now = self._clock.now()

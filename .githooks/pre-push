@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# Blocks the push if the gate for what this branch changed fails (web/ -> web-check,
-# backend -> api-check, contract or both -> both). CI still runs both gates on every PR.
+# Blocks the push if the gate for what this branch changed fails: the tests of what it touches
+# and of whatever depends on it (scripts/select_tests.py); a change with no code runs no test.
+# Every PR runs the same selection in CI, and master runs whole after a merge.
 # Enabled by `just setup`.
 exec just check-changed

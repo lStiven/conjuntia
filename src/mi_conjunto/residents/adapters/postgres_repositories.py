@@ -542,8 +542,12 @@ class PostgresRoleRepository:
         return updated is not None
 
     def lock(self, community_id: CommunityId, role_id: RoleId) -> bool:
-        """An advisory lock of the transaction on the role, so edits and assignments of one
-        role queue up (an edit takes no row lock: only `permissions` may be updated)."""
+        """An advisory lock of the transaction on the community's roles, so every edit,
+        assignment and ending of the community queues up, not only those of one role: a
+        grantor's authority can depend on another role (an edit of it may take it away), and
+        two delegates each depending on the role the other edits would both pass otherwise.
+        These changes are rare. The role must exist (an edit takes no row lock: only
+        `permissions` may be updated)."""
         exists = self._session.execute(
             select(RoleRow.id).where(RoleRow.community_id == community_id, RoleRow.id == role_id)
         ).scalar_one_or_none()
@@ -558,7 +562,11 @@ class PostgresRoleRepository:
         )
         try:
             self._session.execute(
-                select(func.pg_advisory_xact_lock(func.hashtextextended(str(role_id), 0)))
+                select(
+                    func.pg_advisory_xact_lock(
+                        func.hashtextextended(f"residents.roles:{community_id}", 0)
+                    )
+                )
             )
         except OperationalError as error:
             if getattr(error.orig, "sqlstate", None) == LOCK_NOT_AVAILABLE:

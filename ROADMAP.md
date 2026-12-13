@@ -25,7 +25,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 2. Inspect the owning module's `CLAUDE.md` and the corresponding approved rules/stories in the project document.
 3. Resolve blocking decisions before implementation; record the approved outcome.
 4. Implement and test a small end-to-end feature slice, including security and concurrency where applicable.
-5. Run targeted checks during work and `just check-changed` for the final gate (the gates the branch needs; CI picks them with the same script); report genuine results.
+5. Run targeted checks during work and `just check-changed` for the final gate (the tests the change can break and those that depend on them, as the PR runs them; master runs whole after the merge); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
 ## Where we are (last documented: 2026-12-09)
@@ -307,6 +307,8 @@ Needs: M8.
 - [ ] Load tests for the stampede and gate validation targets
 - [ ] Backups and a restore drill
 - [ ] Security review of the whole API
+- [ ] The first release ships with **one initial migration** (author, 2026-12-13): until then nothing is deployed, so the migration history may be consolidated, as it already was in M8.1. From the first release on, "never edit a merged migration" holds with no exception. Because no earlier version ever runs in production, the first release has no old version running next to it, so the version-overlap findings CodeRabbit raised on PR #50 (the role lock moving from one key per role to one per community, and a grant taken without that lock) do not apply to it
+- [ ] Deploys after the first release (author, 2026-12-13; tightened the same day at the author's request after CodeRabbit on PR #50 showed that the new version taking the old locks is not enough. It applies to each later change when it is deployed, not to a deploy already under way): a change that alters how concurrent writes are ordered (a different advisory lock key, a lock the old code did not take, a constraint the old code does not expect) is deployed **without overlap**: the old version stops serving writes before the new one starts. Overlap is allowed only when every old writer that may run beside the new version already takes all the locks the new version relies on, in the same fixed order; taking the old version's locks in the new one is not enough, because the old writers still skip the new ones. The deploy procedure states, for each such change, which case applies
 
 ### Web app (parallel track)
 

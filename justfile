@@ -30,11 +30,15 @@ types:
 
 # pytest with -W error::DeprecationWarning; optionally a single module
 test module="":
-    uv run pytest -W error::DeprecationWarning {{ if module == "" { "tests" } else { "tests/" + module } }}
+    scripts/test-lock.sh run uv run pytest -W error::DeprecationWarning {{ if module == "" { "tests" } else { "tests/" + module } }}
+
+# Says whether another session is running tests (they share one database and one .coverage file)
+test-status:
+    scripts/test-lock.sh status
 
 # Per-module coverage; fails if any module drops below 90 %
 coverage module="":
-    uv run python scripts/module_coverage.py {{ module }}
+    scripts/test-lock.sh run uv run python scripts/module_coverage.py {{ module }}
 
 # pyright over src, tests, scripts and migrations (the editor's analyzer; mypy stays the authority)
 pyright:
@@ -94,24 +98,17 @@ web-check:
 # every run) and drives it over HTTP. Not part of `check`; never run it from two sessions at once.
 # Optionally a path or -k expression: just e2e tests/e2e/api -k login
 e2e *args="tests/e2e":
-    E2E=1 uv run pytest -W error::DeprecationWarning {{ args }}
+    E2E=1 scripts/test-lock.sh run uv run pytest -W error::DeprecationWarning {{ args }}
 
 # Backend gate: lint + types + pyright + coverage + audit
 api-check: lint types pyright coverage audit
 
-# The full gate: backend and frontend, whatever changed (CI runs only the areas the change needs)
+# The full gate: backend and frontend, whatever changed. Master runs it after a merge with code.
 check: api-check web-check
 
-# The gate for what this branch changed against master (pre-push). scripts/changed-areas.sh
-# decides, and CI uses the same script: only web/ runs web-check; backend files (or anything
-# unknown) run api-check and web-check, because the backend can change the contract the web app
-# is generated from; openapi.json runs both. Documentation alone runs nothing.
-check-changed base="origin/master":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    fork=$(git merge-base HEAD "{{ base }}")
-    eval "$(scripts/changed-areas.sh "$fork")"
-    if ! $web && ! $api; then echo "check-changed: no code changed, nothing to check"; exit 0; fi
-    $api && echo "check-changed: backend changed -> just api-check" && just api-check
-    $web && echo "check-changed: web/ or the contract changed -> just web-check" && just web-check
-    echo "check-changed: passed (api: $api, web: $web)"
+# The gate for what this branch changed against <base>: the tests of what it touches and of what
+# depends on it, nothing when no code changed. The pre-push hook and every CI job run this; the
+# rules are in scripts/select_tests.py. area: all, api or web; full: `--full` (master after a merge).
+# Shows the plan without running it: python3 scripts/select_tests.py plan "$(git merge-base HEAD origin/master)"
+check-changed base="origin/master" area="all" full="":
+    scripts/check-changed.sh "{{ base }}" "{{ area }}" {{ full }}

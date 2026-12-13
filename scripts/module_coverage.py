@@ -1,6 +1,10 @@
 """Module-by-module coverage: fails if any module drops below the threshold.
 
-Usage: python scripts/module_coverage.py [module]
+Usage: python scripts/module_coverage.py [module ...] [--tests PATH ...]
+
+With no module, the whole suite runs and every module is measured; with modules, their tests run
+and they are measured. `--tests` runs exactly those paths instead (the selection of
+`just check-changed`) and measures only the modules named, none if none is.
 
 The threshold is measured per module rather than as a global average, so a
 well-tested module cannot hide another one that has no tests.
@@ -23,14 +27,21 @@ def modules() -> list[str]:
 
 
 def main(arguments: list[str]) -> int:
+    selected: list[str] | None = None
+    if "--tests" in arguments:
+        at = arguments.index("--tests")
+        arguments, selected = arguments[:at], arguments[at + 1 :]
+        if not selected:
+            print("--tests needs at least one path")
+            return 2
     known = modules()
-    requested = arguments or known
+    requested = arguments if selected is not None else arguments or known
     unknown = [m for m in requested if m not in known]
     if unknown:
         print(f"Unknown module: {', '.join(unknown)}. Available: {', '.join(known)}")
         return 2
 
-    paths = [f"tests/{m}" for m in arguments] or ["tests"]
+    paths = selected if selected is not None else [f"tests/{m}" for m in arguments] or ["tests"]
     tests = subprocess.run(
         [
             sys.executable,
