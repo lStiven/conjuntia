@@ -23,15 +23,19 @@ no test. Decided by the author on 2026-12-13.
 How each changed file counts (first rule that matches; RULES below):
   - Documentation and tooling with no code (*.md, docs/, .claude/, .devcontainer/, .githooks/,
     the e2e suites, which the gate does not run, compose.yaml, .gitignore, .env.example): nothing.
+    Unless a check still sees it: a Python file there gets ruff and the type checks, a file
+    under web/ (Markdown, the e2e suite, .prettierignore) gets the frontend's static checks.
+  - A file a named test runs or reads (NAMED_TESTS: a module's CLAUDE.md, export_openapi.py):
+    those tests.
   - A backend module (`src/mi_conjunto/<m>/`, `tests/<m>/`): the tests of that module and of
     every module that depends on it, plus the root guards (GUARDS). Coverage is measured for the
     touched modules only, with every selected test: exactly the tests that can run their code.
   - `shared`, the app wiring, settings, database, `tests/conftest.py`, migrations, Python
     dependencies, the database role scripts: the whole backend (everything stands on them).
-  - A root test (`tests/test_*.py`): that test. A script: its tests (SCRIPT_TESTS), or only the
-    static checks for the developer tools that no test runs.
+  - A root test (`tests/test_*.py`): that test. A developer script that no test runs
+    (`scripts/create_*.py`): the static checks only.
   - The gate itself (justfile, CI, this script, check-changed.sh, module_coverage.py,
-    test-lock.sh): this script's tests and the static checks; the same PR runs the gate anyway.
+    test-lock.sh): this script's tests and both areas' static checks.
   - openapi.json: the contract test, and the frontend tests that use the generated client files
     the change altered (scripts/check-changed.sh generates both versions and compares them).
     A backend change that leaves openapi.json alone runs no frontend test: the web app knows
@@ -39,8 +43,9 @@ How each changed file counts (first rule that matches; RULES below):
     changed without it.
   - `web/src/`: the frontend tests that import the changed files (`vitest related`); coverage for
     the touched units (WEB_UNITS, the same folders vitest.config.ts measures), with the tests
-    of every file in them. `web/public/` and `web/index.html`: static checks and build only.
-    Any other web file (dependencies, configuration, test setup): the whole frontend.
+    of every file in them. `web/index.html`: static checks and build only. Any other web file
+    (dependencies, configuration, test setup, `web/public/`, which tests read as text): the
+    whole frontend.
   - Anything else: everything. An unknown file fails safe.
 Static checks (lint, types, pyright, audit; format, typecheck, lint, build, audit) run whole
 for every area that runs: they are fast and see across modules.
@@ -67,23 +72,36 @@ PACKAGE = Path("src") / "mi_conjunto"
 TESTS = Path("tests")
 BASE_MODULE = "shared"
 
-# Root tests that guard every module: imports, the contract, migrations, RLS and the app wiring.
+# Root tests that guard every module: imports, the contract, migrations, RLS and the app as a
+# whole (test_app, test_body_limits and the contract build the app with every route).
 GUARDS = (
     "tests/test_architecture.py",
     "tests/test_openapi_contract.py",
     "tests/test_migrations.py",
     "tests/test_database_roles.py",
     "tests/test_app.py",
+    "tests/test_body_limits.py",
 )
 SELECTOR_TESTS = ("tests/test_select_tests.py",)
-SCRIPT_TESTS = {"scripts/export_openapi.py": ("tests/test_openapi_contract.py",)}
+
+# Files that are not module code but that named tests run or read: a change runs those tests.
+# tests/test_select_tests.py checks that every file a test reads is selected for that test.
+NAMED_TESTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (r"scripts/export_openapi\.py", ("tests/test_openapi_contract.py",)),
+    # The permission catalogue is checked against each module's CLAUDE.md, and the
+    # architecture test requires one in every module.
+    (
+        r"src/mi_conjunto/[a-z_]+/CLAUDE\.md",
+        ("tests/test_architecture.py", "tests/residents/unit/test_permission_catalogue.py"),
+    ),
+)
 
 # Kinds of change.
 NOTHING = "nothing"
 API_ALL = "api-all"
 API_STATIC = "api-static"
 API_ROOT_TEST = "api-root-test"
-API_SCRIPT = "api-script"
+API_NAMED = "api-named"
 GATE = "gate"
 MODULE_SOURCE = "module-source"
 MODULE_TESTS = "module-tests"
@@ -94,13 +112,17 @@ WEB_ALL = "web-all"
 EVERYTHING = "everything"
 
 RULES: tuple[tuple[str, str], ...] = (
+    *((pattern, API_NAMED) for pattern, _ in NAMED_TESTS),
+    # Prettier checks every file under web/ (Markdown too) and oxlint lints the e2e code there.
+    (r"web/.+\.md|web/e2e/.+|web/\.prettierignore", WEB_STATIC),
+    # Ruff checks every Python file in the repository, the hooks and the e2e suite included.
+    (r"(docs|\.claude|\.devcontainer|\.githooks|tests/e2e)/.+\.py", API_STATIC),
     (r".*\.md", NOTHING),
-    (r"(docs|\.claude|\.devcontainer|\.githooks|tests/e2e|web/e2e)/.*", NOTHING),
-    (r"(.*/)?\.gitignore|\.env\.example|compose\.yaml|web/\.prettierignore", NOTHING),
+    (r"(docs|\.claude|\.devcontainer|\.githooks|tests/e2e)/.*", NOTHING),
+    (r"(.*/)?\.gitignore|\.env\.example|compose\.yaml", NOTHING),
     (r"justfile|\.github/.*", GATE),
     (r"scripts/(select_tests\.py|check-changed\.sh|module_coverage\.py|test-lock\.sh)", GATE),
     (r"scripts/(app-role-grants\.sql|create-app-role\.sh)", API_ALL),
-    (r"scripts/export_openapi\.py", API_SCRIPT),
     (r"scripts/create_[a-z_]+\.py", API_STATIC),
     (r"openapi\.json", CONTRACT),
     (r"src/mi_conjunto/[a-z_]+/.+", MODULE_SOURCE),
@@ -108,7 +130,9 @@ RULES: tuple[tuple[str, str], ...] = (
     (r"tests/[a-z_]+/.+", MODULE_TESTS),
     (r"src/.*|tests/.*|migrations/.*|alembic\.ini|pyproject\.toml|uv\.lock", API_ALL),
     (r"web/src/.+", WEB_SOURCE),
-    (r"web/public/.+|web/index\.html", WEB_STATIC),
+    (r"web/index\.html", WEB_STATIC),
+    # Tests read public files as text (appearance-boot.js repeats appearance.ts), which
+    # `vitest related` cannot see: the whole frontend runs.
     (r"web/.+", WEB_ALL),
 )
 
@@ -127,6 +151,10 @@ def kind(path: str) -> str:
         if re.fullmatch(pattern, path):
             return result
     return EVERYTHING
+
+
+def named_tests(path: str) -> tuple[str, ...]:
+    return next(tests for pattern, tests in NAMED_TESTS if re.fullmatch(pattern, path))
 
 
 def modules(root: Path) -> list[str]:
@@ -302,12 +330,14 @@ def plan(changed: Iterable[str], root: Path) -> Plan:
         elif what == API_ROOT_TEST:
             result.need_api()
             result.api_tests.add(path)
-        elif what == API_SCRIPT:
+        elif what == API_NAMED:
             result.need_api()
-            result.api_tests.update(SCRIPT_TESTS[path])
+            result.api_tests.update(named_tests(path))
         elif what == GATE:
+            # The gate's own tests, and both areas' static checks: the runner drives them all.
             result.need_api()
             result.api_tests.update(SELECTOR_TESTS)
+            result.need_web()
         elif what in (MODULE_SOURCE, MODULE_TESTS):
             module = Path(path).parts[2 if what == MODULE_SOURCE else 1]
             if module not in known or module == BASE_MODULE:

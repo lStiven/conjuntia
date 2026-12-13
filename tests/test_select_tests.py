@@ -1,10 +1,14 @@
 """`scripts/select_tests.py` plans what the gate runs: the tests of what a change touches and of
 whatever depends on it, nothing when no code changed (pre-push and CI alike)."""
 
+import importlib.util
 import os
+import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -21,7 +25,9 @@ GUARDS = {
     "tests/test_migrations.py",
     "tests/test_database_roles.py",
     "tests/test_app.py",
+    "tests/test_body_limits.py",
 }
+CATALOGUE_TEST = "tests/residents/unit/test_permission_catalogue.py"
 
 # The real layout in small: `base` <- `middle` <- `top` by imports; `reader` uses `middle` only
 # from its tests; `alone` imports nothing. main.py wires `top`'s reaction to an event of `alone`
@@ -62,6 +68,7 @@ SOURCES = {
     **{guard: "" for guard in GUARDS},
     "tests/reader/unit/test_x.py": "from tests.middle.support import helper\n",
     "tests/middle/support.py": "",
+    CATALOGUE_TEST: "",
     **{f"tests/{m}/unit/test_{m}.py": "" for m in ("base", "top", "alone", "notified", "handler")},
     "web/package.json": "{}\n",
     "web/index.html": "",
@@ -143,14 +150,13 @@ def test_no_change_runs_nothing(repo: Path) -> None:
     "file",
     [
         "README.md",
-        "src/mi_conjunto/top/CLAUDE.md",
-        "web/CLAUDE.md",
+        "ROADMAP.md",
         "docs/design/x.html",
         ".claude/settings.json",
+        ".claude/plans/x.md",
         ".devcontainer/devcontainer.json",
         ".githooks/pre-push",
-        "tests/e2e/api/test_x.py",
-        "web/e2e/x.spec.ts",
+        "tests/e2e/README.md",
         ".gitignore",
         "web/.gitignore",
         ".env.example",
@@ -159,6 +165,36 @@ def test_no_change_runs_nothing(repo: Path) -> None:
 )
 def test_documentation_and_tooling_with_no_code_run_nothing(repo: Path, file: str) -> None:
     assert _areas(_plan(repo, file)) == ("none", "none")
+
+
+@pytest.mark.parametrize(
+    "file", [".claude/hooks/guard.py", "tests/e2e/api/test_x.py", "docs/tool.py"]
+)
+def test_python_tooling_runs_the_backend_static_checks_that_see_it(repo: Path, file: str) -> None:
+    # Ruff checks every Python file in the repository, pyright every one under tests/.
+    plan = _plan(repo, file)
+    assert _areas(plan) == ("some", "none")
+    assert plan["api_tests"] == set()
+
+
+@pytest.mark.parametrize(
+    "file", ["web/CLAUDE.md", "web/ROADMAP.md", "web/e2e/x.spec.ts", "web/.prettierignore"]
+)
+def test_web_documentation_and_tooling_run_the_frontend_static_checks(
+    repo: Path, file: str
+) -> None:
+    # Prettier checks every file under web/, Markdown included; oxlint lints the e2e code.
+    plan = _plan(repo, file)
+    assert _areas(plan) == ("none", "some")
+    assert plan["web_targets"] == set()
+
+
+def test_a_module_claude_md_runs_the_tests_that_read_it(repo: Path) -> None:
+    # The permission catalogue is checked against it; the architecture test requires it.
+    plan = _plan(repo, "src/mi_conjunto/top/CLAUDE.md")
+    assert _areas(plan) == ("some", "none")
+    assert plan["api_tests"] == {"tests/test_architecture.py", CATALOGUE_TEST}
+    assert plan["api_modules"] == set()
 
 
 # --- backend modules ---------------------------------------------------------------------------
@@ -304,10 +340,11 @@ def test_a_developer_script_runs_only_the_static_checks(repo: Path) -> None:
         "scripts/test-lock.sh",
     ],
 )
-def test_the_gate_runs_the_selector_tests(repo: Path, file: str) -> None:
+def test_the_gate_runs_the_selector_tests_and_both_static_checks(repo: Path, file: str) -> None:
     plan = _plan(repo, file)
-    assert _areas(plan) == ("some", "none")
+    assert _areas(plan) == ("some", "some")
     assert plan["api_tests"] == {"tests/test_select_tests.py"}
+    assert plan["web_targets"] == set()
 
 
 # --- the contract and the frontend -------------------------------------------------------------
@@ -350,15 +387,21 @@ def test_a_web_file_outside_the_units_is_a_target_with_no_coverage(repo: Path) -
     assert plan["web_coverage"] == set()
 
 
-@pytest.mark.parametrize("file", ["web/public/appearance-boot.js", "web/index.html"])
-def test_static_web_files_run_only_the_static_checks_and_build(repo: Path, file: str) -> None:
-    plan = _plan(repo, file)
+def test_the_page_shell_runs_only_the_static_checks_and_build(repo: Path) -> None:
+    plan = _plan(repo, "web/index.html")
     assert _areas(plan) == ("none", "some")
     assert plan["web_targets"] == set()
 
 
 @pytest.mark.parametrize(
-    "file", ["web/package.json", "web/pnpm-lock.yaml", "web/vitest.config.ts", "web/tests/setup.ts"]
+    "file",
+    [
+        "web/package.json",
+        "web/pnpm-lock.yaml",
+        "web/vitest.config.ts",
+        "web/tests/setup.ts",
+        "web/public/appearance-boot.js",  # a test reads it as text: no import to follow
+    ],
 )
 def test_frontend_dependencies_and_configuration_run_the_whole_frontend(
     repo: Path, file: str
@@ -416,7 +459,7 @@ def test_the_plan_is_valid_shell(repo: Path) -> None:
         capture_output=True,
         text=True,
     )
-    assert out.stdout.split() == ["6", "3", "some", "some", "false"]
+    assert out.stdout.split() == [str(1 + len(GUARDS)), "3", "some", "some", "false"]
 
 
 def test_wrong_arguments_are_refused(repo: Path) -> None:
@@ -437,3 +480,104 @@ def test_changed_files_lists_what_differs_or_is_new(tmp_path: Path) -> None:
             (root / name).write_text(content)
     result = _run(tmp_path, "changed-files", str(old), str(new))
     assert result.stdout.split() == ["a/a.ts", "b/b.ts"]
+
+
+# --- the rules against the real repository ------------------------------------------------------
+# The rules name files, folders and tests of this repository: these tests fail when the
+# repository drifts from them (a renamed guard, a new coverage unit, a test that reads a file).
+
+ROOT = SCRIPT.parent.parent
+
+
+def _selector() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("select_tests", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look the module up while building Plan
+    spec.loader.exec_module(module)
+    return module
+
+
+selector = _selector()
+
+
+def _selected(test: str, changed: str) -> bool:
+    plan = selector.plan([changed], ROOT)
+    if changed.startswith("web/"):
+        return bool(plan.web == "all" or test.removeprefix("web/") in plan.web_targets)
+    return plan.api == "all" or any(test == t or test.startswith(f"{t}/") for t in plan.api_tests)
+
+
+def test_every_file_of_the_repository_has_a_rule() -> None:
+    # An unknown file runs everything (fail safe); a file of a kind the repository keeps deserves
+    # its own rule, so it runs only what it can break.
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=ROOT, env=CLEAN_ENV, check=True, capture_output=True
+    ).stdout.decode()
+    unknown = [p for p in tracked.split("\0") if p and selector.kind(p) == selector.EVERYTHING]
+    assert unknown == []
+
+
+def test_the_tests_the_rules_name_exist() -> None:
+    named = {t for _, tests in selector.NAMED_TESTS for t in tests}
+    every = (*selector.GUARDS, *selector.SELECTOR_TESTS, *named)
+    missing = [t for t in every if not (ROOT / t).is_file()]
+    assert missing == []
+
+
+def test_the_web_units_are_the_coverage_units_of_vitest() -> None:
+    config = (ROOT / "web/vitest.config.ts").read_text(encoding="utf-8")
+    block = re.search(r"const units = \[(.*?)\];", config, re.DOTALL)
+    assert block is not None
+    shared = set(re.findall(r'"([^"]+)"', block.group(1)))
+    assert "`src/features/${entry.name}/**`" in config  # one unit per feature folder
+    assert {glob for _, glob in selector.WEB_UNITS} == shared | {"src/features/{0}/**"}
+
+
+def _python_reads() -> list[tuple[str, str]]:
+    """(test, file) for each `Path(__file__).resolve().parents[N] / "a" / "b"` in a test."""
+    found: list[tuple[str, str]] = []
+    for test in sorted((ROOT / "tests").rglob("*.py")):
+        if "e2e" in test.parts:
+            continue  # the gate does not run the e2e suites
+        text = test.read_text(encoding="utf-8")
+        for match in re.finditer(r"parents\[(\d)\]((?:\s*/\s*\"[^\"]+\")+)", text):
+            folder = test.resolve().parents[int(match.group(1))]
+            path = folder.joinpath(*re.findall(r'"([^"]+)"', match.group(2)))
+            if path.is_file() and path.is_relative_to(ROOT):
+                found.append((test.relative_to(ROOT).as_posix(), path.relative_to(ROOT).as_posix()))
+    return found
+
+
+def _web_reads() -> list[tuple[str, str]]:
+    """(test, file) for each `readFileSync("x")` in a web test (vitest runs from web/)."""
+    found: list[tuple[str, str]] = []
+    for test in sorted((ROOT / "web/src").rglob("*.test.ts*")):
+        for name in re.findall(r'readFileSync\(\s*"([^"]+)"', test.read_text(encoding="utf-8")):
+            found.append((test.relative_to(ROOT).as_posix(), f"web/{name}"))
+    return found
+
+
+def _module_documents() -> list[tuple[str, str]]:
+    """The permission catalogue test reads every module's CLAUDE.md through a glob."""
+    documents = sorted((ROOT / "src/mi_conjunto").glob("*/CLAUDE.md"))
+    return [(CATALOGUE_TEST, d.relative_to(ROOT).as_posix()) for d in documents]
+
+
+def test_the_reads_are_found() -> None:
+    # Guards the scan itself: if these patterns stop matching, the test below would pass empty.
+    assert ("tests/conftest.py", "scripts/app-role-grants.sql") in _python_reads()
+    assert (
+        "web/src/components/appearance/AppearanceControls.test.tsx",
+        "web/public/appearance-boot.js",
+    ) in _web_reads()
+    assert len(_module_documents()) > 1
+
+
+@pytest.mark.parametrize(
+    ("test", "file"),
+    [*_python_reads(), *_web_reads(), *_module_documents()],
+    ids=lambda value: str(value),
+)
+def test_a_change_to_a_file_a_test_reads_runs_that_test(test: str, file: str) -> None:
+    assert _selected(test, file)

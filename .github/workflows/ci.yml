@@ -64,7 +64,8 @@ jobs:
 
   check:
     needs: plan
-    if: needs.plan.outputs.api != 'none'
+    # A skipped job counts as passed: if the plan failed, run whole (no base) instead of skipping.
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.api != 'none') }}
     runs-on: ubuntu-latest
     # Integration tests need Postgres. This database lives only during the job, so its
     # password is not a secret.
@@ -124,7 +125,7 @@ jobs:
 
   web:
     needs: plan
-    if: needs.plan.outputs.web != 'none'
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.web != 'none') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
