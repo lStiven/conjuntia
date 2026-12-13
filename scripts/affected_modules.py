@@ -12,6 +12,13 @@ graph is read from the imports of `src/mi_conjunto/<module>/` and `tests/<module
 (`mi_conjunto.<x>` and `tests.<x>`). `shared` is the base every module and the test fixtures
 stand on, so a change in it runs everything.
 
+Imports are not the only coupling: `main.py` wires one module's reactions to another's
+events (`bus.subscribe(Event, reaction)`) and one module's job kinds to another's handlers
+(the `{KIND: Handler(...)}` mapping), and every integration test runs the whole app. So the
+module that publishes an event, or owns a job kind, also depends on the modules that react to
+it or handle it: its tests run their code. A wiring the script cannot read this way (a
+subscription outside `main.py`, a dynamic import) is a known limit; CI runs everything.
+
 Anything that is not a module's own file and is not documentation, the web app or a root
 test (`tests/test_*.py`, which always run) affects everything: the app wiring, settings,
 `tests/conftest.py`, migrations, dependencies, scripts, the justfile, CI. Failing safe beats
@@ -45,27 +52,81 @@ def modules(root: Path) -> list[str]:
     return sorted(p.name for p in (root / PACKAGE).iterdir() if (p / "__init__.py").is_file())
 
 
-def _imported(file: Path) -> Iterable[str]:
-    tree = ast.parse(file.read_text(encoding="utf-8"))
+def _imported(tree: ast.AST) -> Iterable[tuple[str, str]]:
+    """Each imported dotted name, with the local name it is bound to."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            yield from (alias.name for alias in node.names)
+            for alias in node.names:
+                yield alias.name, alias.asname or alias.name.split(".")[0]
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            yield node.module
+            for alias in node.names:
+                # `from mi_conjunto import residents` names the module in the alias.
+                yield f"{node.module}.{alias.name}", alias.asname or alias.name
+
+
+def _module_of(dotted: str) -> str | None:
+    parts = dotted.split(".")
+    return parts[1] if len(parts) > 1 and parts[0] in ("mi_conjunto", "tests") else None
+
+
+def _names(node: ast.AST, assigned: dict[str, ast.expr], seen: frozenset[str]) -> set[str]:
+    """The names an expression uses, following local assignments (`voids = Void(...)`)."""
+    found: set[str] = set()
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name) and child.id not in seen:
+            found.add(child.id)
+            if child.id in assigned:
+                found |= _names(assigned[child.id], assigned, seen | {child.id})
+    return found
+
+
+def wiring(root: Path, known: list[str]) -> set[tuple[str, str]]:
+    """(owner, user) pairs from `main.py`: the owner's tests run the user's code."""
+    main = root / PACKAGE / "main.py"
+    if not main.is_file():
+        return set()
+    tree = ast.parse(main.read_text(encoding="utf-8"))
+    origin = {local: m for dotted, local in _imported(tree) if (m := _module_of(dotted))}
+    assigned = {
+        target.id: node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+
+    def owners(node: ast.AST) -> set[str]:
+        return {origin[n] for n in _names(node, assigned, frozenset()) if n in origin}
+
+    pairs: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        wired: list[tuple[ast.AST, ast.AST]] = []
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "subscribe"
+            and len(node.args) == 2
+        ):
+            wired.append((node.args[0], node.args[1]))
+        elif isinstance(node, ast.Dict):
+            wired += [(k, v) for k, v in zip(node.keys, node.values, strict=True) if k]
+        for key, value in wired:
+            pairs |= {(o, u) for o in owners(key) for u in owners(value) if o != u}
+    return {(o, u) for o, u in pairs if o in known and u in known}
 
 
 def dependencies(root: Path, known: list[str]) -> dict[str, set[str]]:
-    """For each module, the other modules its source or its tests import."""
+    """For each module, the other modules whose code its source or its tests can run."""
     graph: dict[str, set[str]] = {}
     for module in known:
         uses: set[str] = set()
         for folder in (root / PACKAGE / module, root / TESTS / module):
             for file in folder.rglob("*.py"):
-                for name in _imported(file):
-                    parts = name.split(".")
-                    if len(parts) > 1 and parts[0] in ("mi_conjunto", "tests"):
-                        uses.add(parts[1])
+                tree = ast.parse(file.read_text(encoding="utf-8"))
+                uses |= {m for dotted, _ in _imported(tree) if (m := _module_of(dotted))}
         graph[module] = (uses & set(known)) - {module}
+    for owner_module, user in wiring(root, known):
+        graph[owner_module].add(user)
     return graph
 
 
@@ -105,9 +166,13 @@ def affected(changed: Iterable[str], root: Path) -> list[str] | None:
 def changed_files(base: str) -> list[str]:
     def git(*args: str) -> list[str]:
         out = subprocess.run(["git", *args], check=True, capture_output=True, text=True)
-        return out.stdout.splitlines()
+        return out.stdout.split("\0")
 
-    files = git("diff", "--name-only", base) + git("ls-files", "--others", "--exclude-standard")
+    # --no-renames: a file moved between modules counts in both, the one that lost it too.
+    # -z: paths come raw, never quoted (non-ASCII, spaces).
+    files = git("diff", "--name-only", "--no-renames", "-z", base) + git(
+        "ls-files", "--others", "--exclude-standard", "-z"
+    )
     return sorted({f for f in files if f})
 
 

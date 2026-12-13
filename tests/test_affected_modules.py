@@ -133,5 +133,64 @@ def test_a_committed_change_is_compared_with_the_base(repo: Path) -> None:
     assert result.stdout == "alone\n"
 
 
+def test_a_file_moved_between_modules_affects_both(repo: Path) -> None:
+    (repo / "src/mi_conjunto/alone/x.py").write_text("x = 1\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "x")
+    _git(repo, "mv", "src/mi_conjunto/alone/x.py", "src/mi_conjunto/top/x.py")
+    assert _affected(repo) == "alone top"
+
+
+def test_a_deleted_file_affects_its_module(repo: Path) -> None:
+    _git(repo, "rm", "-q", "tests/middle/support.py")
+    assert _affected(repo) == "middle reader top"
+
+
+def test_a_path_with_spaces_and_accents_is_read_whole(repo: Path) -> None:
+    assert _affected(repo, "src/mi_conjunto/alone/día uno.py") == "alone"
+
+
+def test_importing_a_module_from_the_package_counts(repo: Path) -> None:
+    (repo / "tests/alone/unit/test_y.py").parent.mkdir(parents=True)
+    (repo / "tests/alone/unit/test_y.py").write_text("from mi_conjunto import base\n")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "y")
+    assert _affected(repo, "src/mi_conjunto/base/__init__.py") == "alone base middle reader top"
+
+
+REACTION = """\
+from mi_conjunto.alone.api import AloneHappened
+from mi_conjunto.top.api import TopReaction
+
+def subscribe_reactions(bus, clock):
+    reaction = TopReaction(clock)
+    bus.subscribe(AloneHappened, reaction.on_it)
+"""
+JOB = """\
+from mi_conjunto.alone.api import ALONE_JOB
+from mi_conjunto.top.api import TopHandler as Handler
+
+def job_handlers(clock):
+    return {ALONE_JOB: Handler(clock)}
+"""
+
+
+@pytest.mark.parametrize("main", [REACTION, JOB], ids=["reaction", "job"])
+def test_a_module_depends_on_whoever_handles_its_events_or_jobs(repo: Path, main: str) -> None:
+    (repo / "src/mi_conjunto/main.py").write_text(main)
+    _git(repo, "commit", "-qam", "wiring")
+    # `alone` imports nothing, but its tests run `top`'s reaction or handler through the app.
+    assert _affected(repo, "src/mi_conjunto/top/__init__.py") == "alone top"
+
+
+@pytest.mark.parametrize("main", [REACTION, JOB], ids=["reaction", "job"])
+def test_handling_another_modules_events_adds_no_dependency_the_other_way(
+    repo: Path, main: str
+) -> None:
+    (repo / "src/mi_conjunto/main.py").write_text(main)
+    _git(repo, "commit", "-qam", "wiring")
+    assert _affected(repo, "src/mi_conjunto/alone/__init__.py") == "alone"
+
+
 def test_the_base_commit_is_required(repo: Path) -> None:
     assert _run(repo).returncode == 2

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Which gates does a change need? One classifier for `just check-changed` (pre-push) and CI.
+# Which gates does a change need? The area classifier of `just check-changed` (pre-push); inside
+# the backend, scripts/affected_modules.py then picks the modules. CI does not use it: it runs both
+# gates whole on every change.
 #
 #   scripts/changed-areas.sh <base-commit>
 #
