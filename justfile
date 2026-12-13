@@ -103,13 +103,14 @@ api-check: lint types pyright coverage audit
 check: api-check web-check
 
 # The gate for what this branch changed against master (pre-push): a fast local check with no
-# database, never a replacement for CI, which runs everything (integration tests and per-module
-# coverage included). scripts/changed-areas.sh picks the areas: only web/ runs web-check; backend
-# files (or anything unknown) run the backend checks and web-check, because the backend can change
-# the contract the web app is generated from; openapi.json runs both. Documentation alone runs
-# nothing. Backend checks: lint, mypy, pyright and audit whole, the architecture test, and the unit
-# tests of the modules scripts/affected_modules.py picks (changed ones and those that import them;
-# all of them when it prints `all`).
+# database, never a replacement for CI, which runs each area it touches whole (integration tests
+# and per-module coverage included). scripts/changed-areas.sh picks the areas, for CI too: only
+# web/ runs web-check; backend files (or anything unknown) run the backend checks and web-check,
+# because the backend can change the contract the web app is generated from; openapi.json runs
+# both. Documentation alone runs nothing. Backend checks: lint, mypy, pyright and audit whole, the
+# root tests that need no database (listed below), and the unit tests of the modules
+# scripts/affected_modules.py picks (changed ones and those that import them; all of them when it
+# prints `all`).
 check-changed base="origin/master":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -118,15 +119,15 @@ check-changed base="origin/master":
     if ! $web && ! $api; then echo "check-changed: no code changed, nothing to check"; exit 0; fi
     if $api; then
         modules=$(uv run python scripts/affected_modules.py "$fork")
-        if [ "$modules" = all ]; then
-            units=(tests/*/unit)
-        else
-            units=()
-            for module in $modules; do units+=("tests/$module/unit"); done
-        fi
-        echo "check-changed: backend changed; unit tests of: ${modules:-no module}"
+        if [ "$modules" = all ]; then modules=$(cd src/mi_conjunto && ls -d */ | tr -d /); fi
+        tests=(tests/test_architecture.py tests/test_affected_modules.py tests/test_app.py
+            tests/test_body_limits.py tests/test_openapi_contract.py tests/test_settings.py)
+        for module in $modules; do
+            if [ -d "tests/$module/unit" ]; then tests+=("tests/$module/unit"); fi
+        done
+        echo "check-changed: backend changed; unit tests of: $(echo ${modules:-no module})"
         just lint types pyright
-        uv run pytest -W error::DeprecationWarning tests/test_architecture.py "${units[@]}"
+        uv run pytest -W error::DeprecationWarning "${tests[@]}"
         just audit
     fi
     $web && echo "check-changed: web/ or the contract changed -> just web-check" && just web-check
