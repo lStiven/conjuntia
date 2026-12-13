@@ -1,0 +1,4 @@
+poder gestionar la sunidades, filtrar por torre, apartamento, etc
+desde la vista de conjuntos donde se ven los registrados se debe poder ir al conjunto como tal(si aplica)
+los tests unitarios no deben durar más de 100 ms cada uno (los de integración, migraciones y concurrencia llevan otro presupuesto); hacerlo cumplir en el gate
+  - front: hoy 86 de 409 tests pasan de 100 ms. LoginPage "bloquea el botón por la espera" tarda 1,1 s (usar fake timers); RulesPage, CreateCommunity y AccountStatusPage tardan 200-480 ms por test (render + userEvent en jsdom). Para pantallas completas quizá aplica un presupuesto distinto al de los componentes
