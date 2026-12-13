@@ -99,19 +99,39 @@ e2e *args="tests/e2e":
 # Backend gate: lint + types + pyright + coverage + audit
 api-check: lint types pyright coverage audit
 
-# The full gate: backend and frontend, whatever changed (CI runs only the areas the change needs)
+# The full gate: backend and frontend, whatever changed. CI runs exactly this on every PR.
 check: api-check web-check
 
-# The gate for what this branch changed against master (pre-push). scripts/changed-areas.sh
-# decides, and CI uses the same script: only web/ runs web-check; backend files (or anything
-# unknown) run api-check and web-check, because the backend can change the contract the web app
-# is generated from; openapi.json runs both. Documentation alone runs nothing.
+# The gate for what this branch changed against master (pre-push): a fast local check, never a
+# replacement for CI, which runs the whole suite. scripts/changed-areas.sh picks the areas: only
+# web/ runs web-check; backend files (or anything unknown) run the backend gate and web-check,
+# because the backend can change the contract the web app is generated from; openapi.json runs
+# both. Documentation alone runs nothing. Inside the backend, scripts/affected_modules.py picks
+# the tests: lint, mypy, pyright and audit always run whole; tests and per-module coverage run
+# for the changed modules, those that import them, and the root tests; a change outside the
+# modules (settings, conftest, migrations, dependencies, shared...) runs the whole suite.
 check-changed base="origin/master":
     #!/usr/bin/env bash
     set -euo pipefail
     fork=$(git merge-base HEAD "{{ base }}")
     eval "$(scripts/changed-areas.sh "$fork")"
     if ! $web && ! $api; then echo "check-changed: no code changed, nothing to check"; exit 0; fi
-    $api && echo "check-changed: backend changed -> just api-check" && just api-check
+    if $api; then
+        modules=$(uv run python scripts/affected_modules.py "$fork")
+        if [ "$modules" = all ]; then
+            echo "check-changed: backend changed outside a single module -> just api-check"
+            just api-check
+        else
+            echo "check-changed: backend modules affected: ${modules:-none} (plus the root tests)"
+            just lint types pyright
+            if [ -n "$modules" ]; then
+                # shellcheck disable=SC2086  # one argument per module
+                uv run python scripts/module_coverage.py --root-tests $modules
+            else
+                uv run pytest -W error::DeprecationWarning tests/test_*.py
+            fi
+            just audit
+        fi
+    fi
     $web && echo "check-changed: web/ or the contract changed -> just web-check" && just web-check
     echo "check-changed: passed (api: $api, web: $web)"
