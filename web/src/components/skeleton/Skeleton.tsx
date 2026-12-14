@@ -103,6 +103,8 @@ export interface SkeletonColumn {
   readonly label: string;
   /** A numeric column is right-aligned, like its real cells. */
   readonly numeric?: boolean;
+  /** A header that is only for assistive technology, like an actions column. */
+  readonly hiddenLabel?: boolean;
 }
 
 const CELL_WIDTHS = ["70%", "45%", "60%", "55%"] as const;
@@ -129,7 +131,11 @@ export function SkeletonTable({
           <tr>
             {columns.map((column) => (
               <th key={column.label} scope="col" className={column.numeric ? "num" : undefined}>
-                {column.label}
+                {column.hiddenLabel === true ? (
+                  <span className="sr-only">{column.label}</span>
+                ) : (
+                  column.label
+                )}
               </th>
             ))}
           </tr>

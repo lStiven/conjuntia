@@ -102,3 +102,8 @@
   height: calc(clamp(2rem, 5vw, 2.7rem) * 1.05);
   border-radius: 8px;
 }
+
+/* An avatar or any round placeholder. */
+.skeleton-round {
+  border-radius: 50%;
+}
