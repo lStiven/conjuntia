@@ -3,7 +3,7 @@ import { ApiError } from "../../api/client";
 import { useListCommunitiesCommunitiesGet } from "../../api/generated/communities/communities";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import "./platform.css";
 import { texts } from "./texts";
 
@@ -28,11 +28,25 @@ export function CommunitiesListPage() {
         <p>{t.intro}</p>
       </header>
       {communities.isPending && (
-        <SkeletonStatus label={t.loading} className="card list-card">
-          <Skeleton width="40%" height="20px" />
-          {Array.from({ length: 5 }, (_, index) => (
-            <Skeleton key={index} height="18px" />
-          ))}
+        // The real card, title and table header; only what the data fills is grey.
+        <SkeletonStatus label={t.loading}>
+          <section className="card list-card" aria-hidden="true">
+            <div className="list-head">
+              <h2>{t.heading}</h2>
+              <span className="hint">
+                <Skeleton className="skeleton-line" width="84px" />
+              </span>
+            </div>
+            <SkeletonTable
+              wrapClassName="list-scroll"
+              columns={[
+                { label: t.name },
+                { label: t.nit },
+                { label: t.city },
+                { label: t.created },
+              ]}
+            />
+          </section>
         </SkeletonStatus>
       )}
       {communities.isError && <Failure error={communities.error} onRetry={communities.refetch} />}
