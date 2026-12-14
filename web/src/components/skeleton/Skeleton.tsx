@@ -130,7 +130,11 @@ export function SkeletonTable({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.label} scope="col" className={column.numeric ? "num" : undefined}>
+              <th
+                key={column.label}
+                scope="col"
+                className={column.numeric === true ? "num" : undefined}
+              >
                 {column.hiddenLabel === true ? (
                   <span className="sr-only">{column.label}</span>
                 ) : (
@@ -144,10 +148,12 @@ export function SkeletonTable({
           {Array.from({ length: rows }, (_, row) => (
             <tr key={row}>
               {columns.map((column, index) => (
-                <td key={column.label} className={column.numeric ? "num" : undefined}>
+                <td key={column.label} className={column.numeric === true ? "num" : undefined}>
                   <Skeleton
-                    className={column.numeric ? "skeleton-line skeleton-end" : "skeleton-line"}
-                    width={CELL_WIDTHS[(row + index) % CELL_WIDTHS.length]}
+                    className={
+                      column.numeric === true ? "skeleton-line skeleton-end" : "skeleton-line"
+                    }
+                    width={CELL_WIDTHS[(row + index) % CELL_WIDTHS.length] ?? "60%"}
                   />
                 </td>
               ))}
