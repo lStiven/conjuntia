@@ -32,3 +32,21 @@
   color: var(--muted);
   font-size: 14px;
 }
+
+/* The password and its show/hide control share one row; the input takes what the button leaves. */
+.password-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+
+  & .password-toggle {
+    padding: 0 16px;
+    min-width: 44px;
+  }
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
