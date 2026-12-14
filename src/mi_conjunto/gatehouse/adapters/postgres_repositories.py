@@ -122,16 +122,21 @@ class PostgresQrRepository:
 
     def _views(self, community_id: CommunityId, *conditions: ColumnElement[bool]) -> list[QrView]:
         rows = self._session.execute(
-            select(VisitQrRow, VisitorRow.name)
+            select(VisitQrRow, VisitorRow.name, QrEntryRow.entered_at)
             .join(
                 VisitorRow,
                 (VisitorRow.community_id == VisitQrRow.community_id)
                 & (VisitorRow.id == VisitQrRow.visitor_id),
             )
+            .outerjoin(
+                QrEntryRow,
+                (QrEntryRow.community_id == VisitQrRow.community_id)
+                & (QrEntryRow.qr_id == VisitQrRow.id),
+            )
             .where(VisitQrRow.community_id == community_id, *conditions)
             .order_by(VisitQrRow.valid_on.desc(), VisitQrRow.issued_at.desc())
         )
-        return [QrView(_qr(row), name) for row, name in rows]
+        return [QrView(_qr(row), name, entered_at) for row, name, entered_at in rows]
 
     def get(self, community_id: CommunityId, qr_id: QrId) -> QrView | None:
         views = self._views(community_id, VisitQrRow.id == qr_id)

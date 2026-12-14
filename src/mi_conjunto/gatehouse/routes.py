@@ -8,6 +8,7 @@ answered with its status and its message; a refused entry answers `{detail: {rea
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from typing import Annotated, Final, Self
 from uuid import UUID
@@ -129,6 +130,8 @@ class QrResponse(BaseModel):
     status: str
     issued_at: datetime
     voided_at: datetime | None
+    # When the visitor came in with it; null while unused. A used code is still `active`.
+    entered_at: datetime | None
     # Only for the unit's owners and tenants: the token is the whole credential.
     token: str | None = Field(repr=False)
 
@@ -234,6 +237,8 @@ class MovementResponse(BaseModel):
 
     event_id: UUID
     gate_id: UUID
+    # The gate's name, so a resident can say where without the staff-only list of gates.
+    gate_name: str
     unit_id: UUID
     kind: str
     via: str
@@ -277,8 +282,31 @@ def _gate(gate: Gate) -> GateResponse:
     return GateResponse(id=gate.id, name=gate.name)
 
 
-def _qr(view: QrView, tokens: QrTokens, *, show_token: bool = True) -> QrResponse:
+def _entry_visible(
+    session: DbSession, clock: AppClock, actor: Actor, unit: UnitId
+) -> Callable[[datetime], bool]:
+    """Which entry instants a caller may read on a unit's codes. It is the gate log's rule
+    (technical, 2026-12-13): the staff who read movements (`gatehouse.operate`) see all, an
+    owner or tenant only from the start of their own relation, anyone else none."""
+    if actor.has(Permission.GATEHOUSE_OPERATE):
+        return lambda _: True
+    if actor.is_titular(unit) and actor.person_id is not None:
+        since = relation_started(
+            session, CommunityId(actor.community_id), actor.person_id, unit, clock.now()
+        )
+        return lambda at: since is None or at >= since
+    return lambda _: False
+
+
+def _qr(
+    view: QrView,
+    tokens: QrTokens,
+    *,
+    show_token: bool = True,
+    entry_visible: Callable[[datetime], bool] = lambda _: False,
+) -> QrResponse:
     qr = view.qr
+    entered_at = view.entered_at if view.entered_at and entry_visible(view.entered_at) else None
     return QrResponse(
         id=qr.id,
         unit_id=qr.unit_id,
@@ -288,6 +316,7 @@ def _qr(view: QrView, tokens: QrTokens, *, show_token: bool = True) -> QrRespons
         status=qr.status.value,
         issued_at=qr.issued_at,
         voided_at=qr.voided_at,
+        entered_at=entered_at,
         token=tokens.issue(qr.community_id, qr.id) if show_token else None,
     )
 
@@ -408,8 +437,9 @@ def list_qrs(
     if not show:  # a titular's relation already proves the unit; staff may name any id
         _require_unit(session, CommunityId(actor.community_id), unit)
     tokens = QrTokens(keys)
+    visible = _entry_visible(session, clock, actor, unit)
     return [
-        _qr(view, tokens, show_token=show)
+        _qr(view, tokens, show_token=show, entry_visible=visible)
         for view in _qrs(session, clock).list(actor.community_id, unit)
     ]
 
@@ -440,7 +470,12 @@ def void_qr(
     except NotAllowedToVoid as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     session.commit()
-    return _qr(view, QrTokens(keys), show_token=actor.is_titular(unit))
+    return _qr(
+        view,
+        QrTokens(keys),
+        show_token=actor.is_titular(unit),
+        entry_visible=_entry_visible(session, clock, actor, unit),
+    )
 
 
 def _passes(session: DbSession, clock: AppClock) -> TemporaryPasses:
@@ -560,10 +595,15 @@ class StaffMovementResponse(MovementResponse):
     visitor_ref: UUID | None
 
 
-def _movement(event: GateEvent) -> MovementResponse:
+def _gate_names(session: DbSession, community: CommunityId) -> dict[UUID, str]:
+    return {g.id: g.name for g in PostgresGateRepository(session).list(community)}
+
+
+def _movement(event: GateEvent, gate_names: dict[UUID, str]) -> MovementResponse:
     return MovementResponse(
         event_id=event.id,
         gate_id=event.gate_id,
+        gate_name=gate_names[event.gate_id],
         unit_id=event.unit_id,
         kind=event.kind.value,
         via=event.via.value,
@@ -571,8 +611,10 @@ def _movement(event: GateEvent) -> MovementResponse:
     )
 
 
-def _staff_movement(event: GateEvent) -> StaffMovementResponse:
-    return StaffMovementResponse(**_movement(event).model_dump(), visitor_ref=event.visitor_ref)
+def _staff_movement(event: GateEvent, gate_names: dict[UUID, str]) -> StaffMovementResponse:
+    return StaffMovementResponse(
+        **_movement(event, gate_names).model_dump(), visitor_ref=event.visitor_ref
+    )
 
 
 def _movements(
@@ -745,7 +787,8 @@ def unit_movements(
                 status.HTTP_403_FORBIDDEN, detail="Not allowed to see this unit's movements"
             )
         since = relation_started(session, community, actor.person_id, unit, clock.now())
-    return [_movement(e) for e in store.of_unit(community, unit, limit, since)]
+    names = _gate_names(session, community)
+    return [_movement(e, names) for e in store.of_unit(community, unit, limit, since)]
 
 
 @router.get("/gates/{gate_id}/movements", responses=_QUERY_ERRORS)
@@ -753,18 +796,22 @@ def gate_movements(
     gate_id: UUID,
     day: date,
     actor: Operate,
+    session: DbSession,
     store: Annotated[GateLogStore, Depends(gate_log_store)],
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
 ) -> list[StaffMovementResponse]:
     """What happened at one gate on one local day (`America/Bogota`), newest first."""
-    events = store.of_gate(CommunityId(actor.community_id), GateId(gate_id), day, limit)
-    return [_staff_movement(e) for e in events]
+    community = CommunityId(actor.community_id)
+    events = store.of_gate(community, GateId(gate_id), day, limit)
+    names = _gate_names(session, community)
+    return [_staff_movement(e, names) for e in events]
 
 
 @router.post("/gate/movements/by-document", responses=_QUERY_ERRORS)
 def movements_by_document(
     body: DocumentQuery,
     actor: Operate,
+    session: DbSession,
     keys: Annotated[GatehouseKeys, Depends(gatehouse_keys)],
     store: Annotated[GateLogStore, Depends(gate_log_store)],
     limit: Annotated[int, Query(ge=1, le=MOVEMENTS_LIMIT)] = 50,
@@ -775,8 +822,10 @@ def movements_by_document(
         document = clean_document(body.document)
     except InvalidGatehouseInput as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-    events = store.of_document(CommunityId(actor.community_id), keys.hash_document(document), limit)
-    return [_staff_movement(e) for e in events]
+    community = CommunityId(actor.community_id)
+    events = store.of_document(community, keys.hash_document(document), limit)
+    names = _gate_names(session, community)
+    return [_staff_movement(e, names) for e in events]
 
 
 class PackageRequest(BaseModel):

@@ -193,6 +193,7 @@ describe("sign-in page", () => {
             is_platform_administrator: account.is_platform_administrator,
             permissions: [],
             relations: [],
+            temporary_pass_days: 1,
           }),
         ),
       );

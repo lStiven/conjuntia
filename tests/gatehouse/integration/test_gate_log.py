@@ -94,15 +94,26 @@ def test_the_job_moves_the_event_to_dynamodb_and_the_three_questions_are_answere
     by_unit = movements(w).json()
     assert [(m["kind"], m["via"]) for m in by_unit] == [("entry", "household"), ("entry", "qr")]
     assert {m["unit_id"] for m in by_unit} == {str(w.b.unit)}
-    assert set(by_unit[0]) == {"event_id", "gate_id", "unit_id", "kind", "via", "occurred_at"}
+    assert set(by_unit[0]) == {
+        "event_id",
+        "gate_id",
+        "gate_name",
+        "unit_id",
+        "kind",
+        "via",
+        "occurred_at",
+    }
+    assert {m["gate_name"] for m in by_unit} == {"Main"}
     at_gate = w.client.get(
         f"{w.base}/gates/{w.gate}/movements", params={"day": day(clock)}, headers=w.guard
     ).json()
     assert [m["via"] for m in at_gate] == ["household", "qr"]
+    assert {m["gate_name"] for m in at_gate} == {"Main"}
     by_document = w.client.post(
         f"{w.base}/gate/movements/by-document", json={"document": " 1020304050"}, headers=w.guard
     ).json()
     assert [m["via"] for m in by_document] == ["qr"]
+    assert {m["gate_name"] for m in by_document} == {"Main"}
     nobody = w.client.post(
         f"{w.base}/gate/movements/by-document", json={"document": "99999999"}, headers=w.guard
     ).json()
