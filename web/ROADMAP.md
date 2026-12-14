@@ -20,7 +20,7 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 | ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ------------------------- |
 | 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                     |
 | 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Listo, con huecos menores |
-| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Falta mockup             | Listo, salvo la bandeja   |
+| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Listo, salvo la bandeja   |
 | 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Falta mockup             | Listo                     |
 | 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)               |
 | 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)           |
@@ -62,14 +62,15 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Guion de demostración:** activar la invitación de un residente, entrar, ver el estado de cuenta de su unidad, generar un QR para un visitante y un pase temporal, y ver sus paquetes y movimientos.
 
-| Orden | Pantalla                                                | Endpoints                                                      | Dependencia del backend                                                                                       |
-| ----- | ------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1     | **Mi unidad**: quiénes viven, estado de cuenta          | `GET /me`, `GET /account-status/units/{id}/standing` e `items` | Ninguna                                                                                                       |
-| 2     | **Visitantes**: QR de visitante y pases, crear y anular | `/units/{id}/visitor-qrs`, `/units/{id}/passes` y sus `void`   | Ninguna                                                                                                       |
-| 3     | **Paquetes y movimientos** de mi unidad                 | `GET /units/{id}/packages`, `GET /units/{id}/movements`        | Ninguna                                                                                                       |
-| 4     | **Bandeja** de notificaciones                           | Ninguno                                                        | **No existe**: el módulo de notificaciones solo envía correos. Queda como vista previa hasta que haya un hito |
+| Orden | Pantalla                                                                    | Endpoints                                                                                                                         | Dependencia del backend                                                                                       |
+| ----- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| 1     | **Mi unidad**: quiénes viven, estado de cuenta                              | `GET /me`, `GET /account-status/units/{id}/standing` e `items`                                                                    | Ninguna                                                                                                       |
+| 2     | **Visitantes**: QR de visitante y pases, crear y anular                     | `/units/{id}/visitor-qrs`, `/units/{id}/passes` y sus `void`                                                                      | Ninguna                                                                                                       |
+| 3     | **Paquetes y movimientos** de mi unidad                                     | `GET /units/{id}/packages`, `GET /units/{id}/movements`                                                                           | Ninguna                                                                                                       |
+| 4     | **Bandeja** de notificaciones                                               | Ninguno                                                                                                                           | **No existe**: el módulo de notificaciones solo envía correos. Queda como vista previa hasta que haya un hito |
+| 5     | **Personas de la unidad**: hogar, arrendatario y contrato, según quién eres | `GET /units/{id}/relations`; `POST` en `tenants`, `household`, `relations/{id}/close`, `lease-end`, `not-renewing`, `lease-dates` | Ninguna. Retirar a un propietario o a un arrendatario, o cancelar un arriendo, es de la administración        |
 
-**Diseño:** falta el mockup de esta etapa.
+**Diseño:** aprobado por el autor el 2026-12-14 (MC · 7 Mockup · Etapa 2 · Mi unidad, indexado en `docs/design/README.md`). Dos decisiones suyas siguen abiertas y están anotadas en el lienzo: la barra inferior en el celular y cómo se dibuja el QR (el backend entrega solo el texto del código y el navegador no trae un codificador).
 
 ## Etapa 3. Portería
 
