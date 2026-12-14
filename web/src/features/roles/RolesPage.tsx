@@ -1,109 +1,48 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { useState, type SubmitEvent } from "react";
-import { ApiError, NetworkError } from "../../api/client";
-import type {
-  AssignmentResponse,
-  DocumentType,
-  Permission,
-  RoleResponse,
-} from "../../api/generated/model";
+import { useState, type KeyboardEvent } from "react";
+import type { AssignmentResponse, RoleResponse } from "../../api/generated/model";
 import {
   getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey,
-  getListRoleChangesCommunitiesCommunityIdRolesRoleIdChangesGetQueryKey,
-  getListRolesCommunitiesCommunityIdRolesGetQueryKey,
-  useAssignRoleCommunitiesCommunityIdRoleAssignmentsPost,
-  useCreateRoleCommunitiesCommunityIdRolesPost,
-  useEditRoleCommunitiesCommunityIdRolesRoleIdPatch,
   useEndRoleAssignmentCommunitiesCommunityIdRoleAssignmentsAssignmentIdEndPost,
   useListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGet,
-  useListRoleChangesCommunitiesCommunityIdRolesRoleIdChangesGet,
   useListRolesCommunitiesCommunityIdRolesGet,
-  useRegisterStaffCommunitiesCommunityIdStaffPost,
 } from "../../api/generated/residents/residents";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
-import { PersonPicker, type PickedPerson } from "../people";
+import { SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
+import {
+  FeedbackLine,
+  day,
+  describe,
+  lastDay,
+  statusOf,
+  summaryOf,
+  type Feedback,
+} from "./feedback";
+import { RolePanel, type Done, type PanelKind } from "./RolePanels";
 import "./roles.css";
-import { PERMISSION_LABELS, PERMISSION_ORDER, texts, type Action } from "./texts";
+import { texts } from "./texts";
 
 const t = texts;
-const DOCUMENT_TYPES: readonly DocumentType[] = ["CC", "CE", "TI", "PA", "PPT"];
+type Tab = "people" | "roles";
+/** How long a row takes to leave before the list is read again. */
+const LEAVE_MS = 380;
 
-type Feedback = {
-  readonly ok: boolean;
-  readonly message: string;
-  readonly signIn?: boolean;
-} | null;
-
-function describe(error: unknown, action: Action): Feedback {
-  const p = t.problems;
-  if (error instanceof NetworkError) {
-    return { ok: false, message: p.offline };
-  }
-  if (!(error instanceof ApiError)) {
-    return { ok: false, message: p.unknown };
-  }
-  switch (error.status) {
-    case 401:
-      return { ok: false, message: p.sessionEnded, signIn: true };
-    case 403:
-      return { ok: false, message: p.forbidden[action] };
-    case 404:
-      return { ok: false, message: p.notFound[action] };
-    case 409:
-      return { ok: false, message: p.conflict[action] };
-    case 422:
-      return { ok: false, message: p.refused[action] };
-    case 429:
-      return { ok: false, message: p.tooMany };
-    default:
-      return { ok: false, message: p.unknown };
-  }
-}
-
-function statusOf(error: unknown): number | null {
-  return error instanceof ApiError ? error.status : null;
-}
-
-function FeedbackLine({ feedback }: { feedback: Feedback }) {
-  if (feedback === null) {
-    return null;
-  }
-  return feedback.ok ? (
-    <output className="notice ok">
-      <StateShape shape="ok" />
-      <span>{feedback.message}</span>
-    </output>
-  ) : (
-    <p className="notice warn" role="alert">
-      <StateShape shape="warn" />
-      <span>
-        {feedback.message} {feedback.signIn === true && <Link to="/ingresar">{t.signIn}</Link>}
-      </span>
-    </p>
-  );
-}
-
-const dayFormat = new Intl.DateTimeFormat("es-CO", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "America/Bogota",
-});
-const day = (iso: string) => dayFormat.format(new Date(iso));
-/** An assignment's `valid_until` is the next local midnight: the last day is the one before. */
-const lastDay = (iso: string) => day(new Date(new Date(iso).getTime() - 60_000).toISOString());
-
-function labelsOf(permissions: readonly Permission[]): string {
-  const sorted = PERMISSION_ORDER.filter((permission) => permissions.includes(permission));
-  return sorted.length === 0 ? t.roles.nobody : sorted.map((p) => PERMISSION_LABELS[p]).join(", ");
-}
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter((word) => word !== "")
+    .map((word) => word.charAt(0))
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
 
 /**
- * Roles and who holds them (screen 1.3, for `community.configure`). Creating, editing (with its
+ * Roles and who holds them (screen 1.3, redesigned as design roadmap 2.5, for
+ * `community.configure`). One main action, "Asignar rol"; two tabs, "Personas" and "Roles", so one
+ * thing is seen at a time; every form lives in a floating card. Creating, editing (with its
  * history) and assigning follow the backend's guards: nobody grants a permission they lack, and
  * the community always keeps an administrator. Its refusals are shown in Spanish, never the
  * backend's English text.
@@ -113,54 +52,161 @@ export function RolesPage() {
   const roles = useListRolesCommunitiesCommunityIdRolesGet(communityId);
   const assignments = useListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGet(communityId);
   const heading = usePageHeading(t.title);
+  const [tab, setTab] = useState<Tab>("people");
+  const [panel, setPanel] = useState<PanelKind | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
+
+  const loading = roles.isPending || assignments.isPending;
+  const failed = roles.isError || assignments.isError;
+  const ready = roles.isSuccess && assignments.isSuccess;
+  const tabs: { id: Tab; label: string; count: number | null }[] = [
+    { id: "people", label: t.tabs.people, count: ready ? assignments.data.length : null },
+    { id: "roles", label: t.tabs.roles, count: ready ? roles.data.length : null },
+  ];
+
+  const onTabKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const next = tab === "people" ? "roles" : "people";
+      setTab(next);
+      document.getElementById(`roles-tab-${next}`)?.focus();
+    }
+  };
 
   return (
     <div className="units roles">
-      <nav aria-label="Ruta" className="crumb">
-        <Link to="/c/$communityId" params={{ communityId }}>
-          {t.back}
-        </Link>
-      </nav>
-      <header className="units-head">
-        <h1 ref={heading} tabIndex={-1}>
-          {t.title}
-        </h1>
-        <p>{t.intro}</p>
+      <header className="roles-head">
+        <div>
+          <h1 ref={heading} tabIndex={-1}>
+            {t.title}
+          </h1>
+          <p>{t.intro}</p>
+        </div>
+        <button
+          type="button"
+          className="btn main"
+          disabled={!ready}
+          onClick={() => {
+            setFlash(null);
+            setPanel({ kind: "assign" });
+          }}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="roles-plus">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          {t.assignRole}
+        </button>
       </header>
-      {roles.isPending || assignments.isPending ? (
-        <SkeletonStatus label={t.loading} className="panel">
-          <Skeleton width="40%" height="20px" />
-          <Skeleton height="18px" />
-          <Skeleton height="18px" />
-        </SkeletonStatus>
-      ) : roles.isError || assignments.isError ? (
-        <LoadProblem
-          error={roles.error ?? assignments.error}
-          retry={() => {
-            void roles.refetch();
-            void assignments.refetch();
+      {flash !== null && (
+        <output className="notice ok roles-flash">
+          <StateShape shape="ok" />
+          <span>{flash}</span>
+        </output>
+      )}
+      <div className="roles-tabs" role="tablist" aria-label={t.tabs.label} tabIndex={-1}>
+        {tabs.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            role="tab"
+            id={`roles-tab-${entry.id}`}
+            aria-selected={tab === entry.id}
+            aria-controls="roles-tabpanel"
+            tabIndex={tab === entry.id ? 0 : -1}
+            onKeyDown={onTabKey}
+            onClick={() => {
+              setTab(entry.id);
+            }}
+          >
+            {entry.label}{" "}
+            <span className="n">{entry.count === null ? "" : String(entry.count)}</span>
+          </button>
+        ))}
+      </div>
+      <div id="roles-tabpanel" role="tabpanel" aria-labelledby={`roles-tab-${tab}`}>
+        {loading ? (
+          <RolesSkeleton tab={tab} />
+        ) : failed ? (
+          <LoadProblem
+            error={roles.error ?? assignments.error}
+            retry={() => {
+              void roles.refetch();
+              void assignments.refetch();
+            }}
+          />
+        ) : tab === "people" ? (
+          <PeopleTab
+            communityId={communityId}
+            roles={roles.data}
+            assignments={assignments.data}
+            freshId={freshId}
+            onEnded={(who) => {
+              setFlash(t.people.ended(who));
+            }}
+          />
+        ) : (
+          <RolesTab
+            roles={roles.data}
+            assignments={assignments.data}
+            freshId={freshId}
+            onCreate={() => {
+              setFlash(null);
+              setPanel({ kind: "create" });
+            }}
+            onOpen={(role) => {
+              setFlash(null);
+              setPanel({ kind: "role", roleId: role.id });
+            }}
+          />
+        )}
+      </div>
+      {panel !== null && ready && (
+        <RolePanel
+          communityId={communityId}
+          roles={roles.data}
+          panel={panel}
+          onSwitch={setPanel}
+          onClose={() => {
+            setPanel(null);
+          }}
+          onDone={(done: Done) => {
+            setPanel(null);
+            setFlash(done.message);
+            setTab(done.tab);
+            setFreshId(done.freshId ?? null);
           }}
         />
-      ) : (
-        <>
-          <div className="roles-grid">
-            <RolesCard communityId={communityId} roles={roles.data} />
-            <CreateCard communityId={communityId} />
-          </div>
-          <div className="roles-grid">
-            <AssignmentsCard
-              communityId={communityId}
-              roles={roles.data}
-              assignments={assignments.data}
-            />
-            <div className="roles-side">
-              <AssignCard communityId={communityId} roles={roles.data} />
-              <StaffCard communityId={communityId} />
-            </div>
-          </div>
-        </>
       )}
     </div>
+  );
+}
+
+/** The list loading: the real header row and rows as tall as the loaded ones. */
+function RolesSkeleton({ tab }: { tab: Tab }) {
+  return (
+    <SkeletonStatus label={t.loading} className="skeleton-contents">
+      <div className="card roles-card" aria-hidden="true">
+        <SkeletonTable
+          wrapClassName="roles-table"
+          rows={4}
+          columns={
+            tab === "people"
+              ? [
+                  { label: t.people.person },
+                  { label: t.people.role },
+                  { label: t.people.validity },
+                  { label: t.people.actions, hiddenLabel: true },
+                ]
+              : [
+                  { label: t.roles.role },
+                  { label: t.roles.permissions },
+                  { label: t.roles.people },
+                  { label: t.roles.actions, hiddenLabel: true },
+                ]
+          }
+        />
+      </div>
+    </SkeletonStatus>
   );
 }
 
@@ -199,626 +245,271 @@ function LoadProblem({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
-function PermissionBoxes({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: readonly Permission[];
-  onChange: (next: Permission[]) => void;
-  disabled: boolean;
-}) {
-  return (
-    <fieldset className="perm" disabled={disabled}>
-      <legend>{t.create.permissions}</legend>
-      {PERMISSION_ORDER.map((permission) => (
-        <label key={permission} className="rule-option">
-          <input
-            type="checkbox"
-            checked={value.includes(permission)}
-            onChange={(event) => {
-              onChange(
-                event.target.checked
-                  ? PERMISSION_ORDER.filter((p) => p === permission || value.includes(p))
-                  : value.filter((p) => p !== permission),
-              );
-            }}
-          />
-          {PERMISSION_LABELS[permission]}
-        </label>
-      ))}
-    </fieldset>
-  );
-}
-
-function RolesCard({
-  communityId,
-  roles,
-}: {
-  communityId: string;
-  roles: readonly RoleResponse[];
-}) {
-  return (
-    <section className="panel" aria-labelledby="roles-list">
-      <div className="panel-head">
-        <h2 id="roles-list">{t.roles.title}</h2>
-        <span className="muted">{t.roles.count(roles.length)}</span>
-      </div>
-      <ul className="role-list">
-        {roles.map((role) => (
-          <RoleItem key={role.id} communityId={communityId} role={role} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function RoleItem({ communityId, role }: { communityId: string; role: RoleResponse }) {
-  const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<Permission[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [feedback, setFeedback] = useState<Feedback>(null);
-  const edit = useEditRoleCommunitiesCommunityIdRolesRoleIdPatch({
-    mutation: {
-      onSuccess: async () => {
-        setFeedback({ ok: true, message: t.roles.saved });
-        setEditing(false);
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: getListRolesCommunitiesCommunityIdRolesGetQueryKey(communityId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: getListRoleChangesCommunitiesCommunityIdRolesRoleIdChangesGetQueryKey(
-              communityId,
-              role.id,
-            ),
-          }),
-        ]);
-      },
-      onError: (error) => {
-        setFeedback(describe(error, "edit"));
-      },
-    },
-  });
-  const changes = useListRoleChangesCommunitiesCommunityIdRolesRoleIdChangesGet(
-    communityId,
-    role.id,
-    { query: { enabled: showHistory } },
-  );
-
-  return (
-    <li className="role-item">
-      <div className="role-top">
-        <strong>{role.name}</strong>
-        <span className={`pill ${role.system ? "info" : "ok"}`}>
-          {role.system ? t.roles.system : t.roles.custom}
-        </span>
-      </div>
-      {editing ? (
-        <form
-          className="add-form"
-          onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            if (draft.length === 0) {
-              setFeedback({ ok: false, message: t.roles.noPermission });
-              return;
-            }
-            setFeedback(null);
-            edit.mutate({ communityId, roleId: role.id, data: { permissions: draft } });
-          }}
-        >
-          <PermissionBoxes value={draft} onChange={setDraft} disabled={edit.isPending} />
-          <p className="muted">{t.roles.editHelp}</p>
-          <div className="actions">
-            <button type="submit" className="btn main small" disabled={edit.isPending}>
-              {edit.isPending ? t.roles.saving : t.roles.save}
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={edit.isPending}
-              onClick={() => {
-                setEditing(false);
-              }}
-            >
-              {t.roles.cancel}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="chips">
-          {PERMISSION_ORDER.filter((permission) => role.permissions.includes(permission)).map(
-            (permission) => (
-              <span key={permission} className="chip">
-                {PERMISSION_LABELS[permission]}
-              </span>
-            ),
-          )}
-        </div>
-      )}
-      <div className="person-actions">
-        {!role.system && !editing && (
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              setFeedback(null);
-              setDraft([...role.permissions]);
-              setEditing(true);
-            }}
-          >
-            {t.roles.edit}
-          </button>
-        )}
-        {role.system ? (
-          <span className="muted">{t.roles.systemNote}</span>
-        ) : (
-          <button
-            type="button"
-            className="btn small"
-            aria-expanded={showHistory}
-            onClick={() => {
-              setShowHistory(!showHistory);
-            }}
-          >
-            {showHistory ? t.roles.hideHistory : t.roles.history}
-          </button>
-        )}
-      </div>
-      <FeedbackLine feedback={feedback} />
-      {showHistory &&
-        (changes.isPending ? (
-          <SkeletonStatus label={t.roles.historyLoading}>
-            <Skeleton height="18px" />
-          </SkeletonStatus>
-        ) : changes.isError ? (
-          <p className="notice warn" role="alert">
-            <StateShape shape="warn" />
-            <span>{describe(changes.error, "history")?.message ?? t.roles.historyFailed}</span>
-          </p>
-        ) : changes.data.length === 0 ? (
-          <p className="muted">{t.roles.historyEmpty}</p>
-        ) : (
-          <ul className="feed">
-            {changes.data.map((change) => (
-              <li key={change.id}>
-                <time dateTime={change.changed_at}>{day(change.changed_at)}</time>
-                <span>
-                  {t.roles.changed(
-                    change.changed_by_name ?? t.roles.someone,
-                    labelsOf(change.previous_permissions),
-                    labelsOf(change.new_permissions),
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </li>
-  );
-}
-
-function CreateCard({ communityId }: { communityId: string }) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState("");
-  const [permissions, setPermissions] = useState<Permission[]>([]);
-  const [feedback, setFeedback] = useState<Feedback>(null);
-  const create = useCreateRoleCommunitiesCommunityIdRolesPost({
-    mutation: {
-      onSuccess: async (role) => {
-        setFeedback({ ok: true, message: t.create.created(role.name) });
-        setName("");
-        setPermissions([]);
-        await queryClient.invalidateQueries({
-          queryKey: getListRolesCommunitiesCommunityIdRolesGetQueryKey(communityId),
-        });
-      },
-      onError: (error) => {
-        setFeedback(describe(error, "create"));
-      },
-    },
-  });
-  return (
-    <section className="panel" aria-labelledby="role-create">
-      <div className="panel-head">
-        <h2 id="role-create">{t.create.title}</h2>
-      </div>
-      <form
-        className="add-form"
-        onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (create.isPending) {
-            return;
-          }
-          if (name.trim() === "" || permissions.length === 0) {
-            setFeedback({ ok: false, message: t.create.missing });
-            return;
-          }
-          setFeedback(null);
-          create.mutate({ communityId, data: { name: name.trim(), permissions } });
-        }}
-      >
-        <label className="field">
-          {t.create.name}
-          <input
-            value={name}
-            maxLength={60}
-            readOnly={create.isPending}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-          <span className="muted">{t.create.nameHelp}</span>
-        </label>
-        <PermissionBoxes
-          value={permissions}
-          onChange={setPermissions}
-          disabled={create.isPending}
-        />
-        <div className="actions">
-          <button type="submit" className="btn main" disabled={create.isPending}>
-            {create.isPending ? t.create.submitting : t.create.submit}
-          </button>
-        </div>
-        <FeedbackLine feedback={feedback} />
-      </form>
-    </section>
-  );
-}
-
-function AssignmentsCard({
+function PeopleTab({
   communityId,
   roles,
   assignments,
+  freshId,
+  onEnded,
 }: {
   communityId: string;
   roles: readonly RoleResponse[];
   assignments: readonly AssignmentResponse[];
+  freshId: string | null;
+  onEnded: (who: string) => void;
 }) {
-  const [ended, setEnded] = useState(false);
+  if (assignments.length === 0) {
+    return (
+      <section className="card roles-card" aria-label={t.people.caption}>
+        <div className="roles-empty">
+          <span className="roles-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+            </svg>
+          </span>
+          <strong>{t.people.empty}</strong>
+          <span className="muted">{t.people.emptyHint}</span>
+        </div>
+      </section>
+    );
+  }
   return (
-    <section className="panel" aria-labelledby="role-assignments">
-      <div className="panel-head">
-        <h2 id="role-assignments">{t.assignments.title}</h2>
-        <span className="muted">{t.assignments.count(assignments.length)}</span>
+    <section className="card roles-card" aria-label={t.people.caption}>
+      <div className="roles-table">
+        <table>
+          <caption className="sr-only">{t.people.caption}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t.people.person}</th>
+              <th scope="col">{t.people.role}</th>
+              <th scope="col">{t.people.validity}</th>
+              <th scope="col">
+                <span className="sr-only">{t.people.actions}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {assignments.map((assignment) => (
+              <AssignmentRows
+                key={assignment.id}
+                communityId={communityId}
+                assignment={assignment}
+                roleName={roles.find((role) => role.id === assignment.role_id)?.name ?? "—"}
+                fresh={assignment.id === freshId}
+                onEnded={onEnded}
+              />
+            ))}
+          </tbody>
+        </table>
       </div>
-      {/* Here, not in the row: an ended assignment leaves the list and takes its row's message. */}
-      {ended && <FeedbackLine feedback={{ ok: true, message: t.assignments.ended }} />}
-      {assignments.length === 0 ? (
-        <p className="muted">{t.assignments.empty}</p>
-      ) : (
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable area must be reachable by keyboard (WCAG 2.1.1)
-        <section className="table-wrap" aria-label={t.assignments.caption} tabIndex={0}>
-          <table>
-            <caption className="sr-only">{t.assignments.caption}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t.assignments.person}</th>
-                <th scope="col">{t.assignments.role}</th>
-                <th scope="col">{t.assignments.since}</th>
-                <th scope="col">{t.assignments.until}</th>
-                <th scope="col">{t.assignments.by}</th>
-                <th scope="col">{t.assignments.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {assignments.map((assignment) => (
-                <AssignmentRow
-                  onEnded={() => {
-                    setEnded(true);
-                  }}
-                  key={assignment.id}
-                  communityId={communityId}
-                  assignment={assignment}
-                  roleName={roles.find((role) => role.id === assignment.role_id)?.name ?? "—"}
-                />
-              ))}
-            </tbody>
-          </table>
-        </section>
-      )}
-      <p className="notice info">
-        <StateShape shape="info" />
-        <span>{t.assignments.note}</span>
-      </p>
     </section>
   );
 }
 
-function AssignmentRow({
+function AssignmentRows({
   communityId,
   assignment,
   roleName,
+  fresh,
   onEnded,
 }: {
   communityId: string;
   assignment: AssignmentResponse;
   roleName: string;
-  onEnded: () => void;
+  fresh: boolean;
+  onEnded: (who: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const who = assignment.person_full_name;
+  const listKey =
+    getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey(communityId);
   const end = useEndRoleAssignmentCommunitiesCommunityIdRoleAssignmentsAssignmentIdEndPost({
     mutation: {
-      onSuccess: async () => {
+      onSuccess: () => {
         setConfirming(false);
-        onEnded();
-        await queryClient.invalidateQueries({
-          queryKey:
-            getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey(communityId),
-        });
+        setLeaving(true);
+        onEnded(who);
+        // The row leaves first, then the list is read again and it is gone.
+        setTimeout(() => {
+          void queryClient.invalidateQueries({ queryKey: listKey });
+        }, LEAVE_MS);
       },
       onError: async (error) => {
         setConfirming(false);
         setFeedback(describe(error, "end"));
-        await queryClient.invalidateQueries({
-          queryKey:
-            getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey(communityId),
-        });
+        await queryClient.invalidateQueries({ queryKey: listKey });
       },
     },
   });
   return (
-    <tr>
-      <td>
-        <strong>{assignment.person_full_name}</strong>
-      </td>
-      <td>{roleName}</td>
-      <td>{day(assignment.valid_from)}</td>
-      <td>
-        {assignment.valid_until === null ? t.assignments.noEnd : lastDay(assignment.valid_until)}
-      </td>
-      <td>{assignment.granted_by_name ?? t.assignments.platform}</td>
-      <td>
-        {confirming ? (
-          <span className="confirm">
-            <button
-              type="button"
-              className="btn small main"
-              disabled={end.isPending}
-              onClick={() => {
-                end.mutate({ communityId, assignmentId: assignment.id });
-              }}
-            >
-              {t.assignments.confirmEnd}
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              disabled={end.isPending}
-              onClick={() => {
-                setConfirming(false);
-              }}
-            >
-              {t.assignments.cancel}
-            </button>
+    <>
+      <tr className={leaving ? "leaving" : fresh ? "settle" : undefined}>
+        {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- a table cell is not a control; the name is the <strong> inside */}
+        <td>
+          <span className="roles-who">
+            <b className="roles-avatar" aria-hidden="true">
+              {initialsOf(who)}
+            </b>
+            <span className="roles-two">
+              <strong>{who}</strong>
+              <span className="muted">
+                {assignment.granted_by_name === null
+                  ? t.people.byPlatform
+                  : t.people.by(assignment.granted_by_name)}
+              </span>
+            </span>
           </span>
-        ) : (
+        </td>
+        <td>{roleName}</td>
+        <td>
+          <span className="roles-validity">
+            <span>{t.people.since(day(assignment.valid_from))}</span>
+            {assignment.valid_until !== null && (
+              <span className="muted">{t.people.until(lastDay(assignment.valid_until))}</span>
+            )}
+          </span>
+        </td>
+        <td className="roles-act">
           <button
             type="button"
-            className="btn small"
-            aria-label={`${t.assignments.end}: ${assignment.person_full_name}, ${roleName}`}
+            className="quiet-act danger"
+            aria-expanded={confirming}
+            aria-label={t.people.endLabel(who)}
+            disabled={leaving}
             onClick={() => {
               setFeedback(null);
-              setConfirming(true);
+              setConfirming(!confirming);
             }}
           >
-            {t.assignments.end}
+            {t.people.end}
           </button>
-        )}
-        <FeedbackLine feedback={feedback} />
-      </td>
-    </tr>
+        </td>
+      </tr>
+      {(confirming || feedback !== null) && (
+        <tr className="roles-confirm-row">
+          <td colSpan={4}>
+            {confirming && (
+              <div className="notice bad roles-confirm" role="alert">
+                <StateShape shape="bad" />
+                <div>
+                  <p>{t.people.confirm(roleName, who)}</p>
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="btn small danger"
+                      disabled={end.isPending}
+                      onClick={() => {
+                        end.mutate({ communityId, assignmentId: assignment.id });
+                      }}
+                    >
+                      {t.people.confirmEnd}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn small"
+                      disabled={end.isPending}
+                      onClick={() => {
+                        setConfirming(false);
+                      }}
+                    >
+                      {t.cancel}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+            <FeedbackLine feedback={feedback} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
-function AssignCard({
-  communityId,
+function RolesTab({
   roles,
+  assignments,
+  freshId,
+  onCreate,
+  onOpen,
 }: {
-  communityId: string;
   roles: readonly RoleResponse[];
+  assignments: readonly AssignmentResponse[];
+  freshId: string | null;
+  onCreate: () => void;
+  onOpen: (role: RoleResponse) => void;
 }) {
-  const queryClient = useQueryClient();
-  const [person, setPerson] = useState<PickedPerson | null>(null);
-  const [roleId, setRoleId] = useState("");
-  const [until, setUntil] = useState("");
-  const [feedback, setFeedback] = useState<Feedback>(null);
-  const assign = useAssignRoleCommunitiesCommunityIdRoleAssignmentsPost({
-    mutation: {
-      onSuccess: async (answer) => {
-        setFeedback({
-          ok: true,
-          message: t.assign.done(
-            answer.person_full_name,
-            roles.find((role) => role.id === answer.role_id)?.name ?? "",
-          ),
-        });
-        setPerson(null);
-        setRoleId("");
-        setUntil("");
-        await queryClient.invalidateQueries({
-          queryKey:
-            getListRoleAssignmentsCommunitiesCommunityIdRoleAssignmentsGetQueryKey(communityId),
-        });
-      },
-      onError: (error) => {
-        setFeedback(describe(error, "assign"));
-      },
-    },
-  });
-  const chosen = person;
   return (
-    <section className="panel" aria-labelledby="role-assign">
-      <div className="panel-head">
-        <h2 id="role-assign">{t.assign.title}</h2>
+    <>
+      <div className="roles-intro">
+        <p className="muted">{t.roles.intro}</p>
+        <button type="button" className="btn small" onClick={onCreate}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="roles-plus">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          {t.roles.create}
+        </button>
       </div>
-      <form
-        className="add-form"
-        onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (assign.isPending) {
-            return;
-          }
-          if (chosen === null || roleId === "") {
-            setFeedback({ ok: false, message: t.assign.missing });
-            return;
-          }
-          setFeedback(null);
-          assign.mutate({
-            communityId,
-            data: { person_id: chosen.id, role_id: roleId, until: until === "" ? null : until },
-          });
-        }}
-      >
-        <PersonPicker communityId={communityId} value={person} onChange={setPerson} withAccount />
-        <label className="field">
-          {t.assign.role}
-          <select
-            value={roleId}
-            onChange={(event) => {
-              setRoleId(event.target.value);
-            }}
-          >
-            <option value="">{t.assign.roleChoose}</option>
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {t.assign.until}
-          <input
-            type="date"
-            value={until}
-            onChange={(event) => {
-              setUntil(event.target.value);
-            }}
-          />
-          <span className="muted">{t.assign.untilHelp}</span>
-        </label>
-        <div className="actions">
-          <button type="submit" className="btn main" disabled={assign.isPending}>
-            {assign.isPending ? t.assign.submitting : t.assign.submit}
-          </button>
+      <section className="card roles-card" aria-label={t.roles.caption}>
+        <div className="roles-table">
+          <table>
+            <caption className="sr-only">{t.roles.caption}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t.roles.role}</th>
+                <th scope="col">{t.roles.permissions}</th>
+                <th scope="col">{t.roles.people}</th>
+                <th scope="col">
+                  <span className="sr-only">{t.roles.actions}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {roles.map((role) => (
+                <tr key={role.id} className={role.id === freshId ? "settle" : undefined}>
+                  <td>
+                    <span className="roles-two">
+                      <strong>{role.name}</strong>
+                      {role.system && (
+                        <span className="muted roles-system">
+                          <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="5" y="11" width="14" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                          {t.roles.system}
+                        </span>
+                      )}
+                    </span>
+                  </td>
+                  <td className="roles-perms">{summaryOf(role.permissions)}</td>
+                  <td className="muted">
+                    {t.roles.holders(
+                      assignments.filter((assignment) => assignment.role_id === role.id).length,
+                    )}
+                  </td>
+                  <td className="roles-act">
+                    <button
+                      type="button"
+                      className="quiet-act"
+                      aria-label={
+                        role.system ? t.roles.viewLabel(role.name) : t.roles.editLabel(role.name)
+                      }
+                      onClick={() => {
+                        onOpen(role);
+                      }}
+                    >
+                      {role.system ? t.roles.view : t.roles.edit}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-        <FeedbackLine feedback={feedback} />
-      </form>
-    </section>
-  );
-}
-
-function StaffCard({ communityId }: { communityId: string }) {
-  const [fullName, setFullName] = useState("");
-  const [documentType, setDocumentType] = useState<DocumentType>("CC");
-  const [documentNumber, setDocumentNumber] = useState("");
-  const [email, setEmail] = useState("");
-  const [feedback, setFeedback] = useState<Feedback>(null);
-  const staff = useRegisterStaffCommunitiesCommunityIdStaffPost({
-    mutation: {
-      onSuccess: (_answer, variables) => {
-        setFeedback({ ok: true, message: t.staff.done(variables.data.full_name) });
-        setFullName("");
-        setDocumentNumber("");
-        setEmail("");
-      },
-      onError: (error) => {
-        setFeedback(describe(error, "staff"));
-      },
-    },
-  });
-  return (
-    <section className="panel" aria-labelledby="role-staff">
-      <div className="panel-head">
-        <h2 id="role-staff">{t.staff.title}</h2>
-      </div>
-      <p className="muted">{t.staff.intro}</p>
-      <form
-        className="add-form"
-        onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-          event.preventDefault();
-          if (staff.isPending) {
-            return;
-          }
-          if (fullName.trim() === "" || documentNumber.trim() === "" || email.trim() === "") {
-            setFeedback({ ok: false, message: t.staff.missing });
-            return;
-          }
-          setFeedback(null);
-          staff.mutate({
-            communityId,
-            data: {
-              full_name: fullName.trim(),
-              document_type: documentType,
-              document_number: documentNumber.trim(),
-              email: email.trim(),
-            },
-          });
-        }}
-      >
-        <label className="field">
-          {t.staff.fullName}
-          <input
-            value={fullName}
-            maxLength={200}
-            readOnly={staff.isPending}
-            onChange={(event) => {
-              setFullName(event.target.value);
-            }}
-          />
-        </label>
-        <label className="field">
-          {t.staff.documentType}
-          <select
-            value={documentType}
-            onChange={(event) => {
-              const chosen = DOCUMENT_TYPES.find((type) => type === event.target.value);
-              if (chosen !== undefined) {
-                setDocumentType(chosen);
-              }
-            }}
-          >
-            {DOCUMENT_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t.documentTypes[type]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {t.staff.documentNumber}
-          <input
-            value={documentNumber}
-            maxLength={30}
-            readOnly={staff.isPending}
-            onChange={(event) => {
-              setDocumentNumber(event.target.value);
-            }}
-          />
-        </label>
-        <label className="field">
-          {t.staff.email}
-          <input
-            type="email"
-            value={email}
-            maxLength={254}
-            readOnly={staff.isPending}
-            onChange={(event) => {
-              setEmail(event.target.value);
-            }}
-          />
-        </label>
-        <div className="actions">
-          <button type="submit" className="btn main" disabled={staff.isPending}>
-            {staff.isPending ? t.staff.submitting : t.staff.submit}
-          </button>
-        </div>
-        <FeedbackLine feedback={feedback} />
-      </form>
-    </section>
+      </section>
+    </>
   );
 }

@@ -14,6 +14,7 @@ import {
 } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
+import type { MyStanding } from "../../api/generated/model";
 import { setAccessToken } from "../../auth/session";
 
 const HOME = `/c/${COMMUNITY_ID}`;
@@ -38,8 +39,89 @@ describe("community shell and start", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Tus conjuntos" })).toHaveAttribute("href", "/inicio");
     expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
+  });
+
+  it("says who you are, and a lone community is a name, not a control", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["community.configure"] }));
+    renderAt(HOME);
+    expect(await screen.findByText("Administración del conjunto", { selector: "p" })).toBeVisible();
+    // Nothing that looks like a button and is not one, and no repeated link to the start.
+    expect(screen.queryByRole("button", { name: /Torres del Parque/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Tus conjuntos" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Inicio del conjunto" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      { ...STANDING, person_id: null, is_platform_administrator: true },
+      "Administración de la plataforma",
+    ],
+    [{ ...STANDING, permissions: ["gatehouse.operate"] }, "Personal del conjunto"],
+    [
+      { ...STANDING, relations: [{ unit_id: "u1", tower: "2", number: "504", kind: "owner" }] },
+      "Propietario o propietaria · Torre 2, apartamento 504",
+    ],
+    [
+      { ...STANDING, relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "tenant" }] },
+      "Arrendatario o arrendataria · Torre A, apartamento 101",
+    ],
+    [
+      { ...STANDING, relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "household" }] },
+      "Núcleo familiar · Torre A, apartamento 101",
+    ],
+    [STANDING, "Personal del conjunto"],
+  ] satisfies [MyStanding, string][])("states the role of %#", async (standing, line) => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers(standing));
+    renderAt(HOME);
+    expect(await screen.findByText(line, { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("gives a platform administrator the way back to the platform panel", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({ ...STANDING, person_id: null, is_platform_administrator: true }),
+    );
+    renderAt(HOME);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: /Torres del Parque/ }));
+    expect(screen.getByRole("link", { name: "Volver al panel de la plataforma" })).toHaveAttribute(
+      "href",
+      "/plataforma",
+    );
+  });
+
+  it("closes the list with Escape, giving the focus back, and by clicking outside", async () => {
+    setAccessToken("token-1");
+    server.use(
+      http.get("*/api/me/communities", () =>
+        HttpResponse.json({
+          communities: [
+            { community_id: COMMUNITY_ID, name: "Torres del Parque", person_id: PERSON_ID },
+            { community_id: OTHER_COMMUNITY_ID, name: "Pinos", person_id: PERSON_ID },
+          ],
+        }),
+      ),
+      ...communityHandlers(),
+    );
+    renderAt(HOME);
+    const user = userEvent.setup();
+    const button = await screen.findByRole("button", { name: /Torres del Parque/ });
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: "Torres del Parque" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await user.keyboard("{Escape}");
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.click(document.body);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: "Pinos" })).not.toBeInTheDocument();
   });
 
   it("shows only the summary cards the permissions allow, the example ones tagged", async () => {
@@ -426,7 +508,7 @@ describe("community shell and start", () => {
     renderAt(HOME);
     const user = userEvent.setup();
     expect(await screen.findByRole("heading", { level: 1, name: "Torres" })).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Tus conjuntos" }));
+    await user.click(screen.getByRole("button", { name: /Torres/ }));
     await user.click(await screen.findByRole("link", { name: "Pinos" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Pinos" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: "Torres" })).not.toBeInTheDocument();

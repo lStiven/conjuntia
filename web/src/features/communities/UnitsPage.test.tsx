@@ -64,6 +64,7 @@ const csv = () =>
 async function pickAndSubmit(file = csv()) {
   const user = userEvent.setup();
   await user.upload(await screen.findByLabelText("Archivo CSV"), file);
+  await screen.findByText(/Listo para enviar/);
   await user.click(screen.getByRole("button", { name: "Cargar unidades" }));
   return user;
 }
@@ -82,10 +83,8 @@ describe("units screen", () => {
     expect(screen.getByText("0,810500")).toBeInTheDocument();
     expect(screen.getByText("2 unidades")).toBeInTheDocument();
     expect(screen.getByText(/2 unidades cargadas\./)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Inicio del conjunto" })).toHaveAttribute(
-      "href",
-      `/c/${COMMUNITY_ID}`,
-    );
+    // The menu's "Inicio" is the way back: no second link with another name.
+    expect(screen.queryByRole("link", { name: "Inicio del conjunto" })).not.toBeInTheDocument();
   });
 
   it("does not read the rules, nor judge the tolerance, without the permission", async () => {
@@ -337,9 +336,12 @@ describe("loading units from a CSV", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Cargar unidades" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Elige un archivo CSV");
-    expect(screen.getByLabelText("Archivo CSV")).toHaveFocus();
+    expect(screen.getByRole("button", { name: /Arrastra el archivo/ })).toHaveFocus();
     await user.upload(screen.getByLabelText("Archivo CSV"), csv());
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await screen.findByText(/Listo para enviar/);
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 
   it("keeps focus on the button while sending, and ignores a second press", async () => {
@@ -358,6 +360,7 @@ describe("loading units from a CSV", () => {
     );
     const user = userEvent.setup();
     await user.upload(await screen.findByLabelText("Archivo CSV"), csv());
+    await screen.findByText(/Listo para enviar/);
     await user.click(screen.getByRole("button", { name: "Cargar unidades" }));
     const sending = await screen.findByRole("button", { name: "Cargando…" });
     expect(sending).toHaveAttribute("aria-disabled", "true");
@@ -533,6 +536,7 @@ describe("loading units from a CSV", () => {
     const user = await pickAndSubmit();
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     await user.upload(screen.getByLabelText("Archivo CSV"), csv());
+    await screen.findByText(/Listo para enviar/);
     await waitFor(() => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });

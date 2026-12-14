@@ -1,7 +1,11 @@
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { ApiError } from "../../api/client";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
-import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
+import {
+  useMyCommunitiesMeCommunitiesGet,
+  useMyStandingCommunitiesCommunityIdMeGet,
+} from "../../api/generated/residents/residents";
+import { ContextSwitcher, type ContextOption } from "../../components/panel-frame/ContextSwitcher";
 import { PanelFrame } from "../../components/panel-frame/PanelFrame";
 import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
@@ -9,6 +13,7 @@ import { SkeletonPage } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import "./residents.css";
 import { SECTIONS, previewOf, sectionGroups, visibleSections } from "./sections";
+import { roleLine } from "./roleLine";
 import { texts } from "./texts";
 
 /**
@@ -29,23 +34,53 @@ export function CommunityShell() {
   const failed = !notFound && !sessionEnded && (community.isError || standing.isError);
   const ready = community.isSuccess && standing.isSuccess;
 
-  const initials = community.isSuccess ? initialsOf(community.data.name) : "";
-  const context = (
-    <>
-      <div className="context-chip">
-        {community.isSuccess && (
-          <>
-            <span className="dot" aria-hidden="true">
-              {initials}
-            </span>
-            <span className="name">{community.data.name}</span>
-          </>
-        )}
-      </div>
-      <Link to="/inicio" className="context-link">
-        {texts.shell.changeCommunity}
-      </Link>
-    </>
+  const mine = useMyCommunitiesMeCommunitiesGet();
+  const options: ContextOption[] = community.isSuccess
+    ? [
+        {
+          id: communityId,
+          name: community.data.name,
+          initials: initialsOf(community.data.name),
+          current: true,
+        },
+        ...(mine.data?.communities ?? [])
+          .filter((entry) => entry.community_id !== communityId)
+          .map((entry) => ({
+            id: entry.community_id,
+            name: entry.name,
+            initials: initialsOf(entry.name),
+            current: false,
+          })),
+      ]
+    : [];
+  const context = community.isSuccess && standing.isSuccess && (
+    <ContextSwitcher
+      name={community.data.name}
+      initials={initialsOf(community.data.name)}
+      role={roleLine(standing.data)}
+      options={options}
+      label={texts.shell.changeCommunity}
+      renderOption={(option, className) => (
+        <Link
+          to="/c/$communityId"
+          params={{ communityId: option.id }}
+          className={className}
+          aria-current={option.current ? "page" : undefined}
+        >
+          <span className="dot" aria-hidden="true">
+            {option.initials}
+          </span>
+          <span style={{ flex: 1 }}>{option.name}</span>
+        </Link>
+      )}
+      footer={
+        standing.data.is_platform_administrator ? (
+          <Link to="/plataforma" className="context-option">
+            {texts.shell.backToPlatform}
+          </Link>
+        ) : undefined
+      }
+    />
   );
 
   const menu: PanelGroup[] = standing.isSuccess

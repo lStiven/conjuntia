@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -79,26 +79,22 @@ function open(options: { roles?: unknown[]; assignments?: unknown[]; changes?: u
   return renderAt(PAGE);
 }
 
+/** The lists are there: the main action is on only once the roles and assignments arrived. */
 async function loaded() {
-  return screen.findByRole("heading", { name: "Roles del conjunto" });
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: "Asignar rol" })).toBeEnabled();
+  });
 }
 
-function itemOf(name: string): HTMLElement {
-  const item = Array.from(document.querySelectorAll<HTMLElement>(".role-item")).find(
-    (candidate) => within(candidate).queryByText(name) !== null,
-  );
-  if (item === undefined) {
-    throw new Error(`No role ${name}`);
-  }
-  return item;
+const dialog = () => screen.getByRole("dialog");
+
+async function openPanel(user: ReturnType<typeof userEvent.setup>, name: string | RegExp) {
+  await user.click(screen.getByRole("button", { name }));
+  return within(dialog());
 }
 
-function cardOf(title: string): HTMLElement {
-  const card = screen.getByRole("heading", { name: title }).closest("section");
-  if (card === null) {
-    throw new Error(`No card ${title}`);
-  }
-  return card;
+async function openRoles(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("tab", { name: /^Roles/ }));
 }
 
 function peopleHandler() {
@@ -107,32 +103,136 @@ function peopleHandler() {
   );
 }
 
+async function fillStaff(user: ReturnType<typeof userEvent.setup>) {
+  const panel = within(dialog());
+  await user.type(panel.getByLabelText("Nombre completo"), "Jorge Ramírez");
+  await user.type(panel.getByLabelText("Número de documento"), "98765");
+  await user.type(panel.getByLabelText("Correo electrónico"), "jorge@correo.com");
+}
+
 describe("roles screen", () => {
-  it("lists roles with their permissions and who holds them", async () => {
+  it("lists who holds a role, with the date once and the end only when there is one", async () => {
     open();
     await loaded();
-    expect(screen.getByText("3 roles")).toBeInTheDocument();
-    expect(within(itemOf("Portero")).getByText("Operar la portería")).toBeInTheDocument();
-    expect(within(itemOf("Consejo")).getByText("Creado en el conjunto")).toBeInTheDocument();
-    expect(within(itemOf("Administrador")).getByText("Del sistema")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Personas 2" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "Roles 3" })).toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Asignaciones de roles" });
-    expect(within(table).getAllByText("Laura Pérez")).toHaveLength(2);
-    expect(within(table).getByText("Plataforma")).toBeInTheDocument();
-    expect(within(table).getByText("Sin fecha de fin")).toBeInTheDocument();
+    expect(within(table).getByText("Asignado por la plataforma")).toBeInTheDocument();
+    expect(within(table).getByText("Asignado por Laura Pérez")).toBeInTheDocument();
+    expect(within(table).getByText("Administrador")).toBeInTheDocument();
+    expect(within(table).queryByText("Sin fecha de fin")).not.toBeInTheDocument();
     // The stored end is the next local midnight: the last day is the day before.
-    expect(within(table).getByText(/30 de mar de 2027/)).toBeInTheDocument();
-    expect(screen.getByText("2 vigentes")).toBeInTheDocument();
+    expect(within(table).getByText(/Hasta .*30 de mar de 2027/)).toBeInTheDocument();
+    expect(within(table).getAllByText(/^Desde /)).toHaveLength(2);
   });
 
-  it("does not let a system role be edited", async () => {
+  it("shows the roles in rows: permissions in a line, how many people, and one action", async () => {
     open();
     await loaded();
-    const guard = itemOf("Portero");
-    expect(within(guard).queryByRole("button", { name: "Editar permisos" })).toBeNull();
-    expect(within(guard).getByText("Los roles del sistema no se editan.")).toBeVisible();
+    const user = userEvent.setup();
+    await openRoles(user);
+    const table = screen.getByRole("table", { name: "Roles y sus permisos" });
+    expect(
+      within(table).getByText("Configurar, Unidades y personas, Portería"),
+    ).toBeInTheDocument();
+    expect(within(table).getAllByText("Del sistema")).toHaveLength(2);
+    expect(within(table).getAllByText("1 persona")).toHaveLength(2);
+    expect(within(table).getByText("Nadie todavía")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver el rol Administrador" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar el rol Consejo" })).toBeInTheDocument();
   });
 
-  it("creates a role with a name and permissions", async () => {
+  it("says every permission with one phrase for a role that has them all", async () => {
+    open({
+      roles: [
+        {
+          ...ADMIN,
+          permissions: [
+            "community.configure",
+            "units.manage",
+            "events.convene",
+            "reservations.approve",
+            "service_requests.handle",
+            "gatehouse.operate",
+          ],
+        },
+      ],
+      assignments: [],
+    });
+    await loaded();
+    await openRoles(userEvent.setup());
+    expect(screen.getByText("Todos los permisos")).toBeInTheDocument();
+  });
+
+  it("moves between the tabs with the arrow keys", async () => {
+    open();
+    await loaded();
+    const user = userEvent.setup();
+    screen.getByRole("tab", { name: /^Personas/ }).focus();
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: /^Roles/ })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: /^Roles/ })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("tab", { name: /^Personas/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens a system role to read, never to edit, and gives the focus back", async () => {
+    open();
+    await loaded();
+    const user = userEvent.setup();
+    await openRoles(user);
+    const opener = screen.getByRole("button", { name: "Ver el rol Portero" });
+    await user.click(opener);
+    const panel = within(dialog());
+    expect(panel.getByRole("heading", { name: "Portero" })).toBeInTheDocument();
+    expect(panel.getByText("Es un rol del sistema: sus permisos no se editan.")).toBeVisible();
+    expect(panel.getByText("Operar la portería")).toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: "Guardar permisos" })).not.toBeInTheDocument();
+    await user.click(panel.getAllByRole("button", { name: "Cerrar" })[1] ?? opener);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("closes the floating card with Escape, and keeps the focus inside while it is open", async () => {
+    open();
+    await loaded();
+    const user = userEvent.setup();
+    const opener = screen.getByRole("button", { name: "Asignar rol" });
+    await user.click(opener);
+    const panel = within(dialog());
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    // Tab past the last control wraps to the first, and Shift+Tab back.
+    const last = panel.getByRole("button", { name: "Asignar rol" });
+    last.focus();
+    await user.tab();
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    await user.tab({ shift: true });
+    expect(dialog().contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+  });
+
+  it("closes the card from the scrim and from Cancelar", async () => {
+    open();
+    await loaded();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Asignar rol" }));
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Asignar rol" }));
+    const [scrim] = screen.getAllByRole("button", { name: "Cerrar" });
+    if (scrim === undefined) {
+      throw new Error("No scrim");
+    }
+    await user.click(scrim);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("creates a role with a name and permissions, and shows it settled in the list", async () => {
     let sent: unknown = null;
     open();
     server.use(
@@ -151,15 +251,17 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Crear un rol");
-    await user.click(within(card).getByRole("button", { name: "Crear rol" }));
-    expect(within(card).getByRole("alert")).toHaveTextContent(
+    await openRoles(user);
+    const panel = await openPanel(user, "Crear rol");
+    await user.click(panel.getByRole("button", { name: "Crear rol" }));
+    expect(panel.getByRole("alert")).toHaveTextContent(
       "Escribe el nombre y elige al menos un permiso.",
     );
-    await user.type(within(card).getByLabelText(/Nombre del rol/), "Convivencia");
-    await user.click(within(card).getByLabelText("Atender solicitudes"));
-    await user.click(within(card).getByRole("button", { name: "Crear rol" }));
-    expect(await within(card).findByText("Creaste el rol «Convivencia».")).toBeInTheDocument();
+    await user.type(panel.getByLabelText(/Nombre del rol/), "Convivencia");
+    await user.click(panel.getByLabelText("Atender solicitudes"));
+    await user.click(panel.getByRole("button", { name: "Crear rol" }));
+    expect(await screen.findByText("Creaste el rol «Convivencia».")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(sent).toEqual({ name: "Convivencia", permissions: ["service_requests.handle"] });
   });
 
@@ -176,14 +278,15 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Crear un rol");
-    await user.type(within(card).getByLabelText(/Nombre del rol/), "Convivencia");
-    await user.click(within(card).getByLabelText("Operar la portería"));
-    await user.click(within(card).getByRole("button", { name: "Crear rol" }));
-    expect(await within(card).findByRole("alert")).toHaveTextContent(text);
+    await openRoles(user);
+    const panel = await openPanel(user, "Crear rol");
+    await user.type(panel.getByLabelText(/Nombre del rol/), "Convivencia");
+    await user.click(panel.getByLabelText("Operar la portería"));
+    await user.click(panel.getByRole("button", { name: "Crear rol" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent(text);
   });
 
-  it("edits a custom role's permissions and says they apply at once", async () => {
+  it("edits a custom role's permissions, says they apply at once and shows its history", async () => {
     let sent: unknown = null;
     open();
     server.use(
@@ -194,27 +297,30 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const item = itemOf("Consejo");
-    await user.click(within(item).getByRole("button", { name: "Editar permisos" }));
-    expect(within(item).getByText(/valen desde ya/)).toBeInTheDocument();
-    await user.click(within(item).getByLabelText("Atender solicitudes"));
-    await user.click(within(item).getByRole("button", { name: "Guardar permisos" }));
-    expect(await within(item).findByText("Los permisos quedaron guardados.")).toBeInTheDocument();
+    await openRoles(user);
+    const panel = await openPanel(user, "Editar el rol Consejo");
+    expect(panel.getByText(/valen desde ya/)).toBeInTheDocument();
+    expect(
+      await panel.findByText(
+        "Laura Pérez cambió los permisos de «Aprobar reservas» a «Aprobar reservas, Atender solicitudes».",
+      ),
+    ).toBeInTheDocument();
+    await user.click(panel.getByLabelText("Atender solicitudes"));
+    await user.click(panel.getByRole("button", { name: "Guardar permisos" }));
+    expect(await screen.findByText("Los permisos quedaron guardados.")).toBeInTheDocument();
     expect(sent).toEqual({ permissions: ["reservations.approve"] });
   });
 
-  it("refuses to save a role with no permission, and lets the person cancel", async () => {
+  it("refuses to save a role with no permission", async () => {
     open();
     await loaded();
     const user = userEvent.setup();
-    const item = itemOf("Consejo");
-    await user.click(within(item).getByRole("button", { name: "Editar permisos" }));
-    await user.click(within(item).getByLabelText("Aprobar reservas"));
-    await user.click(within(item).getByLabelText("Atender solicitudes"));
-    await user.click(within(item).getByRole("button", { name: "Guardar permisos" }));
-    expect(within(item).getByRole("alert")).toHaveTextContent("Elige al menos un permiso.");
-    await user.click(within(item).getByRole("button", { name: "Cancelar" }));
-    expect(within(item).getByText("Aprobar reservas")).toBeInTheDocument();
+    await openRoles(user);
+    const panel = await openPanel(user, "Editar el rol Consejo");
+    await user.click(panel.getByLabelText("Aprobar reservas"));
+    await user.click(panel.getByLabelText("Atender solicitudes"));
+    await user.click(panel.getByRole("button", { name: "Guardar permisos" }));
+    expect(panel.getByRole("alert")).toHaveTextContent("Elige al menos un permiso.");
   });
 
   it("explains why a role could not be edited", async () => {
@@ -226,43 +332,27 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const item = itemOf("Consejo");
-    await user.click(within(item).getByRole("button", { name: "Editar permisos" }));
-    await user.click(within(item).getByRole("button", { name: "Guardar permisos" }));
-    expect(await within(item).findByRole("alert")).toHaveTextContent("No puedes editar este rol");
-  });
-
-  it("shows a role's history only when asked, with who changed what", async () => {
-    open();
-    await loaded();
-    const user = userEvent.setup();
-    const item = itemOf("Consejo");
-    expect(within(item).queryByText(/cambió los permisos/)).not.toBeInTheDocument();
-    await user.click(within(item).getByRole("button", { name: "Historial" }));
-    expect(
-      await within(item).findByText(
-        "Laura Pérez cambió los permisos de «Aprobar reservas» a «Aprobar reservas, Atender solicitudes».",
-      ),
-    ).toBeInTheDocument();
-    await user.click(within(item).getByRole("button", { name: "Ocultar historial" }));
-    expect(within(item).queryByText(/cambió los permisos/)).not.toBeInTheDocument();
+    await openRoles(user);
+    const panel = await openPanel(user, "Editar el rol Consejo");
+    await user.click(panel.getByRole("button", { name: "Guardar permisos" }));
+    expect(await panel.findByText(/No puedes editar este rol/)).toBeInTheDocument();
   });
 
   it("says a role was never edited", async () => {
     open({ changes: [] });
     await loaded();
-    await userEvent
-      .setup()
-      .click(within(itemOf("Consejo")).getByRole("button", { name: "Historial" }));
+    const user = userEvent.setup();
+    await openRoles(user);
+    await openPanel(user, "Editar el rol Consejo");
     expect(await screen.findByText("Este rol nunca se ha editado.")).toBeInTheDocument();
   });
 
   it("names someone from the administration when a change has no name", async () => {
     open({ changes: [{ ...CHANGE, changed_by_name: null, previous_permissions: [] }] });
     await loaded();
-    await userEvent
-      .setup()
-      .click(within(itemOf("Consejo")).getByRole("button", { name: "Historial" }));
+    const user = userEvent.setup();
+    await openRoles(user);
+    await openPanel(user, "Editar el rol Consejo");
     expect(
       await screen.findByText(/Alguien de la administración cambió los permisos de «ninguno»/),
     ).toBeInTheDocument();
@@ -276,13 +366,13 @@ describe("roles screen", () => {
       ),
     );
     await loaded();
-    await userEvent
-      .setup()
-      .click(within(itemOf("Consejo")).getByRole("button", { name: "Historial" }));
+    const user = userEvent.setup();
+    await openRoles(user);
+    await openPanel(user, "Editar el rol Consejo");
     expect(await screen.findByText("Ese rol ya no existe.")).toBeInTheDocument();
   });
 
-  it("assigns a role to a person found by name, with an optional end", async () => {
+  it("assigns a role: who, which role, until when", async () => {
     let sent: unknown = null;
     open();
     server.use(
@@ -303,18 +393,19 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Asignar un rol");
-    await user.click(within(card).getByRole("button", { name: "Asignar rol" }));
-    expect(within(card).getByRole("alert")).toHaveTextContent("Elige una persona y un rol.");
-    await user.type(within(card).getByLabelText("Buscar por nombre"), "Jor");
-    await user.selectOptions(await within(card).findByLabelText("Persona registrada"), "p5");
-    await user.selectOptions(within(card).getByLabelText("Rol"), "role-guard");
-    await user.type(within(card).getByLabelText(/Hasta/), "2027-12-31");
-    await user.click(within(card).getByRole("button", { name: "Asignar rol" }));
+    const panel = await openPanel(user, "Asignar rol");
+    await user.click(panel.getByRole("button", { name: "Asignar rol" }));
+    expect(panel.getByRole("alert")).toHaveTextContent("Elige una persona y un rol.");
+    await user.type(panel.getByLabelText("Buscar por nombre"), "Jor");
+    await user.selectOptions(await panel.findByLabelText("Persona registrada"), "p5");
+    await user.click(panel.getByLabelText("Portero"));
+    await user.type(panel.getByLabelText(/Hasta cuándo/), "2027-12-31");
+    await user.click(panel.getByRole("button", { name: "Asignar rol" }));
     expect(
-      await within(card).findByText("Jorge Ramírez ahora tiene el rol «Portero»."),
+      await screen.findByText("Jorge Ramírez ahora tiene el rol «Portero»."),
     ).toBeInTheDocument();
     expect(sent).toEqual({ person_id: "p5", role_id: "role-guard", until: "2027-12-31" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("explains a refused assignment", async () => {
@@ -327,15 +418,31 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Asignar un rol");
-    await user.type(within(card).getByLabelText("Buscar por nombre"), "Jor");
-    await user.selectOptions(await within(card).findByLabelText("Persona registrada"), "p5");
-    await user.selectOptions(within(card).getByLabelText("Rol"), "role-guard");
-    await user.click(within(card).getByRole("button", { name: "Asignar rol" }));
-    expect(await within(card).findByRole("alert")).toHaveTextContent("ya tiene ese rol");
+    const panel = await openPanel(user, "Asignar rol");
+    await user.type(panel.getByLabelText("Buscar por nombre"), "Jor");
+    await user.selectOptions(await panel.findByLabelText("Persona registrada"), "p5");
+    await user.click(panel.getByLabelText("Portero"));
+    await user.click(panel.getByRole("button", { name: "Asignar rol" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent("ya tiene ese rol");
   });
 
-  it("ends an assignment only after the confirmation", async () => {
+  it("offers staff registration inside the assign card, and the focus still goes back", async () => {
+    open();
+    await loaded();
+    const user = userEvent.setup();
+    const opener = screen.getByRole("button", { name: "Asignar rol" });
+    await user.click(opener);
+    await user.click(
+      screen.getByRole("button", { name: "¿No está en la lista? Registrar personal" }),
+    );
+    expect(
+      within(dialog()).getByRole("heading", { name: "Registrar personal" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(opener).toHaveFocus();
+  });
+
+  it("ends an assignment only after the confirmation, and the row leaves", async () => {
     let ended = 0;
     open();
     server.use(
@@ -346,15 +453,23 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const name = "Terminar: Marta Quintero, Consejo";
+    const name = "Terminar el rol de Marta Quintero";
     await user.click(screen.getByRole("button", { name }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "¿Terminar el rol «Consejo» de Marta Quintero?",
+    );
     await user.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(ended).toBe(0);
     await user.click(screen.getByRole("button", { name }));
+    server.use(
+      http.get("*/api/communities/:id/role-assignments", () => HttpResponse.json([LAURA])),
+    );
     await user.click(screen.getByRole("button", { name: "Sí, terminar" }));
-    await screen.findByRole("button", { name });
+    expect(await screen.findByText("El rol de Marta Quintero terminó.")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    });
     expect(ended).toBe(1);
-    expect(screen.getByText("La asignación terminó.")).toBeInTheDocument();
   });
 
   it("keeps at least one administrator: the refusal is explained", async () => {
@@ -366,15 +481,16 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Terminar: Laura Pérez, Administrador" }));
+    await user.click(screen.getByRole("button", { name: "Terminar el rol de Laura Pérez" }));
     await user.click(screen.getByRole("button", { name: "Sí, terminar" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("al menos un administrador");
+    expect(await screen.findByText(/al menos un administrador/)).toBeInTheDocument();
   });
 
   it("says nobody holds a role yet", async () => {
     open({ assignments: [] });
     await loaded();
-    expect(screen.getByText("Nadie tiene un rol todavía.")).toBeInTheDocument();
+    expect(await screen.findByText("Nadie tiene un rol todavía")).toBeInTheDocument();
+    expect(screen.getByText("Asigna el primero con «Asignar rol».")).toBeInTheDocument();
   });
 
   it("registers staff and asks for every field", async () => {
@@ -388,16 +504,20 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Registrar personal");
-    await user.click(within(card).getByRole("button", { name: "Registrar" }));
-    expect(within(card).getByRole("alert")).toHaveTextContent("Completa todos los datos.");
-    await user.type(within(card).getByLabelText("Nombre completo"), "Jorge Ramírez");
-    await user.selectOptions(within(card).getByLabelText("Tipo de documento"), "CE");
-    await user.type(within(card).getByLabelText("Número de documento"), "98765");
-    await user.type(within(card).getByLabelText("Correo electrónico"), "jorge@correo.com");
-    await user.click(within(card).getByRole("button", { name: "Registrar" }));
+    await user.click(screen.getByRole("button", { name: "Asignar rol" }));
+    await user.click(
+      screen.getByRole("button", { name: "¿No está en la lista? Registrar personal" }),
+    );
+    const panel = within(dialog());
+    await user.click(panel.getByRole("button", { name: "Registrar" }));
+    expect(panel.getByRole("alert")).toHaveTextContent("Completa todos los datos.");
+    await user.type(panel.getByLabelText("Nombre completo"), "Jorge Ramírez");
+    await user.selectOptions(panel.getByLabelText("Tipo de documento"), "CE");
+    await user.type(panel.getByLabelText("Número de documento"), "98765");
+    await user.type(panel.getByLabelText("Correo electrónico"), "jorge@correo.com");
+    await user.click(panel.getByRole("button", { name: "Registrar" }));
     expect(
-      await within(card).findByText("Jorge Ramírez quedó registrada. Ahora asígnale un rol."),
+      await screen.findByText("Jorge Ramírez quedó registrada. Ahora asígnale un rol."),
     ).toBeInTheDocument();
     expect(sent).toEqual({
       full_name: "Jorge Ramírez",
@@ -411,6 +531,7 @@ describe("roles screen", () => {
     [409, "ya está registrado"],
     [429, "demasiados intentos"],
     [422, "Revisa el nombre"],
+    [500, "Algo salió mal"],
   ] as const)("explains a %i when registering staff", async (status, text) => {
     open();
     server.use(
@@ -420,12 +541,39 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Registrar personal");
-    await user.type(within(card).getByLabelText("Nombre completo"), "Jorge Ramírez");
-    await user.type(within(card).getByLabelText("Número de documento"), "98765");
-    await user.type(within(card).getByLabelText("Correo electrónico"), "jorge@correo.com");
-    await user.click(within(card).getByRole("button", { name: "Registrar" }));
-    expect(await within(card).findByRole("alert")).toHaveTextContent(text);
+    await user.click(screen.getByRole("button", { name: "Asignar rol" }));
+    await user.click(
+      screen.getByRole("button", { name: "¿No está en la lista? Registrar personal" }),
+    );
+    const panel = within(dialog());
+    await fillStaff(user);
+    await user.click(panel.getByRole("button", { name: "Registrar" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent(text);
+  });
+
+  it("says something plain on a network failure, and sends an expired session to sign in", async () => {
+    open();
+    let expired = false;
+    server.use(
+      http.post("*/api/communities/:id/staff", () =>
+        expired ? HttpResponse.json({ detail: "x" }, { status: 401 }) : HttpResponse.error(),
+      ),
+    );
+    await loaded();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Asignar rol" }));
+    await user.click(
+      screen.getByRole("button", { name: "¿No está en la lista? Registrar personal" }),
+    );
+    const panel = within(dialog());
+    await fillStaff(user);
+    await user.click(panel.getByRole("button", { name: "Registrar" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent(
+      "No pudimos comunicarnos con el servidor",
+    );
+    expired = true;
+    await user.click(panel.getByRole("button", { name: "Registrar" }));
+    expect(await panel.findByRole("link", { name: "Ingresar" })).toBeInTheDocument();
   });
 
   it.each([
@@ -457,39 +605,24 @@ describe("roles screen", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar los roles.");
     fail = false;
     await userEvent.setup().click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByText("1 rol")).toBeInTheDocument();
-  });
-  it.each([
-    ["a network failure", () => HttpResponse.error(), "No pudimos comunicarnos con el servidor"],
-    ["a server error", () => HttpResponse.json({ detail: "x" }, { status: 500 }), "Algo salió mal"],
-  ] as const)("says something plain on %s", async (_name, answer, text) => {
-    open();
-    server.use(http.post("*/api/communities/:id/staff", answer));
-    await loaded();
-    const user = userEvent.setup();
-    const card = cardOf("Registrar personal");
-    await user.type(within(card).getByLabelText("Nombre completo"), "Jorge Ramírez");
-    await user.type(within(card).getByLabelText("Número de documento"), "98765");
-    await user.type(within(card).getByLabelText("Correo electrónico"), "jorge@correo.com");
-    await user.click(within(card).getByRole("button", { name: "Registrar" }));
-    expect(await within(card).findByRole("alert")).toHaveTextContent(text);
+    expect(await screen.findByRole("tab", { name: "Roles 1" })).toBeInTheDocument();
   });
 
-  it("sends an expired session to sign in from a form", async () => {
-    open();
+  it("draws the list while it loads, with the real headers, and keeps the main action off", async () => {
+    setAccessToken("token-1");
     server.use(
-      http.post("*/api/communities/:id/staff", () =>
-        HttpResponse.json({ detail: "x" }, { status: 401 }),
-      ),
+      ...communityHandlers(CONFIGURER),
+      http.get("*/api/communities/:id/roles", async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return HttpResponse.json([ADMIN]);
+      }),
+      http.get("*/api/communities/:id/role-assignments", () => HttpResponse.json([])),
     );
-    await loaded();
-    const user = userEvent.setup();
-    const card = cardOf("Registrar personal");
-    await user.type(within(card).getByLabelText("Nombre completo"), "Jorge Ramírez");
-    await user.type(within(card).getByLabelText("Número de documento"), "98765");
-    await user.type(within(card).getByLabelText("Correo electrónico"), "jorge@correo.com");
-    await user.click(within(card).getByRole("button", { name: "Registrar" }));
-    expect(await within(card).findByRole("link", { name: "Ingresar" })).toBeInTheDocument();
+    renderAt(PAGE);
+    expect(await screen.findByText("Cargando los roles…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Asignar rol" })).toBeDisabled();
+    expect(await screen.findByText("Nadie tiene un rol todavía")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Asignar rol" })).toBeEnabled();
   });
 
   it("shows the person picker's states: nobody found, forbidden and failed", async () => {
@@ -506,16 +639,16 @@ describe("roles screen", () => {
     );
     await loaded();
     const user = userEvent.setup();
-    const card = cardOf("Asignar un rol");
-    const search = within(card).getByLabelText("Buscar por nombre");
-    expect(within(card).getByText("Escribe parte del nombre para buscarla.")).toBeVisible();
+    const panel = await openPanel(user, "Asignar rol");
+    const search = panel.getByLabelText("Buscar por nombre");
+    expect(panel.getByText("Escribe parte del nombre para buscarla.")).toBeVisible();
     await user.type(search, "zzz");
-    expect(await within(card).findByText("Nadie coincide con ese nombre.")).toBeVisible();
+    expect(await panel.findByText("Nadie coincide con ese nombre.")).toBeVisible();
     await user.clear(search);
     await user.type(search, "403");
-    expect(await within(card).findByText(/necesita el permiso de configurar/)).toBeVisible();
+    expect(await panel.findByText(/necesita el permiso de configurar/)).toBeVisible();
     await user.clear(search);
     await user.type(search, "boom");
-    expect(await within(card).findByText(/No pudimos cargar las personas/)).toBeVisible();
+    expect(await panel.findByText(/No pudimos cargar las personas/)).toBeVisible();
   });
 });

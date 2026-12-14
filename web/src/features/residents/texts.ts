@@ -19,7 +19,8 @@ export const texts = {
     enter: (name: string) => `Entrar a ${name}`,
   },
   shell: {
-    changeCommunity: "Tus conjuntos",
+    changeCommunity: "Cambiar de conjunto",
+    backToPlatform: "Volver al panel de la plataforma",
     mainNav: "Secciones del conjunto",
     loading: "Cargando tu conjunto…",
     notFound: "No encontramos este conjunto. Puede que ya no pertenezcas a él.",
@@ -31,6 +32,16 @@ export const texts = {
     skip: "Saltar al contenido",
     legend:
       "Las secciones atenuadas aún no están conectadas: muestran una vista previa con datos de ejemplo.",
+  },
+  /** The role line of the header: how the person enters this community (design roadmap 2.7). */
+  role: {
+    platform: "Administración de la plataforma",
+    administration: "Administración del conjunto",
+    staff: "Personal del conjunto",
+    owner: "Propietario o propietaria",
+    tenant: "Arrendatario o arrendataria",
+    household: "Núcleo familiar",
+    unit: (tower: string, number: string) => `Torre ${tower}, apartamento ${number}`,
   },
   home: {
     /** A platform administrator with no person in this community: they enter as the platform. */

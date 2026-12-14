@@ -1,6 +1,8 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { ApiError } from "../../api/client";
 import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
+import { useMyCommunitiesMeCommunitiesGet } from "../../api/generated/residents/residents";
+import { ContextSwitcher } from "../../components/panel-frame/ContextSwitcher";
 import { PanelFrame } from "../../components/panel-frame/PanelFrame";
 import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
@@ -21,13 +23,28 @@ export function PlatformShell() {
   const allowed = account.isSuccess && account.data.is_platform_administrator;
   const notFound = account.isSuccess && !allowed;
 
+  const mine = useMyCommunitiesMeCommunitiesGet({ query: { enabled: allowed } });
   const context = (
-    <div className="context-chip">
-      <span className="dot" aria-hidden="true">
-        P
-      </span>
-      <span className="name">{texts.shell.brand}</span>
-    </div>
+    <ContextSwitcher
+      name={texts.shell.brand}
+      initials="P"
+      role={texts.shell.role}
+      label={texts.shell.changeCommunity}
+      options={(mine.data?.communities ?? []).map((entry) => ({
+        id: entry.community_id,
+        name: entry.name,
+        initials: entry.name.charAt(0).toLocaleUpperCase("es-CO"),
+        current: false,
+      }))}
+      renderOption={(option, className) => (
+        <Link to="/c/$communityId" params={{ communityId: option.id }} className={className}>
+          <span className="dot" aria-hidden="true">
+            {option.initials}
+          </span>
+          <span style={{ flex: 1 }}>{option.name}</span>
+        </Link>
+      )}
+    />
   );
 
   const groups: PanelGroup[] = [
@@ -85,14 +102,7 @@ export function PlatformShell() {
     <PanelFrame
       skipLabel={texts.shell.skip}
       legend={texts.shell.legend}
-      context={
-        <>
-          {context}
-          <Link to="/inicio" className="context-link">
-            {texts.shell.changeCommunity}
-          </Link>
-        </>
-      }
+      context={context}
       actions={<SignOutButton />}
       navPending={account.isPending}
       nav={

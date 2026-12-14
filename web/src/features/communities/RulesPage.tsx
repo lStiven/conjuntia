@@ -97,30 +97,13 @@ export function RulesPage() {
 
   return (
     <div className="units rules">
-      <nav aria-label="Ruta" className="crumb">
-        <Link to="/c/$communityId" params={{ communityId }}>
-          {t.back}
-        </Link>
-      </nav>
       <header className="units-head">
         <h1 ref={heading} tabIndex={-1}>
           {t.title}
         </h1>
         <p>{t.intro}</p>
       </header>
-      {rules.isPending && (
-        <SkeletonStatus label={t.loading} className="rules-layout">
-          <div className="rules-main">
-            {Array.from({ length: 3 }, (_, index) => (
-              <div key={index} className="panel rules-group">
-                <Skeleton width="30%" height="22px" />
-                <Skeleton height="56px" />
-                <Skeleton height="56px" />
-              </div>
-            ))}
-          </div>
-        </SkeletonStatus>
-      )}
+      {rules.isPending && <RulesSkeleton />}
       {/* A refresh that fails for a passing reason keeps the form (and what is typed in it). The
           form is replaced when there are no rules at hand, or when the answer is final: the
           session ended or the person lost access, and the cached values must not stay on
@@ -995,5 +978,65 @@ function History({ communityId }: { communityId: string }) {
         </ol>
       )}
     </section>
+  );
+}
+
+/**
+ * The rules loading: the real layout, with the real titles, names and hints (known before the
+ * data arrives); only the saved values are grey. The first group is open, like the loaded
+ * screen's, so the page does not move when the rules arrive.
+ */
+function RulesSkeleton() {
+  return (
+    <SkeletonStatus label={t.loading} className="rules-layout">
+      <div className="rules-main" aria-hidden="true">
+        {RULE_COLUMNS.map((column) => (
+          <div key={column.map((group) => group.id).join()} className="rules-col">
+            {column.map((group) => (
+              <section
+                key={group.id}
+                className={`card rules-group${group.id === "assemblies" ? "" : " is-collapsed"}`}
+              >
+                <div className="rules-group-head">
+                  <span className="rules-group-icon">
+                    <NavIcon name={GROUP_ICONS[group.id]} />
+                  </span>
+                  <h2>{t.groups[group.id]}</h2>
+                  <Skeleton width="96px" height="36px" className="rules-fold" />
+                </div>
+                {group.id === "assemblies" && (
+                  <ul className="rules-list">
+                    {group.fields.map((field) => (
+                      <li key={field.rule}>
+                        <div className="rule-row">
+                          <div className="rule-text">
+                            <span className="rule-name">{t.fields[field.rule].label}</span>
+                            <span className="rule-hint">{hintOf(field)}</span>
+                          </div>
+                          <div className="rule-read">
+                            <Skeleton width="72px" height="28px" />
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="rules-aside" aria-hidden="true">
+        <section className="card">
+          <h2>{t.pendingTitle}</h2>
+          <Skeleton height="56px" />
+        </section>
+        <section className="card">
+          <h2>{t.history.title}</h2>
+          <Skeleton className="skeleton-line" />
+          <Skeleton className="skeleton-line" />
+        </section>
+      </div>
+    </SkeletonStatus>
   );
 }
