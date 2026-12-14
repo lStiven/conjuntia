@@ -15,7 +15,7 @@ import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/
 import type { ItemKind, ItemResponse, UnitResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import "./account-status.css";
 import { prepareKey, type Operation } from "./operationKeys";
@@ -61,9 +61,25 @@ export function AccountStatusPage() {
         <p>{t.intro}</p>
       </header>
       {units.isPending && (
-        <SkeletonStatus label={t.loading} className="panel">
-          <Skeleton width="40%" height="20px" />
-          <Skeleton height="48px" />
+        // The search card as it will be: real title, labels and hint; only the boxes are grey.
+        <SkeletonStatus label={t.loading} className="skeleton-contents">
+          <section className="panel" aria-hidden="true">
+            <div className="panel-head">
+              <h2>{t.search.title}</h2>
+            </div>
+            <div className="account-search">
+              <div className="field">
+                {t.search.tower}
+                <Skeleton height="48px" />
+              </div>
+              <div className="field">
+                {t.search.number}
+                <Skeleton height="48px" />
+              </div>
+              <Skeleton height="48px" width="120px" />
+            </div>
+            <p className="muted">{t.search.towerHint}</p>
+          </section>
         </SkeletonStatus>
       )}
       {units.isError && <LoadError error={units.error} retry={() => void units.refetch()} />}
@@ -311,8 +327,16 @@ function ItemsCard({
       </div>
       {items.isPending && (
         <SkeletonStatus label={t.unit.loading}>
-          <Skeleton height="18px" />
-          <Skeleton height="18px" />
+          <SkeletonTable
+            wrapClassName="table-wrap"
+            columns={[
+              { label: t.unit.pending },
+              { label: t.unit.incurred },
+              { label: t.unit.state },
+              { label: t.unit.actions, hiddenLabel: true },
+            ]}
+            rows={3}
+          />
         </SkeletonStatus>
       )}
       {items.isError && <ItemsError error={items.error} retry={() => void items.refetch()} />}

@@ -12,7 +12,7 @@ import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/re
 import type { UnitResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
 import "./communities.css";
 import { describeLoadError } from "./loadProblem";
@@ -75,12 +75,44 @@ function UnitsBody({
   tolerance: string | null;
 }) {
   if (units.isPending) {
+    // The same two panels the list will fill, with their real titles and table header.
     return (
-      <SkeletonStatus label={t.units.loading} className="panel">
-        <Skeleton width="40%" height="20px" />
-        {Array.from({ length: 6 }, (_, index) => (
-          <Skeleton key={index} height="18px" />
-        ))}
+      <SkeletonStatus label={t.units.loading} className="skeleton-contents">
+        <section className="panel total" aria-hidden="true">
+          <div className="panel-head">
+            <h2>{t.total.title}</h2>
+          </div>
+          <div className="total-figure">
+            <Skeleton className="skeleton-big" width="60%" />
+            <p className="muted">
+              <Skeleton className="skeleton-line" width="80%" />
+            </p>
+          </div>
+          <div className="total-detail">
+            <Skeleton height="10px" />
+            <div className="scale">
+              <span>{t.total.scaleStart}</span>
+              <span>{t.total.scaleEnd}</span>
+            </div>
+            <Skeleton height="52px" />
+          </div>
+        </section>
+        <div className="panel" aria-hidden="true">
+          <div className="panel-head">
+            <h2>{t.list.title}</h2>
+            <span className="muted">
+              <Skeleton className="skeleton-line" width="72px" />
+            </span>
+          </div>
+          <SkeletonTable
+            wrapClassName="table-wrap"
+            columns={[
+              { label: t.list.tower },
+              { label: t.list.number },
+              { label: t.list.coefficient, numeric: true },
+            ]}
+          />
+        </div>
       </SkeletonStatus>
     );
   }

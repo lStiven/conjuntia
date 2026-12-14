@@ -12,6 +12,10 @@ export const texts = {
     email: "Correo electrónico",
     emailPlaceholder: "nombre@correo.com",
     password: "Contraseña",
+    showPassword: "Mostrar",
+    hidePassword: "Ocultar",
+    forgotten:
+      "¿No puedes entrar? Esta página aún no recupera contraseñas: habla con la administración de tu conjunto.",
     submit: "Ingresar",
     submitting: "Ingresando…",
     invited:

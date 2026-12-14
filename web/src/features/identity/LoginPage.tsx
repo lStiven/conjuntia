@@ -20,6 +20,8 @@ export function LoginPage() {
   });
   // The moment the backend lets this person try again (429), as a time in milliseconds.
   const [blockedUntil, setBlockedUntil] = useState<number | null>(null);
+  // Showing the password is a choice of this moment only: it never outlives the page.
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (blockedUntil === null) {
@@ -93,10 +95,32 @@ export function LoginPage() {
               required
             />
           </label>
-          <label className="field">
-            {texts.login.password}
-            <input type="password" name="password" autoComplete="current-password" required />
-          </label>
+          <div className="field">
+            <label htmlFor="login-password">{texts.login.password}</label>
+            <div className="password-input">
+              <input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                name="password"
+                autoComplete="current-password"
+                aria-describedby="login-password-help"
+                required
+              />
+              <button
+                type="button"
+                className="btn password-toggle"
+                aria-pressed={showPassword}
+                onClick={() => {
+                  setShowPassword((shown) => !shown);
+                }}
+              >
+                {showPassword ? texts.login.hidePassword : texts.login.showPassword}
+              </button>
+            </div>
+            <p id="login-password-help" className="field-hint">
+              {texts.login.forgotten}
+            </p>
+          </div>
           <button
             type="submit"
             className="btn main"

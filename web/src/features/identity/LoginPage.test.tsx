@@ -41,6 +41,24 @@ describe("sign-in page", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("shows and hides the password on request, and says where to turn when it is forgotten", async () => {
+    const user = userEvent.setup();
+    renderAt("/ingresar");
+    const password = await screen.findByLabelText("Contraseña");
+    const toggle = screen.getByRole("button", { name: "Mostrar" });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await user.type(password, "clave-larga-correcta");
+    await user.click(toggle);
+    expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "text");
+    expect(screen.getByLabelText("Contraseña")).toHaveValue("clave-larga-correcta");
+    expect(screen.getByRole("button", { name: "Ocultar" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Ocultar" }));
+    expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("Contraseña")).toHaveAccessibleDescription(
+      /habla con la administración de tu conjunto/,
+    );
+  });
+
   it("signs in: sends the credentials, keeps the token in memory and opens the account", async () => {
     let body: unknown = null;
     server.use(

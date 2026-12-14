@@ -78,3 +78,32 @@
   gap: 18px;
   padding: 8px 12px;
 }
+
+/* One line of text: as tall as the line it stands for (1lh resolves against the element's own
+ * line height, so put the block inside the element that will hold the real text). */
+.skeleton-line {
+  height: 1lh;
+}
+
+/* A right-aligned block, for a numeric column. */
+.skeleton-end {
+  margin-left: auto;
+}
+
+/* The loading region adds no box of its own: its blocks sit in the parent's flow, as the loaded
+ * content will, so the gaps are the screen's own. */
+.skeleton-contents {
+  display: contents;
+}
+
+/* The big figure of a summary card (the `.big` of the units total: clamp(2rem, 5vw, 2.7rem) at
+ * a line height of 1.05). */
+.skeleton-big {
+  height: calc(clamp(2rem, 5vw, 2.7rem) * 1.05);
+  border-radius: 8px;
+}
+
+/* An avatar or any round placeholder. */
+.skeleton-round {
+  border-radius: 50%;
+}

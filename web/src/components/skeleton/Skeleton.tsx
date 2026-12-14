@@ -97,3 +97,70 @@ export function SkeletonNav() {
     </div>
   );
 }
+
+export interface SkeletonColumn {
+  /** The real header text: it is known before the data arrives, so it is never grey. */
+  readonly label: string;
+  /** A numeric column is right-aligned, like its real cells. */
+  readonly numeric?: boolean;
+  /** A header that is only for assistive technology, like an actions column. */
+  readonly hiddenLabel?: boolean;
+}
+
+const CELL_WIDTHS = ["70%", "45%", "60%", "55%"] as const;
+
+/**
+ * A table loading: the real header row and the same row classes and cell padding as the loaded
+ * table (the wrapper's class, `table-wrap` or `list-scroll`, brings them), so each placeholder
+ * row is as tall as a real one and the page does not move when the data arrives. A cell holds one
+ * line; its height is the line's (`1lh`).
+ */
+export function SkeletonTable({
+  columns,
+  rows = 6,
+  wrapClassName,
+}: {
+  readonly columns: readonly SkeletonColumn[];
+  readonly rows?: number;
+  readonly wrapClassName: string;
+}) {
+  return (
+    <div className={wrapClassName} aria-hidden="true">
+      <table>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th
+                key={column.label}
+                scope="col"
+                className={column.numeric === true ? "num" : undefined}
+              >
+                {column.hiddenLabel === true ? (
+                  <span className="sr-only">{column.label}</span>
+                ) : (
+                  column.label
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: rows }, (_, row) => (
+            <tr key={row}>
+              {columns.map((column, index) => (
+                <td key={column.label} className={column.numeric === true ? "num" : undefined}>
+                  <Skeleton
+                    className={
+                      column.numeric === true ? "skeleton-line skeleton-end" : "skeleton-line"
+                    }
+                    width={CELL_WIDTHS[(row + index) % CELL_WIDTHS.length] ?? "60%"}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

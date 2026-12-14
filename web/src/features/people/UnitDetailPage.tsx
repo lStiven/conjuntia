@@ -100,11 +100,7 @@ export function UnitDetailPage() {
         <p>{t.unit.intro}</p>
       </header>
       {unit.isPending || relations.isPending ? (
-        <SkeletonStatus label={t.unit.loading} className="panel">
-          <Skeleton width="40%" height="20px" />
-          <Skeleton height="18px" />
-          <Skeleton height="18px" />
-        </SkeletonStatus>
+        <UnitSkeleton />
       ) : unit.isError || relations.isError ? (
         <LoadProblem
           error={unit.error ?? relations.error}
@@ -128,6 +124,66 @@ export function UnitDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The unit screen loading: the same grid and panels, with their real titles and labels, so only
+ * what the data fills is grey. The number of people rows is a reasonable guess.
+ */
+function UnitSkeleton() {
+  return (
+    <SkeletonStatus label={t.unit.loading} className="skeleton-contents">
+      <div className="unit-grid" aria-hidden="true">
+        <section className="panel">
+          <div className="panel-head">
+            <h2>{t.unit.people}</h2>
+          </div>
+          {[t.unit.owners, t.unit.tenants, t.unit.household].map((title) => (
+            <section key={title} className="people-group">
+              <h3>{title}</h3>
+              <div className="people-list">
+                <div className="person">
+                  <div className="person-line">
+                    <Skeleton className="skeleton-round" width="40px" height="40px" />
+                    <div className="person-who">
+                      <Skeleton className="skeleton-line" width="45%" />
+                      <Skeleton className="skeleton-line" width="30%" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          ))}
+        </section>
+        <div className="unit-side">
+          <section className="panel">
+            <div className="panel-head">
+              <h2>{t.coefficient.title}</h2>
+            </div>
+            <dl className="facts">
+              {[t.coefficient.tower, t.coefficient.number, t.coefficient.coefficient].map(
+                (label) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>
+                      <Skeleton className="skeleton-line" width="40%" />
+                    </dd>
+                  </div>
+                ),
+              )}
+            </dl>
+            <Skeleton height="48px" />
+          </section>
+          <section className="panel">
+            <div className="panel-head">
+              <h2>{t.coefficient.historyTitle}</h2>
+            </div>
+            <Skeleton className="skeleton-line" />
+          </section>
+        </div>
+      </div>
+    </SkeletonStatus>
   );
 }
 
