@@ -117,6 +117,66 @@ def test_the_first_administrator_is_the_platforms_alone_and_answers_the_usual_er
     assert taken.status_code == 409
 
 
+def test_the_platform_never_names_its_own_account_administrator(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    # Author, 2026-12-15: the platform may still name administrators (to rescue a community
+    # whose administrators lost their accounts), but never itself, which would let it write
+    # without the platform mark in a community that runs itself.
+    community = new_community(session_factory)
+    open_account(ROOT, administrator=True)
+
+    refused = first_admin(client, auth_headers(ROOT), community, email=ROOT)
+
+    assert refused.status_code == 403
+    with session_factory() as session:
+        set_community_context(session, community)
+        assert session.execute(text("SELECT count(*) FROM residents.person")).scalar_one() == 0
+        assert (
+            session.execute(text("SELECT count(*) FROM residents.role_assignment")).scalar_one()
+            == 0
+        )
+
+
+def test_the_platform_never_assigns_a_role_to_its_own_person(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    # Before the community has an administrator the platform holds every permission, and its
+    # grantor has no person: "nobody assigns a role to themselves" is judged by account too
+    # (security review, 2026-12-15), or the platform would give itself a role and later write
+    # with it, unmarked, once the community runs itself.
+    community = new_community(session_factory)
+    open_account(ROOT, administrator=True)
+    root = auth_headers(ROOT)
+    staff = client.post(
+        f"/communities/{community}/staff",
+        json={**PERSON, "email": ROOT, "document_number": "7777777"},
+        headers=root,
+    )
+    assert staff.status_code == 201, staff.text
+    role = client.post(
+        f"/communities/{community}/roles",
+        json={"name": "Todo", "permissions": [p.value for p in Permission]},
+        headers=root,
+    )
+    assert role.status_code == 201, role.text
+
+    refused = client.post(
+        f"/communities/{community}/role-assignments",
+        json={"person_id": staff.json()["person_id"], "role_id": role.json()["id"]},
+        headers=root,
+    )
+
+    assert refused.status_code == 403
+    assert client.get(f"/communities/{community}/role-assignments", headers=root).json() == []
+
+
 def test_an_administrator_creates_a_role_and_assigns_it_until_the_end_of_a_day(
     client: TestClient,
     session_factory: sessionmaker[Session],

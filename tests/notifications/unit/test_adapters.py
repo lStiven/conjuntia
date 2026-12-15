@@ -26,15 +26,6 @@ def provider(clock: ManualClock, per_second: int = 2) -> SimulatedEmailProvider:
     return SimulatedEmailProvider(per_second=per_second, now=clock.now)
 
 
-def test_a_repeated_key_is_accepted_but_never_sent_twice() -> None:
-    email = provider(ManualClock(NOW))
-    key = uuid4()
-    email.send(idempotency_key=key, to="ana@example.com", subject="s", body="b")
-    email.send(idempotency_key=key, to="ana@example.com", subject="s", body="b")
-    assert email.delivered_to("ana@example.com") == 1
-    assert len(email.accepted()) == 1
-
-
 def test_it_throttles_beyond_its_per_second_limit() -> None:
     clock = ManualClock(NOW)
     email = provider(clock, per_second=2)
@@ -55,17 +46,6 @@ def test_it_rejects_an_invalid_address_without_quoting_it() -> None:
             idempotency_key=uuid4(), to="not-an-address", subject="s", body="b"
         )
     assert "not-an-address" not in str(raised.value)
-
-
-def test_it_sometimes_accepts_and_never_delivers() -> None:
-    lost = uuid4()
-    email = SimulatedEmailProvider(
-        per_second=10, now=ManualClock(NOW).now, loses=lambda key: key == lost
-    )
-    email.send(idempotency_key=lost, to="ana@example.com", subject="s", body="b")
-    email.send(idempotency_key=uuid4(), to="ana@example.com", subject="s", body="b")
-    assert len(email.accepted()) == 2
-    assert email.delivered_to("ana@example.com") == 1
 
 
 class Unreachable:

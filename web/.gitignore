@@ -1,6 +1,9 @@
 node_modules/
 dist/
 coverage/
+# Mutation testing (`just web-mutate`): Stryker's sandbox and its report
+.stryker-tmp/
+reports/
 # Temporary files of the TanStack Router generator
 .tanstack/
 # Generated from ../openapi.json and src/routes by `pnpm gen`; never edited or versioned.

@@ -35,7 +35,8 @@ class Onboarding:
         email: str,
     ) -> tuple[Person, RoleAssignment]:
         """Raises `InvalidPerson`, `DuplicateDocument`, `NoAccountForAddress`,
-        `AccountAlreadyLinked` or a role error."""
+        `AccountAlreadyLinked` or a role error, `RoleForbidden` among them when the address is
+        the platform account's own (nobody assigns a role to themselves, judged by account)."""
         person = self._people.register_person(
             community_id,
             by,

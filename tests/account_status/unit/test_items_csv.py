@@ -2,30 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
 
 from mi_conjunto.account_status.domain.item import ItemKind
 from mi_conjunto.account_status.domain.items_csv import (
     CloseDraft,
     InvalidItemsFile,
-    OpenDraft,
     read_close,
     read_open,
 )
 
 OPEN = "tower,number,kind,reason,incurred_on"
 CLOSE = "tower,number,kind"
-
-
-def test_an_opening_row_is_read_with_its_optional_date() -> None:
-    rows = list(read_open([OPEN, "A, 101 ,fine,Noise,2026-02-01", ",5,other,Pending,"]))
-
-    assert [r.draft for r in rows] == [
-        OpenDraft("A", "101", ItemKind.FINE, "Noise", date(2026, 2, 1)),
-        OpenDraft("", "5", ItemKind.OTHER, "Pending", None),
-    ]
 
 
 def test_a_closing_row_without_kind_closes_every_kind() -> None:

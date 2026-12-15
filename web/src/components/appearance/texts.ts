@@ -64,7 +64,7 @@ export const swatches = {
   },
   grafito: {
     day: {
-      bg: "#ebe9e4",
+      bg: "#efede8",
       surface: "#faf9f6",
       ink: "#1a1917",
       accent: "#1a1917",

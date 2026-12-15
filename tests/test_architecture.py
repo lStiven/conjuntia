@@ -53,7 +53,7 @@ def _imports(file: Path, tree: ast.AST) -> Iterator[str]:
                 yield f"{origin}.{alias.name}"
 
 
-def violations(module: str) -> list[str]:
+def violations(module: str) -> list[str]:  # noqa: C901 - debt from before C90 (2026-12-15)
     found: list[str] = []
     for file in sorted((PACKAGE / module).rglob("*.py")):
         relative = file.relative_to(PACKAGE).as_posix()

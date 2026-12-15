@@ -56,4 +56,4 @@ All of these, in the same change:
 
 ## When the slice is done
 
-Follow "Finishing a change" in the root `CLAUDE.md`: reviewers, `just check-changed` (the tests the slice can break and those that depend on them), and the module `CLAUDE.md` updated with new tables, `api.py` exports and approved decisions.
+Follow "Finishing a change" in the root `CLAUDE.md`: the `ub-mode` self-review of your own diff with every finding fixed, `security-reviewer` when the slice touches what that section names, `just check-changed` (the tests the slice can break and those that depend on them), and the module `CLAUDE.md` updated with new tables, `api.py` exports and approved decisions.

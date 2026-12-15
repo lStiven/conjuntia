@@ -324,7 +324,7 @@ class Plan:
         ]
 
 
-def plan(changed: Iterable[str], root: Path) -> Plan:
+def plan(changed: Iterable[str], root: Path) -> Plan:  # noqa: C901 - debt from before C90 (2026-12-15)
     known = modules(root)
     result = Plan()
     touched: set[str] = set()

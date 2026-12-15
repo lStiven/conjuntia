@@ -57,7 +57,7 @@
 }
 /* Grafito: warm grey paper, ink black, a blue pen to support it. */
 :root[data-palette="grafito"] {
-  --bg: #ebe9e4;
+  --bg: #efede8;
   --surface: #faf9f6;
   --raised: #ffffff;
   --line: #d6d3cc;

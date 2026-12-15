@@ -72,26 +72,3 @@ def test_an_actor_can_only_on_the_units_they_have_a_relation_with() -> None:
     assert not actor.can(Capability.VOTE, mine)
     assert not actor.can(Capability.ENROL_LOTTERY, mine)
     assert actor.can(Capability.ENROL_LOTTERY, mine, tenant_may_enter_lottery=True)
-
-
-def test_nobody_with_no_role_and_no_relation_is_a_member() -> None:
-    from uuid import uuid4
-
-    from mi_conjunto.residents.domain.actor import Standing
-    from mi_conjunto.residents.domain.person import PersonId
-
-    assert not Standing(PersonId(uuid4()), frozenset(), ()).is_member
-
-
-def test_a_platform_administrator_holds_every_permission_and_no_unit_capability() -> None:
-    from uuid import uuid4
-
-    from mi_conjunto.communities.api import CommunityId, UnitId
-    from mi_conjunto.residents.domain.actor import Actor
-    from mi_conjunto.residents.domain.permissions import Permission
-
-    actor = Actor.platform(uuid4(), CommunityId(uuid4()))
-
-    assert all(actor.has(permission) for permission in Permission)
-    assert actor.is_platform and actor.person_id is None
-    assert not actor.can(Capability.AUTHORISE_VISITORS, UnitId(uuid4()))

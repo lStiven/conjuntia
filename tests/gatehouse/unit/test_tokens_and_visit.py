@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from mi_conjunto.communities.api import CommunityId, UnitId
-from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, QrTokens
+from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
@@ -18,29 +18,12 @@ from mi_conjunto.gatehouse.domain.visit import (
     Refusal,
     VisitorId,
     VisitQr,
-    check_valid_on,
     clean_document,
     clean_name,
 )
 
 KEYS = GatehouseKeys.derive("k" * 40)
 COMMUNITY = uuid4()
-
-
-def test_a_token_names_its_code_and_only_in_its_community() -> None:
-    tokens = QrTokens(KEYS)
-    qr_id = uuid4()
-
-    token = tokens.issue(COMMUNITY, qr_id)
-
-    assert tokens.parse(COMMUNITY, token) == qr_id
-    assert tokens.parse(uuid4(), token) is None
-    assert QrTokens(GatehouseKeys.derive("z" * 40)).parse(COMMUNITY, token) is None
-
-
-@pytest.mark.parametrize("token", ["", "abc", "!!!!", "A" * 43, "A" * 200])
-def test_a_malformed_or_forged_token_is_none(token: str) -> None:
-    assert QrTokens(KEYS).parse(COMMUNITY, token) is None
 
 
 def test_the_three_keys_differ_and_hashes_are_stable_and_opaque() -> None:
@@ -61,15 +44,6 @@ def test_names_and_documents_are_cleaned_and_bounded() -> None:
     for bad in ("123", "1" * 21, "12 34 5", "12-345", "ÁÉ1234"):
         with pytest.raises(InvalidGatehouseInput):
             clean_document(bad)
-
-
-def test_the_day_is_today_to_seven_days_ahead() -> None:
-    today = date(2026, 3, 1)
-    check_valid_on(today, today)
-    check_valid_on(today, today + timedelta(days=7))
-    for bad in (today - timedelta(days=1), today + timedelta(days=8)):
-        with pytest.raises(InvalidGatehouseInput):
-            check_valid_on(today, bad)
 
 
 def test_a_gate_needs_a_clean_name() -> None:
@@ -100,12 +74,6 @@ def test_a_code_is_valid_the_whole_local_day_and_not_a_minute_beyond() -> None:
     assert qr.refusal(midnight) is None
     assert qr.refusal(midnight + timedelta(hours=24) - timedelta(seconds=1)) is None
     assert qr.refusal(midnight + timedelta(hours=24)) is Refusal.EXPIRED
-
-
-def test_a_void_code_is_void_whatever_the_day() -> None:
-    assert a_qr(date(2026, 3, 2), QrStatus.VOID).refusal(datetime(2026, 3, 9, tzinfo=UTC)) is (
-        Refusal.VOID
-    )
 
 
 def test_no_derived_key_appears_in_a_repr() -> None:

@@ -1,8 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
-import { COMMUNITY_ID, ME, STANDING, communityHandlers } from "../../../tests/fixtures";
+import { COMMUNITY_ID, ME, STANDING, communityHandlers, unitBody } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
 import type { MyStanding } from "../../api/generated/model";
@@ -57,7 +57,7 @@ describe("the panel's menu on a phone", () => {
     expect(within(sheet).getByRole("link", { name: "Roles" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Reglas" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("link", { name: "Unidades" })).not.toBeInTheDocument();
-    expect(within(sheet).getByText(/Las secciones atenuadas/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/Las secciones atenuadas/)).toBeVisible();
     expect(
       within(sheet).getByRole("button", { name: "Cambiar entre día y noche" }),
     ).toBeInTheDocument();
@@ -150,5 +150,53 @@ describe("the panel's menu on a phone", () => {
       .map((item) => item.textContent);
     expect(entries).toEqual(["Inicio", "Conjuntos", "Crear conjunto", "Más"]);
     expect(within(nav).getByRole("link", { name: "Crear conjunto" })).toHaveClass("on");
+  });
+
+  it("keeps signing out in the header when the community cannot be loaded", async () => {
+    setAccessToken("token-1");
+    server.use(
+      http.get("*/api/communities/:id/me", () =>
+        HttpResponse.json({ detail: "boom" }, { status: 500 }),
+      ),
+      ...communityHandlers(),
+    );
+    renderAt(HOME);
+    expect(
+      await screen.findByText("No pudimos cargar tu conjunto. Inténtalo de nuevo."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar sesión" })).toBeVisible();
+  });
+
+  it("keeps what the person typed when the screen crosses from computer to phone width", async () => {
+    let phone = false;
+    const changed = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      get matches() {
+        return phone && query === "(max-width: 1039px)";
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => changed.add(listener),
+      removeEventListener: (_: string, listener: () => void) => changed.delete(listener),
+    }));
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers(ADMIN),
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json([unitBody("2", "504", "0.412000")]),
+      ),
+      http.get("*/api/communities/:id/people", () =>
+        HttpResponse.json({ items: [], total: 0, unlisted_household_members: 0 }),
+      ),
+    );
+    renderAt(`${HOME}/residentes`);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Torre"), "2");
+
+    phone = true;
+    act(() => {
+      for (const listener of changed) listener();
+    });
+    expect(await bar()).toBeInTheDocument();
+    expect(screen.getByLabelText("Torre")).toHaveValue("2");
   });
 });

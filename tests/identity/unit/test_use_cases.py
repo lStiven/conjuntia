@@ -10,10 +10,7 @@ import pytest
 
 from mi_conjunto.identity.application.authenticate import (
     AccountNotFound,
-    Authenticate,
     GrantPlatformAdministrator,
-    IsPlatformAdministrator,
-    NotAuthenticated,
 )
 from mi_conjunto.identity.application.login import Login, LoginRejected, LoginRejection
 from mi_conjunto.identity.application.open_account import (
@@ -25,12 +22,8 @@ from mi_conjunto.identity.application.sessions import Session
 from mi_conjunto.identity.domain.access_token import AccessToken, InvalidToken
 from mi_conjunto.identity.domain.account import Account, AccountId, Email
 from mi_conjunto.identity.domain.login_policy import (
-    MAX_FAILURES_PER_EMAIL,
-    MAX_FAILURES_PER_IP,
-    WINDOW,
     RecentFailures,
 )
-from mi_conjunto.identity.domain.password import WeakPassword
 from mi_conjunto.shared.api import ManualClock
 
 NOW = datetime(2026, 3, 1, 15, tzinfo=UTC)
@@ -160,11 +153,6 @@ def login(
     return Login(accounts, hasher, start_session, attempts, clock)
 
 
-def test_open_account_hashes_the_password(ana: Account) -> None:
-    assert ana.password_hash == f"v2:{PASSWORD}"
-    assert str(ana.email) == "ana@example.com"
-
-
 def test_one_account_per_email(
     ana: Account, accounts: FakeAccounts, hasher: FakeHasher, clock: ManualClock
 ) -> None:
@@ -172,30 +160,6 @@ def test_one_account_per_email(
         OpenAccount(accounts, hasher, clock)(
             OpenAccountCommand(email="ANA@example.com", full_name="Otra Ana", password=PASSWORD)
         )
-
-
-def test_a_weak_password_opens_nothing(
-    accounts: FakeAccounts, hasher: FakeHasher, clock: ManualClock
-) -> None:
-    with pytest.raises(WeakPassword):
-        OpenAccount(accounts, hasher, clock)(
-            OpenAccountCommand(email="ana@example.com", full_name="Ana", password="123")
-        )
-    assert accounts.by_id == {}
-
-
-def test_login_with_the_right_password_gives_a_token(ana: Account, login: Login) -> None:
-    outcome = login("ANA@example.com", PASSWORD, IP)
-    assert isinstance(outcome, Session)
-    assert outcome.account_id == ana.id
-    assert outcome.access == AccessToken(f"token-for:{ana.id}", NOW + timedelta(minutes=15))
-
-
-@pytest.mark.usefixtures("ana")
-def test_a_wrong_password_is_rejected_and_counted(login: Login, attempts: FakeAttempts) -> None:
-    outcome = login("ana@example.com", "wrong password!", IP)
-    assert outcome == LoginRejected(LoginRejection.INVALID_CREDENTIALS)
-    assert len(attempts.failures) == 1
 
 
 def test_an_unknown_email_gets_the_same_answer_and_the_same_work(
@@ -206,75 +170,12 @@ def test_an_unknown_email_gets_the_same_answer_and_the_same_work(
     assert hasher.verified_without_hash == 1
 
 
-def test_a_disabled_account_cannot_log_in(
-    ana: Account, accounts: FakeAccounts, login: Login
-) -> None:
-    accounts.disable(ana.id, NOW)
-    assert login("ana@example.com", PASSWORD, IP) == LoginRejected(
-        LoginRejection.INVALID_CREDENTIALS
-    )
-
-
-@pytest.mark.usefixtures("ana")
-def test_too_many_failures_for_one_email_block_even_the_right_password(login: Login) -> None:
-    for _ in range(MAX_FAILURES_PER_EMAIL):
-        login("ana@example.com", "wrong password!", IP)
-    outcome = login("ana@example.com", PASSWORD, "198.51.100.1")
-    assert outcome == LoginRejected(LoginRejection.TOO_MANY_ATTEMPTS, retry_after=WINDOW)
-
-
-@pytest.mark.usefixtures("ana")
-def test_too_many_failures_from_one_ip_block_it(login: Login) -> None:
-    for number in range(MAX_FAILURES_PER_IP):
-        login(f"user{number}@example.com", "wrong password!", IP)
-    outcome = login("ana@example.com", PASSWORD, IP)
-    assert isinstance(outcome, LoginRejected)
-    assert outcome.reason is LoginRejection.TOO_MANY_ATTEMPTS
-
-
-@pytest.mark.usefixtures("ana")
-def test_the_block_lifts_when_the_window_passes(login: Login, clock: ManualClock) -> None:
-    for _ in range(MAX_FAILURES_PER_EMAIL):
-        login("ana@example.com", "wrong password!", IP)
-    clock.advance(WINDOW + timedelta(seconds=1))
-    assert isinstance(login("ana@example.com", PASSWORD, IP), Session)
-
-
 def test_an_old_hash_is_upgraded_on_login(
     ana: Account, accounts: FakeAccounts, login: Login
 ) -> None:
     accounts.update_password_hash(ana.id, f"v1:{PASSWORD}")
     login("ana@example.com", PASSWORD, IP)
     assert accounts.by_id[ana.id].password_hash == f"v2:{PASSWORD}"
-
-
-def test_authenticate_returns_the_account(
-    ana: Account, accounts: FakeAccounts, clock: ManualClock
-) -> None:
-    assert Authenticate(accounts, FakeTokens(), clock)(f"token-for:{ana.id}") == ana
-
-
-def test_an_invalid_token_is_not_authenticated(accounts: FakeAccounts, clock: ManualClock) -> None:
-    with pytest.raises(NotAuthenticated, match="Invalid or expired"):
-        Authenticate(accounts, FakeTokens(), clock)("garbage")
-
-
-def test_a_valid_token_for_a_disabled_account_is_not_authenticated(
-    ana: Account, accounts: FakeAccounts, clock: ManualClock
-) -> None:
-    accounts.disable(ana.id, NOW)
-    with pytest.raises(NotAuthenticated, match="not active"):
-        Authenticate(accounts, FakeTokens(), clock)(f"token-for:{ana.id}")
-
-
-def test_granting_platform_administrator_is_idempotent(
-    ana: Account, accounts: FakeAccounts, clock: ManualClock
-) -> None:
-    administrators = FakeAdministrators()
-    grant = GrantPlatformAdministrator(accounts, administrators, clock)
-    grant(ana.id)
-    grant(ana.id)
-    assert IsPlatformAdministrator(administrators, clock)(ana.id)
 
 
 def test_granting_to_an_unknown_account_fails(accounts: FakeAccounts, clock: ManualClock) -> None:

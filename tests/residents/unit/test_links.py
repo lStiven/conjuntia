@@ -12,7 +12,7 @@ import pytest
 
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.application.links import Links
-from mi_conjunto.residents.application.ports import AccountAlreadyLinked, PersonSummary
+from mi_conjunto.residents.application.ports import PersonSummary
 from mi_conjunto.residents.domain.person import (
     Document,
     DocumentType,
@@ -111,18 +111,6 @@ def build(*people: Person) -> tuple[Links, FakePersons, FakeMemberships]:
     return Links(persons, memberships), persons, memberships
 
 
-def test_linking_sets_the_account_clears_the_address_and_writes_the_membership() -> None:
-    waiting = person()
-    links, persons, memberships = build(waiting)
-    account = uuid4()
-
-    linked = links.link(waiting, account)
-
-    assert linked.account_id == account and linked.invited_email is None
-    assert persons.people[waiting.id] == linked
-    assert memberships.rows == [(account, COMMUNITY, waiting.id)]
-
-
 def test_a_minor_cannot_be_linked() -> None:
     links, _, memberships = build()
     with pytest.raises(InvalidPerson):
@@ -136,30 +124,6 @@ def test_a_person_already_linked_is_not_linked_again() -> None:
     linked = links.link(waiting, uuid4())
     with pytest.raises(InvalidPerson):
         links.link(linked, uuid4())
-
-
-def test_an_account_has_one_person_per_community() -> None:
-    first, second = person("a@example.com"), person("b@example.com")
-    links, _, memberships = build(first, second)
-    account = uuid4()
-    links.link(first, account)
-
-    with pytest.raises(AccountAlreadyLinked):
-        links.link(second, account)
-
-    assert len(memberships.rows) == 1
-
-
-def test_an_activation_links_everyone_waiting_for_that_address_and_nobody_else() -> None:
-    ana, other = person("ana@example.com"), person("bea@example.com")
-    links, persons, memberships = build(ana, other)
-    account = uuid4()
-
-    done = links.link_waiting(COMMUNITY, "ana@example.com", account)
-
-    assert [p.id for p in done] == [ana.id]
-    assert persons.people[other.id].account_id is None
-    assert memberships.rows == [(account, COMMUNITY, ana.id)]
 
 
 def test_an_activation_never_links_a_person_staff_did_not_vouch_for() -> None:

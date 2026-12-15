@@ -73,7 +73,7 @@ COMMUNITY_ACCESS_RESPONSES: dict[int | str, dict[str, object]] = {
 }
 
 
-def community_access(
+def community_access(  # noqa: C901 - debt from before C90 (2026-12-15)
     permission: Permission | None,
 ) -> Callable[[UUID, CurrentAccountId, DbSession, AppClock, Request], Iterator[Actor]]:
     def resolve(

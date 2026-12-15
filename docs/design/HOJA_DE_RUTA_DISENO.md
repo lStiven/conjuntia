@@ -87,7 +87,7 @@ Objetivo: que el residente y el administrador vean primero **lo que les toca hoy
 ## Verificación pendiente (necesita navegador)
 
 - [~] **V.1** Revisar con capturas a 390×844 y a 1280×800: menú móvil, barra de guardado fija, scroll del historial. *(2026-12-15: capturas en Chromium sin interfaz de las pantallas con sesión, su skeleton, la hoja «Más» y las paletas, en la rama `web/diseno-fase2-final`. Falta la barra de guardado de Reglas con cambios pendientes.)*
-- [~] **V.2** Medir el contraste del texto atenuado del menú en las 8 combinaciones (4 paletas, día y noche). El límite es 4,5:1. *(2026-12-15: las 8 cumplen; ahora lo comprueba `tokens.test.ts` en cada cambio.)*
+- [~] **V.2** Medir el contraste del texto atenuado del menú en las 8 combinaciones (4 paletas, día y noche). El límite es 4,5:1. *(2026-12-15: las 8 cumplen. `tokens.test.ts` lo comprueba en cada cambio: calcula la mezcla con que el menú atenúa las entradas «Próximo» (`color-mix` de `panel-nav.css`) y la mide sobre la tarjeta y el fondo, junto con los colores de estado (correcto, aviso, error). Esa comprobación encontró el verde «correcto» a 4,38:1 sobre el fondo de Grafito de día; el fondo pasó de `#ebe9e4` a `#efede8` (4,54:1).)*
 - [ ] **V.3** Comparar la implementación con los prototipos que no se leyeron: MC·2, MC·3 y las pantallas Unidades, Roles, Estado, Detalle y Administrador de MC·5.
 
 Esta crítica no se pudo ver renderizada: el entorno no tenía Chrome instalado. Desde el 2026-12-15 el devcontainer trae Chromium (y `gh`).

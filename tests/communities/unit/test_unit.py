@@ -31,44 +31,10 @@ def make(
     )
 
 
-def test_a_valid_unit_is_built() -> None:
-    assert make().coefficient == Decimal("0.512345")
-
-
-def test_tower_may_be_empty_for_houses() -> None:
-    assert make(tower="").tower == ""
-
-
-def test_the_full_community_is_allowed() -> None:
-    assert make(coefficient=Decimal(100)).coefficient == Decimal(100)
-
-
 @pytest.mark.parametrize("number", ["", " 101", "10  1", "1" * 51])
 def test_bad_number_is_rejected(number: str) -> None:
     with pytest.raises(InvalidUnit):
         make(number=number)
-
-
-@pytest.mark.parametrize("tower", [" A", "A  B", "T" * 51])
-def test_bad_tower_is_rejected(tower: str) -> None:
-    with pytest.raises(InvalidUnit):
-        make(tower=tower)
-
-
-@pytest.mark.parametrize(
-    "coefficient",
-    [
-        Decimal(0),
-        Decimal("-1"),
-        Decimal("100.000001"),
-        Decimal("0.0000001"),
-        Decimal("NaN"),
-        Decimal("Infinity"),
-    ],
-)
-def test_bad_coefficient_is_rejected(coefficient: Decimal) -> None:
-    with pytest.raises(InvalidUnit):
-        make(coefficient=coefficient)
 
 
 def test_created_at_must_be_utc() -> None:

@@ -7,6 +7,10 @@ contract and checks the frontend is installed. Stop runs, only when this session
 those files: type check (which regenerates the API client and route tree), type-aware
 lint and the tests related to the changed files. A session that only touched the backend
 never runs frontend checks. A passing partial check never replaces `just check-changed`.
+
+Resources (see hook_runtime.py): niced, one heavy hook at a time on the machine, inside
+a time budget, vitest with at most VITEST_WORKERS jsdom workers, and never the whole
+frontend suite: a broad change is left to `just check-changed`.
 """
 
 from __future__ import annotations
@@ -15,12 +19,12 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
+
+import hook_runtime
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 WEB = ROOT / "web"
@@ -46,11 +50,14 @@ WATCHED_FILES = (
 GENERATED = ("web/src/api/generated/", "web/src/routeTree.gen.ts")
 TESTABLE = frozenset({".ts", ".tsx"})
 
-STATE_DIR = Path(tempfile.gettempdir()) / "mi-conjunto-claude-hooks"
+STATE_DIR = hook_runtime.STATE_DIR
 PNPM = ("pnpm", "--dir", "web")
+# Each jsdom worker takes hundreds of MB; vitest's default is one per core.
+VITEST_WORKERS = "2"
+# tsc and oxlint's type-aware checker hold the whole program in memory.
+NODE_ENV = {"NODE_OPTIONS": "--max-old-space-size=3072"}
 
 MAX_BLOCKS = 3
-STEP_TIMEOUT = 600
 TAIL_LINES = 60
 
 EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
@@ -135,60 +142,57 @@ def session_activity(event: dict[str, Any], offset: int) -> Activity | None:
     raw = event.get("transcript_path")
     if not isinstance(raw, str) or not raw:
         return None
+
+    touched: set[str] = set()
+    shell = False
+    total = 0
     try:
-        lines = Path(raw).read_text(encoding="utf-8").splitlines()
+        with Path(raw).open(encoding="utf-8") as transcript:
+            for total, line in enumerate(transcript, start=1):
+                if total <= offset or '"tool_use"' not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                message = entry.get("message") if isinstance(entry, dict) else None
+                content = message.get("content") if isinstance(message, dict) else None
+                if not isinstance(content, list):
+                    continue
+                for block in content:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+                    name = block.get("name")
+                    arguments = block.get("input")
+                    if not isinstance(arguments, dict):
+                        continue
+                    if name in EDIT_TOOLS:
+                        target = arguments.get("file_path") or arguments.get("notebook_path")
+                        relative = relative_to_root(target) if isinstance(target, str) else None
+                        if relative is not None:
+                            touched.add(relative)
+                    elif name in SHELL_TOOLS and shell_may_change_web(
+                        str(arguments.get("command") or "")
+                    ):
+                        shell = True
     except OSError:
         return None
 
-    start_at = offset if 0 <= offset <= len(lines) else 0
-    touched: set[str] = set()
-    shell = False
-    for line in lines[start_at:]:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        message = entry.get("message") if isinstance(entry, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
-                continue
-            name = block.get("name")
-            arguments = block.get("input")
-            if not isinstance(arguments, dict):
-                continue
-            if name in EDIT_TOOLS:
-                target = arguments.get("file_path") or arguments.get("notebook_path")
-                relative = relative_to_root(target) if isinstance(target, str) else None
-                if relative is not None:
-                    touched.add(relative)
-            elif name in SHELL_TOOLS and shell_may_change_web(str(arguments.get("command") or "")):
-                shell = True
-    return Activity(frozenset(touched), shell, len(lines))
+    # A shorter transcript than the saved offset means it was rewritten: start over.
+    if offset > total:
+        return session_activity(event, 0)
+    return Activity(frozenset(touched), shell, total)
 
 
 def run(command: Sequence[str]) -> tuple[int, str]:
-    try:
-        result = subprocess.run(
-            list(command),
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=STEP_TIMEOUT,
-        )
-    except subprocess.TimeoutExpired:
-        return 124, f"Timed out after {STEP_TIMEOUT} s: {' '.join(command)}"
-    except OSError as error:
-        return 127, f"Could not run {command[0]}: {error}"
-    output = (result.stdout + "\n" + result.stderr).strip()
-    return result.returncode, "\n".join(output.splitlines()[-TAIL_LINES:])
+    code, output = hook_runtime.run(command, ROOT, env=NODE_ENV)
+    return code, "\n".join(output.splitlines()[-TAIL_LINES:])
 
 
-def verify(changed: set[str]) -> tuple[list[str], list[str]]:
+def verify(changed: set[str]) -> tuple[list[str], list[str], list[str]]:
+    """Return blocking failures, non-blocking warnings, and checks run."""
     failures: list[str] = []
+    warnings: list[str] = []
     checks: list[str] = []
 
     # The type check regenerates the client (openapi.json) and the route tree first.
@@ -209,17 +213,28 @@ def verify(changed: set[str]) -> tuple[list[str], list[str]]:
     )
     broad = any(not path.startswith(("web/src/", "web/tests/")) for path in changed)
     if broad or any(path.startswith("web/tests/") for path in changed):
-        code, output = run((*PNPM, "exec", "vitest", "run"))
-        checks.append("vitest (all)")
+        warnings.append(
+            "vitest NOT run here: the change is broad (configuration, dependencies, test "
+            "setup, contract or public files) and needs the whole suite; run "
+            "`just check-changed`"
+        )
     elif sources:
-        code, output = run((*PNPM, "exec", "vitest", "related", "--run", *sources))
+        code, output = run(
+            (
+                *PNPM,
+                "exec",
+                "vitest",
+                "related",
+                "--run",
+                f"--maxWorkers={VITEST_WORKERS}",
+                *sources,
+            )
+        )
         checks.append("vitest related")
-    else:
-        code, output = 0, ""
-    if code != 0:
-        failures.append(f"vitest failed:\n{output}")
+        if code != 0:
+            failures.append(f"vitest failed:\n{output}")
 
-    return failures, checks
+    return failures, warnings, checks
 
 
 def start(event: dict[str, Any]) -> int:
@@ -275,7 +290,21 @@ def stop(event: dict[str, Any]) -> int:
         )
         return 0
 
-    failures, checks = verify(changed)
+    with hook_runtime.heavy_slot() as slot:
+        if not slot:
+            print(
+                json.dumps(
+                    {
+                        "systemMessage": (
+                            "Frontend checks NOT run: other checks are using the machine. "
+                            "They run again at the next Stop; `just check-changed` remains "
+                            "mandatory."
+                        )
+                    }
+                )
+            )
+            return 0
+        failures, warnings, checks = verify(changed)
 
     if failures:
         attempts = int(state.get("blocks", 0)) + 1
@@ -302,6 +331,21 @@ def stop(event: dict[str, Any]) -> int:
                         "Frontend checks failed. Fix the actual error, do not relax quality "
                         "rules.\n\n" + "\n\n".join(failures)
                     ),
+                }
+            )
+        )
+        return 0
+
+    if warnings:
+        save(path, before, offset=offset)
+        print(
+            json.dumps(
+                {
+                    "systemMessage": (
+                        f"Frontend checks passed ({', '.join(checks)}), but with warnings: "
+                        + "; ".join(warnings)
+                        + ". Work is NOT done; `just check-changed` remains mandatory."
+                    )
                 }
             )
         )

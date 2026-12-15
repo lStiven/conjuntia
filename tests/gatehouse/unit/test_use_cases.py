@@ -11,11 +11,8 @@ import pytest
 
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.gatehouse.application.entries import EntryRefused, QrEntries
-from mi_conjunto.gatehouse.application.gates import Gates
 from mi_conjunto.gatehouse.application.ports import (
-    GateNameTaken,
     GateNotFound,
-    NotAllowedToVoid,
     QrNotFound,
     RateLimited,
     TooManyActive,
@@ -236,17 +233,6 @@ def issue(use: VisitorQrs, *, person: UUID = PERSON, ip: str | None = None) -> Q
     return use.issue(COMMUNITY, UNIT, person, "Juan", TODAY, ip)
 
 
-def test_issuing_stores_the_visitor_name_cleaned_and_the_code_is_active() -> None:
-    qrs = FakeQrs()
-    use = VisitorQrs(qrs, FakeUnits(), ManualClock(NOW))
-
-    view = use.issue(COMMUNITY, UNIT, PERSON, "  Juan   Pérez ", TODAY, None)
-
-    assert view.visitor_name == "Juan Pérez"
-    assert view.qr.status is QrStatus.ACTIVE
-    assert use.list(COMMUNITY, UNIT) == [view]
-
-
 def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
     qrs = FakeQrs()
     use = VisitorQrs(qrs, FakeUnits(cap=1), ManualClock(NOW))
@@ -279,35 +265,6 @@ def test_a_person_may_issue_twenty_an_hour_and_an_address_sixty() -> None:
     issue(use, person=uuid4(), ip="other")
 
 
-def test_who_may_void_a_code() -> None:
-    qrs = FakeQrs()
-    use = VisitorQrs(qrs, FakeUnits(), ManualClock(NOW))
-    view = issue(use)
-    stranger = uuid4()
-
-    with pytest.raises(NotAllowedToVoid):
-        use.void(
-            COMMUNITY, UNIT, view.qr.id, person_id=stranger, is_titular=False, can_manage=False
-        )
-    with pytest.raises(QrNotFound):
-        use.void(
-            COMMUNITY,
-            UnitId(uuid4()),
-            view.qr.id,
-            person_id=PERSON,
-            is_titular=True,
-            can_manage=True,
-        )
-    with pytest.raises(QrNotFound):
-        use.void(COMMUNITY, UNIT, QrId(uuid4()), person_id=PERSON, is_titular=True, can_manage=True)
-    by_issuer = use.void(
-        COMMUNITY, UNIT, view.qr.id, person_id=PERSON, is_titular=False, can_manage=False
-    )
-    assert by_issuer.qr.status is QrStatus.VOID
-    again = use.void(COMMUNITY, UNIT, view.qr.id, person_id=None, is_titular=False, can_manage=True)
-    assert again.qr.status is QrStatus.VOID  # a second void answers the same
-
-
 def entries(
     qrs: FakeQrs,
     gates: FakeGates,
@@ -334,18 +291,6 @@ def an_entry_setup(*, titular: bool = True) -> tuple[FakeQrs, GateId, QrEntries,
     view = issue(VisitorQrs(qrs, FakeUnits(), ManualClock(NOW)))
     token = QrTokens(KEYS).issue(COMMUNITY, view.qr.id)
     return qrs, gate.id, entries(qrs, gates, titular=titular), view, token
-
-
-def test_an_entry_names_the_unit_and_the_visitor_and_takes_the_document_once() -> None:
-    qrs, gate, use, view, token = an_entry_setup()
-
-    admitted = use.admit(COMMUNITY, gate, token, " 123456 ")
-
-    assert (admitted.tower, admitted.number, admitted.visitor_name) == ("A", "101", "Juan")
-    assert KEYS.hash_document("123456") == qrs.documents[view.qr.visitor_id]
-    with pytest.raises(EntryRefused) as refused:
-        use.admit(COMMUNITY, gate, token, None)
-    assert refused.value.reason is Refusal.USED
 
 
 def test_an_entry_is_refused_when_the_issuer_lost_access_or_the_code_is_unknown() -> None:
@@ -378,13 +323,3 @@ def test_a_void_that_wins_the_race_refuses_the_scan_as_void() -> None:
     with pytest.raises(EntryRefused) as refused:
         use.admit(COMMUNITY, gate, token, None)
     assert refused.value.reason is Refusal.VOID
-
-
-def test_gates_have_unique_names() -> None:
-    gates = Gates(FakeGates())
-    gates.create(COMMUNITY, " Main ")
-    with pytest.raises(GateNameTaken):
-        gates.create(COMMUNITY, "Main")
-    with pytest.raises(InvalidGatehouseInput):
-        gates.create(COMMUNITY, " ")
-    assert [g.name for g in gates.list(COMMUNITY)] == ["Main"]

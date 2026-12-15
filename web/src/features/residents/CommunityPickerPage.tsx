@@ -63,9 +63,9 @@ export function CommunityPickerPage() {
           <SkeletonStatus label={texts.picker.loading} className="skeleton-contents">
             {remembered !== null && (
               <div className="picker-actions" aria-hidden="true">
-                <Skeleton className="btn main picker-skeleton-button" width="15rem" />
+                <Skeleton className="btn main picker-skeleton-button" width="min(15rem, 100%)" />
                 <p className="picker-hint">
-                  <Skeleton className="skeleton-line" width="20rem" />
+                  <Skeleton className="skeleton-line" width="min(20rem, 100%)" />
                 </p>
               </div>
             )}

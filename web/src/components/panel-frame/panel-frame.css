@@ -131,20 +131,3 @@
 .skeleton-bottom {
   height: calc(66px + env(safe-area-inset-bottom, 0px));
 }
-
-@media (max-width: 1039px) {
-  .panel-frame {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
-  }
-  .panel-side {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    padding: 12px;
-    gap: 12px;
-  }
-  .panel-legend {
-    display: none;
-  }
-}

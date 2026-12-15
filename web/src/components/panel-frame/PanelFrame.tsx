@@ -47,59 +47,52 @@ export function PanelFrame({
   children,
 }: PanelFrameProps) {
   const narrow = useMediaQuery(NARROW);
-  if (narrow) {
-    // A phone: the header is one line (where you are) and the menu is the bottom bar; the
-    // appearance controls and signing out live in "Más" (design roadmap 2.1).
-    return (
-      <div className="panel-frame narrow">
-        <SkipLink label={skipLabel} />
-        <div className="panel-body">
-          <header className="panel-top">
-            <div className="panel-context">{context}</div>
-          </header>
-          <main id={MAIN_ID} tabIndex={-1} className="panel-main">
-            {children}
-          </main>
-        </div>
-        {nav !== null && (
-          <BottomBar nav={nav} legend={legend} actions={actions} texts={moreTexts} />
-        )}
-        {nav === null && navPending && <SkeletonBottomBar />}
-      </div>
-    );
-  }
+  // One tree for both widths, the screen always in the same place, so crossing 1040 px (a phone
+  // turned, a window resized) never remounts it and the screen keeps what the person typed. On a
+  // phone the menu is the bottom bar and the header one line; the appearance controls and signing
+  // out live in "Más" (design roadmap 2.1); while there is no menu to hold them (the community or
+  // the platform could not be loaded) signing out stays in the header.
+  const inMore = narrow && (nav !== null || navPending);
   return (
-    <div className="panel-frame">
+    <div className={narrow ? "panel-frame narrow" : "panel-frame"}>
       <SkipLink label={skipLabel} />
-      <aside className="panel-side">
-        <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20M14 11h2M14 15h2" />
-            </svg>
-          </span>
-          Mi Conjunto
-        </Link>
-        {nav !== null && (
-          <>
-            <PanelNav {...nav} />
-            <p className="panel-legend">{legend}</p>
-          </>
-        )}
-        {nav === null && navPending && <SkeletonNav />}
-      </aside>
+      {!narrow && (
+        <aside className="panel-side">
+          <Link to="/" className="brand">
+            <span className="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20M14 11h2M14 15h2" />
+              </svg>
+            </span>
+            Mi Conjunto
+          </Link>
+          {nav !== null && (
+            <>
+              <PanelNav {...nav} />
+              <p className="panel-legend">{legend}</p>
+            </>
+          )}
+          {nav === null && navPending && <SkeletonNav />}
+        </aside>
+      )}
       <div className="panel-body">
         <header className="panel-top">
           <div className="panel-context">{context}</div>
-          <div className="panel-tools">
-            <AppearanceControls />
-            {actions}
-          </div>
+          {!inMore && (
+            <div className="panel-tools">
+              {!narrow && <AppearanceControls />}
+              {actions}
+            </div>
+          )}
         </header>
         <main id={MAIN_ID} tabIndex={-1} className="panel-main">
           {children}
         </main>
       </div>
+      {narrow && nav !== null && (
+        <BottomBar nav={nav} legend={legend} actions={actions} texts={moreTexts} />
+      )}
+      {narrow && nav === null && navPending && <SkeletonBottomBar />}
     </div>
   );
 }

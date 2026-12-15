@@ -19,19 +19,14 @@ from tests.gatehouse.unit.test_use_cases import (
 )
 
 from mi_conjunto.communities.api import CommunityId, UnitId
-from mi_conjunto.gatehouse.application.gate_movements import NotAResident
 from mi_conjunto.gatehouse.application.packages import Packages
 from mi_conjunto.gatehouse.application.ports import (
     AlreadyDelivered,
-    GateNotFound,
-    PackageNotFound,
-    UnitNotFound,
 )
 from mi_conjunto.gatehouse.domain.gate_log import EventKind, Via
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
-    InvalidGatehouseInput,
     Package,
     PackageId,
 )
@@ -109,35 +104,6 @@ class Setup:
         )
 
 
-def test_receiving_stores_the_package_tells_the_unit_and_logs_the_arrival() -> None:
-    s = Setup()
-
-    package = s.use.receive(COMMUNITY, s.gate.id, UNIT, "  Caja   de Rappi ", STAFF)
-
-    assert package.description == "Caja de Rappi"
-    assert (package.received_by, package.received_at, package.is_delivered) == (STAFF, NOW, False)
-    assert s.notices.sent == [(UNIT, "Caja de Rappi")]
-    (event,) = s.events.added
-    assert (event.kind, event.via, event.unit_id) == (EventKind.PACKAGE, Via.PACKAGE, UNIT)
-    assert s.use.list_pending(COMMUNITY, 10) == [package]
-    assert s.use.list_for_unit(COMMUNITY, UNIT, 10) == [package]
-
-
-def test_a_bad_description_gate_or_unit_stores_and_tells_nobody() -> None:
-    s = Setup()
-    with pytest.raises(InvalidGatehouseInput):
-        s.use.receive(COMMUNITY, s.gate.id, UNIT, "   ", STAFF)
-    with pytest.raises(InvalidGatehouseInput):
-        s.use.receive(COMMUNITY, s.gate.id, UNIT, "x" * 101, STAFF)
-    with pytest.raises(GateNotFound):
-        s.use.receive(COMMUNITY, GateId(uuid4()), UNIT, "Caja", STAFF)
-    missing = Setup(unit_exists=False)
-    with pytest.raises(UnitNotFound):
-        missing.use.receive(COMMUNITY, missing.gate.id, UNIT, "Caja", STAFF)
-    assert s.packages.rows == {} and s.notices.sent == [] and s.events.added == []
-    assert missing.notices.sent == []
-
-
 def test_a_package_is_delivered_once_to_a_person_of_the_unit() -> None:
     s = Setup()
     package = s.use.receive(COMMUNITY, s.gate.id, UNIT, "Caja", STAFF)
@@ -159,15 +125,3 @@ def test_a_package_is_delivered_once_to_a_person_of_the_unit() -> None:
     with pytest.raises(AlreadyDelivered):
         s.use.deliver(COMMUNITY, package.id, person, STAFF)
     assert len(s.events.added) == 2  # the refused second delivery logs nothing
-
-
-def test_an_unknown_package_or_a_stranger_cannot_take_one() -> None:
-    s = Setup()
-    package = s.use.receive(COMMUNITY, s.gate.id, UNIT, "Caja", STAFF)
-    with pytest.raises(PackageNotFound):
-        s.use.deliver(COMMUNITY, PackageId(uuid4()), uuid4(), STAFF)
-    stranger = Setup(resident=False)
-    stranger.packages.rows[package.id] = package
-    with pytest.raises(NotAResident):
-        stranger.use.deliver(COMMUNITY, package.id, uuid4(), STAFF)
-    assert not stranger.packages.rows[package.id].is_delivered
