@@ -96,7 +96,7 @@ def read_close(lines: Iterable[str]) -> Iterator[RowOutcome[CloseDraft]]:
     return _read(lines, CLOSE_HEADER, _parse_close)
 
 
-def _read[T](
+def _read[T](  # noqa: C901 - debt from before C90 (2026-12-15)
     lines: Iterable[str], header: tuple[str, ...], parse: Callable[[list[str]], T]
 ) -> Iterator[RowOutcome[T]]:
     reader = csv.reader(lines, strict=True)

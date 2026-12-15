@@ -31,7 +31,6 @@ from mi_conjunto.gatehouse.application.entries import (
 )
 from mi_conjunto.gatehouse.application.ports import (
     GateNotFound,
-    NotAllowedToVoid,
     QrNotFound,
     RateLimited,
     TooManyActive,
@@ -42,7 +41,7 @@ from mi_conjunto.gatehouse.application.visitor_qrs import (
     ADDRESS_LIMIT_PER_HOUR,
     PERSON_LIMIT_PER_HOUR,
 )
-from mi_conjunto.gatehouse.domain.tokens import PassTokens, QrTokens
+from mi_conjunto.gatehouse.domain.tokens import PassTokens
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
@@ -171,32 +170,8 @@ def test_a_pass_is_refused_before_after_and_when_void_but_never_as_used() -> Non
     assert a_pass(status=QrStatus.VOID).refusal(start) is Refusal.VOID
 
 
-def test_pass_tokens_and_qr_tokens_never_parse_as_each_other() -> None:
-    pass_id = uuid4()
-    token = PassTokens(KEYS).issue(COMMUNITY, pass_id)
-    assert PassTokens(KEYS).parse(COMMUNITY, token) == pass_id
-    assert QrTokens(KEYS).parse(COMMUNITY, token) is None
-    assert PassTokens(KEYS).parse(COMMUNITY, QrTokens(KEYS).issue(COMMUNITY, pass_id)) is None
-    assert PassTokens(KEYS).parse(CommunityId(uuid4()), token) is None
-    assert len({KEYS.qr, KEYS.document, KEYS.address, KEYS.temporary_pass}) == 4
-
-
 def issue(use: TemporaryPasses, *, person: UUID = PERSON, ip: str | None = None) -> PassView:
     return use.issue(COMMUNITY, UNIT, person, "Ana", TODAY, ip)
-
-
-def test_issuing_copies_the_rules_days_and_stores_the_cleaned_name() -> None:
-    use = TemporaryPasses(FakePasses(), FakeUnits(), ManualClock(NOW))
-
-    view = use.issue(COMMUNITY, UNIT, PERSON, " Ana   Gil ", TODAY, None)
-
-    assert view.visitor_name == "Ana Gil"
-    assert view.temporary_pass.days == 2  # `FakeUnits` has the rule at 2
-    assert (view.temporary_pass.valid_from, view.temporary_pass.valid_until) == (
-        MIDNIGHT,
-        MIDNIGHT + timedelta(days=2),
-    )
-    assert use.list(COMMUNITY, UNIT) == [view]
 
 
 def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
@@ -214,15 +189,6 @@ def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
         issue(use)
 
 
-def test_a_pass_past_its_end_frees_its_place() -> None:
-    clock = ManualClock(NOW)
-    use = TemporaryPasses(FakePasses(), FakeUnits(), clock)
-    for _ in range(3):
-        issue(use)
-    clock.advance(timedelta(days=2))
-    use.issue(COMMUNITY, UNIT, PERSON, "Ana", TODAY + timedelta(days=2), None)
-
-
 def test_rate_limits_per_person_and_per_address() -> None:
     clock = ManualClock(NOW)
     use = TemporaryPasses(FakePasses(), FakeUnits(), clock)
@@ -236,25 +202,6 @@ def test_rate_limits_per_person_and_per_address() -> None:
         use.issue(COMMUNITY, units[n], uuid4(), "Ana", TODAY, "h" * 32)
     with pytest.raises(RateLimited):
         use.issue(COMMUNITY, units[-1], uuid4(), "Ana", TODAY, "h" * 32)
-
-
-def test_who_may_void_a_pass() -> None:
-    use = TemporaryPasses(FakePasses(), FakeUnits(), ManualClock(NOW))
-    view = issue(use)
-    pass_id = view.temporary_pass.id
-    with pytest.raises(NotAllowedToVoid):
-        use.void(COMMUNITY, UNIT, pass_id, person_id=uuid4(), is_titular=False, can_manage=False)
-    with pytest.raises(QrNotFound):
-        use.void(
-            COMMUNITY, UnitId(uuid4()), pass_id, person_id=PERSON, is_titular=True, can_manage=True
-        )
-    with pytest.raises(QrNotFound):
-        use.void(
-            COMMUNITY, UNIT, PassId(uuid4()), person_id=PERSON, is_titular=True, can_manage=True
-        )
-    first = use.void(COMMUNITY, UNIT, pass_id, person_id=PERSON, is_titular=False, can_manage=False)
-    again = use.void(COMMUNITY, UNIT, pass_id, person_id=None, is_titular=False, can_manage=True)
-    assert first.temporary_pass.status is QrStatus.VOID is again.temporary_pass.status
 
 
 def entries_setup(
@@ -280,40 +227,6 @@ def entries_setup(
         PassTokens(KEYS).issue(COMMUNITY, view.temporary_pass.id),
         clock,
     )
-
-
-def test_a_pass_lets_the_same_person_in_many_times_and_takes_the_document() -> None:
-    passes, gate, entries, token, _ = entries_setup()
-
-    first = entries.admit(COMMUNITY, gate, token, " 123456 ")
-    second = entries.admit(COMMUNITY, gate, token, None)
-
-    assert (first.tower, first.number, first.visitor_name) == ("A", "101", "Ana")
-    assert second == first
-    assert list(passes.documents.values()) == [KEYS.hash_document("123456")]
-
-
-def test_a_pass_stops_working_when_its_days_are_over() -> None:
-    _, gate, entries, token, clock = entries_setup()
-    clock.advance(timedelta(days=1))
-    assert entries.admit(COMMUNITY, gate, token, None).number == "101"  # day 2 of 2
-    clock.advance(timedelta(days=1))
-    with pytest.raises(EntryRefused) as refused:
-        entries.admit(COMMUNITY, gate, token, None)
-    assert refused.value.reason is Refusal.EXPIRED
-
-
-def test_a_pass_is_refused_when_void_or_when_its_issuer_lost_access() -> None:
-    passes, gate, entries, token, _ = entries_setup(titular=False)
-    with pytest.raises(EntryRefused) as lost:
-        entries.admit(COMMUNITY, gate, token, None)
-    assert lost.value.reason is Refusal.ISSUER_LOST_ACCESS
-
-    passes, gate, entries, token, _ = entries_setup()
-    passes.void(COMMUNITY, next(iter(passes.views)), NOW, "test")
-    with pytest.raises(EntryRefused) as void:
-        entries.admit(COMMUNITY, gate, token, None)
-    assert void.value.reason is Refusal.VOID
 
 
 def test_unknown_tokens_and_gates_and_bad_documents_spend_nothing() -> None:

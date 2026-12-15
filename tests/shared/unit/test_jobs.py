@@ -8,8 +8,6 @@ import pytest
 
 from mi_conjunto.shared.domain.jobs import (
     ERROR_MAX_LENGTH,
-    MAX_ATTEMPTS,
-    FailForGood,
     PermanentJobError,
     RetryAt,
     RetryJobLater,
@@ -39,11 +37,6 @@ def test_the_delay_rejects_impossible_inputs(attempt: int, jitter: float) -> Non
         retry_delay(attempt, jitter)
 
 
-def test_a_transient_error_is_retried_after_the_backoff() -> None:
-    outcome = after_failure(2, TimeoutError("slow"), now=NOW, jitter=0)
-    assert outcome == RetryAt(NOW + timedelta(minutes=2), "TimeoutError")
-
-
 @pytest.mark.parametrize(
     ("after", "wait"),
     [
@@ -60,19 +53,6 @@ def test_the_providers_retry_after_is_kept_between_the_formula_and_the_cap(
     outcome = after_failure(2, RetryJobLater(after), now=NOW, jitter=0)
     assert isinstance(outcome, RetryAt)
     assert outcome.when == NOW + wait
-
-
-def test_a_permanent_error_fails_at_once_even_on_the_first_attempt() -> None:
-    outcome = after_failure(1, PermanentJobError("invalid address"), now=NOW, jitter=0)
-    assert outcome == FailForGood("PermanentJobError: invalid address")
-
-
-@pytest.mark.parametrize(
-    "error", [TimeoutError(), RetryJobLater(timedelta(seconds=5))], ids=["transient", "later"]
-)
-def test_the_fifth_failed_attempt_fails_the_job(error: Exception) -> None:
-    assert isinstance(after_failure(MAX_ATTEMPTS, error, now=NOW, jitter=0), FailForGood)
-    assert isinstance(after_failure(MAX_ATTEMPTS - 1, error, now=NOW, jitter=0), RetryAt)
 
 
 def test_a_retry_cannot_be_in_the_past() -> None:

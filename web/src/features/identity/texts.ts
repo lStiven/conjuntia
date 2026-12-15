@@ -14,8 +14,7 @@ export const texts = {
     password: "Contraseña",
     showPassword: "Mostrar",
     hidePassword: "Ocultar",
-    forgotten:
-      "¿No puedes entrar? Esta página aún no recupera contraseñas: habla con la administración de tu conjunto.",
+    forgotten: "Si olvidaste tu contraseña, contacta al administrador.",
     submit: "Ingresar",
     submitting: "Ingresando…",
     invited:

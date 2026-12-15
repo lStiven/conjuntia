@@ -9,6 +9,8 @@ export interface SidePanelProps {
   readonly children: ReactNode;
   /** The buttons at the bottom (cancel and the main action). */
   readonly footer: ReactNode;
+  /** Always a bottom sheet, whatever the width (the phone menu's "Más"). */
+  readonly sheet?: boolean;
 }
 
 const FOCUSABLE =
@@ -20,7 +22,14 @@ const FOCUSABLE =
  * it and the focus goes back to what opened it. The content may change while it is open (one
  * panel leading to another) without losing the place to return to.
  */
-export function SidePanel({ title, onClose, closeLabel, children, footer }: SidePanelProps) {
+export function SidePanel({
+  title,
+  onClose,
+  closeLabel,
+  children,
+  footer,
+  sheet = false,
+}: SidePanelProps) {
   const root = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = useRef(onClose);
@@ -76,7 +85,13 @@ export function SidePanel({ title, onClose, closeLabel, children, footer }: Side
         aria-label={closeLabel}
         onClick={onClose}
       />
-      <dialog ref={root} open className="side-panel" aria-modal="true" aria-labelledby={titleId}>
+      <dialog
+        ref={root}
+        open
+        className={sheet ? "side-panel sheet" : "side-panel"}
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <span className="side-grab" aria-hidden="true" />
         <div className="side-head">
           <h2 id={titleId}>{title}</h2>

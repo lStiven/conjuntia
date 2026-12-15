@@ -16,6 +16,7 @@ import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
 import type { MyStanding } from "../../api/generated/model";
 import { setAccessToken } from "../../auth/session";
+import { lastCommunity } from "./lastCommunity";
 
 const HOME = `/c/${COMMUNITY_ID}`;
 
@@ -272,6 +273,7 @@ describe("community shell and start", () => {
       ...communityHandlers({
         person_id: null,
         is_platform_administrator: true,
+        read_only: false,
         permissions: ["units.manage", "community.configure"],
         relations: [],
         temporary_pass_days: 1,
@@ -485,6 +487,82 @@ describe("community shell and start", () => {
     renderAt("/c/00000000-0000-4000-8000-0000000000c9");
     expect(await screen.findByRole("heading", { level: 1, name: "Pinos" })).toBeInTheDocument();
     expect(screen.queryByText("Torres del Parque")).not.toBeInTheDocument();
+  });
+
+  it("tells a platform administrator that a community with its own administration is read-only", async () => {
+    setAccessToken("token-1");
+    server.use(
+      ...communityHandlers({
+        ...STANDING,
+        person_id: null,
+        is_platform_administrator: true,
+        read_only: true,
+        permissions: ["units.manage"],
+      }),
+      http.get("*/api/communities/:id/units", () => HttpResponse.json([])),
+    );
+    renderAt(HOME);
+    expect(await screen.findByRole("note")).toHaveTextContent(
+      "Solo lectura: este conjunto ya tiene administración.",
+    );
+  });
+
+  it("says nothing of the kind to the community's own people", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers());
+    renderAt(HOME);
+    await screen.findByRole("heading", { level: 1, name: "Torres del Parque" });
+    expect(screen.queryByText(/Solo lectura/)).not.toBeInTheDocument();
+  });
+
+  it("explains what each role sees, closed until asked", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers());
+    renderAt(HOME);
+    const summary = await screen.findByText("¿Qué ve cada papel?");
+    const details = summary.closest("details");
+    expect(details).not.toHaveAttribute("open");
+    await userEvent.setup().click(summary);
+    expect(details).toHaveAttribute("open");
+    expect(screen.getByText(/Administración de la plataforma: todo/)).toBeVisible();
+  });
+
+  it("remembers the community on the device, and forgets it when it answers 404", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers());
+    const first = renderAt(HOME);
+    await screen.findByRole("heading", { level: 1, name: "Torres del Parque" });
+    expect(lastCommunity()).toBe(COMMUNITY_ID);
+    first.unmount();
+
+    server.use(
+      http.get("*/api/communities/:id/me", () =>
+        HttpResponse.json({ detail: "Community not found" }, { status: 404 }),
+      ),
+    );
+    renderAt(HOME);
+    await screen.findByText(/No encontramos este conjunto/);
+    expect(lastCommunity()).toBeNull();
+  });
+
+  it("draws the start's own shape while it loads", async () => {
+    setAccessToken("token-1");
+    const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+    server.use(
+      ...communityHandlers(),
+      http.get("*/api/communities/:id/me", async () => {
+        await held;
+        return HttpResponse.json(STANDING);
+      }),
+    );
+    const { container } = renderAt(HOME);
+    expect(await screen.findByText("Cargando tu conjunto…")).toBeInTheDocument();
+    expect(container.querySelector(".community-home .preview-grid")).not.toBeNull();
+    expect(container.querySelectorAll(".preview-grid .preview-card")).toHaveLength(4);
+    release(undefined);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
+    ).toBeInTheDocument();
   });
 
   it("switching between two communities never shows one under the other", async () => {

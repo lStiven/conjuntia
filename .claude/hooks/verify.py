@@ -6,6 +6,11 @@ rewriting source. A file changed by someone else (another session, an editor, a
 formatter, a branch switch) is not this session's work: it is not verified here.
 A session that only touched web/ never runs backend checks; verify_web.py covers it.
 A successful partial check never replaces the final gate (`just check-changed`).
+
+Resources (see hook_runtime.py): the checks run niced, one heavy hook at a time on the
+machine, inside a time budget, and the tests only when scripts/test-lock.sh's lock is
+free. A broad change (shared, migrations, settings, dependencies) never runs the whole
+suite here: that is `just check-changed`'s job.
 """
 
 from __future__ import annotations
@@ -14,12 +19,12 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
-import tempfile
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
+
+import hook_runtime
 
 ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path(__file__).resolve().parents[2])
 PACKAGE = ROOT / "src" / "mi_conjunto"
@@ -40,7 +45,7 @@ WATCHED_FILES = (
 
 BROAD_FILES = frozenset(WATCHED_FILES)
 
-STATE_DIR = Path(tempfile.gettempdir()) / "mi-conjunto-claude-hooks"
+STATE_DIR = hook_runtime.STATE_DIR
 
 UV = ("uv", "run", "--no-sync", "--quiet")
 
@@ -55,7 +60,6 @@ PYTEST = (
 )
 
 MAX_BLOCKS = 3
-STEP_TIMEOUT = 600
 TAIL_LINES = 60
 
 EDIT_TOOLS = frozenset({"Edit", "Write", "NotebookEdit"})
@@ -169,59 +173,64 @@ def session_activity(event: dict[str, Any], offset: int) -> Activity | None:
     """List the files this session wrote since transcript line `offset`.
 
     Returns None when the transcript is not available, so the caller falls back to
-    checking every difference instead of silently skipping the verification.
+    checking every difference instead of silently skipping the verification. The
+    transcript is streamed line by line: it can be very large in a long session.
     """
     raw = event.get("transcript_path")
 
     if not isinstance(raw, str) or not raw:
         return None
 
+    touched: set[str] = set()
+    shell = False
+    total = 0
+
     try:
-        lines = Path(raw).read_text(encoding="utf-8").splitlines()
+        with Path(raw).open(encoding="utf-8") as transcript:
+            for total, line in enumerate(transcript, start=1):
+                if total <= offset or '"tool_use"' not in line:
+                    continue
+
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+
+                message = entry.get("message") if isinstance(entry, dict) else None
+                content = message.get("content") if isinstance(message, dict) else None
+
+                if not isinstance(content, list):
+                    continue
+
+                for block in content:
+                    if not isinstance(block, dict) or block.get("type") != "tool_use":
+                        continue
+
+                    name = block.get("name")
+                    arguments = block.get("input")
+
+                    if not isinstance(arguments, dict):
+                        continue
+
+                    if name in EDIT_TOOLS:
+                        target = arguments.get("file_path") or arguments.get("notebook_path")
+                        relative = relative_to_root(target) if isinstance(target, str) else None
+
+                        if relative is not None:
+                            touched.add(relative)
+
+                    elif name in SHELL_TOOLS and shell_may_change_backend(
+                        str(arguments.get("command") or "")
+                    ):
+                        shell = True
     except OSError:
         return None
 
     # A shorter transcript than the saved offset means it was rewritten: start over.
-    start_at = offset if 0 <= offset <= len(lines) else 0
+    if offset > total:
+        return session_activity(event, 0)
 
-    touched: set[str] = set()
-    shell = False
-
-    for line in lines[start_at:]:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-
-        message = entry.get("message") if isinstance(entry, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-
-        if not isinstance(content, list):
-            continue
-
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "tool_use":
-                continue
-
-            name = block.get("name")
-            arguments = block.get("input")
-
-            if not isinstance(arguments, dict):
-                continue
-
-            if name in EDIT_TOOLS:
-                target = arguments.get("file_path") or arguments.get("notebook_path")
-                relative = relative_to_root(target) if isinstance(target, str) else None
-
-                if relative is not None:
-                    touched.add(relative)
-
-            elif name in SHELL_TOOLS and shell_may_change_backend(
-                str(arguments.get("command") or "")
-            ):
-                shell = True
-
-    return Activity(frozenset(touched), shell, len(lines))
+    return Activity(frozenset(touched), shell, total)
 
 
 def module_of(path: str) -> str | None:
@@ -254,26 +263,7 @@ def is_broad(path: str) -> bool:
 
 
 def run(command: Sequence[str]) -> tuple[int, str]:
-    try:
-        completed = subprocess.run(
-            command,
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            timeout=STEP_TIMEOUT,
-            check=False,
-        )
-
-    except subprocess.TimeoutExpired:
-        return 1, f"Timed out after {STEP_TIMEOUT} seconds."
-
-    except OSError as error:
-        return 1, str(error)
-
-    return (
-        completed.returncode,
-        (completed.stdout + completed.stderr).strip(),
-    )
+    return hook_runtime.run(command, ROOT)
 
 
 def failure(
@@ -402,7 +392,13 @@ def verify(
     ):
         return failures, warnings, checks
 
-    broad = any(is_broad(path) for path in paths)
+    # A broad change needs the whole suite: too heavy for a Stop hook.
+    if any(is_broad(path) for path in paths):
+        warnings.append(
+            "tests NOT run here: the change is broad (shared, migrations, settings or "
+            "dependencies) and needs the whole suite; run `just check-changed`"
+        )
+        return failures, warnings, checks
 
     modules = sorted({module for path in paths if (module := module_of(path))})
 
@@ -417,27 +413,22 @@ def verify(
     if missing:
         failures.append("Missing test directories for changed modules: " + ", ".join(missing))
 
-    # Broad changes require the complete test suite.
-    if broad:
-        targets = ["tests"]
+    targets = [f"tests/{module}" for module in modules if (ROOT / "tests" / module).is_dir()]
 
-    else:
-        targets = [f"tests/{module}" for module in modules if (ROOT / "tests" / module).is_dir()]
-
-        targets.extend(
-            path
-            for path in (
-                "tests/test_architecture.py",
-                "tests/test_app.py",
-            )
-            if (ROOT / path).is_file()
+    targets.extend(
+        path
+        for path in (
+            "tests/test_architecture.py",
+            "tests/test_app.py",
         )
+        if (ROOT / path).is_file()
+    )
 
     if not targets:
         failures.append("No test targets were found for the changed Python files.")
         return failures, warnings, checks
 
-    # Execute the affected tests and collect coverage.
+    # Execute the affected tests and collect coverage, never alongside another test run.
     command = (
         *PYTEST,
         "--cov",
@@ -445,55 +436,62 @@ def verify(
         *targets,
     )
 
-    code, output = run(command)
-
-    checks.append("pytest")
-
-    if code != 0:
-        failures.append(
-            failure(
-                "pytest",
-                command,
-                output,
+    with hook_runtime.test_lock() as locked:
+        if not locked:
+            warnings.append(
+                "tests NOT run here: another test run holds the lock (`just test-status`)"
             )
-        )
+            return failures, warnings, checks
 
-        return failures, warnings, checks
+        code, output = run(command)
 
-    if not modules:
-        return failures, warnings, checks
-
-    try:
-        threshold = coverage_threshold()
-
-    except (OSError, ValueError) as error:
-        failures.append(f"Coverage threshold cannot be determined: {error}")
-
-        return failures, warnings, checks
-
-    # Check coverage per affected module.
-    for module in modules:
-        base = f"src/mi_conjunto/{module}"
-
-        report = (
-            *UV,
-            "coverage",
-            "report",
-            f"--include={base}/*,{base}/**/*",
-            f"--fail-under={threshold}",
-        )
-
-        code, output = run(report)
+        checks.append("pytest")
 
         if code != 0:
-            total = next(
-                (line for line in output.splitlines() if line.startswith("TOTAL")),
-                "",
+            failures.append(
+                failure(
+                    "pytest",
+                    command,
+                    output,
+                )
             )
 
-            measured = total.split()[-1] if total else "unknown (see coverage report)"
+            return failures, warnings, checks
 
-            warnings.append(f"{module} coverage not verified at >= {threshold}%: {measured}")
+        if not modules:
+            return failures, warnings, checks
+
+        try:
+            threshold = coverage_threshold()
+
+        except (OSError, ValueError) as error:
+            failures.append(f"Coverage threshold cannot be determined: {error}")
+
+            return failures, warnings, checks
+
+        # Check coverage per affected module.
+        for module in modules:
+            base = f"src/mi_conjunto/{module}"
+
+            report = (
+                *UV,
+                "coverage",
+                "report",
+                f"--include={base}/*,{base}/**/*",
+                f"--fail-under={threshold}",
+            )
+
+            code, output = run(report)
+
+            if code != 0:
+                total = next(
+                    (line for line in output.splitlines() if line.startswith("TOTAL")),
+                    "",
+                )
+
+                measured = total.split()[-1] if total else "unknown (see coverage report)"
+
+                warnings.append(f"{module} coverage not verified at >= {threshold}%: {measured}")
 
     checks.append("coverage")
 
@@ -578,7 +576,22 @@ def stop(event: dict[str, Any]) -> int:
     elif not changed:
         return 0
 
-    failures, warnings, checks = verify(changed, filter_mypy=attributed)
+    with hook_runtime.heavy_slot() as slot:
+        if not slot:
+            print(
+                json.dumps(
+                    {
+                        "systemMessage": (
+                            "Backend checks NOT run: another session's checks are using the "
+                            "machine. They run again at the next Stop; `just check-changed` "
+                            "remains mandatory."
+                        )
+                    }
+                )
+            )
+            return 0
+
+        failures, warnings, checks = verify(changed, filter_mypy=attributed)
 
     # Blocking verification failures.
     if failures:

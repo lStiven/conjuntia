@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { STANDING } from "../../../tests/fixtures";
 import { COMMUNITY_PREVIEWS, type CommunityPreviewSlug } from "../preview";
-import { SECTIONS, sectionGroups, visiblePreview, visibleSections } from "./sections";
+import {
+  SECTIONS,
+  activeEntry,
+  barEntries,
+  sectionGroups,
+  visiblePreview,
+  visibleSections,
+} from "./sections";
 
 const ids = (standing: Parameters<typeof visibleSections>[0]) =>
   visibleSections(standing).map((section) => section.id);
@@ -143,5 +150,50 @@ describe("section groups", () => {
 
   it("is empty when there is nothing to show", () => {
     expect(sectionGroups([])).toEqual([]);
+  });
+});
+
+describe("the phone's bottom bar (design roadmap 2.1)", () => {
+  const HOUSEHOLD = { ...OWNER, kind: "household" } as const;
+
+  it("gives each role the start and the screens it uses most, at most four in all", () => {
+    const everything = {
+      ...STANDING,
+      permissions: ["community.configure", "units.manage", "gatehouse.operate"] as const,
+      relations: [OWNER],
+    };
+    expect(barEntries({ ...everything, permissions: [...everything.permissions] })).toEqual([
+      "home",
+      "units",
+      "people",
+      "account",
+    ]);
+    expect(barEntries({ ...STANDING, relations: [OWNER] })).toEqual([
+      "home",
+      "my-unit",
+      "inbox",
+      "my-account",
+    ]);
+    // A household member has no account status of their own.
+    expect(barEntries({ ...STANDING, relations: [HOUSEHOLD] })).toEqual([
+      "home",
+      "my-unit",
+      "inbox",
+    ]);
+    expect(barEntries({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual([
+      "home",
+      "gate",
+    ]);
+    // Configuration alone (Roles, Reglas) is never in the bar: it waits in "Más".
+    expect(barEntries({ ...STANDING, permissions: ["community.configure"] })).toEqual(["home"]);
+  });
+
+  it("knows the open screen's entry, its sub-pages and previews included", () => {
+    const admin = { ...STANDING, permissions: ["units.manage" as const] };
+    expect(activeEntry(admin, "")).toBe("home");
+    expect(activeEntry(admin, "unidades")).toBe("units");
+    expect(activeEntry(admin, "estado-de-cuenta")).toBe("account");
+    expect(activeEntry({ ...STANDING, relations: [OWNER] }, "mi-unidad")).toBe("my-unit");
+    expect(activeEntry(admin, "reglas")).toBeUndefined(); // not one of theirs
   });
 });

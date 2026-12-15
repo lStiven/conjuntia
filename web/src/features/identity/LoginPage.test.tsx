@@ -55,7 +55,7 @@ describe("sign-in page", () => {
     await user.click(screen.getByRole("button", { name: "Ocultar" }));
     expect(screen.getByLabelText("Contraseña")).toHaveAttribute("type", "password");
     expect(screen.getByLabelText("Contraseña")).toHaveAccessibleDescription(
-      /habla con la administración de tu conjunto/,
+      /Si olvidaste tu contraseña, contacta al administrador\./,
     );
   });
 

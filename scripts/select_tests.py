@@ -47,8 +47,8 @@ How each changed file counts (first rule that matches; RULES below):
   - `web/src/`: the frontend tests that import the changed files (`vitest related`); coverage for
     the touched units (WEB_UNITS, the same folders vitest.config.ts measures), with the tests
     of every file in them. `web/index.html`: static checks and build only. Any other web file
-    (dependencies, configuration, test setup, `web/public/`, which tests read as text): the
-    whole frontend.
+    (dependencies, configuration, test setup, `web/public/` and `web/src/styles/`, which tests
+    read as text): the whole frontend.
   - Anything else: everything. An unknown file fails safe.
 Static checks (lint, types, pyright, audit; format, typecheck, lint, build, audit) run whole
 for every area that runs: they are fast and see across modules.
@@ -139,6 +139,9 @@ RULES: tuple[tuple[str, str], ...] = (
     (r"tests/test_[a-z_]+\.py", API_ROOT_TEST),
     (r"tests/[a-z_]+/.+", MODULE_TESTS),
     (r"src/.*|tests/.*|migrations/.*|alembic\.ini|pyproject\.toml|uv\.lock", API_ALL),
+    # The global styles: tests read them as text (tokens.test.ts holds the palettes' contrast),
+    # since Vitest empties a stylesheet it imports, so `vitest related` cannot see them.
+    (r"web/src/styles/.+", WEB_ALL),
     (r"web/src/.+", WEB_SOURCE),
     (r"web/index\.html", WEB_STATIC),
     # Tests read public files as text (appearance-boot.js repeats appearance.ts), which
@@ -321,7 +324,7 @@ class Plan:
         ]
 
 
-def plan(changed: Iterable[str], root: Path) -> Plan:
+def plan(changed: Iterable[str], root: Path) -> Plan:  # noqa: C901 - debt from before C90 (2026-12-15)
     known = modules(root)
     result = Plan()
     touched: set[str] = set()

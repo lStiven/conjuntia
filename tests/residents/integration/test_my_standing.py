@@ -45,6 +45,7 @@ def test_an_owner_holds_no_permission_and_lists_their_unit(
     assert response.json() == {
         "person_id": str(bea),
         "is_platform_administrator": False,
+        "read_only": False,
         "permissions": [],
         "relations": [{"unit_id": str(unit), "tower": "A", "number": "101", "kind": "owner"}],
         "temporary_pass_days": 1,

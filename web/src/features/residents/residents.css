@@ -58,6 +58,14 @@
   border-radius: var(--r-card);
 }
 
+/* A button's place: the real button's padding and line, in grey. */
+.skeleton.picker-skeleton-button {
+  height: auto;
+  min-height: 48px;
+  border: 0;
+  background: var(--line-soft);
+}
+
 .picker-actions {
   display: flex;
   flex-wrap: wrap;
@@ -157,4 +165,32 @@ nav:has(> .picker-subtitle) .picker-hint {
   max-width: 60ch;
   margin-top: 8px;
   color: var(--muted);
+}
+
+/* The short "who sees what" of the start (design roadmap 2.7): closed by default. */
+.who-sees {
+  max-width: 72ch;
+  color: var(--muted);
+  font-size: 14px;
+
+  & summary {
+    width: fit-content;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  & ul {
+    display: grid;
+    gap: 6px;
+    padding-inline-start: 18px;
+    list-style: disc;
+  }
+}
+
+/* A platform administrator in a community that has its own administration (2026-12-15). */
+.read-only-note {
+  max-width: 72ch;
 }

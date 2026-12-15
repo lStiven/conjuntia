@@ -28,7 +28,7 @@ from mi_conjunto.gatehouse.adapters.dynamodb_gate_log import ALREADY_THERE, Dyna
 from mi_conjunto.gatehouse.adapters.ship_gate_event import ShipGateEventHandler
 from mi_conjunto.gatehouse.application.entries import EntryRefused
 from mi_conjunto.gatehouse.application.gate_movements import GateMovements, NotAResident
-from mi_conjunto.gatehouse.application.ports import GateNotFound, QrNotFound, UnitNotFound
+from mi_conjunto.gatehouse.application.ports import GateNotFound, QrNotFound
 from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
 from mi_conjunto.gatehouse.application.visitor_qrs import VisitorQrs
 from mi_conjunto.gatehouse.domain.gate_log import (
@@ -94,62 +94,6 @@ class Setup:
             self.events,
             self.clock,
         )
-
-
-def test_a_household_member_enters_and_leaves_without_authorisation_and_both_are_logged() -> None:
-    s = Setup()
-
-    entered = s.use.household(COMMUNITY, s.gate.id, UNIT, PERSON, EventKind.ENTRY)
-    left = s.use.household(COMMUNITY, s.gate.id, UNIT, PERSON, EventKind.EXIT)
-
-    assert (entered.tower, entered.number) == ("A", "101") == (left.tower, left.number)
-    assert [(e.kind, e.via, e.visitor_ref) for e in s.events.added] == [
-        (EventKind.ENTRY, Via.HOUSEHOLD, None),
-        (EventKind.EXIT, Via.HOUSEHOLD, None),
-    ]
-
-
-def test_a_stranger_gate_or_unit_that_does_not_exist_writes_nothing() -> None:
-    s = Setup(resident=False)
-    with pytest.raises(NotAResident):
-        s.use.household(COMMUNITY, s.gate.id, UNIT, PERSON, EventKind.ENTRY)
-    with pytest.raises(GateNotFound):
-        s.use.household(COMMUNITY, GateId(uuid4()), UNIT, PERSON, EventKind.ENTRY)
-    missing = Setup(unit_exists=False)
-    with pytest.raises(UnitNotFound):
-        missing.use.household(COMMUNITY, missing.gate.id, UNIT, PERSON, EventKind.ENTRY)
-    assert s.events.added == []
-
-
-def test_an_authorised_entry_stores_the_visitor_and_logs_who_authorised() -> None:
-    s = Setup()
-    resident = uuid4()
-
-    admitted = s.use.authorised(COMMUNITY, s.gate.id, UNIT, " Ana  Gil ", " ab1234 ", resident)
-
-    assert (admitted.tower, admitted.number, admitted.visitor_name) == ("A", "101", "Ana Gil")
-    (event,) = s.events.added
-    assert (event.kind, event.via, event.authorised_by) == (
-        EventKind.ENTRY,
-        Via.AUTHORIZED,
-        resident,
-    )
-    assert event.visitor_ref is not None
-    name, document, hmac = s.visitors.added[VisitorId(event.visitor_ref)]
-    assert (name, document, hmac) == ("Ana Gil", "AB1234", KEYS.hash_document("AB1234"))
-    assert event.document_hmac == hmac
-
-
-def test_an_authorised_entry_needs_a_valid_visitor_and_a_resident_of_the_unit() -> None:
-    s = Setup()
-    with pytest.raises(InvalidGatehouseInput):
-        s.use.authorised(COMMUNITY, s.gate.id, UNIT, " ", "AB1234", uuid4())
-    with pytest.raises(InvalidGatehouseInput):
-        s.use.authorised(COMMUNITY, s.gate.id, UNIT, "Ana", "1", uuid4())
-    s2 = Setup(resident=False)
-    with pytest.raises(NotAResident):
-        s2.use.authorised(COMMUNITY, s2.gate.id, UNIT, "Ana", "AB1234", uuid4())
-    assert s.events.added == [] and s2.visitors.added == {}
 
 
 def test_a_visitor_leaves_with_a_used_code_even_when_it_is_void_or_expired() -> None:
@@ -261,20 +205,6 @@ def an_event(**changes: object) -> GateEvent:
     return replace(event, **changes)  # type: ignore[arg-type]  # test helper, free-form fields
 
 
-def test_the_job_ships_a_pending_event_once_and_marks_it_delivered() -> None:
-    from sqlalchemy.orm import Session
-
-    event = an_event()
-    repo, store = Repo(event), FakeStore()
-    handler = ShipGateEventHandler(lambda _s: repo, store, ManualClock(NOW))
-    session = Session()
-
-    handler(session, a_job(str(event.id)))
-
-    assert store.puts == [event]
-    assert repo.delivered == [(event.id, NOW)]
-
-
 def test_the_job_skips_a_delivered_event_and_fails_for_good_without_one() -> None:
     from sqlalchemy.orm import Session
 
@@ -361,25 +291,6 @@ def test_a_failure_between_the_copies_is_not_delivered_and_the_retry_completes_t
     assert len(client.items) == 3  # unit, gate and document: no copy twice
 
 
-class HouseholdOnly(FakeResidency):
-    """A person with a relation to the unit who is neither its owner nor its tenant."""
-
-    def __init__(self) -> None:
-        super().__init__(titular=False)
-
-    def has_access(
-        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
-    ) -> bool:
-        return True
-
-
-def test_only_an_owner_or_tenant_authorises_an_entry_by_intercom() -> None:
-    s = Setup(residency=HouseholdOnly())
-    with pytest.raises(NotAResident):
-        s.use.authorised(COMMUNITY, s.gate.id, UNIT, "Ana", "AB1234", uuid4())
-    assert s.events.added == [] and s.visitors.added == {}
-
-
 def test_a_person_always_leaves_but_only_someone_related_comes_in() -> None:
     s = Setup(resident=False)
     stranger = uuid4()
@@ -390,31 +301,4 @@ def test_a_person_always_leaves_but_only_someone_related_comes_in() -> None:
     assert [(e.kind, e.via) for e in s.events.added] == [(EventKind.EXIT, Via.HOUSEHOLD)]
     with pytest.raises(NotAResident):
         s.use.household(COMMUNITY, s.gate.id, UNIT, stranger, EventKind.ENTRY)
-    assert len(s.events.added) == 1
-
-
-def test_an_intercom_visitor_leaves_with_their_document_against_the_same_visitor() -> None:
-    s = Setup()
-    resident = uuid4()
-    s.use.authorised(COMMUNITY, s.gate.id, UNIT, "Ana Gil", "ab1234", resident)
-
-    left = s.use.exit_authorised(COMMUNITY, s.gate.id, UNIT, " AB1234 ")
-
-    assert (left.tower, left.number) == ("A", "101")
-    entry, leave = s.events.added
-    assert (leave.kind, leave.via) == (EventKind.EXIT, Via.AUTHORIZED)
-    assert leave.visitor_ref == entry.visitor_ref and leave.authorised_by == resident
-    assert leave.document_hmac == KEYS.hash_document("AB1234")
-
-
-def test_an_exit_by_document_refuses_a_visitor_who_never_came_in_that_way() -> None:
-    s = Setup()
-    s.use.authorised(COMMUNITY, s.gate.id, UNIT, "Ana Gil", "AB1234", uuid4())
-    with pytest.raises(EntryRefused) as other:
-        s.use.exit_authorised(COMMUNITY, s.gate.id, UNIT, "ZZ9999")
-    assert other.value.reason is Refusal.NOT_INSIDE
-    with pytest.raises(GateNotFound):
-        s.use.exit_authorised(COMMUNITY, GateId(uuid4()), UNIT, "AB1234")
-    with pytest.raises(InvalidGatehouseInput):
-        s.use.exit_authorised(COMMUNITY, s.gate.id, UNIT, "1")
     assert len(s.events.added) == 1

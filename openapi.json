@@ -2509,7 +2509,7 @@
           "residents"
         ],
         "summary": "Create First Administrator",
-        "description": "The platform names a community's administrator. The address must already have an account\n(invite it with `POST /identity/invitations` first): the person is linked at once and holds\n`administrator`, permanently.",
+        "description": "The platform names a community's administrator. The address must already have an account\n(invite it with `POST /identity/invitations` first): the person is linked at once and holds\n`administrator`, permanently. Never the platform's own account (403).",
         "operationId": "create_first_administrator_communities__community_id__administrators_post",
         "security": [
           {
@@ -10856,6 +10856,10 @@
             "type": "boolean",
             "title": "Is Platform Administrator"
           },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only"
+          },
           "permissions": {
             "items": {
               "$ref": "#/components/schemas/Permission"
@@ -10879,6 +10883,7 @@
         "required": [
           "person_id",
           "is_platform_administrator",
+          "read_only",
           "permissions",
           "relations",
           "temporary_pass_days"

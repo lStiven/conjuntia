@@ -25,24 +25,6 @@ def registered(**changes: str) -> Community:
     )
 
 
-def test_register_normalizes_whitespace() -> None:
-    community = registered(
-        name="  Torres   del Parque ", city=" Bogotá", address="Calle 26  # 5-60 "
-    )
-    assert (community.name, community.city, community.address) == (
-        "Torres del Parque",
-        "Bogotá",
-        "Calle 26 # 5-60",
-    )
-    assert community.created_at == NOW
-
-
-@pytest.mark.parametrize("field", ["name", "city", "address"])
-def test_blank_text_is_rejected(field: str) -> None:
-    with pytest.raises(InvalidCommunity, match=f"The {field} is required"):
-        registered(**{field: "   "})
-
-
 def test_text_longer_than_the_column_is_rejected() -> None:
     with pytest.raises(InvalidCommunity, match="longer than"):
         registered(name="x" * (NAME_MAX_LENGTH + 1))

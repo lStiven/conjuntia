@@ -15,6 +15,7 @@ export const ME = {
 export const STANDING: MyStanding = {
   person_id: PERSON_ID,
   is_platform_administrator: false,
+  read_only: false,
   permissions: [],
   relations: [],
   temporary_pass_days: 1,

@@ -6,7 +6,7 @@ import {
   useListUnitsCommunitiesCommunityIdUnitsGet,
 } from "../../api/generated/communities/communities";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonLines, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
 import { texts } from "./texts";
 
@@ -46,10 +46,25 @@ export function UnitsSummaryCard({
         )}
       </div>
       {units.isPending && (
+        // The loaded total's own blocks (design roadmap 2.6): the figure, the count line, the
+        // meter and, for whoever reads the tolerance, the verdict's notice, each as tall as
+        // the real one, so the card does not grow when the total arrives.
         <SkeletonStatus label={t.loading} className="preview-stat">
-          <Skeleton className="skeleton-figure" width="70%" />
-          <SkeletonLines lines={1} />
-          <Skeleton height="10px" />
+          <p className="mid" aria-hidden="true">
+            <Skeleton className="skeleton-line" width="55%" />
+          </p>
+          <p className="muted" aria-hidden="true">
+            <Skeleton className="skeleton-line" width="80%" />
+          </p>
+          <div className="meter" aria-hidden="true" />
+          {mayReadRules && (
+            <p className="notice" aria-hidden="true">
+              <span className="skeleton-lines">
+                <Skeleton className="skeleton-line" />
+                <Skeleton className="skeleton-line" width="62%" />
+              </span>
+            </p>
+          )}
         </SkeletonStatus>
       )}
       {units.isError && (

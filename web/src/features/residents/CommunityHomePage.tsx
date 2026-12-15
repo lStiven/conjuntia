@@ -3,11 +3,69 @@ import { useState } from "react";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { UnitsSummaryCard } from "../communities";
 import { PreviewCardView, SUMMARY_CARDS, previewTexts } from "../preview";
 import "./residents.css";
 import { titular } from "./sections";
 import { texts } from "./texts";
+
+const HOME_SKELETON_CARDS = [
+  { id: "first", span: "wide" },
+  { id: "second", span: "narrow" },
+  { id: "third", span: "narrow" },
+  { id: "fourth", span: "wide" },
+] as const;
+
+/**
+ * The start loading (design roadmap 2.6): the page's own header and grid classes, so the title,
+ * the lead and the cards sit where the loaded ones will. Each card has the real card's padding,
+ * head row and a body of list rows, the shape most summary cards take.
+ */
+export function CommunityHomeSkeleton({ label }: { label: string }) {
+  return (
+    <SkeletonStatus label={label} className="community-home preview">
+      <header className="preview-head" aria-hidden="true">
+        <div>
+          <h1>
+            <Skeleton className="skeleton-line" width="min(16rem, 60vw)" />
+          </h1>
+          <p>
+            <Skeleton className="skeleton-line" width="min(26rem, 75vw)" />
+          </p>
+        </div>
+      </header>
+      {/* The loaded start's own rhythm: a wide card beside a narrow one, row after row. Widths are
+          lengths, capped by the viewport, because these wrappers shrink to their content, where a
+          percentage is 0 and a plain length would widen a phone's page. */}
+      <div className="preview-grid" aria-hidden="true">
+        {HOME_SKELETON_CARDS.map(({ id, span }) => (
+          <div key={id} className={`card preview-card span-${span}`}>
+            <div className="preview-card-head">
+              <h2>
+                <Skeleton className="skeleton-line" width="9rem" />
+              </h2>
+            </div>
+            <ul className="preview-rows">
+              {Array.from({ length: 3 }, (_row, row) => (
+                <li key={row}>
+                  <div>
+                    <strong>
+                      <Skeleton className="skeleton-line" width="min(13rem, 55vw)" />
+                    </strong>
+                    <span className="muted">
+                      <Skeleton className="skeleton-line" width="9rem" />
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </SkeletonStatus>
+  );
+}
 
 /**
  * The start of a community, the mockup's "Resumen": what asks for attention first. Cards with
@@ -80,6 +138,14 @@ export function CommunityHomePage() {
           <p className="summary-foot">{previewTexts.sampleNote}</p>
         </>
       )}
+      <details className="who-sees">
+        <summary>{texts.home.whoSees.title}</summary>
+        <ul>
+          {texts.home.whoSees.rows.map((row) => (
+            <li key={row}>{row}</li>
+          ))}
+        </ul>
+      </details>
     </section>
   );
 }

@@ -171,7 +171,9 @@ class Roles:
         _still_configures(grantor)
         if not grantor.may_grant(role):
             raise RoleForbidden("That role holds a permission the granter does not hold")
-        if person.id == grantor.person_id:
+        # By person, and by account: a platform grantor has no person, and its account may be
+        # this person's (security review, 2026-12-15).
+        if person.id == grantor.person_id or person.account_id == grantor.account_id:
             raise RoleForbidden("Nobody assigns a role to themselves")
         assignment = RoleAssignment.grant(
             AssignmentId(self._new_id()),

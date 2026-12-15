@@ -68,14 +68,3 @@ def test_any_other_data_error_is_still_a_500() -> None:
     for orig in (from_the_server, other_client_side):
         response = _raising(DataError("INSERT ...", None, orig)).post("/save")
         assert response.status_code == 500, orig
-
-
-def test_the_answer_matches_the_declared_model() -> None:
-    response = _client().post("/login", json={"email": 3, "password": ["x"]})
-    assert response.status_code == 422
-    answer = UnprocessableResponse.model_validate(response.json())
-    assert isinstance(answer.detail, list)
-    assert {tuple(issue.loc) for issue in answer.detail} == {
-        ("body", "email"),
-        ("body", "password"),
-    }

@@ -1,4 +1,4 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ApiError } from "../../api/client";
 import { useMeIdentityMeGet } from "../../api/generated/identity/identity";
 import { useMyCommunitiesMeCommunitiesGet } from "../../api/generated/residents/residents";
@@ -47,6 +47,7 @@ export function PlatformShell() {
     />
   );
 
+  const { pathname } = useLocation();
   const groups: PanelGroup[] = [
     { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
     { title: texts.nav.group, items: PLATFORM_SECTIONS },
@@ -104,6 +105,7 @@ export function PlatformShell() {
       legend={texts.shell.legend}
       context={context}
       actions={<SignOutButton />}
+      moreTexts={texts.nav.more}
       navPending={account.isPending}
       nav={
         allowed
@@ -111,6 +113,10 @@ export function PlatformShell() {
               label: texts.nav.label,
               soon: texts.nav.soon,
               groups,
+              // Three entries in all: every one fits in the phone's bar.
+              primary: ["home", ...PLATFORM_SECTIONS.map((section) => section.id)],
+              activeId:
+                PLATFORM_SECTIONS.find((section) => pathname.startsWith(section.to))?.id ?? "home",
               renderLink: (item, label, className) => {
                 const section = PLATFORM_SECTIONS.find((entry) => entry.id === item.id);
                 return section === undefined ? (

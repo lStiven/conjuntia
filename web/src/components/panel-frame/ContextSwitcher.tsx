@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Skeleton } from "../skeleton/Skeleton";
 import "./context-switcher.css";
 
 export interface ContextOption {
@@ -22,6 +23,24 @@ export interface ContextSwitcherProps {
   readonly renderOption: (option: ContextOption, className: string) => ReactNode;
   /** Extra links after the options (back to the platform panel). */
   readonly footer?: ReactNode;
+}
+
+/**
+ * The header's place while the community or the account loads (design roadmap 2.6): the same
+ * chip and role line, in grey, so the screen under it does not move when the name arrives.
+ */
+export function ContextSkeleton() {
+  return (
+    <div className="context-who" aria-hidden="true">
+      <div className="context-chip plain">
+        <span className="dot skeleton" />
+        <Skeleton className="skeleton-line name" width="9rem" />
+      </div>
+      <p className="context-role">
+        <Skeleton className="skeleton-line" width="12rem" />
+      </p>
+    </div>
+  );
 }
 
 /**

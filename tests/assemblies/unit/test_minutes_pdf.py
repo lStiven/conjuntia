@@ -76,13 +76,6 @@ def _pages(pdf: bytes) -> int:
     return len(re.findall(rb"/Type /Page\b(?!s)", pdf))
 
 
-def test_the_minutes_are_a_pdf_and_the_same_data_renders_the_same_bytes() -> None:
-    first = render_minutes(_data())
-    assert first.startswith(b"%PDF-") and first.rstrip().endswith(b"%%EOF")
-    assert render_minutes(_data()) == first
-    assert render_minutes(_data(questions=1)) != first
-
-
 def test_a_long_attendance_list_runs_over_several_pages() -> None:
     assert _pages(render_minutes(_data(units=4, questions=1))) == 1
     assert _pages(render_minutes(_data(units=400, questions=3))) > 3

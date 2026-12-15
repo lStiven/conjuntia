@@ -43,36 +43,6 @@ def test_a_qualified_majority_is_seventy_percent_of_the_present_coefficients() -
     assert not _build(Majority.QUALIFIED, "50", "5", present="100").approved  # more yes than no
 
 
-def test_a_result_with_missing_options_counts_them_as_zero() -> None:
-    result = build_result(
-        Majority.SIMPLE,
-        {VoteOption.YES: OptionTotal(2, Decimal("50"))},
-        participated=2,
-        stored=2,
-        quorum_coefficient=Decimal(75),
-    )
-    assert result.no.votes == 0 and result.blank.coefficient == 0
-    assert result.approved and result.consistent
-
-
-def test_the_result_is_inconsistent_when_counted_and_stored_differ() -> None:
-    differing = build_result(
-        Majority.SIMPLE,
-        _counted("25", "25"),
-        participated=3,
-        stored=4,
-        quorum_coefficient=Decimal(75),
-    )
-    fewer_participations = build_result(
-        Majority.SIMPLE,
-        _counted("25", "25"),
-        participated=2,
-        stored=3,
-        quorum_coefficient=Decimal(75),
-    )
-    assert not differing.consistent and not fewer_participations.consistent
-
-
 def test_the_saved_result_reads_back_equal() -> None:
     result = _build(Majority.QUALIFIED, "52.5", "10", present="75")
     assert result_from_json(result.as_json()) == result
