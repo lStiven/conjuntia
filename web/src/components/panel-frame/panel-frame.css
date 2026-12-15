@@ -115,6 +115,23 @@
   }
 }
 
+/* A phone (design roadmap 2.1): no side menu; the bottom bar is fixed, so the screen keeps room
+ * for it and for the home indicator under it. */
+.panel-frame.narrow {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+
+  & .panel-top {
+    flex-wrap: nowrap;
+    padding-block: 0 8px;
+  }
+}
+
+.skeleton-bottom {
+  height: calc(66px + env(safe-area-inset-bottom, 0px));
+}
+
 @media (max-width: 1039px) {
   .panel-frame {
     grid-template-columns: minmax(0, 1fr);

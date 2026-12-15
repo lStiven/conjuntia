@@ -193,49 +193,97 @@
   padding: 0 0.25rem;
 }
 
+/* A palette is a small screen in day and in night above its name (design roadmap 2.8), so the
+ * choice is made by seeing the result. The miniatures' colors are their own (`--m-*`), never
+ * the page's, so they read the same whatever is showing now. */
 .palette {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.5rem 0.6rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  padding: 0.45rem;
   border: 0;
   border-radius: 12px;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-size: 13px;
   cursor: pointer;
   transition: background-color 0.2s var(--ease);
 
   &:hover {
     background: var(--line-soft);
   }
-  & i {
-    width: 18px;
-    height: 18px;
-    flex: none;
-    border-radius: 99px;
-    background: var(--swatch);
-    box-shadow: 0 0 0 1px var(--line);
-  }
   &:has(:checked) {
     background: var(--accent-soft);
     box-shadow: inset 0 0 0 1.5px var(--accent);
+    font-weight: 650;
   }
   &:active {
     transform: scale(0.96);
   }
-  &:has(:checked) i {
-    transform: scale(1.18);
+}
+
+.mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.mini-screen {
+  display: grid;
+  padding: 6px;
+  background: var(--m-bg);
+}
+
+.mini-card {
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 4px;
+  background: var(--m-surface);
+}
+
+.mini-line {
+  height: 3px;
+  width: 80%;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--m-ink) 35%, var(--m-surface));
+
+  &.title {
+    width: 60%;
+    background: var(--m-ink);
   }
 }
+
+.mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.mini-button {
+  width: 55%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--m-accent);
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--m-support);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .palette {
     transition:
       background-color 0.2s var(--ease),
       transform 0.2s var(--ease);
-    & i {
-      transition: transform 0.35s var(--ease);
-    }
   }
 }
 

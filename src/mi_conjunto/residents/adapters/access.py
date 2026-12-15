@@ -5,7 +5,8 @@ The order is fixed and a test pins it (M8.2c):
 1. authenticate: the account is read and must be active (401);
 2. set `app.account_id`, transaction-local;
 3. look the community up in `membership`; absent: 404, the answer of a community that does not
-   exist (a platform administrator skips this and 5);
+   exist (a platform administrator skips this and 5 while the community has no administrator;
+   once it has one, the platform only reads, and a change needs a role of its own here);
 4. set the community context from the same path parameter;
 5. load, from what is valid at the request's instant, the person's roles and unit relations;
    no valid role and no valid relation: 404 (an expired tenant is no longer a member);
@@ -21,7 +22,7 @@ from collections.abc import Callable, Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Path, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from fastapi.params import Depends as DependsMarker
 
 from mi_conjunto.communities.api import CommunityId, community_exists
@@ -45,6 +46,10 @@ from mi_conjunto.shared.api import (
     in_community,
     set_account_context,
 )
+
+# The methods that change nothing: the only ones a platform administrator keeps once the
+# community has an administrator.
+_READS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 def _not_found() -> HTTPException:
@@ -70,12 +75,13 @@ COMMUNITY_ACCESS_RESPONSES: dict[int | str, dict[str, object]] = {
 
 def community_access(
     permission: Permission | None,
-) -> Callable[[UUID, CurrentAccountId, DbSession, AppClock], Iterator[Actor]]:
+) -> Callable[[UUID, CurrentAccountId, DbSession, AppClock, Request], Iterator[Actor]]:
     def resolve(
         community_id: Annotated[UUID, Path()],
         account_id: CurrentAccountId,
         session: DbSession,
         clock: AppClock,
+        request: Request,
     ) -> Iterator[Actor]:
         now = clock.now()
         community = CommunityId(community_id)
@@ -92,12 +98,24 @@ def community_access(
                 if person is None:
                     raise _not_found()
             with in_community(session, community_id):
-                if person is None:
-                    actor = Actor.platform(account_id, community)
+                standings = PostgresStandings(session)
+                read_only = platform and standings.has_administrator(community, now)
+                if read_only and request.method not in _READS:
+                    # The community has an administrator: a change needs a role of the
+                    # platform account's own person here (author, 2026-12-15). It knows the
+                    # community exists, so a refusal is 403, never 404.
+                    person = PostgresMembershipRepository(session).person_of(account_id, community)
+                    if person is None:
+                        raise _forbidden()
+                    platform = False
+                if platform:
+                    actor = Actor.platform(account_id, community, read_only=read_only)
+                elif person is None:
+                    raise _forbidden()  # unreachable: a member has a person; fail closed anyway
                 else:
-                    standing = PostgresStandings(session).load(community, person, now)
+                    standing = standings.load(community, person, now)
                     if not standing.is_member:
-                        raise _not_found()
+                        raise _forbidden() if read_only else _not_found()
                     actor = Actor.member(account_id, community, standing)
                 if permission is not None and not actor.has(permission):
                     raise _forbidden()

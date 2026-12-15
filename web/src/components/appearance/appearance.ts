@@ -66,8 +66,9 @@ function apply(appearance: Appearance): void {
 /**
  * A change of day or night cross-fades the whole page through the View Transitions API
  * (animated theme switching). Without the API, or with reduced motion, it applies at once. A
- * palette change always applies at once: while a view transition runs, its snapshot covers the
- * page and takes the pointer, and the person is still choosing among the palettes.
+ * palette change never uses a view transition: its snapshot would cover the page and take the
+ * pointer while the person is still choosing among the palettes. Its colors glide instead, in
+ * CSS (registered color properties in tokens.css, design roadmap 2.8).
  */
 function applyAnimated(next: Appearance): void {
   const changesTheme = next.theme !== current.theme;
@@ -107,6 +108,11 @@ export function loadAppearance(): void {
     },
     false,
   );
+  // From the next frame on, a change of palette glides (tokens.css, `data-palette-ready`):
+  // the stored palette is painted at once on load, never animated in.
+  requestAnimationFrame(() => {
+    document.documentElement.dataset["paletteReady"] = "";
+  });
 }
 
 export function getAppearance(): Appearance {

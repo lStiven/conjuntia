@@ -82,6 +82,9 @@ class MyStanding(BaseModel):
 
     person_id: UUID | None
     is_platform_administrator: bool
+    # True for a platform administrator once the community has an administrator: they read
+    # everything and change nothing (author, 2026-12-15). Always false for a member.
+    read_only: bool
     permissions: list[Permission]
     relations: list[MyRelation]
     # How long a temporary pass lasts here (1 or 2 days): the rule itself needs
@@ -96,6 +99,7 @@ def my_standing(actor: Annotated[Actor, CommunityAccess()], session: DbSession) 
     return MyStanding(
         person_id=actor.person_id,
         is_platform_administrator=actor.is_platform,
+        read_only=actor.read_only,
         permissions=sorted(actor.permissions),
         relations=[
             MyRelation(

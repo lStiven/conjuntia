@@ -10856,6 +10856,10 @@
             "type": "boolean",
             "title": "Is Platform Administrator"
           },
+          "read_only": {
+            "type": "boolean",
+            "title": "Read Only"
+          },
           "permissions": {
             "items": {
               "$ref": "#/components/schemas/Permission"
@@ -10879,6 +10883,7 @@
         "required": [
           "person_id",
           "is_platform_administrator",
+          "read_only",
           "permissions",
           "relations",
           "temporary_pass_days"

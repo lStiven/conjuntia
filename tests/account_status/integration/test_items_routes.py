@@ -301,17 +301,20 @@ def test_who_acted_as_the_platform_is_recorded(
 ) -> None:
     community = new_community(session_factory)
     unit = new_unit(session_factory, community)
-    administrator(session_factory, open_account, clock, community)
     open_account(ROOT, administrator=True)
+    root = auth_headers(ROOT)
+    # The platform changes a community only while it has no administrator (author, 2026-12-15).
+    by_platform = client.post(items_url(community, unit), json=FINE, headers=root).json()
+    to_close = client.post(items_url(community, unit), json=FINE, headers=root).json()
+    closed = client.post(close_url(community, to_close["id"]), headers=root).json()
 
+    administrator(session_factory, open_account, clock, community)
     by_staff = client.post(items_url(community, unit), json=FINE, headers=auth_headers(BEA)).json()
-    by_platform = client.post(
-        items_url(community, unit), json=FINE, headers=auth_headers(ROOT)
-    ).json()
-    closed = client.post(close_url(community, by_staff["id"]), headers=auth_headers(ROOT)).json()
+    refused = client.post(close_url(community, by_staff["id"]), headers=root)
 
     assert (by_staff["opened_by_platform"], by_platform["opened_by_platform"]) == (False, True)
     assert (by_staff["closed_by_platform"], closed["closed_by_platform"]) == (False, True)
+    assert refused.status_code == 403  # from then on it only reads
 
 
 def test_a_guard_may_not_close_and_other_communities_look_like_missing_ones(

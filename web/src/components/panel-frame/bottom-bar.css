@@ -1,0 +1,115 @@
+/* The phone menu (design roadmap 2.1): a bar fixed at the bottom, near the thumb, with the
+ * start, three screens and "Más". Targets are at least 44 px and the bar keeps clear of the
+ * home indicator (`safe-area-inset-bottom`). Tokens only. */
+
+.bottom-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 20;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -12px 32px -24px rgb(0 0 0 / 0.4);
+
+  & ul {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 4px;
+    width: min(560px, 100%);
+    margin-inline: auto;
+  }
+}
+
+.bottom-link {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+
+  & .nav-icon {
+    width: 22px;
+    height: 22px;
+  }
+  /* The open screen: tint, accent and weight, so it is not told by color alone. */
+  &.on {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 700;
+  }
+  &.soon {
+    color: color-mix(in srgb, var(--muted) 88%, var(--surface));
+  }
+  & .soon-mark {
+    position: absolute;
+    top: 8px;
+    right: calc(50% - 18px);
+    margin: 0;
+  }
+}
+
+/* A long name ("Estado de cuenta") takes two short lines instead of being cut. */
+.bottom-label {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* The open screen is inside "Más": a dot by its icon (and words for screen readers). */
+.more-dot {
+  position: absolute;
+  top: 8px;
+  right: calc(50% - 16px);
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--support);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.more-sheet {
+  display: grid;
+  gap: 16px;
+
+  & .panel-legend {
+    padding-inline: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-link:active {
+    transform: scale(0.96);
+    transition: transform 0.1s var(--ease);
+  }
+  .more-dot {
+    animation: more-dot-in 0.35s var(--ease) both;
+  }
+}
+
+@keyframes more-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}

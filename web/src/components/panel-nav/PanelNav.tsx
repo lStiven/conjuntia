@@ -31,6 +31,13 @@ export interface PanelNavProps {
    * `activeProps={{ className: `${className} on` }}`.
    */
   readonly renderLink: (item: PanelItem, label: ReactNode, className: string) => ReactNode;
+  /**
+   * The entries of the phone's bottom bar, in order (design roadmap 2.1): the start and the
+   * three screens the person's role uses most. Everything else goes in "Más".
+   */
+  readonly primary?: readonly string[];
+  /** The entry of the open screen, so "Más" can say the screen is inside it. */
+  readonly activeId?: string;
 }
 
 /** The side menu of a panel (community or platform): groups of entries, finished or coming. */
