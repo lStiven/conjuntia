@@ -14,6 +14,7 @@ import {
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
 import type { ItemKind, ItemResponse, UnitResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
+import { CSV_FILE, FileDrop } from "../../components/file-drop/FileDrop";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
@@ -49,11 +50,6 @@ export function AccountStatusPage() {
 
   return (
     <div className="units account">
-      <nav aria-label="Ruta" className="crumb">
-        <Link to="/c/$communityId" params={{ communityId }}>
-          {t.back}
-        </Link>
-      </nav>
       <header className="units-head">
         <h1 ref={heading} tabIndex={-1}>
           {t.title}
@@ -736,7 +732,7 @@ function FileCard({
   onSend: (file: File) => void;
   result: ReactNode;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLButtonElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [missingFile, setMissingFile] = useState(false);
   const hasProblem = problem !== null || missingFile;
@@ -774,22 +770,22 @@ function FileCard({
           onSend(file);
         }}
       >
-        <label className="field">
+        <div className="field">
           {t.file.label}
-          <input
-            key={inputKey}
-            ref={input}
-            type="file"
+          <FileDrop
+            label={t.file.label}
+            kind={CSV_FILE}
+            zoneRef={input}
+            resetKey={inputKey}
             disabled={pending}
-            accept=".csv,text/csv"
-            aria-describedby={hasProblem ? `${id}-help ${id}-problem` : `${id}-help`}
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
+            describedBy={hasProblem ? `${id}-help ${id}-problem` : `${id}-help`}
+            onPick={onPick}
+            onFiles={(files) => {
+              setFile(files[0] ?? null);
               setMissingFile(false);
-              onPick();
             }}
           />
-        </label>
+        </div>
         <button type="submit" className="btn main" aria-disabled={pending}>
           {pending ? t.file.submitting : submit}
         </button>

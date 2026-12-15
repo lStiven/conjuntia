@@ -1,103 +1,536 @@
-/* Roles screen. Panels, pills, tables and the people styles (buttons, forms, feed) are shared. */
+/* Roles screen (design roadmap 2.5; mockup "MC · 8", Roles). One action, two tabs, rows instead
+ * of cards, and the forms in a floating card. Panels, pills and notices are shared. Motion only
+ * explains a state; with reduced motion the same information stays, without movement. */
 
 .roles {
-  & .roles-grid {
-    display: grid;
-    gap: 24px;
-    align-items: start;
-    grid-template-columns: minmax(0, 1fr);
+  & .roles-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 16px;
 
-    @media (min-width: 1000px) {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    & > div {
+      min-width: 0;
     }
   }
-  & .roles-side {
-    display: grid;
-    gap: 24px;
+
+  & .roles-plus {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
   }
-  & .role-list {
+
+  & .roles-flash {
+    margin: 0;
+  }
+
+  & .roles-tabs {
+    display: flex;
+    gap: 2px;
+    border-bottom: 1px solid var(--line);
+
+    & button {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 10px 10px 0 0;
+      background: none;
+      color: var(--muted);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      transition:
+        color 0.2s var(--ease),
+        background-color 0.2s var(--ease);
+
+      &:hover {
+        background: var(--line-soft);
+        color: var(--ink);
+      }
+
+      &[aria-selected="true"] {
+        color: var(--ink);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -3px;
+      }
+
+      & .n {
+        min-width: 1ch;
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* The line under the open tab. */
+      &::after {
+        content: "";
+        position: absolute;
+        right: 10px;
+        bottom: -1px;
+        left: 10px;
+        height: 2px;
+        border-radius: 2px;
+        background: var(--accent);
+        opacity: 0;
+        transition: opacity 0.3s var(--ease);
+      }
+
+      &[aria-selected="true"]::after {
+        opacity: 1;
+      }
+    }
+  }
+
+  & [role="tabpanel"] {
     display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  & .roles-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: 12px;
+
+    & p {
+      flex: 1 1 260px;
+      max-width: 60ch;
+    }
+  }
+
+  & .roles-card {
+    padding: 4px 24px 8px;
+  }
+
+  & .roles-table {
+    overflow-x: auto;
+
+    & table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    & th {
+      padding: 14px 12px 8px 0;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: left;
+    }
+
+    & td {
+      min-width: 0;
+      padding: 12px 12px 12px 0;
+      border-top: 1px solid var(--line-soft);
+      vertical-align: middle;
+    }
+
+    & tbody tr:first-child td {
+      border-top: 0;
+    }
+
+    & tr:has(+ .roles-confirm-row) td {
+      border-bottom: 0;
+    }
+
+    & .roles-confirm-row td {
+      padding: 0 0 14px;
+      border-top: 0;
+    }
+  }
+
+  & .roles-who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+
+  & .roles-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--line-soft);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  & .roles-two {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+
+    & strong {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    & .muted {
+      font-size: 13px;
+    }
+  }
+
+  & .roles-validity {
+    display: grid;
+    gap: 2px;
+    white-space: nowrap;
+
+    & .muted {
+      font-size: 13px;
+    }
+  }
+
+  & .roles-system {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+
+    & svg {
+      width: 14px;
+      height: 14px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  & .roles-perms {
+    max-width: 28rem;
+    overflow: hidden;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .roles-act {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  /* A quiet action: it weighs little until it is pointed at; "Terminar" turns red then. */
+  & .quiet-act {
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 550;
+    cursor: pointer;
+    transition:
+      color 0.2s var(--ease),
+      background-color 0.2s var(--ease);
+
+    &:hover {
+      background: var(--line-soft);
+      color: var(--ink);
+    }
+
+    &.danger:hover,
+    &.danger[aria-expanded="true"] {
+      background: color-mix(in srgb, var(--bad) 8%, transparent);
+      color: var(--bad);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  & .roles-confirm {
+    margin: 0;
+
+    & p {
+      margin: 0 0 10px;
+    }
+  }
+
+  & .roles-empty {
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    padding: 28px 12px;
+    text-align: center;
+  }
+
+  & .roles-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--line-soft);
+
+    & svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+
+  & tr.leaving {
+    opacity: 0;
+    transition: opacity 0.38s var(--ease);
+  }
+
+  & tr.settle {
+    background-color: transparent;
+  }
+}
+
+/* The forms inside the floating card. */
+.panel-form {
+  display: grid;
+  gap: 14px;
+
+  & .choice {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+
+    & legend {
+      margin-bottom: 6px;
+      padding: 0;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    & label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--raised);
+      font-weight: 500;
+    }
+
+    & input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--accent);
+    }
+  }
+
+  & .picker {
+    display: grid;
+    gap: 8px;
+  }
+
+  & .link-btn {
+    justify-self: start;
+    min-height: 44px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 550;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  & .plist {
+    display: grid;
+    gap: 6px;
     margin: 0;
     padding: 0;
     list-style: none;
+
+    & li {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--raised);
+      font-weight: 500;
+    }
   }
-  & .role-item {
+
+  & .hist {
     display: grid;
-    gap: 10px;
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-ctl);
+    gap: 6px;
+    padding: 12px;
+    border-radius: 12px;
     background: var(--bg);
+    font-size: 13.5px;
   }
-  & .role-top {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-    justify-content: space-between;
-  }
-  & .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  & .chip {
-    padding: 2px 10px;
-    border: 1px solid var(--line);
-    border-radius: 99px;
-    font-size: 13px;
-  }
-  & .perm {
-    display: grid;
-    gap: 6px;
-    border: 0;
-    padding: 0;
-  }
-  & .add-form,
-  & .person-actions,
-  & .confirm,
+
   & .feed {
     display: grid;
-  }
-  & .person-actions,
-  & .confirm {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  & .add-form {
-    gap: 12px;
-  }
-  & .feed {
     gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
 
     & time {
+      display: block;
       color: var(--muted);
       font-size: 13px;
     }
   }
-  & .btn.small {
-    min-height: 44px;
-    padding: 0 16px;
-    font-size: 14px;
-  }
+
   & .field select {
     height: 48px;
     padding: 0 12px;
-    border-radius: var(--r-ctl);
     border: 1px solid var(--line);
+    border-radius: var(--r-ctl);
     background: var(--bg);
     color: var(--ink);
     font: inherit;
     font-weight: 400;
   }
-  & .picker {
-    display: grid;
-    gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .roles {
+    & .roles-head .btn {
+      width: 100%;
+    }
+
+    & .roles-card {
+      padding: 4px 16px 8px;
+    }
+
+    /* A narrow screen turns each row into a small card, not a squeezed table. */
+    & .roles-table {
+      & thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      & table,
+      & tbody {
+        display: block;
+      }
+
+      & tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 8px;
+        padding: 8px 0;
+        border-top: 1px solid var(--line-soft);
+      }
+
+      & tbody tr:first-child {
+        border-top: 0;
+      }
+
+      & td {
+        padding: 2px 0;
+        border-top: 0;
+      }
+
+      & td:first-child {
+        grid-column: 1;
+        grid-row: 1;
+      }
+
+      & td.roles-act {
+        grid-column: 2;
+        grid-row: 1;
+        width: auto;
+      }
+
+      & td:nth-child(2),
+      & td:nth-child(3) {
+        grid-column: 1 / -1;
+        font-size: 13.5px;
+      }
+
+      & td.roles-perms {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        max-width: none;
+        white-space: normal;
+      }
+
+      & .roles-confirm-row {
+        display: block;
+        padding: 0 0 12px;
+        border-top: 0;
+      }
+
+      & .roles-confirm-row td {
+        display: block;
+      }
+
+      & .roles-validity {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 8px;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .roles {
+    & tr.leaving {
+      transform: translateX(-16px);
+      transition:
+        opacity 0.38s var(--ease),
+        transform 0.38s var(--ease);
+    }
+
+    & tr.settle {
+      animation: roles-settle 0.6s var(--ease) both;
+    }
+
+    & .roles-confirm {
+      animation: roles-enter 0.4s var(--ease) both;
+    }
+
+    & .roles-card {
+      animation: roles-enter 0.42s var(--ease) both;
+    }
+  }
+}
+
+@keyframes roles-settle {
+  0% {
+    background-color: color-mix(in srgb, var(--ok) 16%, var(--surface));
+  }
+}
+
+@keyframes roles-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }

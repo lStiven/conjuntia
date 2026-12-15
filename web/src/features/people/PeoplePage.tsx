@@ -11,7 +11,7 @@ import {
 } from "../../api/generated/residents/residents";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import { describeProblem, statusOf } from "./problem";
 import { texts } from "./texts";
 import "../communities/communities.css";
@@ -19,6 +19,8 @@ import "./people.css";
 
 const t = texts;
 const PAGE = 20;
+/** Rows the directory skeleton reserves: a page holds up to 20, but a screenful is enough. */
+const PAGE_ROWS = 8;
 
 type Filter = "all" | "with" | "without";
 
@@ -39,11 +41,6 @@ export function PeoplePage() {
   const mayList = standing.data?.permissions.includes("community.configure") === true;
   return (
     <div className="units people">
-      <nav aria-label="Ruta" className="crumb">
-        <Link to="/c/$communityId" params={{ communityId }}>
-          {t.finder.back}
-        </Link>
-      </nav>
       <header className="units-head">
         <h1 ref={heading} tabIndex={-1}>
           {t.finder.title}
@@ -85,8 +82,16 @@ function UnitFinder({ communityId }: { communityId: string }) {
         <h2 id="finder">{t.finder.searchTitle}</h2>
       </div>
       {units.isPending ? (
-        <SkeletonStatus label={t.finder.loadingUnits}>
-          <Skeleton height="48px" />
+        <SkeletonStatus label={t.finder.loadingUnits} className="inline-form">
+          <div className="field" aria-hidden="true">
+            {t.finder.tower}
+            <Skeleton height="48px" />
+          </div>
+          <div className="field" aria-hidden="true">
+            {t.finder.number}
+            <Skeleton height="48px" />
+          </div>
+          <Skeleton width="120px" height="44px" />
         </SkeletonStatus>
       ) : units.isError ? (
         <p className="notice warn" role="alert">
@@ -234,9 +239,16 @@ function Directory({ communityId }: { communityId: string }) {
           </p>
         ))}
       {people.isPending ? (
-        <SkeletonStatus label={t.directory.loading}>
-          <Skeleton height="18px" />
-          <Skeleton height="18px" />
+        <SkeletonStatus label={t.directory.loading} className="skeleton-contents">
+          <SkeletonTable
+            wrapClassName="table-wrap"
+            columns={[
+              { label: t.directory.name },
+              { label: t.directory.account },
+              { label: t.directory.actions },
+            ]}
+            rows={PAGE_ROWS}
+          />
         </SkeletonStatus>
       ) : people.isError ? (
         <>

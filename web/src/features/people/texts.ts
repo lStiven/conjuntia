@@ -11,7 +11,6 @@ export const texts = {
     title: "Residentes",
     intro:
       "Propietarios, arrendatarios y núcleo familiar. Se registran y se cambian desde la unidad, y todo cambio queda en el historial.",
-    back: "Inicio del conjunto",
     searchTitle: "Buscar una unidad",
     tower: "Torre",
     number: "Número",

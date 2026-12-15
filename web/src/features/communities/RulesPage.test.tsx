@@ -42,7 +42,8 @@ function open({
 
 /** A rule's "Editar", once the rules are there (a role query by name is slow on this page). */
 const editButton = async (label: string) => {
-  await screen.findByText("Asambleas", {}, { timeout: 3000 });
+  // The skeleton shows the real titles, hidden from assistive technology: wait for the region.
+  await screen.findByRole("region", { name: "Asambleas" }, { timeout: 3000 });
   openGroups();
   return screen.getByRole("button", { name: `Editar ${label}` });
 };
@@ -480,7 +481,8 @@ describe("rules screen", () => {
   it("starts with Asambleas open and the rest folded, and never folds a group with a change", async () => {
     open();
     const user = userEvent.setup();
-    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    // The skeleton shows the real titles, hidden from assistive technology: wait for the region.
+    await screen.findByRole("region", { name: "Asambleas" }, { timeout: 3000 });
     expect(screen.getByRole("button", { name: "Ocultar Asambleas" })).toHaveAttribute(
       "aria-expanded",
       "true",
@@ -507,7 +509,8 @@ describe("rules screen", () => {
 
   it("keeps Asambleas and Sorteos in one column and the other three groups in the other", async () => {
     open();
-    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    // The skeleton shows the real titles, hidden from assistive technology: wait for the region.
+    await screen.findByRole("region", { name: "Asambleas" }, { timeout: 3000 });
     expect(column("Asambleas")).not.toBeNull();
     expect(column("Sorteos")).toBe(column("Asambleas"));
     expect(column("Residentes")).not.toBe(column("Asambleas"));
@@ -553,7 +556,8 @@ describe("rules screen", () => {
     expect(screen.queryByText(/Recuperamos .* de tu última visita/)).not.toBeInTheDocument();
     cleanup();
     open();
-    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    // The skeleton shows the real titles, hidden from assistive technology: wait for the region.
+    await screen.findByRole("region", { name: "Asambleas" }, { timeout: 3000 });
     expect(pendingCard()).toHaveTextContent("Sin cambios.");
   });
 
@@ -590,7 +594,8 @@ describe("rules screen", () => {
     });
     cleanup();
     open();
-    await screen.findByText("Asambleas", {}, { timeout: 3000 });
+    // The skeleton shows the real titles, hidden from assistive technology: wait for the region.
+    await screen.findByRole("region", { name: "Asambleas" }, { timeout: 3000 });
     expect(pendingCard()).toHaveTextContent("Sin cambios.");
     vi.restoreAllMocks();
   });

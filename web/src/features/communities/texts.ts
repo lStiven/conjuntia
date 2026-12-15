@@ -2,7 +2,6 @@
 export const texts = {
   units: {
     title: "Unidades",
-    back: "Inicio del conjunto",
     intro: "Las unidades del conjunto, con su coeficiente de copropiedad.",
     loading: "Cargando las unidades…",
     loadFailed: "No pudimos cargar las unidades. Inténtalo de nuevo.",
@@ -92,7 +91,6 @@ export const texts = {
   },
   rules: {
     title: "Reglas del conjunto",
-    back: "Inicio del conjunto",
     intro:
       "Valores que el conjunto puede ajustar. Cada cambio queda en el historial, con su fecha y si lo hizo la plataforma o la administración del conjunto.",
     loading: "Cargando las reglas…",

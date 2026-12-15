@@ -86,6 +86,7 @@ async function sendFile(card: string, button: string) {
     within(section).getByLabelText("Archivo CSV"),
     new File([content], "pendientes.csv", { type: "" }),
   );
+  await within(section).findByText(/Listo para enviar/);
   await user.click(within(section).getByRole("button", { name: button }));
   return { user, section };
 }
@@ -390,7 +391,7 @@ describe("account status screen", () => {
     const section = await screen.findByRole("region", { name: "Cargar pendientes (CSV)" });
     await user.click(within(section).getByRole("button", { name: "Cargar pendientes" }));
     expect(await within(section).findByText(/Elige un archivo CSV/)).toBeVisible();
-    expect(within(section).getByLabelText("Archivo CSV")).toHaveFocus();
+    expect(within(section).getByRole("button", { name: /Arrastra el archivo/ })).toHaveFocus();
   });
 
   it.each([

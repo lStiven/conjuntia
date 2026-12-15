@@ -11,6 +11,7 @@ import {
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import type { UnitResponse } from "../../api/generated/model";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
+import { CSV_FILE, FileDrop } from "../../components/file-drop/FileDrop";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
@@ -40,11 +41,6 @@ export function UnitsPage() {
 
   return (
     <div className="units">
-      <nav aria-label="Ruta" className="crumb">
-        <Link to="/c/$communityId" params={{ communityId }}>
-          {t.units.back}
-        </Link>
-      </nav>
       <header className="units-head">
         <h1 ref={heading} tabIndex={-1}>
           {t.units.title}
@@ -274,7 +270,7 @@ function TotalCard({
 
 function UploadCard({ communityId }: { communityId: string }) {
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLButtonElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [missingFile, setMissingFile] = useState(false);
   // Bumped after a successful load so the file input empties.
@@ -322,22 +318,24 @@ function UploadCard({ communityId }: { communityId: string }) {
           load.mutate({ communityId, data: file });
         }}
       >
-        <label className="field">
+        <div className="field">
           {t.upload.file}
-          <input
-            key={inputKey}
-            ref={input}
-            type="file"
+          <FileDrop
+            label={t.upload.file}
+            kind={CSV_FILE}
+            zoneRef={input}
+            resetKey={inputKey}
             disabled={load.isPending}
-            accept=".csv,text/csv"
-            aria-describedby={hasProblem ? "units-help units-problem" : "units-help"}
-            onChange={(event) => {
-              setFile(event.target.files?.[0] ?? null);
-              setMissingFile(false);
+            describedBy={hasProblem ? "units-help units-problem" : "units-help"}
+            onPick={() => {
               load.reset();
             }}
+            onFiles={(files) => {
+              setFile(files[0] ?? null);
+              setMissingFile(false);
+            }}
           />
-        </label>
+        </div>
         <button type="submit" className="btn main" aria-disabled={load.isPending}>
           {load.isPending ? t.upload.submitting : t.upload.submit}
         </button>

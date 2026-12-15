@@ -85,10 +85,44 @@ export function FirstAdministratorPage() {
       </header>
       <OnboardingSteps current={2} />
       {community.isPending && (
-        <SkeletonStatus label={t.loading} className="card onboard-card">
-          <Skeleton width="40%" height="20px" />
-          <Skeleton height="46px" />
-          <Skeleton height="46px" />
+        <SkeletonStatus label={t.loading} className="skeleton-contents">
+          <div className="onboard-grid">
+            <section className="card onboard-card wide" aria-hidden="true">
+              <h2>{t.formTitle}</h2>
+              <div className="onboard-form">
+                <div className="field">
+                  {t.fullName}
+                  <Skeleton height="48px" />
+                </div>
+                <div className="onboard-pair">
+                  <div className="field">
+                    {t.documentNumber}
+                    <Skeleton height="48px" />
+                  </div>
+                  <div className="field">
+                    {t.email}
+                    <Skeleton height="48px" />
+                  </div>
+                </div>
+                <div className="onboard-actions">
+                  <Skeleton width="180px" height="44px" />
+                </div>
+              </div>
+            </section>
+            <section className="card onboard-card narrow" aria-hidden="true">
+              <h2>{t.summaryTitle}</h2>
+              <dl className="onboard-facts">
+                {[t.factName, t.factNit, t.factCity, t.factAddress].map((fact) => (
+                  <div key={fact}>
+                    <dt>{fact}</dt>
+                    <dd>
+                      <Skeleton className="skeleton-line" width="70%" />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          </div>
         </SkeletonStatus>
       )}
       {community.isError && (

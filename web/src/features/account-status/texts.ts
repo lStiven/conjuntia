@@ -1,7 +1,6 @@
 /** Every text of the account status screen (1.4), for review. */
 export const texts = {
   title: "Estado de cuenta",
-  back: "Inicio del conjunto",
   intro: "Aquí solo se registra si una unidad tiene pendientes. No hay valores, pagos ni saldos.",
   loading: "Cargando las unidades…",
   loadFailed: "No pudimos cargar las unidades. Inténtalo de nuevo.",
