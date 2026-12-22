@@ -49,6 +49,7 @@ def probe(client: TestClient) -> None:
         ).scalar_one()
         return {
             "is_platform": actor.is_platform,
+            "read_only": actor.read_only,
             "person": None if actor.person_id is None else str(actor.person_id),
             "community_in_context": seen,
             "permissions": sorted(actor.permissions),
@@ -58,6 +59,7 @@ def probe(client: TestClient) -> None:
         return {"relations": [(str(r.unit_id), r.kind.value, r.leased) for r in actor.relations]}
 
     app.add_api_route("/communities/{community_id}/probe/staff", staff_only, methods=["GET"])
+    app.add_api_route("/communities/{community_id}/probe/staff", staff_only, methods=["POST"])
     app.add_api_route("/communities/{community_id}/probe/member", any_member, methods=["GET"])
 
 
@@ -181,6 +183,140 @@ def test_a_platform_administrator_gets_every_permission_in_any_community(
     assert response.status_code == 200
     assert response.json()["is_platform"] is True
     assert response.json()["community_in_context"] == str(community)
+
+
+ROOT = "root@example.com"
+
+
+def post(client: TestClient, headers: dict[str, str], community: UUID) -> Any:
+    return client.post(f"/communities/{community}/probe/staff", headers=headers)
+
+
+def test_a_platform_administrator_writes_while_the_community_has_no_administrator(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+) -> None:
+    """Onboarding loads the units before the first administrator exists (author, 2026-12-15)."""
+    community = new_community(session_factory)
+    open_account(ROOT, administrator=True)
+
+    response = post(client, auth_headers(ROOT), community)
+
+    assert response.status_code == 200
+    assert response.json()["is_platform"] is True
+    assert response.json()["read_only"] is False
+
+
+def test_once_the_community_has_an_administrator_the_platform_only_reads(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    _, person = member(session_factory, open_account, clock, community)
+    make_administrator(session_factory, clock, community, person)
+    open_account(ROOT, administrator=True)
+    headers = auth_headers(ROOT)
+
+    read = get(client, headers, community)
+    write = post(client, headers, community)
+
+    assert read.status_code == 200
+    assert read.json()["is_platform"] is True
+    assert read.json()["read_only"] is True
+    assert read.json()["permissions"] == sorted(p.value for p in Permission)
+    # It knows the community exists, so the refusal is 403, never the 404 of a stranger.
+    assert write.status_code == 403
+    assert write.json() == {"detail": "Not allowed in this community"}
+
+
+def test_an_ended_administrator_gives_the_platform_its_writes_back(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    """Only an administrator in force counts: one that ended (or will start) does not."""
+    community = new_community(session_factory)
+    _, bea = member(session_factory, open_account, clock, community)
+    _, cai = member(session_factory, open_account, clock, community, "cai@example.com")
+    ending = make_administrator(session_factory, clock, community, bea)
+    staying = make_administrator(session_factory, clock, community, cai)
+    open_account(ROOT, administrator=True)
+    headers = auth_headers(ROOT)
+    assert post(client, headers, community).status_code == 403
+
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        roles(session, clock).end(community, GRANTOR, AssignmentId(ending))
+    assert post(client, headers, community).status_code == 403  # Cai is still administrator
+
+    with session_factory.begin() as session:
+        # The last administrator cannot be ended through the use case; close it in the table,
+        # as only a database operator could, to see the platform's writes come back.
+        set_community_context(session, community)
+        session.execute(
+            text("UPDATE residents.role_assignment SET valid_until = :now WHERE id = :id"),
+            {"now": clock.now(), "id": staying},
+        )
+
+    assert post(client, headers, community).status_code == 200
+
+
+def test_a_platform_administrator_changes_a_community_through_a_role_of_their_own_person(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    _, bea = member(session_factory, open_account, clock, community)
+    make_administrator(session_factory, clock, community, bea)
+
+    def platform_account(email: str) -> AccountId:
+        return open_account(email, administrator=True)
+
+    _, root = member(session_factory, platform_account, clock, community, ROOT, "Raíz")
+    headers = auth_headers(ROOT)
+    # A person here with no role and no relation: still refused, and still 403.
+    assert post(client, headers, community).status_code == 403
+
+    make_administrator(session_factory, clock, community, root)
+    write = post(client, headers, community)
+    read = get(client, headers, community)
+
+    assert write.status_code == 200
+    assert write.json()["is_platform"] is False  # it acts as its person, audited as such
+    assert write.json()["person"] == str(root)
+    assert read.json()["is_platform"] is True  # a read still sees the platform's view
+    assert read.json()["read_only"] is True
+
+
+def test_the_standing_tells_the_web_that_the_platform_only_reads(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    open_account(ROOT, administrator=True)
+    headers = auth_headers(ROOT)
+    before = client.get(f"/communities/{community}/me", headers=headers)
+    _, bea = member(session_factory, open_account, clock, community)
+    make_administrator(session_factory, clock, community, bea)
+    after = client.get(f"/communities/{community}/me", headers=headers)
+    own = client.get(f"/communities/{community}/me", headers=auth_headers(BEA))
+
+    assert before.json()["read_only"] is False
+    assert after.json()["read_only"] is True
+    assert own.json()["read_only"] is False
 
 
 def test_no_token_is_401_before_anything_is_set_and_a_stranger_never_gets_the_community_context(

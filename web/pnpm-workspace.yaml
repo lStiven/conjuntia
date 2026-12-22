@@ -8,3 +8,10 @@ engineStrict: true
 # prebuilt platform package, so its postinstall is denied.
 allowBuilds:
   esbuild: false
+
+# Stryker 10.1.1 (mutation testing, a dev tool that never ships) pulls in versions of qs and
+# minimatch with known advisories, which `pnpm audit` refuses. Forced to the patched releases
+# (2026-12-15); drop each override once Stryker depends on a patched version itself.
+overrides:
+  "typed-rest-client>qs": "6.17.2"
+  "@stryker-mutator/core>minimatch": "11.0.13"

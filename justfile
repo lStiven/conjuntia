@@ -40,13 +40,46 @@ test-status:
 coverage module="":
     scripts/test-lock.sh run uv run python scripts/module_coverage.py {{ module }}
 
+# Slow (runs the tests once per mutant), so not part of any gate. Two workers at most: the default
+# (one per core) saturates the machine and every worker shares the `_test` database. Example: just mutate residents;
+# `uv run mutmut show <name>` shows one mutant, `uv run mutmut browse` all of them.
+# Mutation testing of one backend module (mutmut): the mutants no test noticed
+mutate module:
+    scripts/test-lock.sh run uv run --env-file .env mutmut run --max-children 2 "mi_conjunto.{{ module }}.*"
+    uv run mutmut results
+
+# Not part of any gate. Example: just web-mutate "src/features/rules/**/*.ts"; the report is
+# web/reports/mutation/index.html.
+# Mutation testing of the frontend (Stryker), optionally of some files only
+web-mutate files="":
+    pnpm --dir web gen
+    scripts/test-lock.sh run pnpm --dir web exec stryker run {{ if files == "" { "" } else { "--mutate '" + files + "'" } }}
+
+jscpd_args := "--similarity=0.8 --kind ast --ignore '**/generated/**,**/*.gen.ts,**/node_modules/**' src scripts web/src"
+jscpd_baseline := ".claude/skills/ub-mode/jscpd-baseline.json"
+
+# Fails only on a clone that is not in the baseline of known ones. Fast, but not in the gate yet:
+# the backend's CI job has no Node.
+# Structural duplication (jscpd, functions 0.8 similar or more) in backend and frontend
+dup:
+    web/node_modules/.bin/jscpd {{ jscpd_args }} --baseline {{ jscpd_baseline }} --fail-on-new-clones=0
+
+# The rewrite takes the whole current scan, new clones included, so `dup` runs first and stops it
+# while there is one.
+# Rewrite the baseline of known clones after removing some; refuses while there is a new one
+dup-baseline: dup
+    web/node_modules/.bin/jscpd {{ jscpd_args }} --silent --baseline {{ jscpd_baseline }} --update-baseline
+
 # pyright over src, tests, scripts and migrations (the editor's analyzer; mypy stays the authority)
 pyright:
     uv run pyright
 
+# Exception approved by the author (2026-12-22): CVE-2026-137940, a crash in pillow's ImageMath, has
+# no fixed version yet. pillow comes only through reportlab, and neither it nor this code uses
+# ImageMath. Remove the exception when a version after pillow 13.0.0 fixes it.
 # pip-audit over the installed dependencies
 audit:
-    uv run pip-audit --skip-editable
+    uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
 # Apply every pending migration to the database in .env
 migrate:

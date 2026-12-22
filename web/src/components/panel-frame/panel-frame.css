@@ -115,19 +115,19 @@
   }
 }
 
-@media (max-width: 1039px) {
-  .panel-frame {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+/* A phone (design roadmap 2.1): no side menu; the bottom bar is fixed, so the screen keeps room
+ * for it and for the home indicator under it. */
+.panel-frame.narrow {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+
+  & .panel-top {
+    flex-wrap: nowrap;
+    padding-block: 0 8px;
   }
-  .panel-side {
-    position: static;
-    max-height: none;
-    overflow: visible;
-    padding: 12px;
-    gap: 12px;
-  }
-  .panel-legend {
-    display: none;
-  }
+}
+
+.skeleton-bottom {
+  height: calc(66px + env(safe-area-inset-bottom, 0px));
 }

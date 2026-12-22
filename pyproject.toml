@@ -21,6 +21,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.16.0",
+    "mutmut>=3.10.0",
     "mypy",
     "pip-audit",
     "pyright>=1.1.414",
@@ -43,7 +44,30 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 # E/F: basic errors · I: import order · UP: modern syntax · B: common bugs
 # SIM: simplifications · DTZ: naive datetimes · RUF: ruff's own rules
-select = ["E", "F", "I", "UP", "B", "SIM", "DTZ", "RUF"]
+# C90: cyclomatic complexity, the half of the CRAP index (complexity and coverage) that ruff sees;
+# coverage is the gate's own 90 % per module (decided 2026-12-15, see "Code quality" in CLAUDE.md)
+select = ["E", "F", "I", "UP", "B", "SIM", "DTZ", "RUF", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# The hooks are written by the author only (guard.py blocks agent edits); their complex functions
+# are known debt for the author to split.
+".claude/hooks/*.py" = ["C901"]
+
+[tool.mutmut]
+# Mutation testing (`just mutate <module>`): mutmut copies src and tests to mutants/ and runs the
+# tests that cover each mutated function. Not part of the gate: it runs the suite many times.
+source_paths = ["src/"]
+also_copy = ["migrations/", "alembic.ini", "scripts/", "openapi.json", "CLAUDE.md"]
+pytest_add_cli_args = ["-W", "error::DeprecationWarning", "-p", "no:cacheprovider"]
+# The selector's tests check scripts/, which is not mutated, and read web/, which is not copied.
+pytest_add_cli_args_test_selection = [
+    "tests/",
+    "--ignore=tests/e2e",
+    "--ignore=tests/test_select_tests.py",
+]
 
 [tool.mypy]
 strict = true

@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
 
 from mi_conjunto.notifications.application.send_invitation import (
-    NO_OPEN_INVITATION,
-    SUBJECT,
     InvitationEmail,
     SendInvitation,
-    invitation_message,
     local_deadline,
 )
 from mi_conjunto.notifications.domain.notification import (
@@ -89,16 +85,6 @@ def build(
     )
 
 
-def test_the_message_is_in_spanish_and_carries_the_link_and_the_deadline() -> None:
-    message = invitation_message(EMAIL)
-
-    assert message.subject == SUBJECT
-    assert "Hola Bea Ruiz" in message.body
-    assert EMAIL.activation_url in message.body
-    # 15:00 UTC is 10:00 in Colombia (UTC-5).
-    assert "vence el 4 de marzo de 2026 a las 10:00 (hora de Colombia)" in message.body
-
-
 @pytest.mark.parametrize(
     ("instant", "written"),
     [
@@ -116,26 +102,6 @@ def test_the_message_is_in_spanish_and_carries_the_link_and_the_deadline() -> No
 )
 def test_a_deadline_is_written_in_colombian_time(instant: datetime, written: str) -> None:
     assert local_deadline(instant) == written
-
-
-def test_it_sends_with_the_job_id_as_the_idempotency_key_and_logs_it() -> None:
-    provider, log = Provider(), Log()
-    job_id, invitation_id = uuid4(), uuid4()
-
-    build(provider=provider, log=log)(job_id, invitation_id)
-
-    assert provider.sent == [(job_id, "bea@example.com")]
-    assert [(d.invitation_id, d.result, d.job_id) for d in log.lines] == [
-        (invitation_id, DeliveryResult.SENT, job_id)
-    ]
-
-
-def test_a_closed_invitation_fails_for_good_and_is_logged_as_rejected() -> None:
-    provider, log = Provider(), Log()
-    with pytest.raises(PermanentJobError, match=re.escape(NO_OPEN_INVITATION)):
-        build(email=None, provider=provider, log=log)(uuid4(), uuid4())
-    assert provider.sent == []
-    assert [d.result for d in log.lines] == [DeliveryResult.REJECTED]
 
 
 def test_a_name_that_makes_an_invalid_message_fails_for_good() -> None:

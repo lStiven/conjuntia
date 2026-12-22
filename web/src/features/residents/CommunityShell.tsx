@@ -1,18 +1,32 @@
-import { Link, Outlet, useParams } from "@tanstack/react-router";
+import { Link, Outlet, useLocation, useParams } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { ApiError } from "../../api/client";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import {
   useMyCommunitiesMeCommunitiesGet,
   useMyStandingCommunitiesCommunityIdMeGet,
 } from "../../api/generated/residents/residents";
-import { ContextSwitcher, type ContextOption } from "../../components/panel-frame/ContextSwitcher";
+import {
+  ContextSkeleton,
+  ContextSwitcher,
+  type ContextOption,
+} from "../../components/panel-frame/ContextSwitcher";
 import { PanelFrame } from "../../components/panel-frame/PanelFrame";
 import type { PanelGroup } from "../../components/panel-nav/PanelNav";
 import { StateShape } from "../../components/shapes";
 import { SkeletonPage } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
+import { CommunityHomeSkeleton } from "./CommunityHomePage";
 import "./residents.css";
-import { SECTIONS, previewOf, sectionGroups, visibleSections } from "./sections";
+import {
+  SECTIONS,
+  activeEntry,
+  barEntries,
+  previewOf,
+  sectionGroups,
+  visibleSections,
+} from "./sections";
+import { forgetCommunity, rememberCommunity } from "./lastCommunity";
 import { roleLine } from "./roleLine";
 import { texts } from "./texts";
 
@@ -33,6 +47,16 @@ export function CommunityShell() {
   const sessionEnded = status(401);
   const failed = !notFound && !sessionEnded && (community.isError || standing.isError);
   const ready = community.isSuccess && standing.isSuccess;
+
+  // The device remembers the community entered last (design roadmap 2.2), and forgets it when
+  // it answers 404, so the picker never offers a way back into a community that is gone.
+  useEffect(() => {
+    if (ready) {
+      rememberCommunity(communityId);
+    } else if (notFound) {
+      forgetCommunity(communityId);
+    }
+  }, [ready, notFound, communityId]);
 
   const mine = useMyCommunitiesMeCommunitiesGet();
   const options: ContextOption[] = community.isSuccess
@@ -83,6 +107,15 @@ export function CommunityShell() {
     />
   );
 
+  const { pathname } = useLocation();
+  const base = `/c/${communityId}`;
+  const segment = pathname.startsWith(base)
+    ? (pathname
+        .slice(base.length)
+        .split("/")
+        .find((part) => part !== "") ?? "")
+    : "";
+
   const menu: PanelGroup[] = standing.isSuccess
     ? [
         { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
@@ -93,12 +126,26 @@ export function CommunityShell() {
       ]
     : [];
 
+  const activeId = standing.isSuccess ? activeEntry(standing.data, segment) : undefined;
+
   const body = (
     <>
-      {ready && <Outlet />}
-      {!ready && !notFound && !sessionEnded && !failed && (
-        <SkeletonPage label={texts.shell.loading} />
+      {ready && standing.data.read_only && (
+        <p className="notice info read-only-note" role="note">
+          <StateShape shape="info" />
+          <span>{texts.shell.readOnly}</span>
+        </p>
       )}
+      {ready && <Outlet />}
+      {!ready &&
+        !notFound &&
+        !sessionEnded &&
+        !failed &&
+        (segment === "" ? (
+          <CommunityHomeSkeleton label={texts.shell.loading} />
+        ) : (
+          <SkeletonPage label={texts.shell.loading} />
+        ))}
       {notFound && (
         <>
           <p className="notice warn" role="alert">
@@ -152,8 +199,11 @@ export function CommunityShell() {
     <PanelFrame
       skipLabel={texts.shell.skip}
       legend={texts.shell.legend}
-      context={context}
+      context={
+        ready ? context : !notFound && !sessionEnded && !failed ? <ContextSkeleton /> : undefined
+      }
       actions={<SignOutButton />}
+      moreTexts={texts.nav.more}
       navPending={!ready && !notFound && !sessionEnded && !failed}
       nav={
         ready
@@ -161,6 +211,8 @@ export function CommunityShell() {
               label: texts.nav.label,
               groups: menu,
               soon: texts.nav.soon,
+              primary: barEntries(standing.data),
+              ...(activeId === undefined ? {} : { activeId }),
               renderLink: (item, label, className) => {
                 const active = { className: `${className} on` };
                 const section = SECTIONS.find((entry) => entry.id === item.id);

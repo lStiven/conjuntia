@@ -253,7 +253,7 @@ class UnitRelations:
         [change] = self._applied([Change(replace(tenancy, ending_confirmed_at=self._now), tenancy)])
         return change
 
-    def change_lease_end(
+    def change_lease_end(  # noqa: C901 - debt from before C90 (2026-12-15)
         self, relation_id: RelationId, end: date, by_owner: bool, max_tenants: int
     ) -> list[Change]:
         """Before it expires, the owner extends a tenancy (renewing it); the administrator may

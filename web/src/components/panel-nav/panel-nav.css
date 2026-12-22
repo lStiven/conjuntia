@@ -58,7 +58,8 @@
 
 .panel-group-title {
   padding: 4px 12px;
-  color: var(--muted);
+  /* The palette's support color (design roadmap 2.8), 4.5:1 or more on the menu card. */
+  color: var(--support);
   font-size: 12px;
   font-weight: 650;
 }
@@ -130,26 +131,5 @@
   flex: none;
 }
 
-/* Narrow screens: the menu is one row that scrolls sideways, titles left out. */
-@media (max-width: 1039px) {
-  .panel-nav {
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-  .panel-group {
-    display: flex;
-    & + & {
-      margin-top: 0;
-    }
-    & ul {
-      display: flex;
-    }
-  }
-  .panel-group-title {
-    display: none;
-  }
-  .panel-link {
-    white-space: nowrap;
-  }
-}
+/* Narrow screens no longer turn the menu into a sideways row (design roadmap 2.1): the panel
+ * shows the bottom bar there, and the rest of the menu sits in "Más" as this same grouped list. */

@@ -4,6 +4,13 @@ export const texts = {
     label: "Secciones de la plataforma",
     home: "Inicio",
     soon: "Próximo",
+    /** The phone menu's "Más" (design roadmap 2.1). */
+    more: {
+      more: "Más",
+      moreHere: "la pantalla abierta está aquí",
+      moreSections: "Más secciones",
+      close: "Cerrar el menú",
+    },
     group: "Administración",
   },
   shell: {

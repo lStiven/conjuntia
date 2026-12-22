@@ -218,6 +218,43 @@ export function visiblePreview(standing: MyStanding, slug: string): CommunityPre
   return null;
 }
 
+/**
+ * The screens each role uses most, in the order they earn a place in the phone's bottom bar
+ * (design roadmap 2.1, approved by the author 2026-12-15): administration gets Unidades,
+ * Residentes and Estado de cuenta; the gatehouse Portería; a resident Mi unidad, Bandeja and
+ * their own account status. Configuration (Roles, Reglas) and the rest go in "Más".
+ */
+const BAR_ORDER: readonly string[] = [
+  "units",
+  "people",
+  "account",
+  "gate",
+  "my-unit",
+  "inbox",
+  "my-account",
+];
+
+/** The start and up to three sections for the phone's bottom bar, by the role's use. */
+export function barEntries(standing: MyStanding): string[] {
+  const visible = new Set(visibleSections(standing).map((section) => section.id));
+  return ["home", ...BAR_ORDER.filter((id) => visible.has(id)).slice(0, 3)];
+}
+
+/**
+ * The menu entry of the open screen, from the first path segment after the community (`""` is
+ * the start): a finished section by its route, a preview by its slug. Its sub-pages count as it
+ * (a unit's detail is under Unidades).
+ */
+export function activeEntry(standing: MyStanding, segment: string): string | undefined {
+  if (segment === "") {
+    return "home";
+  }
+  const section = visibleSections(standing).find((entry) =>
+    entry.ready ? entry.to.split("/").at(-1) === segment : previewOf(entry, standing) === segment,
+  );
+  return section?.id;
+}
+
 const GROUP_ORDER: readonly SectionGroup[] = [
   "conjunto",
   "operacion",

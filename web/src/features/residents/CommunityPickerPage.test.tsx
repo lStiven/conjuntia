@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   COMMUNITY_ID,
   OTHER_COMMUNITY_ID,
@@ -12,6 +12,11 @@ import {
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
 import { getAccessToken, setAccessToken } from "../../auth/session";
+import { forgetCommunity, lastCommunity, rememberCommunity } from "./lastCommunity";
+
+function refuse(): never {
+  throw new Error("denied");
+}
 
 const mine = (...communities: { id: string; name: string }[]) =>
   http.get("*/api/me/communities", () =>
@@ -23,6 +28,45 @@ const mine = (...communities: { id: string; name: string }[]) =>
       })),
     }),
   );
+
+describe("the last community entered on this device", () => {
+  it("is offered first when it is one of the person's own", async () => {
+    setAccessToken("token-1");
+    rememberCommunity(OTHER_COMMUNITY_ID);
+    server.use(
+      ...communityHandlers(),
+      mine({ id: COMMUNITY_ID, name: "Torres" }, { id: OTHER_COMMUNITY_ID, name: "Pinos" }),
+    );
+    renderAt("/inicio");
+    const enter = await screen.findByRole("link", { name: "Entrar al último conjunto" });
+    expect(enter).toHaveAttribute("href", `/c/${OTHER_COMMUNITY_ID}`);
+    expect(enter).toHaveAccessibleDescription(
+      "Pinos, el último en el que entraste en este dispositivo.",
+    );
+  });
+
+  it("is never offered when it is not theirs (a shared device, or a community left)", async () => {
+    setAccessToken("token-1");
+    rememberCommunity("00000000-0000-4000-8000-0000000000ff");
+    server.use(...communityHandlers(), mine({ id: COMMUNITY_ID, name: "Torres" }));
+    renderAt("/inicio");
+    expect(await screen.findByRole("link", { name: "Torres" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Entrar al último conjunto" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("survives storage that refuses every access", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(refuse);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(refuse);
+    expect(() => {
+      rememberCommunity(COMMUNITY_ID);
+      forgetCommunity(COMMUNITY_ID);
+    }).not.toThrow();
+    expect(lastCommunity()).toBeNull();
+    vi.restoreAllMocks();
+  });
+});
 
 describe("community picker", () => {
   it("restores the session after a reload and greets the person", async () => {

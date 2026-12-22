@@ -741,6 +741,31 @@ class PostgresStandings:
         )
         return Standing(person_id, permissions, relations, administrator)
 
+    def has_administrator(self, community_id: CommunityId, now: datetime) -> bool:
+        """Whether someone holds the system role `administrator` in force (the platform's
+        full access ends there; author, 2026-12-15)."""
+        return self._session.execute(
+            select(
+                select(RoleAssignmentRow.id)
+                .join(
+                    RoleRow,
+                    (RoleRow.community_id == RoleAssignmentRow.community_id)
+                    & (RoleRow.id == RoleAssignmentRow.role_id),
+                )
+                .where(
+                    RoleAssignmentRow.community_id == community_id,
+                    RoleRow.system.is_(True),
+                    RoleRow.name == ADMINISTRATOR,
+                    RoleAssignmentRow.valid_from <= now,
+                    or_(
+                        RoleAssignmentRow.valid_until.is_(None),
+                        RoleAssignmentRow.valid_until > now,
+                    ),
+                )
+                .exists()
+            )
+        ).scalar_one()
+
 
 class PostgresGrantors:
     """Reads again, inside the transaction, what a grantor holds (`GrantorSource`)."""

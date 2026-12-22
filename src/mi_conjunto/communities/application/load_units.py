@@ -144,7 +144,7 @@ class StagedUnits:
             yield StagedRow(line, UnitDraft(tower, number, Decimal(coefficient)))
 
 
-def stage_units(
+def stage_units(  # noqa: C901 - debt from before C90 (2026-12-15)
     community_id: CommunityId,
     lines: Iterable[str],
     clock: Clock,

@@ -51,13 +51,18 @@ class Actor:
     relations: tuple[UnitRelation, ...]
     is_platform: bool
     administrator: bool = False
+    # A platform administrator in a community that already has an administrator: they read
+    # with every staff permission and change nothing (author, 2026-12-15).
+    read_only: bool = False
 
     @classmethod
-    def platform(cls, account_id: UUID, community_id: CommunityId) -> Actor:
+    def platform(
+        cls, account_id: UUID, community_id: CommunityId, *, read_only: bool = False
+    ) -> Actor:
         """A platform administrator holds every staff permission and no relation (recorded
         in every audit row). Onboarding loads a community's units before it has an
-        administrator."""
-        return cls(account_id, community_id, None, frozenset(Permission), (), True, True)
+        administrator; once it has one, the platform only reads (`read_only`)."""
+        return cls(account_id, community_id, None, frozenset(Permission), (), True, True, read_only)
 
     @classmethod
     def member(cls, account_id: UUID, community_id: CommunityId, standing: Standing) -> Actor:

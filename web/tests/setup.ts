@@ -33,6 +33,8 @@ afterEach(() => {
   setAccessToken(null);
   // Rule drafts are remembered per tab: one test's must never come back in the next.
   window.sessionStorage.clear();
+  // So are the device's preferences (the last community entered): never carried over.
+  window.localStorage.clear();
 });
 
 afterAll(() => {

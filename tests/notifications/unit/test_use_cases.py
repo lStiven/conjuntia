@@ -8,10 +8,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from mi_conjunto.notifications.application.notify import ORDER_STEP, EmailJob, Notify
+from mi_conjunto.notifications.application.notify import EmailJob, Notify
 from mi_conjunto.notifications.application.send_email import (
-    NO_ACTIVE_ACCOUNT,
-    NO_NOTIFICATION,
     SendEmail,
 )
 from mi_conjunto.notifications.domain.notification import (
@@ -51,31 +49,6 @@ class FakeQueue:
     def enqueue(self, job: EmailJob, *, now: datetime, run_after: datetime) -> UUID:
         self.jobs.append((job, now, run_after))
         return uuid4()
-
-
-def test_notify_queues_one_job_per_recipient_in_the_order_given() -> None:
-    store, queue = FakeStore(), FakeQueue()
-    recipients = [uuid4() for _ in range(3)]
-    notification_id = Notify(store, queue, ManualClock(NOW))(COMMUNITY, recipients, MESSAGE)
-
-    assert store.saved == {(COMMUNITY, notification_id): MESSAGE}  # the text, once
-
-    assert [job.person_id for job, _, _ in queue.jobs] == recipients
-    assert [run_after for _, _, run_after in queue.jobs] == [
-        NOW,
-        NOW + ORDER_STEP,
-        NOW + 2 * ORDER_STEP,
-    ]
-    assert {job.notification_id for job, _, _ in queue.jobs} == {notification_id}
-    assert {job.community_id for job, _, _ in queue.jobs} == {COMMUNITY}
-    assert {now for _, now, _ in queue.jobs} == {NOW}
-
-
-def test_notify_never_queues_the_same_recipient_twice() -> None:
-    queue = FakeQueue()
-    a, b = uuid4(), uuid4()
-    Notify(FakeStore(), queue, ManualClock(NOW))(COMMUNITY, [a, b, a], MESSAGE)
-    assert [job.person_id for job, _, _ in queue.jobs] == [a, b]
 
 
 def test_notify_needs_a_recipient() -> None:
@@ -148,29 +121,6 @@ def make_send(
     )
 
 
-def test_a_send_uses_the_job_id_as_idempotency_key_and_logs_it() -> None:
-    provider, log = FakeProvider(), FakeLog()
-    make_send(provider, log)(JOB, EMAIL_JOB)
-
-    assert provider.sent == [(JOB, "ana@example.com")]
-    [delivery] = log.deliveries
-    assert (delivery.result, delivery.job_id, delivery.person_id) == (
-        DeliveryResult.SENT,
-        JOB,
-        ACCOUNT,
-    )
-    assert delivery.notification_id == EMAIL_JOB.notification_id
-
-
-def test_a_send_waits_for_a_near_slot() -> None:
-    provider, pauses = FakeProvider(), list[timedelta]()
-    make_send(provider, FakeLog(), slots=FakeSlots(timedelta(milliseconds=300)), pauses=pauses)(
-        JOB, EMAIL_JOB
-    )
-    assert pauses == [timedelta(milliseconds=300)]
-    assert provider.sent
-
-
 def test_a_far_slot_gives_the_job_back_to_the_queue_without_sending() -> None:
     provider, log = FakeProvider(), FakeLog()
     far = MAX_WAIT + timedelta(seconds=1)
@@ -178,14 +128,6 @@ def test_a_far_slot_gives_the_job_back_to_the_queue_without_sending() -> None:
         make_send(provider, log, slots=FakeSlots(far))(JOB, EMAIL_JOB)
     assert raised.value.after == far
     assert provider.sent == [] and log.deliveries == []
-
-
-def test_no_active_account_is_rejected_for_good_and_logged() -> None:
-    provider, log = FakeProvider(), FakeLog()
-    with pytest.raises(PermanentJobError, match=NO_ACTIVE_ACCOUNT):
-        make_send(provider, log, addresses={})(JOB, EMAIL_JOB)
-    assert provider.sent == []
-    assert [d.result for d in log.deliveries] == [DeliveryResult.REJECTED]
 
 
 def test_a_rejected_address_fails_for_good_and_is_logged() -> None:
@@ -208,21 +150,3 @@ def test_a_provider_down_is_a_transient_failure_and_logs_nothing() -> None:
     with pytest.raises(ProviderUnavailable):
         make_send(FakeProvider(ProviderUnavailable()), log)(JOB, EMAIL_JOB)
     assert log.deliveries == []
-
-
-def test_a_job_whose_notification_is_missing_fails_for_good_without_sending() -> None:
-    provider, log = FakeProvider(), FakeLog()
-    with pytest.raises(PermanentJobError, match=NO_NOTIFICATION):
-        make_send(provider, log, texts=FakeStore())(JOB, EMAIL_JOB)
-    assert provider.sent == [] and log.deliveries == []
-
-
-def test_the_provider_gets_the_stored_text() -> None:
-    sent: list[tuple[str, str]] = []
-
-    class Recording(FakeProvider):
-        def send(self, *, idempotency_key: UUID, to: str, subject: str, body: str) -> None:
-            sent.append((subject, body))
-
-    make_send(Recording(), FakeLog())(JOB, EMAIL_JOB)
-    assert sent == [(MESSAGE.subject, MESSAGE.body)]

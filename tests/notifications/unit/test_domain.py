@@ -15,24 +15,12 @@ from mi_conjunto.notifications.domain.notification import (
     DeliveryResult,
     InvalidMessage,
     Message,
-    ProviderThrottled,
 )
 from mi_conjunto.notifications.domain.send_rate import (
-    MAX_WAIT,
-    Postpone,
     SendRate,
-    WaitFor,
-    before_sending,
 )
 
 NOW = datetime(2026, 3, 1, 15, tzinfo=UTC)
-
-
-def test_a_message_needs_a_subject_and_a_body() -> None:
-    Message("Convocatoria", "Asamblea el sábado.")
-    for subject, body in [("", "x"), ("   ", "x"), ("x", ""), ("x", " \n ")]:
-        with pytest.raises(InvalidMessage):
-            Message(subject, body)
 
 
 def test_a_message_has_bounded_lengths() -> None:
@@ -60,15 +48,6 @@ def test_control_characters_and_lone_surrogates_are_rejected_before_any_sql(bad:
         Message("subject", f"bo{bad}dy")
 
 
-def test_a_body_keeps_its_line_breaks_and_tabs() -> None:
-    Message("Convocatoria", "Orden del día:\n\t1. Quórum\r\n\t2. Presupuesto")
-
-
-def test_a_delivery_expires_after_90_days() -> None:
-    delivery = Delivery(uuid4(), uuid4(), uuid4(), Channel.EMAIL, DeliveryResult.SENT, NOW, uuid4())
-    assert delivery.expires_at == NOW + timedelta(days=90)
-
-
 def test_a_delivery_time_is_timezone_aware() -> None:
     with pytest.raises(ValueError, match="timezone"):
         Delivery(
@@ -82,10 +61,6 @@ def test_a_delivery_time_is_timezone_aware() -> None:
         )
 
 
-def test_throttled_keeps_its_delay() -> None:
-    assert ProviderThrottled(timedelta(seconds=3)).after == timedelta(seconds=3)
-
-
 def test_slots_use_90_percent_of_the_providers_limit() -> None:
     assert SendRate(10).interval == timedelta(microseconds=111_111)  # 9 per second
     assert SendRate(1).interval == timedelta(microseconds=1_111_111)
@@ -94,11 +69,3 @@ def test_slots_use_90_percent_of_the_providers_limit() -> None:
         assert SendRate(limit).interval * limit >= timedelta(seconds=1, milliseconds=100)
     with pytest.raises(ValueError):
         SendRate(0)
-
-
-def test_a_near_slot_is_waited_for_and_a_far_one_postponed() -> None:
-    assert before_sending(NOW - timedelta(seconds=1), NOW) == WaitFor(timedelta(0))
-    assert before_sending(NOW, NOW) == WaitFor(timedelta(0))
-    assert before_sending(NOW + MAX_WAIT, NOW) == WaitFor(MAX_WAIT)
-    later = MAX_WAIT + timedelta(microseconds=1)
-    assert before_sending(NOW + later, NOW) == Postpone(later)

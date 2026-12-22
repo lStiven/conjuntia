@@ -8,7 +8,33 @@ import {
   toggleDayNight,
   useAppearance,
 } from "./appearance";
-import { swatches, texts } from "./texts";
+import { swatches, texts, type MiniColors } from "./texts";
+
+/** One mode of a palette in miniature: the page, a card with a title, two lines, an accent bar
+ * and a support dot. Decorative: the label's name is what assistive technology reads. */
+function Mini({ colors }: { colors: MiniColors }) {
+  return (
+    <span
+      className="mini-screen"
+      style={{
+        "--m-bg": colors.bg,
+        "--m-surface": colors.surface,
+        "--m-ink": colors.ink,
+        "--m-accent": colors.accent,
+        "--m-support": colors.support,
+      }}
+    >
+      <span className="mini-card">
+        <span className="mini-line title" />
+        <span className="mini-line" />
+        <span className="mini-row">
+          <span className="mini-button" />
+          <span className="mini-dot" />
+        </span>
+      </span>
+    </span>
+  );
+}
 
 /** The day/night switch and the appearance menu, shown next to the profile avatar. */
 export function AppearanceControls() {
@@ -67,7 +93,7 @@ export function AppearanceControls() {
           <legend className="appearance-label">{texts.paletteTitle}</legend>
           <div className="palettes">
             {PALETTES.map((palette) => (
-              <label key={palette} className="palette" style={{ "--swatch": swatches[palette] }}>
+              <label key={palette} className="palette">
                 <input
                   type="radio"
                   name={paletteName}
@@ -77,7 +103,11 @@ export function AppearanceControls() {
                     setPalette(palette);
                   }}
                 />
-                <i aria-hidden="true" />
+                {/* The palette as a small screen, day beside night (design roadmap 2.8). */}
+                <span className="mini" aria-hidden="true">
+                  <Mini colors={swatches[palette].day} />
+                  <Mini colors={swatches[palette].night} />
+                </span>
                 {texts.palettes[palette]}
               </label>
             ))}

@@ -3,6 +3,13 @@ FROM mcr.microsoft.com/devcontainers/python:3.12
 # uv: dependency manager and lock file (same version used to write uv.lock).
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /uvx /usr/local/bin/
 
+# gh: GitHub CLI, to open and follow pull requests from the container.
+# chromium: headless browser for the web app's screenshots at 1280 and 390 px and the layout
+# shift (CLS) measurements the design roadmap asks for. Both from Debian's own repositories.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends gh chromium \
+    && rm -rf /var/lib/apt/lists/*
+
 # just: command runner.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \
     | bash -s -- --to /usr/local/bin

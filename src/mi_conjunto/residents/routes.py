@@ -442,7 +442,7 @@ def create_first_administrator(
 ) -> FirstAdministratorResponse:
     """The platform names a community's administrator. The address must already have an account
     (invite it with `POST /identity/invitations` first): the person is linked at once and holds
-    `administrator`, permanently."""
+    `administrator`, permanently. Never the platform's own account (403)."""
     community = CommunityId(community_id)
     if not community_exists(session, community):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Community not found")
@@ -470,6 +470,8 @@ def create_first_administrator(
         )
     except InvalidPerson as error:
         raise _refused(error, status.HTTP_422_UNPROCESSABLE_CONTENT) from error
+    except RoleForbidden as error:
+        raise _refused(error, status.HTTP_403_FORBIDDEN) from error
     except (DuplicateDocument, NoAccountForAddress, AccountAlreadyLinked, RoleBusy) as error:
         raise _refused(error, status.HTTP_409_CONFLICT) from error
     session.commit()

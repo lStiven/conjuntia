@@ -94,21 +94,47 @@ def test_community_permissions_rule_the_units_and_rules_endpoints(
         by = session.scalars(select(RuleChangeRow.changed_by)).all()
     assert by == [bea_account]
 
-    # A platform administrator's changes are marked, the community's own are not.
+    # Once the community has its administration, a platform administrator only reads
+    # (author, 2026-12-15): a change answers 403, never the 404 of a stranger.
     open_account("root@example.com", administrator=True)
     root = auth_headers("root@example.com")
-    assert client.patch(rules, json={"min_notice_days": 25}, headers=root).status_code == 200
-    audit = client.get(f"{rules}/changes", headers=boss).json()
-    assert {(c["new_value"], c["by_platform"]) for c in audit} == {("20", False), ("25", True)}
-
-    # The coefficient audit marks it too.
+    assert client.get(rules, headers=root).status_code == 200
+    assert client.patch(rules, json={"min_notice_days": 25}, headers=root).status_code == 403
     unit = client.get(units, headers=boss).json()[0]["id"]
-    for headers, value in ((boss, "10"), (root, "11")):
-        changed = client.patch(f"{units}/{unit}", json={"coefficient": value}, headers=headers)
-        assert changed.status_code == 200
-    with session_factory() as session:
-        set_community_context(session, community)
-        marks = session.execute(
-            select(CoefficientChangeRow.new_coefficient, CoefficientChangeRow.by_platform)
-        ).all()
-    assert {(str(c), flag) for c, flag in marks} == {("10.000000", False), ("11.000000", True)}
+    refused = client.patch(f"{units}/{unit}", json={"coefficient": "11"}, headers=root)
+    assert refused.status_code == 403
+
+    # The community's own changes are not marked as the platform's...
+    assert (
+        client.patch(f"{units}/{unit}", json={"coefficient": "10"}, headers=boss).status_code == 200
+    )
+    audit = client.get(f"{rules}/changes", headers=boss).json()
+    assert {(c["new_value"], c["by_platform"]) for c in audit} == {("20", False)}
+
+    # ...and the platform's, while it sets up a community with no administrator yet, are.
+    onboarding = new_community(session_factory, "800197268-4")
+    setup_units, setup_rules = (
+        f"/communities/{onboarding}/units",
+        f"/communities/{onboarding}/rules",
+    )
+    assert client.post(setup_units, content=UNITS, headers={**root, **CSV}).status_code == 201
+    assert client.patch(setup_rules, json={"min_notice_days": 25}, headers=root).status_code == 200
+    setup_audit = client.get(f"{setup_rules}/changes", headers=root).json()
+    assert {(c["new_value"], c["by_platform"]) for c in setup_audit} == {("25", True)}
+    setup_unit = client.get(setup_units, headers=root).json()[0]["id"]
+    changed = client.patch(f"{setup_units}/{setup_unit}", json={"coefficient": "11"}, headers=root)
+    assert changed.status_code == 200
+
+    # The coefficient audit marks it too, in each community.
+    marks = {}
+    for where in (community, onboarding):
+        with session_factory() as session:
+            set_community_context(session, where)
+            marks[where] = {
+                (str(c), flag)
+                for c, flag in session.execute(
+                    select(CoefficientChangeRow.new_coefficient, CoefficientChangeRow.by_platform)
+                ).all()
+            }
+    assert marks[community] == {("10.000000", False)}
+    assert marks[onboarding] == {("11.000000", True)}
