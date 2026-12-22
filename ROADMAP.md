@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M12, unless the author explicitly reprioritizes. Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M12, unless the author explicitly reprioritizes. **Reprioritized by the author (2026-12-22):** the web app's stage 1 (administrator's summary) and stage 2 (Mi unidad) come before M12 is built; the designs of M12 and M13 are written meanwhile (see `web/ROADMAP.md`). Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check-changed` for the final gate (the tests the change can break and those that depend on them, as the PR runs them; master runs whole after the merge); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-12-09)
+## Where we are (last documented: 2026-12-22)
 
 | Milestone | Status |
 | --- | --- |
@@ -316,7 +316,7 @@ Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rule
 
 - [x] W0 Foundation: devcontainer with Node and pnpm; `web/` with the stack and the quality gate (`just web-check`, part of `just check` and of CI); generated API client; routes with the community in the URL; MSW and test setup
 - [x] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
-- [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7
+- [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7. Merged by 2026-12-22: login with the refresh cookie, communities, units, rules and changing one unit's coefficient; still missing: changing coefficients by CSV (`PATCH /units`)
 - Each later screen lands after its backend milestone, never before its contract is approved. The definition of done applies to every screen, with the frontend gate.
 - The screen-by-screen order, what the author can see at each stage and the backend dependencies of each screen are in [`web/ROADMAP.md`](web/ROADMAP.md) (in Spanish, for the author).
 
