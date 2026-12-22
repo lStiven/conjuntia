@@ -18,12 +18,12 @@
 [![uv](https://img.shields.io/badge/uv-DE5FE9?style=for-the-badge&logo=astral&logoColor=white)](#running-it-locally)
 
 [![CI](https://img.shields.io/github/actions/workflow/status/lStiven/conjuntia/ci.yml?branch=master&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/lStiven/conjuntia/actions/workflows/ci.yml)
-[![Tests](https://img.shields.io/badge/tests-1321-2ea44f?style=flat-square)](#quality)
+[![Tests](https://img.shields.io/badge/tests-1294-2ea44f?style=flat-square)](#quality)
 [![Coverage](https://img.shields.io/badge/coverage-%E2%89%A590%25_per_module-2ea44f?style=flat-square)](#quality)
 [![mypy](https://img.shields.io/badge/mypy-strict-2ea44f?style=flat-square)](#quality)
 <br/>
 [![Architecture](https://img.shields.io/badge/architecture-modular_monolith_·_11_modules-0EA5E9?style=flat-square)](#architecture)
-[![Milestones](https://img.shields.io/badge/roadmap-11_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
+[![Milestones](https://img.shields.io/badge/roadmap-12_of_16_milestones-0EA5E9?style=flat-square)](ROADMAP.md)
 
 [**The problem**](#the-problem) · [**Architecture**](#architecture) · [**What works today**](#what-works-today) · [**Running it locally**](#running-it-locally) · [**Roadmap**](#roadmap)
 
@@ -33,11 +33,12 @@
 
 > [!NOTE]
 > **A backend under construction**, built in the open as practice and interview
-> preparation. Milestones M0 to M10 are done: the foundation, persistence,
+> preparation. Milestones M0 to M11 are done: the foundation, persistence,
 > accounts, login and sessions, invitations, communities with their units and
 > rules, the job queue, email notifications, people with their roles and
-> permissions, each unit's outstanding items, and the gatehouse (visitor QR codes,
-> temporary passes, packages and the gate log). Everything else in this file
+> permissions, each unit's outstanding items, the gatehouse (visitor QR codes,
+> temporary passes, packages and the gate log), and assemblies (notice,
+> attendance, proxies, weighted votes and minutes). Everything else in this file
 > is marked as planned. Mi Conjunto **handles no money** and is designed to run
 > on free tiers, with one exception: sending email.
 
@@ -486,7 +487,7 @@ disabled to make something pass.
 
 | | |
 | :--- | :--- |
-| **Tests** | 1321, unit tests of the domain with fakes and integration tests against Postgres |
+| **Tests** | 1294, unit tests of the domain with fakes and integration tests against Postgres |
 | **Coverage** | At least 90 % **per module**, never as a global average |
 | **Typing** | `mypy --strict` with no errors; a `# type: ignore` only with its code and reason |
 | **Deprecations** | pytest turns every `DeprecationWarning` into an error |
@@ -494,7 +495,7 @@ disabled to make something pass.
 | **Concurrency** | Every rule marked (C) in the project document gets a test that fires the requests at once |
 | **Dependencies** | Pinned in `uv.lock`; `pip-audit` with no known vulnerabilities |
 
-<sub>Figures measured on 9 December 2026.</sub>
+<sub>Figures measured on 22 December 2026.</sub>
 
 ## Roadmap
 

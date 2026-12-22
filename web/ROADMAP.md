@@ -30,6 +30,8 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 
 El orden sigue el uso real: primero se configura el conjunto (sin unidades ni personas no hay nada más que probar), después lo que el residente genera (un QR de visitante) y luego lo que la portería valida con eso. Asambleas va después porque usa personas, coeficientes y estado de cuenta ya cargados. Las etapas 5 a 7 esperan a su hito del backend.
 
+**Orden aprobado por el autor (2026-12-22):** primero el Resumen del administrador y el cierre de la etapa 1, después la etapa 2 (Mi unidad), antes de construir M12. Mientras tanto se escribe el diseño de M12 y M13 y se prepara el mockup de Portería.
+
 ## Etapa 0. Base (hecha)
 
 - [x] Portada pública con la tabla "Lo que ya funciona"
@@ -55,6 +57,15 @@ El orden sigue el uso real: primero se configura el conjunto (sin unidades ni pe
 | 5     | **Resumen del administrador** con tarjetas reales donde haya dato                                                      | Los anteriores                                                                                                                                               | No hay endpoint de cifras agregadas: las tarjetas sin dato siguen como "Ejemplo"                                                                                                                            |
 
 Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar cada una se borra su vista previa en el mismo cambio.
+
+**Estado (2026-12-22):**
+
+- [x] 1.5 Reglas del conjunto
+- [x] 1.2 Personas de la unidad (lo que hace la administración)
+- [x] 1.3 Roles y permisos
+- [x] 1.4 Estado de cuenta
+- [ ] Resumen del administrador: falta su mockup (MC · 9), que incluye las tareas 1.1 a 1.4 de `docs/design/HOJA_DE_RUTA_DISENO.md`
+- [ ] Recorrido completo del guion de demostración
 
 ## Etapa 2. Mi unidad (residente)
 
