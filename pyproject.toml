@@ -62,7 +62,12 @@ max-complexity = 10
 source_paths = ["src/"]
 also_copy = ["migrations/", "alembic.ini", "scripts/", "openapi.json", "CLAUDE.md"]
 pytest_add_cli_args = ["-W", "error::DeprecationWarning", "-p", "no:cacheprovider"]
-pytest_add_cli_args_test_selection = ["tests/", "--ignore=tests/e2e"]
+# The selector's tests check scripts/, which is not mutated, and read web/, which is not copied.
+pytest_add_cli_args_test_selection = [
+    "tests/",
+    "--ignore=tests/e2e",
+    "--ignore=tests/test_select_tests.py",
+]
 
 [tool.mypy]
 strict = true

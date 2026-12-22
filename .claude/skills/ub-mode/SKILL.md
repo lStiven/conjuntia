@@ -124,7 +124,7 @@ Never add a dependency for these tools without asking the author.
 
 - In this repository the dryer is `just dup` (jscpd, functions 0.8 similar or more, backend and frontend). It fails on a clone that is not in `jscpd-baseline.json`, next to this skill.
 - Eliminate duplication that ranks 0.8 or above.
-- Never add a new clone to the baseline. After removing known clones, `just dup-baseline` shrinks it.
+- Never add a new clone to the baseline. After removing known clones, `just dup-baseline` shrinks it: it rewrites the baseline from the current scan, so it runs `just dup` first and stops on a new clone. Check that the baseline's diff only removes entries or lowers counts.
 
 ## Mutator
 

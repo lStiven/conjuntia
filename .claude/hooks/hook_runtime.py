@@ -47,15 +47,33 @@ def remaining() -> float:
     return BUDGET_SECONDS - (time.monotonic() - _STARTED)
 
 
-def _kill_group(process: subprocess.Popen[str]) -> None:
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGTERM)
+def _group_alive(group: int) -> bool:
     try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _kill_group(process: subprocess.Popen[str]) -> None:
+    """Stop the whole group: the leader's exit does not mean its children ended, so whatever
+    outlives SIGTERM gets SIGKILL either way."""
+    group = process.pid  # start_new_session: the leader's pid is the group's id
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(group, signal.SIGTERM)
+    with contextlib.suppress(subprocess.TimeoutExpired):
         process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
+    # A moment for the children to finish; an ended child nobody has reaped still counts, so
+    # this is short.
+    deadline = time.monotonic() + 1
+    while _group_alive(group) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    if _group_alive(group):
         with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(process.pid, signal.SIGKILL)
-        process.wait()
+            os.killpg(group, signal.SIGKILL)
+    process.wait()
 
 
 def _on_signal(signum: int, _frame: FrameType | None) -> None:
