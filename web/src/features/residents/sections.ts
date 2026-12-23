@@ -272,3 +272,19 @@ export function sectionGroups(
     items: sections.filter((section) => section.group === group),
   })).filter((entry) => entry.items.length > 0);
 }
+
+/**
+ * The menu (design roadmap 1.4, mockup "MC · 9"): the finished sections by group and, apart, the
+ * ones still coming, for the closed "Próximamente". Whoever has no finished section yet (a
+ * resident, the gatehouse) keeps them in their groups: closing them would leave an empty menu.
+ */
+export function menuSections(standing: MyStanding): {
+  groups: { group: SectionGroup; items: Section[] }[];
+  coming: Section[];
+} {
+  const visible = visibleSections(standing);
+  const ready = visible.filter((section) => section.ready);
+  return ready.length === 0
+    ? { groups: sectionGroups(visible), coming: [] }
+    : { groups: sectionGroups(ready), coming: visible.filter((section) => !section.ready) };
+}

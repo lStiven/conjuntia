@@ -2,7 +2,6 @@ import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useDeferredValue, useState, type SubmitEvent } from "react";
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
-import type { UnitResponse } from "../../api/generated/model";
 import {
   getListPeopleCommunitiesCommunityIdPeopleGetQueryKey,
   useCompleteLinkCommunitiesCommunityIdPeoplePersonIdInvitationPost,
@@ -12,6 +11,7 @@ import {
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
+import { findUnit } from "../communities";
 import { describeProblem, statusOf } from "./problem";
 import { texts } from "./texts";
 import "../communities/communities.css";
@@ -23,11 +23,6 @@ const PAGE = 20;
 const PAGE_ROWS = 8;
 
 type Filter = "all" | "with" | "without";
-
-/** Compares tower and number the way the account status screen does: case and edges ignored. */
-function same(a: string, b: string): boolean {
-  return a.trim().toLocaleLowerCase("es-CO") === b.trim().toLocaleLowerCase("es-CO");
-}
 
 /**
  * "Residentes" (screen 1.2's entry): people are registered from their unit, so the screen finds
@@ -62,9 +57,7 @@ function UnitFinder({ communityId }: { communityId: string }) {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const found: UnitResponse | undefined = units.data?.find(
-      (unit) => same(unit.tower, tower) && same(unit.number, number),
-    );
+    const found = findUnit(units.data ?? [], tower, number);
     if (found === undefined) {
       setMissing(true);
       return;

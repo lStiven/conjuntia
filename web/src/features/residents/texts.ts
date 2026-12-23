@@ -50,10 +50,6 @@ export const texts = {
     unit: (tower: string, number: string) => `Torre ${tower}, apartamento ${number}`,
   },
   home: {
-    /** A platform administrator with no person in this community: they enter as the platform. */
-    asPlatform: "Entras como administración de la plataforma",
-    /** Someone of this community who may configure it. */
-    administrator: "Administras este conjunto",
     nothingYet:
       "Las pantallas de tu conjunto se van abriendo por etapas. Aquí aparecerán las que te corresponden.",
     /** "jueves, 11 de diciembre", in Bogotá. */
@@ -74,7 +70,7 @@ export const texts = {
         "Administración de la plataforma: todo, para ayudar a crear el conjunto. Cuando el conjunto ya tiene administración, solo puede leer.",
       ],
     },
-    adminLead: "Lo que pide tu atención en el conjunto.",
+    staffLead: "Lo que pide tu atención en el conjunto.",
     residentLead: "Lo de tu unidad, de un vistazo.",
   },
   preview: {
@@ -85,6 +81,9 @@ export const texts = {
     label: "Secciones del conjunto",
     home: "Inicio",
     soon: "Próximo",
+    /** The closed group of the sections that are not connected yet (design roadmap 1.4). */
+    coming: "Próximamente",
+    comingNote: "Abren una vista previa con datos de ejemplo.",
     /** The phone menu's "Más" (design roadmap 2.1). */
     more: {
       more: "Más",

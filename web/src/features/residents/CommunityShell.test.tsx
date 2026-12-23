@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
@@ -6,11 +6,9 @@ import {
   COMMUNITY_ID,
   OTHER_COMMUNITY_ID,
   PERSON_ID,
-  RULES,
   STANDING,
   communityBody,
   communityHandlers,
-  unitBody,
 } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
@@ -131,10 +129,8 @@ describe("community shell and start", () => {
     renderAt(HOME);
     const gate = await screen.findByRole("region", { name: "En la portería" });
     expect(within(gate).getByText("Ejemplo")).toBeInTheDocument();
-    // What waits on the whole administration is for whoever configures the community.
-    expect(screen.queryByRole("region", { name: "Por resolver" })).not.toBeInTheDocument();
-    // No units permission: no real total, and nothing about the account status.
-    expect(screen.queryByRole("region", { name: "Total cargado" })).not.toBeInTheDocument();
+    // What waits on the administration, and the account status, are not theirs to see.
+    expect(screen.queryByText(/por resolver/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Estado de cuenta" })).not.toBeInTheDocument();
     expect(screen.getByText(/muestran datos ficticios/)).toBeInTheDocument();
   });
@@ -150,7 +146,7 @@ describe("community shell and start", () => {
     renderAt(HOME);
     expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
     expect(screen.getByText(/Lo de tu unidad/)).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Por resolver" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/por resolver/i)).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Estado de cuenta" })).toBeInTheDocument();
     // An example button never acts.
     expect(screen.getByRole("button", { name: "Ver QR" })).toBeDisabled();
@@ -201,7 +197,6 @@ describe("community shell and start", () => {
     renderAt(HOME);
     const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
     expect(within(menu).getByText("Conjunto")).toBeInTheDocument();
-    expect(within(menu).getByText("Operación")).toBeInTheDocument();
     expect(within(menu).getByRole("link", { name: "Inicio" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -210,7 +205,9 @@ describe("community shell and start", () => {
       "href",
       `/c/${COMMUNITY_ID}/unidades`,
     );
-    // Not connected yet: a link to its preview, read as coming.
+    // Not connected yet: in the closed group, a link to its preview, read as coming.
+    expect(within(menu).queryByRole("link", { name: /^Portería/ })).not.toBeInTheDocument();
+    await userEvent.setup().click(within(menu).getByRole("button", { name: "Próximamente 1" }));
     expect(within(menu).getByRole("link", { name: /^Portería.*Próximo/ })).toHaveAttribute(
       "href",
       `/c/${COMMUNITY_ID}/porteria`,
@@ -263,115 +260,8 @@ describe("community shell and start", () => {
     const user = userEvent.setup();
     await user.click(within(menu).getByRole("link", { name: "Inicio" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),
+      await screen.findByRole("heading", { level: 1, name: "Deja listo tu conjunto" }),
     ).toBeInTheDocument();
-  });
-
-  it("sums the real coefficients on the summary and judges them against the tolerance", async () => {
-    setAccessToken("token-1");
-    server.use(
-      ...communityHandlers({
-        person_id: null,
-        is_platform_administrator: true,
-        read_only: false,
-        permissions: ["units.manage", "community.configure"],
-        relations: [],
-        temporary_pass_days: 1,
-      }),
-      http.get("*/api/communities/:id/units", () =>
-        HttpResponse.json([unitBody("1", "101", "60.000000"), unitBody("1", "102", "39.990000")]),
-      ),
-      http.get("*/api/communities/:id/rules", () => HttpResponse.json(RULES)),
-    );
-    renderAt(HOME);
-    // With no person here, the platform enters as itself, never as the community's administrator.
-    expect(
-      await screen.findByText("Entras como administración de la plataforma"),
-    ).toBeInTheDocument();
-    const total = screen.getByRole("region", { name: "Total cargado" });
-    expect(await within(total).findByText("99,990000")).toBeInTheDocument();
-    expect(within(total).queryByText("Ejemplo")).not.toBeInTheDocument();
-    expect(within(total).getByText(/2 unidades/)).toHaveTextContent("Tolerancia: ±0,050 %");
-    expect(within(total).getByText("Dentro de la tolerancia.")).toBeInTheDocument();
-    expect(within(total).getByRole("link", { name: "Ver unidades" })).toHaveAttribute(
-      "href",
-      `/c/${COMMUNITY_ID}/unidades`,
-    );
-  });
-
-  it("says when the total is outside the tolerance, and skips it without the rules", async () => {
-    setAccessToken("token-1");
-    server.use(
-      ...communityHandlers({ ...STANDING, permissions: ["units.manage", "community.configure"] }),
-      http.get("*/api/communities/:id/units", () =>
-        HttpResponse.json([unitBody("1", "101", "96.420000")]),
-      ),
-      http.get("*/api/communities/:id/rules", () => HttpResponse.json(RULES)),
-    );
-    renderAt(HOME);
-    const total = await screen.findByRole("region", { name: "Total cargado" });
-    expect(await within(total).findByText("Fuera de la tolerancia.")).toBeInTheDocument();
-    // A person of this community who configures it is told so.
-    expect(screen.getByText("Administras este conjunto")).toBeInTheDocument();
-  });
-
-  it("shows placeholders while the total loads, then the empty state", async () => {
-    setAccessToken("token-1");
-    let answer: (() => void) | undefined;
-    server.use(
-      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
-      http.get("*/api/communities/:id/units", async () => {
-        await new Promise<void>((resolve) => {
-          answer = resolve;
-        });
-        return HttpResponse.json([]);
-      }),
-    );
-    renderAt(HOME);
-    expect(await screen.findByText("Cargando el total de coeficientes…")).toBeInTheDocument();
-    answer?.();
-    expect(await screen.findByText(/Aún no hay unidades cargadas/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Cargar unidades" })).toHaveAttribute(
-      "href",
-      `/c/${COMMUNITY_ID}/unidades`,
-    );
-    // Without the rules permission the tolerance is never judged.
-    expect(screen.queryByText(/tolerancia/i)).not.toBeInTheDocument();
-  });
-
-  it("offers to retry the total when it fails, and hides it when it is not theirs", async () => {
-    setAccessToken("token-1");
-    let attempts = 0;
-    server.use(
-      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
-      http.get("*/api/communities/:id/units", () => {
-        attempts += 1;
-        return attempts === 1
-          ? HttpResponse.json({ detail: "boom" }, { status: 500 })
-          : HttpResponse.json({ detail: "Forbidden" }, { status: 403 });
-      }),
-    );
-    renderAt(HOME);
-    expect(
-      await screen.findByText("No pudimos cargar el total de coeficientes."),
-    ).toBeInTheDocument();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Reintentar" }));
-    await waitFor(() => {
-      expect(screen.queryByRole("region", { name: "Total cargado" })).not.toBeInTheDocument();
-    });
-  });
-
-  it("says when a coefficient cannot be read", async () => {
-    setAccessToken("token-1");
-    server.use(
-      ...communityHandlers({ ...STANDING, permissions: ["units.manage"] }),
-      http.get("*/api/communities/:id/units", () =>
-        HttpResponse.json([unitBody("1", "101", "no-es-un-número")]),
-      ),
-    );
-    renderAt(HOME);
-    expect(await screen.findByText(/No pudimos calcular el total/)).toBeInTheDocument();
   });
 
   it("says the screens open in stages when there is nothing to show yet", async () => {
@@ -557,8 +447,8 @@ describe("community shell and start", () => {
     );
     const { container } = renderAt(HOME);
     expect(await screen.findByText("Cargando tu conjunto…")).toBeInTheDocument();
-    expect(container.querySelector(".community-home .preview-grid")).not.toBeNull();
-    expect(container.querySelectorAll(".preview-grid .preview-card")).toHaveLength(4);
+    // The raised card's own rows, so nothing jumps when the administrator's summary arrives.
+    expect(container.querySelectorAll(".community-home .summary-focus .todo-row")).toHaveLength(3);
     release(undefined);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),

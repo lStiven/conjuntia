@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { PanelNav, type PanelGroup } from "./PanelNav";
 
@@ -51,6 +52,54 @@ function menu(active: string | null) {
     />
   );
 }
+
+function menuWithComing(active: string) {
+  return (
+    <PanelNav
+      label="Secciones"
+      activeId={active}
+      groups={[
+        { items: [{ id: "a", label: "Unidades", icon: "building", ready: true }] },
+        {
+          title: "Próximamente",
+          collapsedNote: "Con datos de ejemplo.",
+          items: [{ id: "c", label: "Portería", icon: "shield", ready: false }],
+        },
+      ]}
+      soon="Próximo"
+      renderLink={(item, label, className) => (
+        <a href="/entrada" className={item.id === active ? `${className} on` : className}>
+          {label}
+        </a>
+      )}
+    />
+  );
+}
+
+describe("a group closed until asked", () => {
+  it("opens and closes, with its count and its sentence", async () => {
+    render(menuWithComing("a"));
+    const user = userEvent.setup();
+    const toggle = screen.getByRole("button", { name: "Próximamente 1" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("link", { name: /Portería/ })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("link", { name: /Portería/ })).toBeVisible();
+    expect(screen.getByText("Con datos de ejemplo.")).toBeVisible();
+    await user.click(toggle);
+    expect(screen.queryByRole("link", { name: /Portería/ })).not.toBeInTheDocument();
+  });
+
+  it("is open on one of its own screens, and marks nothing once it is closed there", async () => {
+    render(menuWithComing("c"));
+    const nav = screen.getByRole("navigation", { name: "Secciones" });
+    expect(screen.getByRole("link", { name: /Portería/ })).toBeVisible();
+    await waitFor(() => expect(nav).toHaveAttribute("data-indicator", "soon"));
+    await userEvent.setup().click(screen.getByRole("button", { name: /Próximamente/ }));
+    await waitFor(() => expect(nav).not.toHaveAttribute("data-indicator"));
+  });
+});
 
 describe("tab indicator of the side menu", () => {
   it("sits on the open entry and says nothing is open when none is", async () => {

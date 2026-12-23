@@ -14,8 +14,8 @@ export interface PanelFrameProps {
   readonly nav: PanelNavProps | null;
   /** True while the menu is still loading: placeholders stand in its place. */
   readonly navPending?: boolean;
-  /** The sentence under the menu that explains the dimmed entries. */
-  readonly legend: string;
+  /** The sentence under the menu that explains the dimmed entries, unless their group does. */
+  readonly legend: string | null;
   readonly skipLabel: string;
   /** Where the person is, in the top bar (the community or the platform). */
   readonly context: ReactNode;
@@ -69,7 +69,7 @@ export function PanelFrame({
           {nav !== null && (
             <>
               <PanelNav {...nav} />
-              <p className="panel-legend">{legend}</p>
+              {legend !== null && <p className="panel-legend">{legend}</p>}
             </>
           )}
           {nav === null && navPending && <SkeletonNav />}

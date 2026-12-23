@@ -17,13 +17,14 @@ import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { CSV_FILE, FileDrop } from "../../components/file-drop/FileDrop";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
+import { findUnit } from "../communities";
 import "../communities/communities.css";
 import "./account-status.css";
 import { prepareKey, type Operation } from "./operationKeys";
 import { describeError, SessionChanged, type Problem } from "./problem";
 import { tokenSettled } from "./tokenSettled";
 import { texts } from "./texts";
-import { dayOf, findUnit, instantDay } from "./unitSearch";
+import { dayOf, instantDay } from "./dates";
 
 const t = texts;
 

@@ -176,6 +176,11 @@
   }
 }
 
+/* The units screens' own pill (communities.css) draws its shape here; this one brings an icon. */
+.preview-card .pill.info::before {
+  content: none;
+}
+
 .preview-card .btn.sm {
   min-height: 36px;
   padding: 0 14px;
@@ -277,8 +282,7 @@
 }
 
 /* A figure in the wide cut of the typeface, as in the mockup. */
-.preview-card .mid,
-.real-card .mid {
+.preview-card .mid {
   font-size: 1.6rem;
   font-weight: 700;
   font-stretch: 118%;
@@ -403,33 +407,6 @@
   }
 }
 
-.preview-todo li {
-  display: grid;
-  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
-  gap: 16px;
-  align-items: center;
-  padding-block: 14px;
-  border-top: 1px solid var(--line-soft);
-
-  &:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-  & > div {
-    display: grid;
-    justify-items: start;
-  }
-}
-
-.num-big {
-  font-size: 2.6rem;
-  font-weight: 700;
-  font-stretch: 125%;
-  letter-spacing: -0.03em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 .preview-form fieldset {
   display: grid;
   gap: 14px;
@@ -487,17 +464,6 @@
 }
 
 @media (max-width: 560px) {
-  .preview-todo li {
-    grid-template-columns: 3.4rem minmax(0, 1fr);
-
-    & .btn {
-      grid-column: 2;
-      justify-self: start;
-    }
-  }
-  .num-big {
-    font-size: 2.1rem;
-  }
   .preview-card {
     padding: 18px 16px;
   }

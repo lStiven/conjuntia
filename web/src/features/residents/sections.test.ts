@@ -5,6 +5,7 @@ import {
   SECTIONS,
   activeEntry,
   barEntries,
+  menuSections,
   sectionGroups,
   visiblePreview,
   visibleSections,
@@ -150,6 +151,29 @@ describe("section groups", () => {
 
   it("is empty when there is nothing to show", () => {
     expect(sectionGroups([])).toEqual([]);
+  });
+
+  it("sets apart what is coming, only for whoever has a finished screen", () => {
+    const manager = menuSections({
+      ...STANDING,
+      permissions: ["units.manage", "gatehouse.operate"],
+      relations: [OWNER],
+    });
+    expect(manager.groups.map((entry) => entry.group)).toEqual(["conjunto"]);
+    expect(manager.coming.map((section) => section.id)).toEqual([
+      "gate",
+      "assemblies",
+      "lottery",
+      "my-unit",
+      "inbox",
+    ]);
+    const resident = menuSections({ ...STANDING, relations: [OWNER] });
+    expect(resident.coming).toEqual([]);
+    expect(resident.groups.map((entry) => entry.group)).toEqual([
+      "conjunto",
+      "decisiones",
+      "unidad",
+    ]);
   });
 });
 

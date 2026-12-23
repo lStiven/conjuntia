@@ -435,41 +435,6 @@ export type CommunityPreviewSlug = keyof typeof COMMUNITY_PREVIEWS;
 
 /** The example cards of a community's summary, beside the real ones. */
 export const SUMMARY_CARDS = {
-  todo: {
-    kind: "todo",
-    title: "Por resolver",
-    span: "wide",
-    items: [
-      {
-        count: 5,
-        title: "Reservas por aprobar",
-        sub: "La más antigua lleva 2 días.",
-        pill: { tone: "warn", text: "Dos piden el mismo horario" },
-        action: "Revisar",
-      },
-      {
-        count: 12,
-        title: "Solicitudes abiertas",
-        sub: "Daños, ruido y mantenimiento.",
-        pill: { tone: "warn", text: "3 sin responsable" },
-        action: "Asignar",
-      },
-      {
-        count: 9,
-        title: "Paquetes sin entregar",
-        sub: "Esperan en portería.",
-        pill: { tone: "info", text: "Residentes ya avisados" },
-        action: "Ver lista",
-      },
-      {
-        count: 14,
-        title: "Invitaciones sin activar",
-        sub: "Aún no crean su contraseña.",
-        pill: { tone: "bad", text: "4 vencen hoy" },
-        action: "Reenviar",
-      },
-    ],
-  },
   account: {
     kind: "stat",
     title: "Estado de cuenta",
