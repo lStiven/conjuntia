@@ -66,7 +66,7 @@ export const texts = {
       rows: [
         "Administración del conjunto: unidades, residentes, estado de cuenta, roles, reglas y avisos.",
         "Personal: solo las secciones de sus permisos, como Portería, Reservas o Solicitudes.",
-        "Propietarios, arrendatarios y núcleo familiar: lo de su unidad (Mi unidad y Bandeja); propietarios y arrendatarios también su estado de cuenta, y los propietarios sus asambleas.",
+        "Propietarios, arrendatarios y núcleo familiar: lo de su unidad (Mi unidad, Paquetes y Bandeja); propietarios y arrendatarios también su estado de cuenta y sus visitantes, y los propietarios sus asambleas.",
         "Administración de la plataforma: todo, para ayudar a crear el conjunto. Cuando el conjunto ya tiene administración, solo puede leer.",
       ],
     },
@@ -115,6 +115,8 @@ export const texts = {
     reservations: { label: "Reservas", hint: "Zonas comunes y solicitudes de reserva" },
     requests: { label: "Solicitudes", hint: "Daños y solicitudes de los residentes" },
     assemblies: { label: "Asambleas", hint: "Convocatorias, asistencia y votaciones" },
-    myUnit: { label: "Mi unidad", hint: "Visitantes, paquetes y movimientos" },
+    myUnit: { label: "Mi unidad", hint: "Estado de cuenta y quiénes viven en ella" },
+    visitors: { label: "Visitantes", hint: "Códigos de un día y pases temporales" },
+    packages: { label: "Paquetes", hint: "Paquetes y movimientos en la portería" },
   },
 } as const;

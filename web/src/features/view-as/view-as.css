@@ -1,0 +1,86 @@
+/* The development-only view switcher. Dashed on purpose: it is not part of the product. It sits
+ * above the phone's bottom bar and under the side panels. Tokens only. */
+
+.view-as {
+  position: fixed;
+  right: 12px;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+  color: var(--ink);
+  font-size: 14px;
+
+  & summary {
+    width: fit-content;
+    margin-left: auto;
+    padding: 10px 14px;
+    border: 2px dashed var(--support);
+    border-radius: var(--r-ctl);
+    background: var(--raised);
+    font-weight: 650;
+    cursor: pointer;
+  }
+  & ul {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0;
+    padding: 0;
+    list-style: none;
+  }
+  & button {
+    display: grid;
+    gap: 2px;
+    width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--r-ctl);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--accent-soft);
+    }
+    &[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    &:disabled {
+      cursor: not-allowed;
+    }
+    &:disabled b {
+      text-decoration: line-through;
+    }
+    & span {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+  }
+  & p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+}
+
+.view-as-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 180px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 900px) {
+  .view-as {
+    bottom: 12px;
+  }
+}

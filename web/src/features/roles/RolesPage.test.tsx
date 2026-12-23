@@ -517,7 +517,10 @@ describe("roles screen", () => {
     await user.type(panel.getByLabelText("Correo electrónico"), "jorge@correo.com");
     await user.click(panel.getByRole("button", { name: "Registrar" }));
     expect(
-      await screen.findByText("Jorge Ramírez quedó registrada. Ahora asígnale un rol."),
+      // Only a person with an account holds a role: whoever was just invited has to wait.
+      await screen.findByText(
+        "Registraste a Jorge Ramírez. Podrás asignarle un rol cuando tenga cuenta: si aún no la tiene, le llega una invitación al correo.",
+      ),
     ).toBeInTheDocument();
     expect(sent).toEqual({
       full_name: "Jorge Ramírez",
@@ -643,7 +646,7 @@ describe("roles screen", () => {
     const search = panel.getByLabelText("Buscar por nombre");
     expect(panel.getByText("Escribe parte del nombre para buscarla.")).toBeVisible();
     await user.type(search, "zzz");
-    expect(await panel.findByText("Nadie coincide con ese nombre.")).toBeVisible();
+    expect(await panel.findByText(/^Nadie con cuenta coincide con ese nombre/)).toBeVisible();
     await user.clear(search);
     await user.type(search, "403");
     expect(await panel.findByText(/necesita el permiso de configurar/)).toBeVisible();

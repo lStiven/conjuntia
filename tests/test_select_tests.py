@@ -54,6 +54,7 @@ SOURCES = {
     "pyproject.toml": "",
     "scripts/export_openapi.py": "",
     "scripts/create_platform_admin.py": "",
+    "scripts/check_env.py": "",
     "src/mi_conjunto/__init__.py": "",
     "src/mi_conjunto/main.py": MAIN,
     "src/mi_conjunto/shared/__init__.py": "",
@@ -66,6 +67,7 @@ SOURCES = {
     "src/mi_conjunto/notified/__init__.py": "",
     "src/mi_conjunto/handler/__init__.py": "",
     "tests/conftest.py": "",
+    "tests/test_check_env.py": "",
     "tests/test_select_tests.py": "",
     **{guard: "" for guard in GUARDS},
     "tests/reader/unit/test_x.py": "from tests.middle.support import helper\n",
@@ -330,6 +332,10 @@ def test_the_contract_script_runs_the_contract_test(repo: Path) -> None:
     assert _plan(repo, "scripts/export_openapi.py")["api_tests"] == {
         "tests/test_openapi_contract.py"
     }
+
+
+def test_the_environment_check_runs_its_test(repo: Path) -> None:
+    assert _plan(repo, "scripts/check_env.py")["api_tests"] == {"tests/test_check_env.py"}
 
 
 def test_a_developer_script_runs_only_the_static_checks(repo: Path) -> None:

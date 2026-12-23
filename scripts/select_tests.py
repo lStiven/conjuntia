@@ -28,8 +28,8 @@ How each changed file counts (first rule that matches; RULES below):
     static checks.
   - A backend test, a module's CLAUDE.md or web/vitest.config.ts also runs this script's
     tests (SELECTOR_READS), which check the rules against the files tests read.
-  - A file a named test runs or reads (NAMED_TESTS: a module's CLAUDE.md, export_openapi.py):
-    those tests.
+  - A file a named test runs or reads (NAMED_TESTS: a module's CLAUDE.md, export_openapi.py,
+    check_env.py): those tests.
   - A backend module (`src/mi_conjunto/<m>/`, `tests/<m>/`): the tests of that module and of
     every module that depends on it, plus the root guards (GUARDS). Coverage is measured for the
     touched modules only, with every selected test: exactly the tests that can run their code.
@@ -97,6 +97,7 @@ SELECTOR_READS = "|".join(
 # tests/test_select_tests.py checks that every file a test reads is selected for that test.
 NAMED_TESTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"scripts/export_openapi\.py", ("tests/test_openapi_contract.py",)),
+    (r"scripts/check_env\.py", ("tests/test_check_env.py",)),
     # The permission catalogue is checked against each module's CLAUDE.md, and the
     # architecture test requires one in every module.
     (

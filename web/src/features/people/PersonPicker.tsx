@@ -64,7 +64,7 @@ export function PersonPicker({
       ) : people.isError ? (
         <p className="muted">{texts.directory.failed}</p>
       ) : people.data.items.length === 0 ? (
-        <p className="muted">{t.pickEmpty}</p>
+        <p className="muted">{withAccount === true ? t.pickEmptyWithAccount : t.pickEmpty}</p>
       ) : (
         <label className="field" htmlFor={`${id}-s`}>
           {label}

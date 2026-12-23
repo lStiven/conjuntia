@@ -438,14 +438,16 @@ file and the pre-push hook).
 # 1. Open the folder in VS Code and choose "Reopen in Container".
 #    .env is created from .env.example the first time.
 
-# 2. Set your own JWT_SECRET in .env (at least 32 characters):
+# 2. Set JWT_SECRET, JOB_RUNNER_SECRET, INVITATION_SECRET and GATEHOUSE_SECRET in .env,
+#    each one different (at least 32 characters):
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 
-# 3. Create the tables, the delivery log in DynamoDB Local and your first administrator
-#    (an existing .env needs the DYNAMODB_* and AWS_* lines of .env.example):
-just migrate
-just delivery-log-table
-just create-admin you@example.com "Your Name"
+# 3. Prepare everything: dependencies, a check of .env, the database tables, the two
+#    DynamoDB Local tables and your first administrator (asks for a password):
+just prepare you@example.com "Your Name"
+#    Safe to repeat. Run it again, without arguments, after restarting the containers
+#    (DynamoDB Local keeps its tables in memory) or pulling changes:
+just prepare
 
 # 4. Run the API and the web app, each in its own terminal:
 just api-dev   # http://localhost:8000, interactive docs at /docs
