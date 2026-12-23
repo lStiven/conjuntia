@@ -15,7 +15,7 @@ Todo artefacto del producto se llama `MC · <n> <Tipo> · <Nombre>`.
 | **Código** | Página HTML funcional usada como referencia visual. |
 | **Evidencia** | Capturas de la aplicación real ya implementada. |
 
-Todo diseño y mockup nuevo se hace con Impeccable y sus referencias, partiendo de los diseños vigentes, y vive en la carpeta de artefactos «conjuntia» (decidido por el autor el 2026-12-11). El siguiente número libre es el 11.
+Todo diseño y mockup nuevo se hace con Impeccable y sus referencias, partiendo de los diseños vigentes, y vive en la carpeta de artefactos «conjuntia» (decidido por el autor el 2026-12-11). El siguiente número libre es el 12.
 
 El número ordena la lista. El estado va entre paréntesis en el título solo mientras no está cerrado (por ejemplo, `(en revisión)`).
 
@@ -34,12 +34,12 @@ El número ordena la lista. El estado va entre paréntesis en el título solo mi
 | MC · 8 Mockup · Fase 2 de diseño (carga, roles, cabecera) | Tareas 2.4 (carga de archivos y sus seis estados), 2.5 (Roles, escritorio y celular; reemplaza la pantalla 1.3 del mockup de Fase 1) y 2.7 (cabecera, escritorio y celular) de `HOJA_DE_RUTA_DISENO.md`. | Aprobado por el autor el 2026-12-14; construido en `web/` (PR #59 y #60) |
 | MC · 9 Mockup · Resumen del administrador | Inicio de quien administra: «Por resolver» con datos reales (coeficientes, personas sin cuenta, roles que terminan), sin pendientes, conjunto nuevo con sus tres pasos, celular y menú con «Próximamente» cerrado. Tareas 1.1 a 1.4 de `HOJA_DE_RUTA_DISENO.md`. Reemplaza el «Por resolver» del boceto MC · 1. | Aprobado por el autor el 2026-12-23; construido en `web/` (PR #62). Tres decisiones: los roles se avisan 7 días antes; «Unidades al día» sigue como tarjeta de ejemplo (sin endpoint de cifras); el inicio del residente («Para ti hoy») queda para la etapa 2 |
 | MC · 10 Mockup · Inicio del residente (en revisión) | «Para ti hoy»: una tarjeta con lo que pide una acción (paquetes por recoger, arriendo por renovar, pendientes abiertos), los visitantes de hoy aparte, sin nada pendiente, miembro del hogar, una parte que no se pudo leer, noche y escritorio. Tarea 1.2 de `HOJA_DE_RUTA_DISENO.md`. | En revisión desde el 2026-12-23; no se construye hasta que el autor lo apruebe |
+| MC · 11 Mockup · Etapa 3 · Portería (en revisión) | Lo que usa el portero desde el celular: 3.2 Puerta (escanear, documento opcional, puede entrar, rechazo, sin conexión, entrada por citófono, residentes y salidas), 3.3 Paquetes (recibir y entregar), 3.4 Minuta (por día y por documento) y la versión de noche; y en escritorio, para la administración, 3.1 Porterías y 3.5 Borrado de datos. Navegable. | En revisión desde el 2026-12-23; no se construye hasta que el autor lo apruebe |
 
 ## Mockups que faltan (revisado el 2026-12-23)
 
 | Etapa de `web/ROADMAP.md` | Qué falta | Cuándo se necesita |
 |---|---|---|
-| 3. Portería | Todo: porterías, entradas y salidas con cámara, paquetes, minuta y borrado de datos. | Mientras se construye la etapa 2 |
 | 4. Asambleas | Todo: convocatoria, poderes, asistencia, conducción, votación, resultados y acta. | Antes de la etapa 4 |
 | 5 a 7. Sorteo, reservas y solicitudes | Todo; solo hay ideas en el boceto MC · 1. | Cuando esté aprobado el diseño de M12, M13 y M14 |
 

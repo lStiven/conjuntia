@@ -16,17 +16,17 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 
 ## Resumen
 
-| Etapa                     | Qué se ve                                                                          | Diseño                   | Backend                   |
-| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ------------------------- |
-| 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                     |
-| 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Listo, con huecos menores |
-| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Listo, salvo la bandeja   |
-| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Falta mockup             | Listo                     |
-| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)               |
-| 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)           |
-| 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)           |
-| 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)           |
-| Transversal               | Plataforma, cuenta, avisos, app instalable                                         | Según el caso            | Varios huecos             |
+| Etapa                     | Qué se ve                                                                          | Diseño                   | Backend               |
+| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | --------------------- |
+| 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                 |
+| 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Cerrada (2026-12-23)  |
+| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Cerrada (2026-12-23)  |
+| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | En revisión (MC 11)      | Falta listar unidades |
+| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)           |
+| 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)       |
+| 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)       |
+| 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)       |
+| Transversal               | Plataforma, cuenta, avisos, app instalable                                         | Según el caso            | Varios huecos         |
 
 El orden sigue el uso real: primero se configura el conjunto (sin unidades ni personas no hay nada más que probar), después lo que el residente genera (un QR de visitante) y luego lo que la portería valida con eso. Asambleas va después porque usa personas, coeficientes y estado de cuenta ya cargados. Las etapas 5 a 7 esperan a su hito del backend.
 
@@ -65,7 +65,9 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 - [x] 1.3 Roles y permisos
 - [x] 1.4 Estado de cuenta
 - [x] Resumen del administrador (PR #62, 2026-12-23, mockup MC · 9), junto con el detalle de cada pendiente en Estado de cuenta (cuándo y quién lo registró y lo cerró)
-- [ ] Recorrido completo del guion de demostración. Hecho el 2026-12-23 en Chromium contra el backend real, en la rama `web/etapa2-mi-unidad` (el arrendatario lo registra el propietario, con la pantalla de la etapa 2). Encontró un texto engañoso en Roles, corregido en la misma rama: a quien se acaba de invitar no se le puede asignar un rol hasta que active su cuenta. Se marca al fusionar.
+- [x] Recorrido completo del guion de demostración (PR #63, 2026-12-23), en Chromium contra el backend real. El arrendatario lo registra el propietario, con la pantalla de la etapa 2. Encontró un texto engañoso en Roles, corregido en el mismo PR: a quien se acaba de invitar no se le puede asignar un rol hasta que active su cuenta.
+
+**Etapa cerrada el 2026-12-23.** Quedó para después: cambiar coeficientes por CSV y filtrar unidades (ver Transversal), y las mejoras de Reglas (Fase 3 de `docs/design/HOJA_DE_RUTA_DISENO.md`).
 
 ## Etapa 2. Mi unidad (residente)
 
@@ -83,12 +85,12 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Diseño:** aprobado por el autor el 2026-12-14 (MC · 7 Mockup · Etapa 2 · Mi unidad, indexado en `docs/design/README.md`). Decisiones del 2026-12-14: (1) el QR se dibuja en el navegador con una librería pequeña sin dependencias propias, en ESM y con salida SVG, siempre oscuro sobre blanco con margen, también en modo noche; el código escrito queda visible como respaldo; la librería entra con `pnpm` en versión exacta, que pase `minimumReleaseAge` y la auditoría, y se verifica el largo real del `token` para que se lea bien en un celular (aprobado por el autor). (2) Barra inferior en el celular, decidida por el agente (decisión técnica de interfaz, a revisión del autor): solo en pantallas de celular y solo para residentes, con Mi unidad, Visitantes, Paquetes y "Más" (la hoja del mockup con el resto del menú); en escritorio y en el panel de administración sigue el menú aprobado. Razón: el uso típico es con una mano y el mockup aprobado ya la dibuja; no hay dos menús a la vez en la misma pantalla.
 
-**Estado (2026-12-23):** en curso en la rama `web/etapa2-mi-unidad`; nada fusionado todavía.
+**Estado (2026-12-23):**
 
-- [ ] Mi unidad, Personas de la unidad, Visitantes, y Paquetes y movimientos: construidas en la rama
-- [ ] Recorrido del guion de demostración: hecho en la rama el 2026-12-23, en Chromium (escritorio y celular) contra el backend real; el QR dibujado se decodifica al código exacto
-- [ ] Inicio del residente («Para ti hoy»): mockup MC · 10 en revisión del autor; hasta entonces sigue la tarjeta de ejemplo
-- La Bandeja sigue como vista previa: no tiene backend, y no bloquea el cierre de la etapa
+- [x] Mi unidad, Personas de la unidad, Visitantes, y Paquetes y movimientos (PR #63)
+- [x] Recorrido del guion de demostración (PR #63), en Chromium (escritorio y celular) contra el backend real; el QR dibujado se decodifica al código exacto
+
+**Etapa cerrada el 2026-12-23 por decisión del autor.** Quedó para después: el inicio del residente («Para ti hoy»), como tarea aparte en Transversal, y la Bandeja, que sigue como vista previa porque no tiene backend.
 
 ## Etapa 3. Portería
 
@@ -104,7 +106,9 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 | 4     | **Minuta**: movimientos de una portería por día | `GET /gates/{id}/movements`                                                                     | Ninguna                                                               |
 | 5     | **Borrado de datos de un visitante** a petición | `POST /visitors/{id}/erase`                                                                     | Ninguna                                                               |
 
-**Diseño:** falta el mockup de esta etapa.
+**Diseño:** MC · 11 Mockup · Etapa 3 · Portería, en revisión desde el 2026-12-23.
+
+**Hueco del backend (encontrado el 2026-12-23 al hacer el mockup):** el portero no puede listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Las pantallas 2 a 4 necesitan antes una consulta para `gatehouse.operate` con id, torre y número.
 
 ## Etapa 4. Asambleas
 
@@ -137,12 +141,13 @@ Mientras tanto, cada una sigue como vista previa en el menú. Su mockup puede ad
 
 Se intercalan entre etapas cuando hagan falta para una demostración. Ninguno bloquea a las etapas anteriores.
 
-| Tema                           | Qué falta                                                           | Dependencia del backend                                                                           |
-| ------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Plataforma: lista de conjuntos | Filtro y enlace para entrar a un conjunto                           | Ninguna: el backend deja entrar al administrador de plataforma con todos los permisos de personal |
-| Plataforma: inicio             | Cifras reales (conjuntos, administradores, invitaciones)            | No hay endpoint de cifras                                                                         |
-| Unidades                       | Filtro por torre y número; cambiar coeficientes por CSV y uno a uno | Ninguna (`PATCH /units`, `PATCH /units/{id}`). Crear una unidad suelta no tiene endpoint          |
-| Cuenta                         | Recuperar contraseña                                                | No hay endpoint                                                                                   |
-| Correo                         | Que las invitaciones lleguen de verdad                              | El proveedor es simulado hasta M15                                                                |
-| Avisos internos                | Pantalla "Avisos"                                                   | Sin hito asignado                                                                                 |
-| App instalable                 | Instalación en el celular y comportamiento sin conexión             | Ninguna                                                                                           |
+| Tema                           | Qué falta                                                                                                              | Dependencia del backend                                                                           |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Plataforma: lista de conjuntos | Filtro y enlace para entrar a un conjunto                                                                              | Ninguna: el backend deja entrar al administrador de plataforma con todos los permisos de personal |
+| Plataforma: inicio             | Cifras reales (conjuntos, administradores, invitaciones)                                                               | No hay endpoint de cifras                                                                         |
+| Unidades                       | Filtro por torre y número; cambiar coeficientes por CSV                                                                | Ninguna (`PATCH /units`). Crear una unidad suelta no tiene endpoint                               |
+| Inicio del residente           | «Para ti hoy» en lugar de la tarjeta de ejemplo (sale de la etapa 2, 2026-12-23). Mockup MC · 10 en revisión del autor | Ninguna                                                                                           |
+| Cuenta                         | Recuperar contraseña                                                                                                   | No hay endpoint                                                                                   |
+| Correo                         | Que las invitaciones lleguen de verdad                                                                                 | El proveedor es simulado hasta M15                                                                |
+| Avisos internos                | Pantalla "Avisos"                                                                                                      | Sin hito asignado                                                                                 |
+| App instalable                 | Instalación en el celular y comportamiento sin conexión                                                                | Ninguna                                                                                           |
