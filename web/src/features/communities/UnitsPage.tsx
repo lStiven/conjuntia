@@ -182,7 +182,7 @@ function UnitsBody({
               </thead>
               <tbody>
                 {list.map((unit) => (
-                  <tr key={unit.id}>
+                  <tr key={unit.id} className="row-link">
                     <td>{unit.tower}</td>
                     <td>
                       <Link
