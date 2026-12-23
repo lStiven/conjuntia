@@ -64,7 +64,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 - [x] 1.2 Personas de la unidad (lo que hace la administración)
 - [x] 1.3 Roles y permisos
 - [x] 1.4 Estado de cuenta
-- [ ] Resumen del administrador: mockup MC · 9 aprobado por el autor el 2026-12-23; en construcción en la rama `web/etapa1-resumen-administrador`, junto con las tareas 1.1 a 1.4 de `docs/design/HOJA_DE_RUTA_DISENO.md`
+- [x] Resumen del administrador (PR #62, 2026-12-23, mockup MC · 9), junto con el detalle de cada pendiente en Estado de cuenta (cuándo y quién lo registró y lo cerró)
 - [ ] Recorrido completo del guion de demostración
 
 ## Etapa 2. Mi unidad (residente)

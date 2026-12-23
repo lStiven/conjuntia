@@ -292,7 +292,8 @@ makes it hold, and a test that fires the requests concurrently.
 <br/>
 
 - **No money**: only whether a unit has outstanding items (administration fee,
-  fine, other), with a reason and a date. Items are closed, never deleted.
+  fine, other), with a reason and a date. Items are closed, never deleted, and
+  the administration sees who opened and who closed each one.
 - **The past never changes**: the standing at any instant is answered from
   `valid_from` and `valid_until`, so an item recorded late does not alter an
   earlier answer.
