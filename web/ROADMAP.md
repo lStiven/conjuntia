@@ -16,17 +16,17 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 
 ## Resumen
 
-| Etapa                     | Qué se ve                                                                          | Diseño                   | Backend               |
-| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | --------------------- |
-| 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                 |
-| 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Cerrada (2026-12-23)  |
-| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Cerrada (2026-12-23)  |
-| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Aprobado (MC 11)         | Falta listar unidades |
-| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)           |
-| 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)       |
-| 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)       |
-| 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)       |
-| Transversal               | Plataforma, cuenta, avisos, app instalable                                         | Según el caso            | Varios huecos         |
+| Etapa                     | Qué se ve                                                                          | Diseño                   | Backend              |
+| ------------------------- | ---------------------------------------------------------------------------------- | ------------------------ | -------------------- |
+| 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                |
+| 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Cerrada (2026-12-23) |
+| 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Cerrada (2026-12-23) |
+| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Aprobado (MC 11)         | Listo                |
+| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)          |
+| 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)      |
+| 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)      |
+| 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)      |
+| Transversal               | Plataforma, cuenta, avisos, app instalable                                         | Según el caso            | Varios huecos        |
 
 El orden sigue el uso real: primero se configura el conjunto (sin unidades ni personas no hay nada más que probar), después lo que el residente genera (un QR de visitante) y luego lo que la portería valida con eso. Asambleas va después porque usa personas, coeficientes y estado de cuenta ya cargados. Las etapas 5 a 7 esperan a su hito del backend.
 
@@ -108,7 +108,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Diseño:** MC · 11 Mockup · Etapa 3 · Portería, aprobado por el autor el 2026-12-23, con dos decisiones: la lista de residentes le dice al portero quién puede autorizar por citófono (sí o no, sin decir si es propietario o arrendatario), y el documento al escanear es un paso opcional.
 
-**Hueco del backend (encontrado el 2026-12-23 al hacer el mockup):** el portero no puede listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Las pantallas 2 a 4 necesitan antes una consulta para `gatehouse.operate` con id, torre y número.
+**Hueco del backend, cerrado (PR #65, 2026-12-23):** el portero no podía listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Ahora `GET /gate/units`, para `gatehouse.operate`, da el id, la torre y el número de cada unidad, y `GET /units/{id}/residents` dice quién puede autorizar (`can_authorise`). Las pantallas 2 a 4 ya no esperan nada del backend.
 
 ## Etapa 4. Asambleas
 

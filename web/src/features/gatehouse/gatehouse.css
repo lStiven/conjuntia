@@ -1,0 +1,79 @@
+/* The gatehouse screens (stage 3, mockup "MC · 11"). Panels and titles come from
+ * communities.css; this file adds only what is new. Tokens only. */
+
+.gate-card {
+  max-width: 36rem;
+}
+
+.gate-rows {
+  display: grid;
+
+  & > li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding-block: 12px;
+    border-top: 1px solid var(--line-soft);
+  }
+  & > li:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  & strong {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.gate-glyph {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--line-soft);
+
+  & svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.gate-form {
+  display: grid;
+  gap: 6px;
+
+  & .gate-line {
+    display: flex;
+    gap: 8px;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+  }
+  & input[aria-invalid="true"] {
+    border-color: var(--bad);
+  }
+  & .muted {
+    font-size: 13px;
+    font-weight: 400;
+  }
+}
+
+.gate-error {
+  color: var(--bad);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gate-problem {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}

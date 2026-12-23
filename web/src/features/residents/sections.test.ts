@@ -103,10 +103,10 @@ describe("visible sections", () => {
 
 describe("visible preview", () => {
   it("opens only a preview of a section the person sees", () => {
-    const gate = { ...STANDING, permissions: ["gatehouse.operate" as const] };
-    expect(visiblePreview(gate, "porteria")).toBe("porteria");
-    expect(visiblePreview(gate, "avisos")).toBeNull();
-    expect(visiblePreview(gate, "no-existe")).toBeNull();
+    const staff = { ...STANDING, permissions: ["reservations.approve" as const] };
+    expect(visiblePreview(staff, "reservas")).toBe("reservas");
+    expect(visiblePreview(staff, "avisos")).toBeNull();
+    expect(visiblePreview(staff, "no-existe")).toBeNull();
   });
 
   it("gives a resident their own unit's version, and staff the staff screen", () => {
@@ -122,6 +122,9 @@ describe("visible preview", () => {
     expect(visiblePreview({ ...STANDING, permissions: ["units.manage"] }, "unidades")).toBeNull();
     expect(
       visiblePreview({ ...STANDING, permissions: ["community.configure"] }, "reglas"),
+    ).toBeNull();
+    expect(
+      visiblePreview({ ...STANDING, permissions: ["gatehouse.operate"] }, "porteria"),
     ).toBeNull();
   });
 });
@@ -159,13 +162,8 @@ describe("section groups", () => {
       permissions: ["units.manage", "gatehouse.operate"],
       relations: [OWNER],
     });
-    expect(manager.groups.map((entry) => entry.group)).toEqual(["conjunto", "unidad"]);
-    expect(manager.coming.map((section) => section.id)).toEqual([
-      "gate",
-      "assemblies",
-      "lottery",
-      "inbox",
-    ]);
+    expect(manager.groups.map((entry) => entry.group)).toEqual(["conjunto", "operacion", "unidad"]);
+    expect(manager.coming.map((section) => section.id)).toEqual(["assemblies", "lottery", "inbox"]);
     const resident = menuSections({ ...STANDING, relations: [OWNER] });
     expect(resident.groups.map((entry) => entry.group)).toEqual(["unidad"]);
     expect(resident.coming.map((section) => section.id)).toEqual([
@@ -176,6 +174,10 @@ describe("section groups", () => {
     const guard = menuSections({ ...STANDING, permissions: ["gatehouse.operate"] });
     expect(guard.coming).toEqual([]);
     expect(guard.groups.map((entry) => entry.group)).toEqual(["operacion"]);
+    // Nothing finished: what is coming stays in its groups, so the menu is not empty.
+    const approver = menuSections({ ...STANDING, permissions: ["reservations.approve"] });
+    expect(approver.coming).toEqual([]);
+    expect(approver.groups.map((entry) => entry.group)).toEqual(["operacion"]);
   });
 });
 
@@ -220,6 +222,10 @@ describe("the phone's bottom bar (design roadmap 2.1)", () => {
     expect(activeEntry(admin, "unidades")).toBe("units");
     expect(activeEntry(admin, "estado-de-cuenta")).toBe("account");
     expect(activeEntry({ ...STANDING, relations: [OWNER] }, "mi-unidad")).toBe("my-unit");
+    const guard = { ...STANDING, permissions: ["gatehouse.operate" as const] };
+    expect(activeEntry(guard, "porteria")).toBe("gate");
+    const approver = { ...STANDING, permissions: ["reservations.approve" as const] };
+    expect(activeEntry(approver, "reservas")).toBe("reservations");
     expect(activeEntry(admin, "reglas")).toBeUndefined(); // not one of theirs
   });
 });

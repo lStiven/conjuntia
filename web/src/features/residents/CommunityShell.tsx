@@ -118,6 +118,9 @@ export function CommunityShell() {
     { title: texts.nav.coming, items: coming, collapsedNote: texts.nav.comingNote },
   ];
 
+  // The legend explains the dimmed entries: only whoever still has some in their groups needs it.
+  const dimmed = groups.some((entry) => entry.items.some((section) => !section.ready));
+
   const activeId = standing.isSuccess ? activeEntry(standing.data, segment) : undefined;
 
   const body = (
@@ -190,7 +193,7 @@ export function CommunityShell() {
   return (
     <PanelFrame
       skipLabel={texts.shell.skip}
-      legend={coming.length === 0 ? texts.shell.legend : null}
+      legend={dimmed ? texts.shell.legend : null}
       context={
         ready ? context : !notFound && !sessionEnded && !failed ? <ContextSkeleton /> : undefined
       }
