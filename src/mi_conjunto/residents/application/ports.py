@@ -93,6 +93,16 @@ class PersonSummary:
     has_account: bool
 
 
+@dataclass(frozen=True, slots=True)
+class UnitAdult:
+    """What the gate staff learn about an adult of a unit: a name to recognise and whether
+    they answer for the unit (owner or tenant, without saying which)."""
+
+    person_id: PersonId
+    full_name: str
+    is_titular: bool
+
+
 class PersonRepository(Protocol):
     def add(self, person: Person) -> bool:
         """`False` if the document is already registered in the community."""

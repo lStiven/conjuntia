@@ -36,6 +36,7 @@ from mi_conjunto.residents.application.ports import (
     PersonSummary,
     RoleBusy,
     StaffBusy,
+    UnitAdult,
 )
 from mi_conjunto.residents.domain.actor import Standing, UnitRelation
 from mi_conjunto.residents.domain.change_log import Action, ChangeLogEntry
@@ -1001,11 +1002,12 @@ class PostgresAccess:
 
     def adults_of_unit(
         self, community_id: CommunityId, unit_id: UnitId, at: datetime
-    ) -> list[tuple[PersonId, str]]:
-        """Id and name of the adults with a relation in force with the unit, by name. Nothing
-        else about them, and no minors."""
+    ) -> list[UnitAdult]:
+        """The adults with a relation in force with the unit, by name, each once, and whether
+        that relation is an owner's or a tenant's. Nothing else about them, and no minors."""
+        titular = func.bool_or(PersonUnitRow.kind.in_([RelationKind.OWNER, RelationKind.TENANT]))
         rows = self._session.execute(
-            select(PersonRow.id, PersonRow.full_name)
+            select(PersonRow.id, PersonRow.full_name, titular)
             .join(
                 PersonUnitRow,
                 (PersonUnitRow.community_id == PersonRow.community_id)
@@ -1018,7 +1020,7 @@ class PostgresAccess:
                 or_(PersonUnitRow.valid_until.is_(None), PersonUnitRow.valid_until > at),
                 PersonRow.is_minor.is_(False),
             )
-            .distinct()
+            .group_by(PersonRow.id, PersonRow.full_name)
             .order_by(PersonRow.full_name, PersonRow.id)
         )
-        return [(PersonId(person), name) for person, name in rows]
+        return [UnitAdult(PersonId(person), name, answers) for person, name, answers in rows]

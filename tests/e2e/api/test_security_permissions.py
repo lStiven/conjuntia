@@ -29,6 +29,7 @@ ROUTES: list[tuple[str, str | None]] = [
     ("/role-assignments", CONFIGURE),
     ("/gates", GATE),
     ("/gate/packages", GATE),
+    ("/gate/units", GATE),
     ("/units/{unit}/residents", GATE),
 ]
 

@@ -18,7 +18,7 @@ from tests.residents.integration.support import (
 
 from mi_conjunto.communities.api import UnitId
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.residents.api import PersonId, adults_of_unit, relation_started
+from mi_conjunto.residents.api import PersonId, UnitAdult, adults_of_unit, relation_started
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock, local_date
 
@@ -90,15 +90,55 @@ def test_the_gate_names_only_the_adults_related_to_the_unit_now(
         )
         use.register_household(community, unit, child.id, sponsor_id=tenant, by=ADMIN)
 
-    def adults(unit_id: UnitId) -> list[tuple[PersonId, str]]:
+    def adults(unit_id: UnitId) -> list[UnitAdult]:
         with session_factory() as session:
             set_community_context(session, community)
             return adults_of_unit(session, community, unit_id, clock.now())
 
     now = adults(unit)
-    assert {person for person, _ in now} == {owner, tenant}  # the minor is never listed
-    assert all(isinstance(name, str) and name for _, name in now)
-    assert [name for _, name in now] == sorted(name for _, name in now)
+    assert {adult.person_id for adult in now} == {owner, tenant}  # the minor is never listed
+    assert all(adult.full_name for adult in now)
+    assert [adult.full_name for adult in now] == sorted(adult.full_name for adult in now)
     assert adults(other) == []
     clock.advance(timedelta(days=3))  # the tenancy and the child's relation ended
-    assert [person for person, _ in adults(unit)] == [owner]
+    assert [adult.person_id for adult in adults(unit)] == [owner]
+
+
+def test_only_owners_and_tenants_of_that_very_unit_are_its_titulars(
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    leased = new_unit(session_factory, community, "101")
+    home = new_unit(session_factory, community, "102")
+    _, owner = member(session_factory, open_account, clock, community, "owner@example.com")
+    _, tenant = member(session_factory, open_account, clock, community, "tenant@example.com")
+    _, relative = member(session_factory, open_account, clock, community, "relative@example.com")
+    today = local_date(clock.now())
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        use = people(session, clock)
+        use.register_owner(community, leased, owner, ADMIN)
+        use.register_tenant(
+            community,
+            leased,
+            tenant,
+            owner_id=owner,
+            start=today,
+            end=today + timedelta(days=2),
+            by=ADMIN,
+        )
+        # The relative owns the other unit, where the tenant is only a member of the household.
+        use.register_household(community, leased, relative, sponsor_id=tenant, by=ADMIN)
+        use.register_owner(community, home, relative, ADMIN)
+        use.register_household(community, home, tenant, sponsor_id=relative, by=ADMIN)
+
+    def titulars(unit_id: UnitId) -> dict[PersonId, bool]:
+        with session_factory() as session:
+            set_community_context(session, community)
+            found = adults_of_unit(session, community, unit_id, clock.now())
+            return {adult.person_id: adult.is_titular for adult in found}
+
+    assert titulars(leased) == {owner: True, tenant: True, relative: False}
+    assert titulars(home) == {relative: True, tenant: False}

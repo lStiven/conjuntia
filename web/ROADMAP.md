@@ -21,7 +21,7 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 | 0. Base                   | Portada, ingreso, activación, panel con vistas previas, plataforma, Unidades       | Aprobado                 | Listo                 |
 | 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Cerrada (2026-12-23)  |
 | 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Cerrada (2026-12-23)  |
-| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | En revisión (MC 11)      | Falta listar unidades |
+| 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Aprobado (MC 11)         | Falta listar unidades |
 | 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Falta mockup             | Listo (M11)           |
 | 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)       |
 | 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)       |
@@ -106,7 +106,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 | 4     | **Minuta**: movimientos de una portería por día | `GET /gates/{id}/movements`                                                                     | Ninguna                                                               |
 | 5     | **Borrado de datos de un visitante** a petición | `POST /visitors/{id}/erase`                                                                     | Ninguna                                                               |
 
-**Diseño:** MC · 11 Mockup · Etapa 3 · Portería, en revisión desde el 2026-12-23.
+**Diseño:** MC · 11 Mockup · Etapa 3 · Portería, aprobado por el autor el 2026-12-23, con dos decisiones: la lista de residentes le dice al portero quién puede autorizar por citófono (sí o no, sin decir si es propietario o arrendatario), y el documento al escanear es un paso opcional.
 
 **Hueco del backend (encontrado el 2026-12-23 al hacer el mockup):** el portero no puede listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Las pantallas 2 a 4 necesitan antes una consulta para `gatehouse.operate` con id, torre y número.
 

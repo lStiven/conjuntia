@@ -16,7 +16,7 @@ from tests.gatehouse.integration.test_gate_log import jobs, pending
 from tests.gatehouse.integration.test_packages import count, deliver, receive
 from tests.gatehouse.integration.test_reactions_and_erasure import staff
 from tests.gatehouse.integration.test_visitor_qrs import Login, World, world
-from tests.residents.integration.support import ADMIN, member, people
+from tests.residents.integration.support import ADMIN, member, new_unit, people
 
 from mi_conjunto.gatehouse.api import (
     REQUEUE_STALE_EVENTS,
@@ -98,11 +98,85 @@ def test_the_gate_lists_the_adults_of_a_unit_and_nothing_else_about_them(
     found = client.get(f"{w.base}/units/{w.b.unit}/residents", headers=w.guard)
 
     assert found.status_code == 200, found.text
-    assert {r["person_id"] for r in found.json()} == {str(w.b.owner), str(w.b.household)}
-    assert all(set(r) == {"person_id", "full_name"} for r in found.json())
+    assert all(set(r) == {"person_id", "full_name", "can_authorise"} for r in found.json())
+    # Whether they may authorise by intercom, never the kind of relation (author, 2026-12-23).
+    assert {r["person_id"]: r["can_authorise"] for r in found.json()} == {
+        str(w.b.owner): True,
+        str(w.b.household): False,
+    }
     assert client.get(f"{w.base}/units/{w.b.unit}/residents", headers=w.owner).status_code == 403
     nobody = client.get(f"{w.base}/units/{uuid4()}/residents", headers=w.guard)
     assert nobody.status_code == 404  # like every unit route: unknown or another community's
+
+
+def test_the_gate_accepts_exactly_the_authorisers_its_list_announces(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    _, tenant = member(session_factory, open_account, clock, w.b.community, "tenant@example.com")
+    today = local_date(clock.now())
+    with session_factory.begin() as session:
+        set_community_context(session, w.b.community)
+        people(session, clock).register_tenant(
+            w.b.community,
+            w.b.unit,
+            tenant,
+            owner_id=w.b.owner,
+            start=today,
+            end=today + timedelta(days=30),
+            by=ADMIN,
+        )
+
+    listed = client.get(f"{w.base}/units/{w.b.unit}/residents", headers=w.guard).json()
+    announced = {r["person_id"]: r["can_authorise"] for r in listed}
+    accepted = {
+        person: client.post(
+            f"{w.base}/gate/entries",
+            json={
+                "gate_id": w.gate,
+                "unit_id": str(w.b.unit),
+                "visitor_name": "Ana Gil",
+                "document": "AB1234",
+                "authorised_by": person,
+            },
+            headers=w.guard,
+        ).status_code
+        for person in announced
+    }
+
+    assert announced == {str(w.b.owner): True, str(tenant): True, str(w.b.household): False}
+    assert accepted == {person: 200 if can else 422 for person, can in announced.items()}
+
+
+def test_the_gate_lists_the_units_of_its_community_without_their_coefficient(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Login,
+    clock: ManualClock,
+) -> None:
+    w = world(client, session_factory, open_account, auth_headers, clock)
+    towerless = new_unit(session_factory, w.b.community, "7", tower="")
+    second = new_unit(session_factory, w.b.community, "102")
+    elsewhere = build(session_factory, open_account, clock, nit="900654321-0", tag="2")
+
+    found = client.get(f"{w.base}/gate/units", headers=w.guard)
+
+    assert found.status_code == 200, found.text
+    assert found.json() == [
+        {"id": str(towerless), "tower": "", "number": "7"},
+        {"id": str(w.b.unit), "tower": "A", "number": "101"},
+        {"id": str(second), "tower": "A", "number": "102"},
+    ]
+    assert client.get(f"{w.base}/gate/units", headers=w.owner).status_code == 403
+    foreign = client.get(f"/communities/{elsewhere.community}/gate/units", headers=w.guard)
+    unknown = client.get(f"/communities/{uuid4()}/gate/units", headers=w.guard)
+    assert foreign.status_code == unknown.status_code == 404
+    assert foreign.json() == unknown.json()
 
 
 UNIT_READS = ("movements", "residents", "visitor-qrs", "passes", "packages")

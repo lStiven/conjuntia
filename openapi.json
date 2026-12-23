@@ -6577,6 +6577,96 @@
         }
       }
     },
+    "/communities/{community_id}/gate/units": {
+      "get": {
+        "tags": [
+          "gatehouse"
+        ],
+        "summary": "Gate Units",
+        "description": "Every unit of the community, by tower and number, for the gate staff: to pick where a\nvisitor or a package goes, and to name the `unit_id` of packages and movements.",
+        "operationId": "gate_units_communities__community_id__gate_units_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GateUnitResponse"
+                  },
+                  "title": "Response Gate Units Communities  Community Id  Gate Units Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/units/{unit_id}/residents": {
       "get": {
         "tags": [
@@ -10361,6 +10451,31 @@
         ],
         "title": "GateResponse"
       },
+      "GateUnitResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tower",
+          "number"
+        ],
+        "title": "GateUnitResponse",
+        "description": "A unit as the gate names it. No coefficient: that is `units.manage`'s."
+      },
       "GrantRequest": {
         "properties": {
           "unit_id": {
@@ -11783,15 +11898,20 @@
           "full_name": {
             "type": "string",
             "title": "Full Name"
+          },
+          "can_authorise": {
+            "type": "boolean",
+            "title": "Can Authorise"
           }
         },
         "type": "object",
         "required": [
           "person_id",
-          "full_name"
+          "full_name",
+          "can_authorise"
         ],
         "title": "ResidentResponse",
-        "description": "A unit's adult: the id the gate types, and the name it recognises. Nothing else."
+        "description": "A unit's adult: the id the gate types, the name it recognises and whether they may\nauthorise an entry by intercom (author, 2026-12-23). Never the kind of relation."
       },
       "ResultResponse": {
         "properties": {
