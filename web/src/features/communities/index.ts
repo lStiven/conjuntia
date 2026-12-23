@@ -1,3 +1,4 @@
 export { RulesPage } from "./RulesPage";
 export { UnitsPage } from "./UnitsPage";
-export { UnitsSummaryCard } from "./UnitsSummaryCard";
+export { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
+export { findUnit } from "./unitSearch";

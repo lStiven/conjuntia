@@ -25,6 +25,7 @@
 - `relation_started`: when a person's relation with a unit began, so a reader sees only the
   history since then; `adults_of_unit`: the id and name of a unit's adults, for the gate staff.
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
+- `names_by_account`: the full name of the person each account has here, for an audit's "who".
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
 - `LeaseNotRenewing`: published when an owner marks a lease "not renewing".
@@ -33,6 +34,7 @@
 """
 
 import re
+from collections.abc import Collection
 from datetime import datetime
 from uuid import UUID
 
@@ -159,6 +161,15 @@ def account_of(session: Session, community_id: CommunityId, person_id: PersonId)
     return PostgresAccess(session).account_of(community_id, person_id)
 
 
+def names_by_account(
+    session: Session, community_id: CommunityId, account_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """Full name of the person each account has in the community, so a module that records
+    accounts can say who acted. An account with no person here is absent. The caller checks
+    that the reader may know it, and never names whoever acted as the platform."""
+    return PostgresPersonRepository(session).names_by_account(community_id, account_ids)
+
+
 def lock_person(session: Session, community_id: CommunityId, person_id: PersonId) -> bool:
     """Locks the person's row until the transaction ends, so whoever counts what the person
     holds (the proxies of an assembly) counts and writes before another does the same. `False`
@@ -201,6 +212,7 @@ __all__ = [
     "is_resident",
     "is_titular",
     "lock_person",
+    "names_by_account",
     "relation_started",
     "titulars_of_unit",
     "unit_has_owner",

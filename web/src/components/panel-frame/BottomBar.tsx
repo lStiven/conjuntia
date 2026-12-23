@@ -22,7 +22,7 @@ export interface BottomBarTexts {
 
 export interface BottomBarProps {
   readonly nav: PanelNavProps;
-  readonly legend: string;
+  readonly legend: string | null;
   readonly actions: ReactNode;
   readonly texts: BottomBarTexts;
 }
@@ -111,7 +111,7 @@ export function BottomBar({ nav, legend, actions, texts }: BottomBarProps) {
         >
           <div className="more-sheet">
             {rest.length > 0 && <PanelNav {...nav} label={texts.moreSections} groups={rest} />}
-            <p className="panel-legend">{legend}</p>
+            {legend !== null && <p className="panel-legend">{legend}</p>}
             <AppearanceControls />
           </div>
         </SidePanel>

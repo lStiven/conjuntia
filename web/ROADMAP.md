@@ -58,13 +58,13 @@ El orden sigue el uso real: primero se configura el conjunto (sin unidades ni pe
 
 Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar cada una se borra su vista previa en el mismo cambio.
 
-**Estado (2026-12-22):**
+**Estado (2026-12-23):**
 
 - [x] 1.5 Reglas del conjunto
 - [x] 1.2 Personas de la unidad (lo que hace la administración)
 - [x] 1.3 Roles y permisos
 - [x] 1.4 Estado de cuenta
-- [ ] Resumen del administrador: falta su mockup (MC · 9), que incluye las tareas 1.1 a 1.4 de `docs/design/HOJA_DE_RUTA_DISENO.md`
+- [ ] Resumen del administrador: mockup MC · 9 aprobado por el autor el 2026-12-23; en construcción en la rama `web/etapa1-resumen-administrador`, junto con las tareas 1.1 a 1.4 de `docs/design/HOJA_DE_RUTA_DISENO.md`
 - [ ] Recorrido completo del guion de demostración
 
 ## Etapa 2. Mi unidad (residente)

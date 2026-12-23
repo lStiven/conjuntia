@@ -54,6 +54,48 @@
     display: grid;
     gap: 2px;
   }
+  & ul[hidden] {
+    display: none;
+  }
+}
+
+/* A group closed until asked ("Próximamente"): its title is an entry-sized button. */
+.panel-group-toggle {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+
+  & .nav-icon {
+    width: 16px;
+    height: 16px;
+    margin-inline-start: auto;
+    transition: transform 0.2s var(--ease);
+  }
+  &[aria-expanded="true"] .nav-icon {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .nav-icon {
+      transition: none;
+    }
+  }
+}
+
+.panel-group-count {
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--line-soft);
+  font-size: 12px;
+}
+
+.panel-group-note {
+  padding: 4px 12px 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .panel-group-title {

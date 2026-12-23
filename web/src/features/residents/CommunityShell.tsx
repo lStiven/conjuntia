@@ -18,14 +18,7 @@ import { SkeletonPage } from "../../components/skeleton/Skeleton";
 import { SignOutButton } from "../identity/SignOutButton";
 import { CommunityHomeSkeleton } from "./CommunityHomePage";
 import "./residents.css";
-import {
-  SECTIONS,
-  activeEntry,
-  barEntries,
-  previewOf,
-  sectionGroups,
-  visibleSections,
-} from "./sections";
+import { SECTIONS, activeEntry, barEntries, menuSections, previewOf } from "./sections";
 import { forgetCommunity, rememberCommunity } from "./lastCommunity";
 import { roleLine } from "./roleLine";
 import { texts } from "./texts";
@@ -116,15 +109,14 @@ export function CommunityShell() {
         .find((part) => part !== "") ?? "")
     : "";
 
-  const menu: PanelGroup[] = standing.isSuccess
-    ? [
-        { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
-        ...sectionGroups(visibleSections(standing.data)).map((entry) => ({
-          title: texts.nav.groups[entry.group],
-          items: entry.items,
-        })),
-      ]
-    : [];
+  const { groups, coming } = standing.isSuccess
+    ? menuSections(standing.data)
+    : { groups: [], coming: [] };
+  const menu: PanelGroup[] = [
+    { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
+    ...groups.map((entry) => ({ title: texts.nav.groups[entry.group], items: entry.items })),
+    { title: texts.nav.coming, items: coming, collapsedNote: texts.nav.comingNote },
+  ];
 
   const activeId = standing.isSuccess ? activeEntry(standing.data, segment) : undefined;
 
@@ -198,7 +190,7 @@ export function CommunityShell() {
   return (
     <PanelFrame
       skipLabel={texts.shell.skip}
-      legend={texts.shell.legend}
+      legend={coming.length === 0 ? texts.shell.legend : null}
       context={
         ready ? context : !notFound && !sessionEnded && !failed ? <ContextSkeleton /> : undefined
       }

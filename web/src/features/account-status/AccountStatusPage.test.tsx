@@ -23,8 +23,10 @@ const OPEN_FEE = {
   valid_from: "2026-11-02T15:00:00Z",
   valid_until: null,
   opened_by: "00000000-0000-4000-8000-000000000001",
+  opened_by_name: "Laura Pérez",
   opened_by_platform: false,
   closed_by: null,
+  closed_by_name: null,
   closed_by_platform: false,
 };
 const CLOSED_FINE = {
@@ -108,6 +110,31 @@ describe("account status screen", () => {
     expect(within(table).getByText("Abierto")).toBeInTheDocument();
     expect(within(table).getByText(/Cerrado el 20 oct 2026/)).toBeInTheDocument();
     expect(within(table).getAllByRole("button", { name: /^Cerrar pendiente:/ })).toHaveLength(1);
+  });
+
+  it("opens an item's detail with who recorded it and who closed it", async () => {
+    open([OPEN_FEE, { ...CLOSED_FINE, opened_by_platform: true, opened_by_name: null }]);
+    const user = await lookUp();
+    const opener = await screen.findByRole("button", {
+      name: "Detalle del pendiente: Noviembre de 2026",
+    });
+    await user.click(opener);
+    let card = within(screen.getByRole("dialog", { name: "Cuota de administración" }));
+    expect(card.getByText("Torre 2, apto 504")).toBeInTheDocument();
+    expect(card.getByText("Abierto")).toBeInTheDocument();
+    expect(card.getByText(/^2 nov 2026, 10:00\sa\.\sm\.$/)).toBeInTheDocument();
+    expect(card.getByText("Por Laura Pérez")).toBeInTheDocument();
+    expect(card.queryByText("Cerrado")).not.toBeInTheDocument();
+    await user.click(card.getByRole("button", { name: "Volver" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+
+    await user.click(screen.getByRole("button", { name: /^Detalle del pendiente: Ruido/ }));
+    card = within(screen.getByRole("dialog", { name: "Multa" }));
+    expect(card.getByText("Por la administración de la plataforma")).toBeInTheDocument();
+    // Its account has no person in the community any more to take a name from.
+    expect(card.getByText("Por alguien de la administración")).toBeInTheDocument();
+    expect(card.getByText(/^20 oct 2026, 10:00\sa\.\sm\.$/)).toBeInTheDocument();
   });
 
   it("matches the tower and number without caring about case or edge spaces", async () => {

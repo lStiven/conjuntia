@@ -204,22 +204,6 @@ function CardBody({ card }: { card: PreviewCard }) {
           ))}
         </ul>
       );
-    case "todo":
-      return (
-        <ul className="preview-todo">
-          {card.items.map((item) => (
-            <li key={item.title}>
-              <span className="num-big">{item.count.toLocaleString("es-CO")}</span>
-              <div>
-                <strong>{item.title}</strong>
-                <span className="muted">{item.sub}</span>
-                <StatePill pill={item.pill} />
-              </div>
-              <InertButton label={item.action} />
-            </li>
-          ))}
-        </ul>
-      );
     case "form":
       return (
         <form className="preview-form" onSubmit={(event) => event.preventDefault()}>

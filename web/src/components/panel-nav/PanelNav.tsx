@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type RefObject, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type RefObject, type ReactNode } from "react";
 import { NavIcon, type NavIconName } from "./NavIcon";
 import "./panel-nav.css";
 
@@ -17,6 +17,11 @@ export interface PanelGroup {
   /** Absent for the first, untitled group (the start). */
   readonly title?: string;
   readonly items: readonly PanelItem[];
+  /**
+   * Closed until asked (design roadmap 1.4): the title becomes a button with the count, and this
+   * sentence explains the entries once it is open. It starts open on one of its own screens.
+   */
+  readonly collapsedNote?: string;
 }
 
 export interface PanelNavProps {
@@ -41,7 +46,7 @@ export interface PanelNavProps {
 }
 
 /** The side menu of a panel (community or platform): groups of entries, finished or coming. */
-export function PanelNav({ label, groups, soon, renderLink }: PanelNavProps) {
+export function PanelNav({ label, groups, soon, renderLink, activeId }: PanelNavProps) {
   // A group with nothing to show (production hides the unfinished entries) leaves no title behind.
   const shown = groups.filter((group) => group.items.length > 0);
   const nav = useRef<HTMLElement>(null);
@@ -54,6 +59,7 @@ export function PanelNav({ label, groups, soon, renderLink }: PanelNavProps) {
           group={group}
           soon={soon}
           renderLink={renderLink}
+          holdsActive={group.items.some((item) => item.id === activeId)}
         />
       ))}
     </nav>
@@ -75,7 +81,8 @@ function useActiveIndicator(nav: RefObject<HTMLElement | null>) {
       return undefined;
     }
     const place = () => {
-      const active = element.querySelector<HTMLElement>(".panel-link.on");
+      // An entry inside a closed group has no place to mark.
+      const active = element.querySelector<HTMLElement>("ul:not([hidden]) .panel-link.on");
       if (active === null) {
         element.removeAttribute("data-indicator");
         return;
@@ -94,7 +101,7 @@ function useActiveIndicator(nav: RefObject<HTMLElement | null>) {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "hidden"],
     });
     const resizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     resizes?.observe(element);
@@ -114,17 +121,43 @@ function PanelGroupList({
   group,
   soon,
   renderLink,
-}: Pick<PanelNavProps, "soon" | "renderLink"> & { group: PanelGroup }) {
+  holdsActive,
+}: Pick<PanelNavProps, "soon" | "renderLink"> & { group: PanelGroup; holdsActive: boolean }) {
   const titleId = useId();
+  const listId = useId();
+  // Until the person decides, the group follows the open screen, so it is never hidden in it.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const collapsible = group.collapsedNote !== undefined;
+  const open = !collapsible || (chosen ?? holdsActive);
   return (
     <div className="panel-group">
       {/* Not a heading: the menu's titles would come before the page's h1 in the outline. */}
-      {group.title !== undefined && (
-        <p id={titleId} className="panel-group-title">
-          {group.title}
-        </p>
+      {collapsible ? (
+        <button
+          type="button"
+          className="panel-link panel-group-toggle"
+          aria-expanded={open}
+          aria-controls={listId}
+          onClick={() => setChosen(!open)}
+        >
+          <span id={titleId}>{group.title}</span>{" "}
+          <span className="panel-group-count">{group.items.length}</span>
+          <svg className="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6" />
+          </svg>
+        </button>
+      ) : (
+        group.title !== undefined && (
+          <p id={titleId} className="panel-group-title">
+            {group.title}
+          </p>
+        )
       )}
-      <ul aria-labelledby={group.title === undefined ? undefined : titleId}>
+      <ul
+        id={listId}
+        hidden={!open}
+        aria-labelledby={group.title === undefined ? undefined : titleId}
+      >
         {group.items.map((item) => (
           <li key={item.id}>
             {item.ready
@@ -142,6 +175,7 @@ function PanelGroupList({
           </li>
         ))}
       </ul>
+      {collapsible && open && <p className="panel-group-note">{group.collapsedNote}</p>}
     </div>
   );
 }

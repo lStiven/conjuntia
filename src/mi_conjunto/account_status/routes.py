@@ -45,7 +45,13 @@ from mi_conjunto.account_status.domain.item import (
 )
 from mi_conjunto.account_status.domain.items_csv import InvalidItemsFile
 from mi_conjunto.communities.api import UnitId
-from mi_conjunto.residents.api import COMMUNITY_ACCESS_RESPONSES, Actor, CommunityAccess, Permission
+from mi_conjunto.residents.api import (
+    COMMUNITY_ACCESS_RESPONSES,
+    Actor,
+    CommunityAccess,
+    Permission,
+    names_by_account,
+)
 from mi_conjunto.shared.api import (
     AppClock,
     DbSession,
@@ -80,8 +86,11 @@ class ItemResponse(BaseModel):
     valid_from: datetime
     valid_until: datetime | None
     opened_by: UUID
+    # The person that account has in the community; null when the platform acted or has none.
+    opened_by_name: str | None
     opened_by_platform: bool
     closed_by: UUID | None
+    closed_by_name: str | None
     closed_by_platform: bool
 
 
@@ -89,7 +98,18 @@ def _error(description: str) -> dict[str, object]:
     return {"model": ErrorResponse, "description": description}
 
 
-def _response(item: OutstandingItem) -> ItemResponse:
+def _responses(session: DbSession, items: list[OutstandingItem]) -> list[ItemResponse]:
+    """The items with who opened and closed them, the names read once for the whole list. A
+    route calls it before its commit, so a failed read leaves nothing written."""
+    if not items:
+        return []
+    accounts = {i.opened_by for i in items} | {i.closed_by for i in items if i.closed_by}
+    names = names_by_account(session, items[0].community_id, accounts)
+    return [_response(item, names) for item in items]
+
+
+def _response(item: OutstandingItem, names: dict[UUID, str]) -> ItemResponse:
+    closer = None if item.closed_by is None else names.get(item.closed_by)
     return ItemResponse(
         id=item.id,
         unit_id=item.unit_id,
@@ -99,8 +119,10 @@ def _response(item: OutstandingItem) -> ItemResponse:
         valid_from=item.valid_from,
         valid_until=item.valid_until,
         opened_by=item.opened_by,
+        opened_by_name=None if item.opened_by_platform else names.get(item.opened_by),
         opened_by_platform=item.opened_by_platform,
         closed_by=item.closed_by,
+        closed_by_name=None if item.closed_by_platform else closer,
         closed_by_platform=item.closed_by_platform,
     )
 
@@ -148,8 +170,9 @@ def mark_item(
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except InvalidItem as error:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
+    [response] = _responses(session, [item])
     session.commit()
-    return _response(item)
+    return response
 
 
 @router.get("/units/{unit_id}/items", responses=_NOT_FOUND)
@@ -162,7 +185,7 @@ def list_items(
         items = _items(session, clock).of_unit(actor.community_id, UnitId(unit_id))
     except UnitNotFound as error:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    return [_response(item) for item in items]
+    return _responses(session, items)
 
 
 @router.post(
@@ -182,8 +205,9 @@ def close_item(item_id: UUID, actor: Manage, session: DbSession, clock: AppClock
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
     except ItemAlreadyClosed as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    [response] = _responses(session, [item])
     session.commit()
-    return _response(item)
+    return response
 
 
 class StandingItemResponse(BaseModel):

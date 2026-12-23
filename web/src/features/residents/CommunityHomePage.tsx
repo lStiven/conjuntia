@@ -1,76 +1,41 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
+import type { MyStanding } from "../../api/generated/model";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
-import { UnitsSummaryCard } from "../communities";
 import { PreviewCardView, SUMMARY_CARDS, previewTexts } from "../preview";
+import { AdminSummary, MattersSkeleton } from "../summary";
 import "./residents.css";
 import { titular } from "./sections";
 import { texts } from "./texts";
 
-const HOME_SKELETON_CARDS = [
-  { id: "first", span: "wide" },
-  { id: "second", span: "narrow" },
-  { id: "third", span: "narrow" },
-  { id: "fourth", span: "wide" },
-] as const;
-
 /**
- * The start loading (design roadmap 2.6): the page's own header and grid classes, so the title,
- * the lead and the cards sit where the loaded ones will. Each card has the real card's padding,
- * head row and a body of list rows, the shape most summary cards take.
+ * The start loading (design roadmap 2.6): the header and the raised card of the administrator's
+ * summary, in their own classes, so the title and the rows sit where the loaded ones will. Who
+ * the person is arrives with this same answer, so the other starts share this shape.
  */
 export function CommunityHomeSkeleton({ label }: { label: string }) {
   return (
     <SkeletonStatus label={label} className="community-home preview">
-      <header className="preview-head" aria-hidden="true">
-        <div>
-          <h1>
-            <Skeleton className="skeleton-line" width="min(16rem, 60vw)" />
-          </h1>
-          <p>
-            <Skeleton className="skeleton-line" width="min(26rem, 75vw)" />
-          </p>
-        </div>
+      <header className="summary-head" aria-hidden="true">
+        <h1>
+          <Skeleton className="skeleton-line" width="min(16rem, 60vw)" />
+        </h1>
+        <p>
+          <Skeleton className="skeleton-line" width="min(26rem, 75vw)" />
+        </p>
       </header>
-      {/* The loaded start's own rhythm: a wide card beside a narrow one, row after row. Widths are
-          lengths, capped by the viewport, because these wrappers shrink to their content, where a
-          percentage is 0 and a plain length would widen a phone's page. */}
-      <div className="preview-grid" aria-hidden="true">
-        {HOME_SKELETON_CARDS.map(({ id, span }) => (
-          <div key={id} className={`card preview-card span-${span}`}>
-            <div className="preview-card-head">
-              <h2>
-                <Skeleton className="skeleton-line" width="9rem" />
-              </h2>
-            </div>
-            <ul className="preview-rows">
-              {Array.from({ length: 3 }, (_row, row) => (
-                <li key={row}>
-                  <div>
-                    <strong>
-                      <Skeleton className="skeleton-line" width="min(13rem, 55vw)" />
-                    </strong>
-                    <span className="muted">
-                      <Skeleton className="skeleton-line" width="9rem" />
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
+      <MattersSkeleton />
     </SkeletonStatus>
   );
 }
 
 /**
- * The start of a community, the mockup's "Resumen": what asks for attention first. Cards with
- * real data come from the backend; the ones whose section is not connected yet show example
- * data under an "Ejemplo" tag (decided 2026-12-11), so a client sees the whole product.
+ * The start of a community. Whoever administers it gets the summary of what waits on them, with
+ * real data (mockup "MC · 9"); a resident and the rest of the staff keep the example cards until
+ * their own stage brings their screens.
  */
 export function CommunityHomePage() {
   const { communityId } = useParams({ from: "/c/$communityId/" });
@@ -81,61 +46,47 @@ export function CommunityHomePage() {
   if (!community.isSuccess || !standing.isSuccess) {
     return null; // the shell shows loading and failures; it renders this page only when both are in
   }
-  const { permissions, relations, is_platform_administrator, person_id } = standing.data;
-  const staff = permissions.length > 0;
-  const resident = relations.length > 0;
-  const today = texts.home.today(now);
+  const { permissions, relations } = standing.data;
+  const administers =
+    permissions.includes("units.manage") || permissions.includes("community.configure");
+  const written = texts.home.today(now);
+  const today = written.charAt(0).toLocaleUpperCase("es-CO") + written.slice(1);
 
   return (
     <section className="community-home preview">
-      <header className="preview-head">
-        <div>
-          <h1>{community.data.name}</h1>
-          <p>
-            {today.charAt(0).toLocaleUpperCase("es-CO") + today.slice(1)}.{" "}
-            {staff ? texts.home.adminLead : resident && texts.home.residentLead}
-          </p>
-        </div>
-        {/* How this person stands in this community, not in the platform. */}
-        {(person_id === null && is_platform_administrator) ||
-        permissions.includes("community.configure") ? (
-          <p className="state-tag ok">
-            <StateShape shape="ok" />
-            {person_id === null ? texts.home.asPlatform : texts.home.administrator}
-          </p>
-        ) : null}
-      </header>
-      {!staff && !resident ? (
-        <p className="notice info">
-          <StateShape shape="info" />
-          <span>{texts.home.nothingYet}</span>
-        </p>
+      {administers ? (
+        <AdminSummary
+          key={communityId}
+          communityId={communityId}
+          standing={standing.data}
+          now={now}
+          today={today}
+          samples={<SampleCards standing={standing.data} />}
+        />
       ) : (
         <>
-          <div className="preview-grid">
-            {/* What waits on the whole administration: for whoever configures the community. */}
-            {permissions.includes("community.configure") && (
-              <PreviewCardView card={SUMMARY_CARDS.todo} sample />
-            )}
-            {permissions.includes("units.manage") && (
-              <UnitsSummaryCard
-                communityId={communityId}
-                mayReadRules={permissions.includes("community.configure")}
-              />
-            )}
-            {permissions.includes("units.manage") && (
-              <PreviewCardView card={SUMMARY_CARDS.account} sample />
-            )}
-            {staff && <PreviewCardView card={SUMMARY_CARDS.events} sample />}
-            {permissions.includes("gatehouse.operate") && (
-              <PreviewCardView card={SUMMARY_CARDS.gate} sample />
-            )}
-            {resident && <PreviewCardView card={SUMMARY_CARDS.today} sample />}
-            {resident && <PreviewCardView card={SUMMARY_CARDS.guests} sample />}
-            {/* Only an owner or tenant sees their unit's account status (account_status rules). */}
-            {titular(standing.data) && <PreviewCardView card={SUMMARY_CARDS.myAccount} sample />}
-          </div>
-          <p className="summary-foot">{previewTexts.sampleNote}</p>
+          <header className="preview-head">
+            <div>
+              <h1>{community.data.name}</h1>
+              <p>
+                {today}.{" "}
+                {permissions.length > 0
+                  ? texts.home.staffLead
+                  : relations.length > 0 && texts.home.residentLead}
+              </p>
+            </div>
+          </header>
+          {permissions.length === 0 && relations.length === 0 ? (
+            <p className="notice info">
+              <StateShape shape="info" />
+              <span>{texts.home.nothingYet}</span>
+            </p>
+          ) : (
+            <>
+              <SampleCards standing={standing.data} />
+              <p className="summary-foot">{previewTexts.sampleNote}</p>
+            </>
+          )}
         </>
       )}
       <details className="who-sees">
@@ -147,5 +98,26 @@ export function CommunityHomePage() {
         </ul>
       </details>
     </section>
+  );
+}
+
+/** The example cards of what is not connected yet, by what the person will see. */
+function SampleCards({ standing }: { standing: MyStanding }) {
+  const { permissions, relations } = standing;
+  const resident = relations.length > 0;
+  return (
+    <div className="preview-grid">
+      {permissions.includes("units.manage") && (
+        <PreviewCardView card={SUMMARY_CARDS.account} sample />
+      )}
+      {permissions.length > 0 && <PreviewCardView card={SUMMARY_CARDS.events} sample />}
+      {permissions.includes("gatehouse.operate") && (
+        <PreviewCardView card={SUMMARY_CARDS.gate} sample />
+      )}
+      {resident && <PreviewCardView card={SUMMARY_CARDS.today} sample />}
+      {resident && <PreviewCardView card={SUMMARY_CARDS.guests} sample />}
+      {/* Only an owner or tenant sees their unit's account status (account_status rules). */}
+      {titular(standing) && <PreviewCardView card={SUMMARY_CARDS.myAccount} sample />}
+    </div>
   );
 }

@@ -57,7 +57,11 @@ describe("the panel's menu on a phone", () => {
     expect(within(sheet).getByRole("link", { name: "Roles" })).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: "Reglas" })).toBeInTheDocument();
     expect(within(sheet).queryByRole("link", { name: "Unidades" })).not.toBeInTheDocument();
-    expect(within(sheet).getByText(/Las secciones atenuadas/)).toBeVisible();
+    // What is not connected yet waits in its own closed group.
+    expect(within(sheet).queryByRole("link", { name: /Avisos/ })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: /^Próximamente/ }));
+    expect(within(sheet).getByRole("link", { name: /Avisos/ })).toBeVisible();
+    expect(within(sheet).getByText(/Abren una vista previa/)).toBeVisible();
     expect(
       within(sheet).getByRole("button", { name: "Cambiar entre día y noche" }),
     ).toBeInTheDocument();

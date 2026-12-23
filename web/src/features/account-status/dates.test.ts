@@ -1,24 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOf, findUnit, instantDay } from "./unitSearch";
-
-const UNIT = {
-  id: "u1",
-  tower: "Torre A",
-  number: "12B",
-  coefficient: "1.000000",
-  created_at: "2026-01-01T00:00:00Z",
-};
-
-describe("findUnit", () => {
-  it("compares tower and number without case or edge spaces", () => {
-    expect(findUnit([UNIT], " torre a ", "12b")).toBe(UNIT);
-  });
-
-  it("finds nothing when either part differs", () => {
-    expect(findUnit([UNIT], "Torre A", "12")).toBeUndefined();
-    expect(findUnit([UNIT], "Torre B", "12B")).toBeUndefined();
-  });
-});
+import { dayOf, instantDay } from "./dates";
 
 describe("dates", () => {
   it("shows a calendar day without moving it across a zone", () => {

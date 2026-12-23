@@ -17,12 +17,14 @@ from tests.residents.integration.support import (
     member,
     new_community,
     new_unit,
+    people,
     roles,
 )
 
 from mi_conjunto.account_status.api import in_good_standing
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
+from mi_conjunto.residents.domain.person import DocumentType
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
@@ -315,6 +317,51 @@ def test_who_acted_as_the_platform_is_recorded(
     assert (by_staff["opened_by_platform"], by_platform["opened_by_platform"]) == (False, True)
     assert (by_staff["closed_by_platform"], closed["closed_by_platform"]) == (False, True)
     assert refused.status_code == 403  # from then on it only reads
+
+
+def test_each_item_names_who_opened_and_closed_it_and_never_the_platform(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Callable[..., dict[str, str]],
+    clock: ManualClock,
+) -> None:
+    community = new_community(session_factory)
+    unit = new_unit(session_factory, community)
+    url = items_url(community, unit)
+    open_account(ROOT, administrator=True)
+    root = auth_headers(ROOT)
+    by_platform = client.post(url, json=FINE, headers=root).json()
+    administrator(session_factory, open_account, clock, community)
+    # The platform's account becomes a person here later, and what it did as the platform stays
+    # unnamed; Bea's is another person, under another name, in another community.
+    elsewhere = new_community(session_factory, nit="900123457-5")
+    for place, email, full_name, document in (
+        (community, ROOT, "Rosa Plata", "99887755"),
+        (elsewhere, BEA, "Beatriz Ajena", "99887766"),
+    ):
+        with session_factory.begin() as session:
+            set_community_context(session, place)
+            person = people(session, clock).register_person(
+                place,
+                UUID(int=1),
+                full_name=full_name,
+                document_type=DocumentType.CC,
+                document_number=document,
+                is_minor=False,
+                email=email,
+                link_account=True,
+            )
+        assert person.account_id is not None
+    bea = auth_headers(BEA)
+
+    marked = client.post(url, json=FINE, headers=bea).json()
+    closed = client.post(close_url(community, by_platform["id"]), headers=bea).json()
+    listed = {row["id"]: row for row in client.get(url, headers=bea).json()}
+
+    assert (marked["opened_by_name"], marked["closed_by_name"]) == ("Bea Ruiz", None)
+    assert (closed["opened_by_name"], closed["closed_by_name"]) == (None, "Bea Ruiz")
+    assert listed == {marked["id"]: marked, closed["id"]: closed}
 
 
 def test_a_guard_may_not_close_and_other_communities_look_like_missing_ones(

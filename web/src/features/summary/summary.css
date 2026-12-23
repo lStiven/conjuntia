@@ -1,0 +1,288 @@
+/* The administrator's start (mockup "MC · 9"): one raised card, everything else flat. Tokens only. */
+
+.summary-head {
+  & h1 {
+    font-size: clamp(1.75rem, 3vw, 2.125rem);
+    font-stretch: 108%;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  & h1:focus-visible {
+    outline: none;
+  }
+  & p {
+    margin-top: 6px;
+    color: var(--muted);
+  }
+}
+
+.summary-focus {
+  padding: 8px 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+
+  & .muted {
+    color: var(--muted);
+    font-size: 14px;
+  }
+}
+
+.todo-row {
+  display: grid;
+  grid-template-columns: 11.5rem minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: center;
+  padding-block: 22px;
+  border-top: 1px solid var(--line-soft);
+
+  &:first-child {
+    border-top: 0;
+  }
+  & h2 {
+    font-size: 17px;
+    font-weight: 650;
+    line-height: 1.35;
+    text-wrap: balance;
+  }
+  & p.muted {
+    max-width: 56ch;
+    margin-top: 2px;
+  }
+  & .btn {
+    min-height: 44px;
+    padding-inline: 16px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  &.failed h2 {
+    color: var(--bad);
+  }
+  &.waiting .todo-figure {
+    color: var(--muted);
+  }
+}
+
+/* The figures use the wide cut of the typeface (design roadmap 1.3). */
+.todo-figure {
+  font-size: 44px;
+  font-weight: 700;
+  font-stretch: 122%;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+
+  & .long {
+    font-size: 28px;
+    font-stretch: 112%;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  & small {
+    color: var(--muted);
+    font-size: 0.6em;
+  }
+  & svg {
+    display: block;
+    width: 30px;
+    height: 30px;
+    fill: var(--warn);
+  }
+  .failed & svg {
+    fill: var(--bad);
+  }
+}
+
+.todo-meter {
+  max-width: 420px;
+  height: 8px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--line);
+
+  & i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--warn);
+  }
+}
+
+.setup-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & .todo-row {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  }
+}
+
+.setup-rules {
+  padding-block: 16px;
+  border-top: 1px solid var(--line-soft);
+
+  & a {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.summary-focus.calm {
+  display: grid;
+  gap: 12px;
+  padding-block: 22px;
+
+  & li {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+  }
+  & svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+    fill: var(--ok);
+  }
+}
+
+.summary-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 20px 48px;
+  padding: 16px 28px 8px;
+
+  & h2 {
+    font-size: 16px;
+    font-weight: 650;
+  }
+  & .muted {
+    color: var(--muted);
+    font-size: 14px;
+  }
+}
+
+.summary-find {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 8rem) auto;
+  gap: 12px;
+  align-items: end;
+  justify-content: start;
+  margin-top: 14px;
+
+  /* They sit on the page's own background, so the shared field's color would hide them. */
+  & .field input {
+    width: 100%;
+    border-color: color-mix(in srgb, var(--muted) 55%, var(--line));
+    background: var(--raised);
+  }
+  & .btn {
+    padding-inline: 16px;
+  }
+}
+
+/* One line is kept for the answer, so the page does not move when it is written. */
+.summary-result {
+  display: block;
+  min-height: 1lh;
+  margin-top: 8px;
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.summary-facts {
+  margin-top: 8px;
+
+  & div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 9px;
+    border-top: 1px solid var(--line);
+  }
+  & div:first-child {
+    border-top: 0;
+  }
+  & dt {
+    color: var(--muted);
+  }
+  & dd {
+    margin: 0;
+    font-weight: 650;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* What does not exist yet: a dashed border, closed until asked. */
+.summary-samples {
+  border: 1px dashed color-mix(in srgb, var(--muted) 50%, var(--line));
+  border-radius: var(--r-card);
+
+  & > summary {
+    min-height: 64px;
+    padding: 12px 28px;
+    border-radius: var(--r-card);
+    font-weight: 650;
+    cursor: pointer;
+
+    & .muted {
+      display: block;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 400;
+    }
+  }
+  & > .preview-grid {
+    padding: 8px 20px 20px;
+  }
+}
+
+@media (max-width: 700px) {
+  .summary-focus {
+    padding: 4px 18px;
+  }
+  .todo-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 20px;
+
+    & .btn {
+      justify-self: start;
+    }
+  }
+  .todo-figure {
+    font-size: 40px;
+  }
+  .setup-steps .todo-row {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    align-items: start;
+
+    & .btn {
+      grid-column: 2;
+    }
+    & .todo-figure {
+      font-size: 30px;
+    }
+  }
+  .summary-two {
+    padding: 12px 2px 4px;
+  }
+  .summary-find {
+    grid-template-columns: 5rem minmax(0, 1fr);
+
+    & .btn {
+      grid-column: 1 / -1;
+    }
+  }
+  .summary-samples > summary {
+    padding: 12px 18px;
+  }
+  .summary-samples > .preview-grid {
+    padding: 4px 12px 12px;
+  }
+}

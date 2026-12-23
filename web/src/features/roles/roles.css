@@ -517,7 +517,8 @@
     }
 
     & .roles-card {
-      animation: roles-enter 0.42s var(--ease) both;
+      /* Not `both`: an entrance held after its end would block the card's hover transition. */
+      animation: roles-enter 0.42s var(--ease) backwards;
     }
   }
 }

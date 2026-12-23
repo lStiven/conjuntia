@@ -11,16 +11,18 @@
   cursor: default;
 }
 
+/* The browser's own style of an open <dialog> (a thick border, `height: fit-content`, both side
+ * insets at 0) is undone here: with `left: 0` left in place the panel lands on the left edge. */
 .side-panel {
   margin: 0;
   padding: 0;
   max-width: none;
   max-height: none;
+  height: auto;
+  border: 0;
   color: inherit;
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0 0 0 auto;
   z-index: 31;
   display: flex;
   flex-direction: column;

@@ -48,14 +48,6 @@ export interface EventItem {
   readonly pill?: Pill;
 }
 
-export interface TodoItem {
-  readonly count: number;
-  readonly title: string;
-  readonly sub: string;
-  readonly pill: Pill;
-  readonly action: string;
-}
-
 export interface Field {
   readonly label: string;
   readonly value: string;
@@ -91,7 +83,6 @@ export type PreviewCard =
     })
   | (CardBase & { readonly kind: "feed"; readonly items: readonly FeedItem[] })
   | (CardBase & { readonly kind: "events"; readonly items: readonly EventItem[] })
-  | (CardBase & { readonly kind: "todo"; readonly items: readonly TodoItem[] })
   | (CardBase & {
       readonly kind: "form";
       readonly fields: readonly Field[];
