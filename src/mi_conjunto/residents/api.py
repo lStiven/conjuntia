@@ -23,7 +23,8 @@
 - `is_titular`: an owner or tenant relation in force (not household), for what only they may do.
 - `titulars_of_unit`: the persons who are owners or tenants of a unit at an instant.
 - `relation_started`: when a person's relation with a unit began, so a reader sees only the
-  history since then; `adults_of_unit`: the id and name of a unit's adults, for the gate staff.
+  history since then; `adults_of_unit`: a unit's adults (`UnitAdult`: id, name and whether they
+  are an owner or tenant, without saying which), for the gate staff.
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
 - `names_by_account`: the full name of the person each account has here, for an audit's "who".
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
@@ -52,7 +53,7 @@ from mi_conjunto.residents.adapters.postgres_repositories import (
     PostgresPersonRepository,
     PostgresStandings,
 )
-from mi_conjunto.residents.application.ports import PersonBusy
+from mi_conjunto.residents.application.ports import PersonBusy, UnitAdult
 from mi_conjunto.residents.domain.actor import Actor
 from mi_conjunto.residents.domain.capabilities import Capability
 from mi_conjunto.residents.domain.change_log import (
@@ -149,9 +150,10 @@ def relation_started(
 
 def adults_of_unit(
     session: Session, community_id: CommunityId, unit_id: UnitId, at: datetime
-) -> list[tuple[PersonId, str]]:
-    """Id and full name of the adults related to the unit at `at`, by name: no minors, no
-    document, no address, no kind of relation. For the gate staff, who must name a resident."""
+) -> list[UnitAdult]:
+    """The adults related to the unit at `at`, by name: no minors, no document, no address, and
+    only whether they are an owner or tenant, never which. For the gate staff, who must name a
+    resident and know who may authorise an entry."""
     return PostgresAccess(session).adults_of_unit(community_id, unit_id, at)
 
 
@@ -202,6 +204,7 @@ __all__ = [
     "PersonBusy",
     "PersonId",
     "TenancyEnded",
+    "UnitAdult",
     "account_of",
     "adults_of_unit",
     "audience",

@@ -33,6 +33,7 @@ PROBES: list[tuple[str, str, dict[str, Any] | None]] = [
     ("GET", "/units/{unit}/visitor-qrs", None),
     ("GET", "/units/{unit}/passes", None),
     ("GET", "/units/{unit}/packages", None),
+    ("GET", "/gate/units", None),
     ("GET", "/account-status/units/{unit}/items", None),
     ("GET", "/account-status/units/{unit}/standing", None),
     ("PATCH", "/rules", {"max_tenants_per_unit": 3}),

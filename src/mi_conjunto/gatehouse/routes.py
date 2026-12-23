@@ -17,7 +17,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from mi_conjunto.communities.api import CommunityId, UnitBusy, UnitId, unit_labels
+from mi_conjunto.communities.api import (
+    CommunityId,
+    UnitBusy,
+    UnitId,
+    community_unit_labels,
+    unit_labels,
+)
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
     NotificationsNotices,
@@ -974,11 +980,32 @@ def unit_packages(
     return [_package_response(p) for p in found]
 
 
+class GateUnitResponse(BaseModel):
+    """A unit as the gate names it. No coefficient: that is `units.manage`'s."""
+
+    id: UUID
+    tower: str  # empty for a unit that belongs to no tower
+    number: str
+
+
+@router.get("/gate/units", responses=COMMUNITY_ACCESS_RESPONSES)
+def gate_units(actor: Operate, session: DbSession) -> list[GateUnitResponse]:
+    """Every unit of the community, by tower and number, for the gate staff: to pick where a
+    visitor or a package goes, and to name the `unit_id` of packages and movements."""
+    labels = community_unit_labels(session, CommunityId(actor.community_id))
+    return [
+        GateUnitResponse(id=unit, tower=tower, number=number)
+        for unit, (tower, number) in labels.items()
+    ]
+
+
 class ResidentResponse(BaseModel):
-    """A unit's adult: the id the gate types, and the name it recognises. Nothing else."""
+    """A unit's adult: the id the gate types, the name it recognises and whether they may
+    authorise an entry by intercom (author, 2026-12-23). Never the kind of relation."""
 
     person_id: UUID
     full_name: str
+    can_authorise: bool
 
 
 @router.get("/units/{unit_id}/residents", responses=_QUERY_ERRORS)
@@ -990,7 +1017,12 @@ def unit_residents(
     community, unit = CommunityId(actor.community_id), UnitId(unit_id)
     _require_unit(session, community, unit)
     found = adults_of_unit(session, community, unit, clock.now())
-    return [ResidentResponse(person_id=person, full_name=name) for person, name in found]
+    return [
+        ResidentResponse(
+            person_id=adult.person_id, full_name=adult.full_name, can_authorise=adult.is_titular
+        )
+        for adult in found
+    ]
 
 
 class ErasedResponse(BaseModel):

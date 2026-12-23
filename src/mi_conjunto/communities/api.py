@@ -23,6 +23,8 @@
   as asked; surrounding and repeated spaces are ignored, as people type them in a file. Keys
   with no unit in that community are absent.
 - `unit_labels`: the `(tower, number)` of each unit asked for; unknown ids are absent.
+- `community_unit_labels`: the `(tower, number)` of every unit of the community, by tower and
+  number, for the gate staff's picker. The session must carry the community context.
 - `check_notice_period(now, event_at, rules)`: raises `NoticeTooShort` when an event is closer
   than the community's minimum days of notice; shared by assemblies and lottery.
 - `community_names`: the name of each community asked for, for a picker of communities.
@@ -89,6 +91,16 @@ def unit_labels(
     return PostgresUnitRepository(session).labels(community_id, unit_ids)
 
 
+def community_unit_labels(
+    session: Session, community_id: CommunityId
+) -> dict[UnitId, tuple[str, str]]:
+    """The `(tower, number)` of every unit of the community, by tower and number."""
+    return {
+        unit.id: (unit.tower, unit.number)
+        for unit in PostgresUnitRepository(session).list(community_id)
+    }
+
+
 def community_exists(session: Session, community_id: CommunityId) -> bool:
     return PostgresCommunityRepository(session).get(community_id) is not None
 
@@ -124,6 +136,7 @@ __all__ = [
     "community_names",
     "community_rules",
     "community_unit_coefficients",
+    "community_unit_labels",
     "lock_unit",
     "unit_coefficient_changes",
     "unit_coefficients",
