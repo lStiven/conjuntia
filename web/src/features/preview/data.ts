@@ -12,51 +12,6 @@ import type { PreviewCard, PreviewScreenData } from "./types";
 const LATER = "El servicio ya existe en el sistema; esta pantalla aún no tiene fecha.";
 
 export const COMMUNITY_PREVIEWS = {
-  porteria: {
-    title: "Portería",
-    intro: "Entradas, salidas, paquetes y pases de visitante. El registro no se puede editar.",
-    when: LATER,
-    actions: ["Registrar entrada", "Recibir paquete"],
-    cards: [
-      {
-        kind: "feed",
-        title: "Movimientos de hoy",
-        span: "wide",
-        items: [
-          {
-            time: "6:42 p. m.",
-            text: "Visitante autorizado",
-            pill: { tone: "ok", text: "Entró" },
-            sub: "Torre 3 apto 1201",
-          },
-          { time: "6:15 p. m.", text: "Paquete recibido", sub: "Torre 1 apto 302" },
-          {
-            time: "5:58 p. m.",
-            text: "Código QR repetido",
-            pill: { tone: "bad", text: "Rechazado" },
-            sub: "Torre 4 apto 801",
-          },
-          {
-            time: "5:20 p. m.",
-            text: "Domicilio",
-            pill: { tone: "ok", text: "Salió" },
-            sub: "Torre 2 apto 504",
-          },
-        ],
-      },
-      {
-        kind: "rows",
-        title: "Paquetes sin entregar",
-        span: "narrow",
-        rows: [
-          { title: "Torre 1, apto 302", sub: "Llegó a las 6:15 p. m.", action: "Entregar" },
-          { title: "Torre 2, apto 504", sub: "Llegó ayer", action: "Entregar" },
-          { title: "Torre 4, apto 1102", sub: "Llegó hace 3 días", action: "Entregar" },
-        ],
-        note: "Los residentes ya fueron avisados.",
-      },
-    ],
-  },
   reservas: {
     title: "Reservas",
     intro: "Solicitudes de zonas comunes por aprobar. Dos reservas aprobadas nunca se cruzan.",

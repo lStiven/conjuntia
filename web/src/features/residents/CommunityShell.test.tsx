@@ -161,7 +161,7 @@ describe("community shell and start", () => {
     server.use(
       ...communityHandlers({
         ...STANDING,
-        permissions: ["units.manage", "gatehouse.operate"],
+        permissions: ["units.manage", "gatehouse.operate", "reservations.approve"],
       }),
       http.get("*/api/communities/:id/units", () => HttpResponse.json([])),
     );
@@ -176,30 +176,43 @@ describe("community shell and start", () => {
       "href",
       `/c/${COMMUNITY_ID}/unidades`,
     );
-    // Not connected yet: in the closed group, a link to its preview, read as coming.
-    expect(within(menu).queryByRole("link", { name: /^Portería/ })).not.toBeInTheDocument();
-    await userEvent.setup().click(within(menu).getByRole("button", { name: "Próximamente 1" }));
-    expect(within(menu).getByRole("link", { name: /^Portería.*Próximo/ })).toHaveAttribute(
+    expect(within(menu).getByRole("link", { name: "Portería" })).toHaveAttribute(
       "href",
       `/c/${COMMUNITY_ID}/porteria`,
+    );
+    // Not connected yet: in the closed group, a link to its preview, read as coming.
+    expect(within(menu).queryByRole("link", { name: /^Reservas/ })).not.toBeInTheDocument();
+    await userEvent.setup().click(within(menu).getByRole("button", { name: "Próximamente 1" }));
+    expect(within(menu).getByRole("link", { name: /^Reservas.*Próximo/ })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/reservas`,
     );
   });
 
   it("opens a section that is not connected yet as a preview with example data", async () => {
     setAccessToken("token-1");
-    server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
+    server.use(...communityHandlers({ ...STANDING, permissions: ["reservations.approve"] }));
     renderAt(HOME);
     const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    expect(screen.getByText(/^Las secciones atenuadas aún no están conectadas/)).toBeVisible();
     const user = userEvent.setup();
-    await user.click(within(menu).getByRole("link", { name: /^Portería.*Próximo/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Portería" })).toBeInTheDocument();
+    await user.click(within(menu).getByRole("link", { name: /^Reservas.*Próximo/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Reservas" })).toBeInTheDocument();
     expect(screen.getByRole("note")).toHaveTextContent("Vista previa con datos de ejemplo.");
-    expect(screen.getByRole("note")).toHaveTextContent("aún no tiene fecha");
-    expect(screen.getByRole("button", { name: "Registrar entrada" })).toBeDisabled();
-    expect(within(menu).getByRole("link", { name: /^Portería.*Próximo/ })).toHaveAttribute(
+    expect(screen.getByRole("note")).toHaveTextContent("Llega con el hito M13");
+    expect(within(menu).getByRole("link", { name: /^Reservas.*Próximo/ })).toHaveAttribute(
       "aria-current",
       "page",
     );
+  });
+
+  it("explains no dimmed sections to whoever has every one of theirs connected", async () => {
+    setAccessToken("token-1");
+    server.use(...communityHandlers({ ...STANDING, permissions: ["gatehouse.operate"] }));
+    renderAt(HOME);
+    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
+    expect(within(menu).getByRole("link", { name: "Portería" })).toBeInTheDocument();
+    expect(screen.queryByText(/secciones atenuadas/)).not.toBeInTheDocument();
   });
 
   it("answers a preview the person does not see, or an unknown one, as not found", async () => {

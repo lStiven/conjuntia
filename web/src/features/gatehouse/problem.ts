@@ -1,0 +1,37 @@
+import { ApiError, NetworkError } from "../../api/client";
+import { texts } from "./texts";
+
+export interface Problem {
+  /** In Spanish: the backend's English `detail` is never shown. */
+  readonly message: string;
+  /** What helps: signing in, trying again, writing another name, or nothing. */
+  readonly remedy: "sign-in" | "retry" | "rename" | "none";
+}
+
+const p = texts.problems;
+
+const BY_STATUS: Readonly<Record<number, Problem>> = {
+  401: { message: p.sessionEnded, remedy: "sign-in" },
+  403: { message: p.forbidden, remedy: "none" },
+  404: { message: p.notFound, remedy: "none" },
+};
+
+/** Why the gates could not be read. Its 422 is a malformed community id: no such community. */
+export function loadProblem(error: unknown): Problem {
+  if (error instanceof NetworkError) {
+    return { message: p.offline, remedy: "retry" };
+  }
+  const status = error instanceof ApiError ? error.status : 0;
+  return BY_STATUS[status === 422 ? 404 : status] ?? { message: p.unknown, remedy: "retry" };
+}
+
+/** Why a gate could not be created: a 409 and a 422 are about the name written. */
+export function createProblem(error: unknown): Problem {
+  if (error instanceof ApiError && error.status === 409) {
+    return { message: p.nameTaken, remedy: "rename" };
+  }
+  if (error instanceof ApiError && error.status === 422) {
+    return { message: p.nameInvalid, remedy: "rename" };
+  }
+  return loadProblem(error);
+}

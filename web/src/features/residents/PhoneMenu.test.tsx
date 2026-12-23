@@ -115,7 +115,7 @@ describe("the panel's menu on a phone", () => {
     const entries = within(nav)
       .getAllByRole("listitem")
       .map((item) => item.textContent);
-    expect(entries).toEqual(["Inicio", "Portería (Próximo)", "Más"]);
+    expect(entries).toEqual(["Inicio", "Portería", "Más"]);
     const user = userEvent.setup();
     await user.click(within(nav).getByRole("button", { name: "Más" }));
     const sheet = screen.getByRole("dialog", { name: "Más" });

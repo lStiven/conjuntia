@@ -1,0 +1,28 @@
+export const texts = {
+  title: "Portería",
+  intro: "Las porterías del conjunto.",
+  gates: {
+    title: "Porterías",
+    loading: "Cargando las porterías…",
+    count: (total: number) => (total === 1 ? "1 portería" : `${total.toString()} porterías`),
+    emptyManager: "Aún no hay porterías. Crea la primera para empezar a registrar entradas.",
+    emptyStaff: "Aún no hay porterías. Las crea la administración del conjunto.",
+    name: "Nueva portería",
+    nameNote: "El nombre no se puede cambiar después.",
+    create: "Crear",
+    creating: "Creando…",
+    created: (name: string) => `«${name}» quedó creada.`,
+  },
+  problems: {
+    nameMissing: "Escribe el nombre de la portería.",
+    nameTaken: "Ya hay una portería con ese nombre.",
+    nameInvalid: "Ese nombre no sirve. Usa de 1 a 100 caracteres, solo texto.",
+    sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
+    forbidden: "No tienes permiso para ver o crear porterías en este conjunto.",
+    notFound: "No encontramos este conjunto.",
+    offline: "No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo.",
+    unknown: "No pudimos completar la acción. Inténtalo de nuevo.",
+  },
+  signIn: "Ingresar",
+  retry: "Reintentar",
+} as const;
