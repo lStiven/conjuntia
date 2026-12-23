@@ -40,32 +40,33 @@ describe("visible sections", () => {
     ]);
   });
 
-  it("gives an owner their unit, the account status, the assemblies and the lottery", () => {
+  it("gives an owner their unit, visitors, packages, the assemblies and the lottery", () => {
     expect(ids({ ...STANDING, relations: [OWNER] })).toEqual([
-      "my-account",
       "assemblies",
       "lottery",
       "my-unit",
+      "visitors",
+      "packages",
       "inbox",
     ]);
   });
 
-  it("gives a tenant their unit and its account status, but not the assemblies", () => {
+  it("gives a tenant their unit, visitors and packages, but not the assemblies", () => {
     expect(
       ids({
         ...STANDING,
         relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "tenant" }],
       }),
-    ).toEqual(["my-account", "my-unit", "inbox"]);
+    ).toEqual(["my-unit", "visitors", "packages", "inbox"]);
   });
 
-  it("gives a household member only their unit and the inbox", () => {
+  it("gives a household member their unit, packages and inbox, never the visitors", () => {
     expect(
       ids({
         ...STANDING,
         relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "household" }],
       }),
-    ).toEqual(["my-unit", "inbox"]);
+    ).toEqual(["my-unit", "packages", "inbox"]);
   });
 
   it("shows the unconnected sections too, as previews, in production as well", () => {
@@ -110,12 +111,11 @@ describe("visible preview", () => {
 
   it("gives a resident their own unit's version, and staff the staff screen", () => {
     const owner = { ...STANDING, relations: [OWNER] };
-    expect(visiblePreview(owner, "mi-estado-de-cuenta")).toBe("mi-estado-de-cuenta");
     expect(visiblePreview(owner, "mis-asambleas")).toBe("mis-asambleas");
     expect(visiblePreview(owner, "mi-sorteo")).toBe("mi-sorteo");
     const manager = { ...owner, permissions: ["units.manage" as const] };
     expect(visiblePreview(manager, "estado-de-cuenta")).toBeNull();
-    expect(visiblePreview(manager, "mi-estado-de-cuenta")).toBeNull();
+    expect(visiblePreview(manager, "mi-unidad")).toBeNull();
   });
 
   it("never opens a finished section as a preview", () => {
@@ -159,21 +159,23 @@ describe("section groups", () => {
       permissions: ["units.manage", "gatehouse.operate"],
       relations: [OWNER],
     });
-    expect(manager.groups.map((entry) => entry.group)).toEqual(["conjunto"]);
+    expect(manager.groups.map((entry) => entry.group)).toEqual(["conjunto", "unidad"]);
     expect(manager.coming.map((section) => section.id)).toEqual([
       "gate",
       "assemblies",
       "lottery",
-      "my-unit",
       "inbox",
     ]);
     const resident = menuSections({ ...STANDING, relations: [OWNER] });
-    expect(resident.coming).toEqual([]);
-    expect(resident.groups.map((entry) => entry.group)).toEqual([
-      "conjunto",
-      "decisiones",
-      "unidad",
+    expect(resident.groups.map((entry) => entry.group)).toEqual(["unidad"]);
+    expect(resident.coming.map((section) => section.id)).toEqual([
+      "assemblies",
+      "lottery",
+      "inbox",
     ]);
+    const guard = menuSections({ ...STANDING, permissions: ["gatehouse.operate"] });
+    expect(guard.coming).toEqual([]);
+    expect(guard.groups.map((entry) => entry.group)).toEqual(["operacion"]);
   });
 });
 
@@ -195,14 +197,14 @@ describe("the phone's bottom bar (design roadmap 2.1)", () => {
     expect(barEntries({ ...STANDING, relations: [OWNER] })).toEqual([
       "home",
       "my-unit",
-      "inbox",
-      "my-account",
+      "visitors",
+      "packages",
     ]);
-    // A household member has no account status of their own.
+    // A household member authorises nobody.
     expect(barEntries({ ...STANDING, relations: [HOUSEHOLD] })).toEqual([
       "home",
       "my-unit",
-      "inbox",
+      "packages",
     ]);
     expect(barEntries({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual([
       "home",

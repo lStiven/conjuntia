@@ -10,6 +10,7 @@
     "!src/routeTree.gen.ts",
     "!src/main.tsx"
   ],
+  "tsconfigFile": "not-rewritten.json",
   "coverageAnalysis": "perTest",
   "concurrency": 2,
   "reporters": ["clear-text", "progress", "html"],

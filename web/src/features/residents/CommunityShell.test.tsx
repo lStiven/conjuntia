@@ -135,7 +135,7 @@ describe("community shell and start", () => {
     expect(screen.getByText(/muestran datos ficticios/)).toBeInTheDocument();
   });
 
-  it("gives a resident the cards of their unit", async () => {
+  it("gives a resident the example of their start and the way to their real screens", async () => {
     setAccessToken("token-1");
     server.use(
       ...communityHandlers({
@@ -147,42 +147,13 @@ describe("community shell and start", () => {
     expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
     expect(screen.getByText(/Lo de tu unidad/)).toBeInTheDocument();
     expect(screen.queryByText(/por resolver/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Estado de cuenta" })).toBeInTheDocument();
-    // An example button never acts.
-    expect(screen.getByRole("button", { name: "Ver QR" })).toBeDisabled();
-  });
-
-  it("never shows a household member their unit's account status", async () => {
-    setAccessToken("token-1");
-    server.use(
-      ...communityHandlers({
-        ...STANDING,
-        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "household" }],
-      }),
-    );
-    renderAt(HOME);
-    expect(await screen.findByRole("region", { name: "Para ti hoy" })).toBeInTheDocument();
+    // Their real screens are in the menu; no example repeats what is already connected.
     expect(screen.queryByRole("region", { name: "Estado de cuenta" })).not.toBeInTheDocument();
-  });
-
-  it("opens an owner's own account status, never the staff screen of every unit", async () => {
-    setAccessToken("token-1");
-    server.use(
-      ...communityHandlers({
-        ...STANDING,
-        relations: [{ unit_id: "u1", tower: "A", number: "101", kind: "owner" }],
-      }),
-    );
-    renderAt(HOME);
-    const menu = await screen.findByRole("navigation", { name: "Secciones del conjunto" });
-    const link = within(menu).getByRole("link", { name: /^Estado de cuenta/ });
-    expect(link).toHaveAttribute("href", `/c/${COMMUNITY_ID}/mi-estado-de-cuenta`);
-    const user = userEvent.setup();
-    await user.click(link);
-    expect(await screen.findByRole("region", { name: "Tu unidad" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("table", { name: "Unidades con pendientes" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Visitantes" })).toBeInTheDocument();
+    // An example button never acts.
+    for (const button of screen.getAllByRole("button", { name: "Ver paquete" })) {
+      expect(button).toBeDisabled();
+    }
   });
 
   it("puts a side menu beside the screen, grouped, the unfinished entries marked as coming", async () => {

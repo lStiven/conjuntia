@@ -205,6 +205,9 @@
     border-top: 0;
     padding-top: 0;
   }
+  &:last-child {
+    padding-bottom: 0;
+  }
   & > div {
     display: grid;
     justify-items: start;
@@ -432,30 +435,9 @@
   }
 }
 
-/* The resident's "Para ti hoy": items side by side on a wide screen. */
-.preview-today {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 16px 0;
-
-  & li {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: space-between;
-    padding: 0 20px;
-    border-top: 0;
-    border-left: 1px solid var(--line-soft);
-
-    &:first-child {
-      padding-left: 0;
-      border-left: 0;
-    }
-  }
-  & li > button {
-    justify-self: start;
-  }
-  & strong {
-    font-size: 17px;
-  }
+/* The resident's "Para ti hoy" weighs more than the other lists. */
+.preview-today strong {
+  font-size: 17px;
 }
 
 .summary-foot {
@@ -466,9 +448,5 @@
 @media (max-width: 560px) {
   .preview-card {
     padding: 18px 16px;
-  }
-  .preview-today li {
-    padding: 0;
-    border-left: 0;
   }
 }

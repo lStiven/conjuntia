@@ -64,8 +64,8 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 - [x] 1.2 Personas de la unidad (lo que hace la administración)
 - [x] 1.3 Roles y permisos
 - [x] 1.4 Estado de cuenta
-- [ ] Resumen del administrador: mockup MC · 9 aprobado por el autor el 2026-12-23; en construcción en la rama `web/etapa1-resumen-administrador`, junto con las tareas 1.1 a 1.4 de `docs/design/HOJA_DE_RUTA_DISENO.md`
-- [ ] Recorrido completo del guion de demostración
+- [x] Resumen del administrador (PR #62, 2026-12-23, mockup MC · 9), junto con el detalle de cada pendiente en Estado de cuenta (cuándo y quién lo registró y lo cerró)
+- [ ] Recorrido completo del guion de demostración. Hecho el 2026-12-23 en Chromium contra el backend real, en la rama `web/etapa2-mi-unidad` (el arrendatario lo registra el propietario, con la pantalla de la etapa 2). Encontró un texto engañoso en Roles, corregido en la misma rama: a quien se acaba de invitar no se le puede asignar un rol hasta que active su cuenta. Se marca al fusionar.
 
 ## Etapa 2. Mi unidad (residente)
 
@@ -82,6 +82,13 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 | 5     | **Personas de la unidad**: hogar, arrendatario y contrato, según quién eres | `GET /units/{id}/relations`; `POST` en `tenants`, `household`, `relations/{id}/close`, `lease-end`, `not-renewing`, `lease-dates` | Ninguna. Retirar a un propietario o a un arrendatario, o cancelar un arriendo, es de la administración        |
 
 **Diseño:** aprobado por el autor el 2026-12-14 (MC · 7 Mockup · Etapa 2 · Mi unidad, indexado en `docs/design/README.md`). Decisiones del 2026-12-14: (1) el QR se dibuja en el navegador con una librería pequeña sin dependencias propias, en ESM y con salida SVG, siempre oscuro sobre blanco con margen, también en modo noche; el código escrito queda visible como respaldo; la librería entra con `pnpm` en versión exacta, que pase `minimumReleaseAge` y la auditoría, y se verifica el largo real del `token` para que se lea bien en un celular (aprobado por el autor). (2) Barra inferior en el celular, decidida por el agente (decisión técnica de interfaz, a revisión del autor): solo en pantallas de celular y solo para residentes, con Mi unidad, Visitantes, Paquetes y "Más" (la hoja del mockup con el resto del menú); en escritorio y en el panel de administración sigue el menú aprobado. Razón: el uso típico es con una mano y el mockup aprobado ya la dibuja; no hay dos menús a la vez en la misma pantalla.
+
+**Estado (2026-12-23):** en curso en la rama `web/etapa2-mi-unidad`; nada fusionado todavía.
+
+- [ ] Mi unidad, Personas de la unidad, Visitantes, y Paquetes y movimientos: construidas en la rama
+- [ ] Recorrido del guion de demostración: hecho en la rama el 2026-12-23, en Chromium (escritorio y celular) contra el backend real; el QR dibujado se decodifica al código exacto
+- [ ] Inicio del residente («Para ti hoy»): mockup MC · 10 en revisión del autor; hasta entonces sigue la tarjeta de ejemplo
+- La Bandeja sigue como vista previa: no tiene backend, y no bloquea el cierre de la etapa
 
 ## Etapa 3. Portería
 

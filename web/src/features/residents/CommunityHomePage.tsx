@@ -8,7 +8,6 @@ import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { PreviewCardView, SUMMARY_CARDS, previewTexts } from "../preview";
 import { AdminSummary, MattersSkeleton } from "../summary";
 import "./residents.css";
-import { titular } from "./sections";
 import { texts } from "./texts";
 
 /**
@@ -104,7 +103,6 @@ export function CommunityHomePage() {
 /** The example cards of what is not connected yet, by what the person will see. */
 function SampleCards({ standing }: { standing: MyStanding }) {
   const { permissions, relations } = standing;
-  const resident = relations.length > 0;
   return (
     <div className="preview-grid">
       {permissions.includes("units.manage") && (
@@ -114,10 +112,7 @@ function SampleCards({ standing }: { standing: MyStanding }) {
       {permissions.includes("gatehouse.operate") && (
         <PreviewCardView card={SUMMARY_CARDS.gate} sample />
       )}
-      {resident && <PreviewCardView card={SUMMARY_CARDS.today} sample />}
-      {resident && <PreviewCardView card={SUMMARY_CARDS.guests} sample />}
-      {/* Only an owner or tenant sees their unit's account status (account_status rules). */}
-      {titular(standing) && <PreviewCardView card={SUMMARY_CARDS.myAccount} sample />}
+      {relations.length > 0 && <PreviewCardView card={SUMMARY_CARDS.today} sample />}
     </div>
   );
 }

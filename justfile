@@ -10,6 +10,18 @@ setup:
     just web-setup
     git config core.hooksPath .githooks
 
+# Safe to repeat: every step skips what is already done. Run it the first time, and again when the
+# containers restart (DynamoDB Local keeps its tables in memory) or after pulling changes. The
+# administrator is optional; its password is asked for only when the account is new.
+# Everything the local environment needs before api-dev and web-dev: just prepare ana@example.com "Ana Gómez"
+prepare email="" full_name=email: setup check-env migrate delivery-log-table gate-log-table
+    {{ if email == "" { "# No administrator asked for" } else { "just create-admin " + quote(email) + " " + quote(full_name) } }}
+    @echo "Ready. Each in its own terminal: just api-dev, just web-dev"
+
+# Check that .env has what the API needs to start
+check-env:
+    uv run python scripts/check_env.py
+
 # Frontend dependencies; the very first install, with no lockfile yet, creates it
 web-setup:
     if [ -f web/pnpm-lock.yaml ]; then pnpm --dir web install --frozen-lockfile; else pnpm --dir web install; fi

@@ -11,7 +11,10 @@ export type SectionRoute =
   | "/c/$communityId/residentes"
   | "/c/$communityId/roles"
   | "/c/$communityId/reglas"
-  | "/c/$communityId/estado-de-cuenta";
+  | "/c/$communityId/estado-de-cuenta"
+  | "/c/$communityId/mi-unidad"
+  | "/c/$communityId/visitantes"
+  | "/c/$communityId/paquetes";
 
 interface SectionBase {
   readonly id: string;
@@ -62,8 +65,8 @@ const holds = (permission: Permission) => (standing: MyStanding) =>
   standing.permissions.includes(permission);
 const relatedToAUnit = (standing: MyStanding) => standing.relations.length > 0;
 const owns = (standing: MyStanding) => standing.relations.some((r) => r.kind === "owner");
-/** The owner or tenant of a unit sees its account status (account_status rules, 2026-12-08). */
-export const titular = (standing: MyStanding) =>
+/** The owner or tenant of a unit authorises its visitors (gatehouse rules, 2026-12-07). */
+const titular = (standing: MyStanding) =>
   standing.relations.some((r) => r.kind === "owner" || r.kind === "tenant");
 
 const s = texts.sections;
@@ -113,17 +116,6 @@ export const SECTIONS: readonly Section[] = [
     ready: true,
     to: "/c/$communityId/estado-de-cuenta",
     visibleTo: holds("units.manage"),
-  },
-  {
-    // The owner's or tenant's own unit: a preview until the resident stage brings the screen.
-    // Whoever manages units sees the staff screen above instead.
-    id: "my-account",
-    icon: "doc",
-    ...s.account,
-    group: "conjunto",
-    ready: false,
-    preview: "mi-estado-de-cuenta",
-    visibleTo: (standing) => !holds("units.manage")(standing) && titular(standing),
   },
   {
     id: "gate",
@@ -185,11 +177,29 @@ export const SECTIONS: readonly Section[] = [
   },
   {
     id: "my-unit",
-    icon: "home",
+    icon: "building", // the start already has the house, side by side on a phone
     ...s.myUnit,
     group: "unidad",
-    ready: false,
-    preview: "mi-unidad",
+    ready: true,
+    to: "/c/$communityId/mi-unidad",
+    visibleTo: relatedToAUnit,
+  },
+  {
+    id: "visitors",
+    icon: "key",
+    ...s.visitors,
+    group: "unidad",
+    ready: true,
+    to: "/c/$communityId/visitantes",
+    visibleTo: titular,
+  },
+  {
+    id: "packages",
+    icon: "gift",
+    ...s.packages,
+    group: "unidad",
+    ready: true,
+    to: "/c/$communityId/paquetes",
     visibleTo: relatedToAUnit,
   },
   {
@@ -221,8 +231,8 @@ export function visiblePreview(standing: MyStanding, slug: string): CommunityPre
 /**
  * The screens each role uses most, in the order they earn a place in the phone's bottom bar
  * (design roadmap 2.1, approved by the author 2026-12-15): administration gets Unidades,
- * Residentes and Estado de cuenta; the gatehouse Portería; a resident Mi unidad, Bandeja and
- * their own account status. Configuration (Roles, Reglas) and the rest go in "Más".
+ * Residentes and Estado de cuenta; the gatehouse Portería; a resident Mi unidad, Visitantes
+ * and Paquetes (stage 2, mockup "MC · 7"). Configuration (Roles, Reglas) and the rest go in "Más".
  */
 const BAR_ORDER: readonly string[] = [
   "units",
@@ -230,8 +240,8 @@ const BAR_ORDER: readonly string[] = [
   "account",
   "gate",
   "my-unit",
-  "inbox",
-  "my-account",
+  "visitors",
+  "packages",
 ];
 
 /** The start and up to three sections for the phone's bottom bar, by the role's use. */
@@ -275,8 +285,8 @@ export function sectionGroups(
 
 /**
  * The menu (design roadmap 1.4, mockup "MC · 9"): the finished sections by group and, apart, the
- * ones still coming, for the closed "Próximamente". Whoever has no finished section yet (a
- * resident, the gatehouse) keeps them in their groups: closing them would leave an empty menu.
+ * ones still coming, for the closed "Próximamente". Whoever has no finished section yet (the
+ * gatehouse) keeps them in their groups: closing them would leave an empty menu.
  */
 export function menuSections(standing: MyStanding): {
   groups: { group: SectionGroup; items: Section[] }[];

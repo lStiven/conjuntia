@@ -90,7 +90,7 @@ describe("the panel's menu on a phone", () => {
     ).toBeInTheDocument();
   });
 
-  it("gives a resident their unit, inbox and account status, previews included", async () => {
+  it("gives a resident their unit, visitors and packages, and the rest in Más", async () => {
     setAccessToken("token-1");
     server.use(...communityHandlers(OWNER));
     renderAt(HOME);
@@ -98,18 +98,12 @@ describe("the panel's menu on a phone", () => {
     const entries = within(nav)
       .getAllByRole("listitem")
       .map((item) => item.textContent);
-    expect(entries).toEqual([
-      "Inicio",
-      "Mi unidad (Próximo)",
-      "Bandeja (Próximo)",
-      "Estado de cuenta (Próximo)",
-      "Más",
-    ]);
+    expect(entries).toEqual(["Inicio", "Mi unidad", "Visitantes", "Paquetes", "Más"]);
     const user = userEvent.setup();
     await user.click(within(nav).getByRole("button", { name: "Más" }));
-    // Whatever is left (an owner's assemblies and lottery) is in the sheet, by group.
+    // What is not connected yet (an owner's assemblies, the inbox) waits in its closed group.
     const sheet = screen.getByRole("dialog", { name: "Más" });
-    expect(within(sheet).getByText("Decisiones")).toBeInTheDocument();
+    await user.click(within(sheet).getByRole("button", { name: /^Próximamente/ }));
     expect(within(sheet).getByRole("link", { name: /Asambleas/ })).toBeInTheDocument();
   });
 

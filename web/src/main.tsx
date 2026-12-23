@@ -22,6 +22,12 @@ if (container === null) {
   throw new Error("index.html has no #root element");
 }
 
+// Temporary: looking at the app as each role with one account. The build drops this block.
+if (import.meta.env.DEV) {
+  const { installViewAs } = await import("./features/view-as");
+  installViewAs();
+}
+
 createRoot(container).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

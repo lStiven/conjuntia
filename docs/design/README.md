@@ -15,7 +15,7 @@ Todo artefacto del producto se llama `MC · <n> <Tipo> · <Nombre>`.
 | **Código** | Página HTML funcional usada como referencia visual. |
 | **Evidencia** | Capturas de la aplicación real ya implementada. |
 
-Todo diseño y mockup nuevo se hace con Impeccable y sus referencias, partiendo de los diseños vigentes, y vive en la carpeta de artefactos «conjuntia» (decidido por el autor el 2026-12-11). El siguiente número libre es el 10.
+Todo diseño y mockup nuevo se hace con Impeccable y sus referencias, partiendo de los diseños vigentes, y vive en la carpeta de artefactos «conjuntia» (decidido por el autor el 2026-12-11). El siguiente número libre es el 11.
 
 El número ordena la lista. El estado va entre paréntesis en el título solo mientras no está cerrado (por ejemplo, `(en revisión)`).
 
@@ -32,14 +32,13 @@ El número ordena la lista. El estado va entre paréntesis en el título solo mi
 | MC · 6 Mockup · Reglas (lectura y edición) | Rediseño interactivo de la pantalla 1.5: las reglas se leen primero, cada fila se abre con "Editar" (− / + para enteros), los cambios se ven antes → ahora en la fila y en una columna de pendientes, un solo guardado y movimiento que explica cada cambio. Reemplaza la interacción de 1.5 en el mockup de Fase 1. | Aprobado por el autor el 2026-12-11 |
 | MC · 7 Mockup · Etapa 2 · Mi unidad | Lo que ve un residente desde el celular: 2.1 Mi unidad (propietaria con dos unidades, arrendataria y miembro del hogar), 2.1b Personas de la unidad (agregar hogar, registrar arrendatario, extender, no renovar o mover las fechas del contrato, retirar), 2.2 Visitantes (código de un día y pase temporal, usado, anular), 2.3 Paquetes y movimientos (con carga, vacío y error), 2.4 Bandeja como vista previa y la versión de escritorio. Incluye un prototipo navegable. | Aprobado por el autor el 2026-12-14; se implementa pantalla a pantalla. Decisiones del 2026-12-14: el QR se dibuja en el navegador con una librería pequeña y el código escrito queda como respaldo (aprobado por el autor); la barra inferior del celular se adopta para residentes (decidida por el agente, ver `web/ROADMAP.md`) |
 | MC · 8 Mockup · Fase 2 de diseño (carga, roles, cabecera) | Tareas 2.4 (carga de archivos y sus seis estados), 2.5 (Roles, escritorio y celular; reemplaza la pantalla 1.3 del mockup de Fase 1) y 2.7 (cabecera, escritorio y celular) de `HOJA_DE_RUTA_DISENO.md`. | Aprobado por el autor el 2026-12-14; construido en `web/` (PR #59 y #60) |
-| MC · 9 Mockup · Resumen del administrador | Inicio de quien administra: «Por resolver» con datos reales (coeficientes, personas sin cuenta, roles que terminan), sin pendientes, conjunto nuevo con sus tres pasos, celular y menú con «Próximamente» cerrado. Tareas 1.1 a 1.4 de `HOJA_DE_RUTA_DISENO.md`. Reemplaza el «Por resolver» del boceto MC · 1. | Aprobado por el autor el 2026-12-23, con tres decisiones: los roles se avisan 7 días antes; «Unidades al día» sigue como tarjeta de ejemplo (sin endpoint de cifras); el inicio del residente («Para ti hoy») queda para la etapa 2 |
+| MC · 9 Mockup · Resumen del administrador | Inicio de quien administra: «Por resolver» con datos reales (coeficientes, personas sin cuenta, roles que terminan), sin pendientes, conjunto nuevo con sus tres pasos, celular y menú con «Próximamente» cerrado. Tareas 1.1 a 1.4 de `HOJA_DE_RUTA_DISENO.md`. Reemplaza el «Por resolver» del boceto MC · 1. | Aprobado por el autor el 2026-12-23; construido en `web/` (PR #62). Tres decisiones: los roles se avisan 7 días antes; «Unidades al día» sigue como tarjeta de ejemplo (sin endpoint de cifras); el inicio del residente («Para ti hoy») queda para la etapa 2 |
+| MC · 10 Mockup · Inicio del residente (en revisión) | «Para ti hoy»: una tarjeta con lo que pide una acción (paquetes por recoger, arriendo por renovar, pendientes abiertos), los visitantes de hoy aparte, sin nada pendiente, miembro del hogar, una parte que no se pudo leer, noche y escritorio. Tarea 1.2 de `HOJA_DE_RUTA_DISENO.md`. | En revisión desde el 2026-12-23; no se construye hasta que el autor lo apruebe |
 
 ## Mockups que faltan (revisado el 2026-12-23)
 
 | Etapa de `web/ROADMAP.md` | Qué falta | Cuándo se necesita |
 |---|---|---|
-| 1. Resumen del administrador | Nada: MC · 9 lo cubre. | — |
-| 2. Mi unidad | MC · 7 cubre las cinco pantallas. Falta el inicio del residente («Para ti hoy»), que MC · 9 dejó para esta etapa. | Durante la etapa 2 |
 | 3. Portería | Todo: porterías, entradas y salidas con cámara, paquetes, minuta y borrado de datos. | Mientras se construye la etapa 2 |
 | 4. Asambleas | Todo: convocatoria, poderes, asistencia, conducción, votación, resultados y acta. | Antes de la etapa 4 |
 | 5 a 7. Sorteo, reservas y solicitudes | Todo; solo hay ideas en el boceto MC · 1. | Cuando esté aprobado el diseño de M12, M13 y M14 |

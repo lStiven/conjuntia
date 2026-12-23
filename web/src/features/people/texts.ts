@@ -102,6 +102,8 @@ export const texts = {
     pickSearch: "Buscar por nombre",
     pickNone: "Escribe parte del nombre para buscarla.",
     pickEmpty: "Nadie coincide con ese nombre.",
+    pickEmptyWithAccount:
+      "Nadie con cuenta coincide con ese nombre. Quien fue invitado aparece aquí cuando crea su contraseña.",
     pickChoose: "Elige una persona",
     pickLoading: "Buscando…",
     pickForbidden:

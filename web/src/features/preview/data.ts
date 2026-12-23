@@ -2,16 +2,12 @@ import type { PreviewCard, PreviewScreenData } from "./types";
 
 /*
  * Example data for the sections that are not connected yet, drawn from the sketch
- * "MC · 1 Boceto · Panel interno" and, for the phase 1 screens, the approved "MC · 5 Mockup ·
- * Fase 1". Every name, number and date is fictional. It is never sent to the backend, never
+ * "MC · 1 Boceto · Panel interno". Every name, number and date is fictional. It is never sent to the backend, never
  * mixed with real data and always shown under the preview banner or an "Ejemplo" tag (decided
  * 2026-12-11 at the author's request, see web/CLAUDE.md). It shows nothing the module
  * CLAUDE.md files do not allow the person who sees it.
  */
 
-/** A phase 1 screen: its mockup is approved and it comes next. */
-const PHASE_ONE =
-  "El servicio ya existe en el sistema; esta pantalla se conecta en la fase 1 del panel.";
 /** The backend is built, the screen has no date yet (the web roadmap lists only phase 1). */
 const LATER = "El servicio ya existe en el sistema; esta pantalla aún no tiene fecha.";
 
@@ -262,49 +258,6 @@ export const COMMUNITY_PREVIEWS = {
       },
     ],
   },
-  "mi-unidad": {
-    title: "Mi unidad",
-    intro: "Tus visitantes, paquetes y movimientos en la portería.",
-    when: LATER,
-    actions: ["Invitar visitante"],
-    cards: [
-      {
-        kind: "rows",
-        title: "Pases de visitante",
-        span: "wide",
-        rows: [
-          {
-            title: "María Torres",
-            sub: "Un solo ingreso. Vence hoy a las 11:59 p. m.",
-            pill: { tone: "ok", text: "Vigente" },
-            action: "Ver QR",
-          },
-          {
-            title: "Juan Ramírez, plomería",
-            sub: "Pase de 2 días. Vence el 13 de diciembre",
-            pill: { tone: "ok", text: "Vigente" },
-            action: "Ver QR",
-          },
-          {
-            title: "Pedro Salas",
-            sub: "Venció el 28 de noviembre",
-            pill: { tone: "bad", text: "Vencido" },
-            action: "Invitar de nuevo",
-          },
-        ],
-      },
-      {
-        kind: "facts",
-        title: "Tu unidad",
-        span: "narrow",
-        facts: [
-          { term: "Ubicación", value: "Torre 2, apto 504" },
-          { term: "Tu calidad", value: "Propietario" },
-          { term: "Coeficiente", value: "0,41 %" },
-        ],
-      },
-    ],
-  },
   bandeja: {
     title: "Bandeja",
     intro: "Avisos de la administración para ti, para tu torre o para todo el conjunto.",
@@ -331,47 +284,6 @@ export const COMMUNITY_PREVIEWS = {
     ],
   },
   // The resident's versions of sections staff see from the other side: only their own unit.
-  "mi-estado-de-cuenta": {
-    title: "Estado de cuenta",
-    intro: "Si tu unidad está al día. Los pagos no se hacen en esta aplicación.",
-    when: PHASE_ONE,
-    cards: [
-      {
-        kind: "stat",
-        title: "Hoy",
-        span: "narrow",
-        figure: "Al día",
-        sub: "Tu unidad no tiene pendientes.",
-      },
-      {
-        kind: "facts",
-        title: "Tu unidad",
-        span: "wide",
-        facts: [
-          { term: "Ubicación", value: "Torre 2, apto 504" },
-          { term: "Tu calidad", value: "Propietario" },
-          { term: "Coeficiente", value: "0,41 %" },
-        ],
-      },
-      {
-        kind: "rows",
-        title: "Historial",
-        span: "full",
-        rows: [
-          {
-            title: "Cuota de administración de noviembre",
-            sub: "Marcada al día el 5 de noviembre",
-            pill: { tone: "ok", text: "Cerrado" },
-          },
-          {
-            title: "Cuota de administración de octubre",
-            sub: "Marcada al día el 4 de octubre",
-            pill: { tone: "ok", text: "Cerrado" },
-          },
-        ],
-      },
-    ],
-  },
   "mis-asambleas": {
     title: "Asambleas",
     intro: "Las asambleas a las que te convocan como propietario.",
@@ -496,42 +408,17 @@ export const SUMMARY_CARDS = {
     title: "Para ti hoy",
     span: "full",
     items: [
-      { title: "1 paquete te espera en portería", sub: "Llegó a las 6:15 p. m." },
       {
-        title: "María Torres llega hoy",
-        sub: "Pase de un solo ingreso, vence a las 11:59 p. m.",
-        action: "Ver QR",
+        title: "Una caja te espera en portería",
+        sub: "Llegó hoy a las 6:15 p. m.",
+        action: "Ver paquete",
       },
       {
-        title: "Confirma tu asistencia a la asamblea",
-        sub: "Sábado 19 de diciembre, 9:00 a. m.",
-        action: "Confirmar",
-      },
-    ],
-  },
-  guests: {
-    kind: "rows",
-    title: "Invitados activos",
-    span: "two-thirds",
-    rows: [
-      {
-        title: "María Torres",
-        sub: "Un solo ingreso, vence hoy 11:59 p. m.",
-        pill: { tone: "ok", text: "Vigente" },
-      },
-      {
-        title: "Juan Ramírez, plomería",
-        sub: "Pase de 2 días, vence el 13 de diciembre",
-        pill: { tone: "ok", text: "Vigente" },
+        title: "Un sobre te espera en portería",
+        sub: "Llegó ayer a las 10:40 a. m.",
+        action: "Ver paquete",
       },
     ],
-  },
-  myAccount: {
-    kind: "stat",
-    title: "Estado de cuenta",
-    span: "third",
-    figure: "Al día",
-    sub: "Tu unidad no tiene pendientes.",
   },
 } as const satisfies Record<string, PreviewCard>;
 

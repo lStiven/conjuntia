@@ -8,7 +8,7 @@ A module is built after the modules it depends on (the levels in `tests/test_arc
 
 - This is a **planning and status** document, not a substitute for the approved project document or the module's business specification.
 - Preserve dependency order enforced by `tests/test_architecture.py`. The approved project document wins if its phases specify a different implementation sequence; reconcile this roadmap after approval.
-- Work from the **next** milestone, M12, unless the author explicitly reprioritizes. **Reprioritized by the author (2026-12-22):** the web app's stage 1 (administrator's summary) and stage 2 (Mi unidad) come before M12 is built; the designs of M12 and M13 are written meanwhile (see `web/ROADMAP.md`). Do not start later-module implementation solely because its design is described here.
+- Work from the **next** milestone, M12, unless the author explicitly reprioritizes. **Reprioritized by the author (2026-12-22):** the web app's stage 1 (administrator's summary, merged 2026-12-23 in PR #62; its demo walkthrough is still to be done) and stage 2 (Mi unidad) come before M12 is built; the designs of M12 and M13 are written meanwhile (see `web/ROADMAP.md`). Do not start later-module implementation solely because its design is described here.
 - Read only the active milestone, its dependencies, its module-level instructions and the relevant project-document rules; do not load all 16 milestones by default.
 - Mark a checklist item as complete only after its code and tests have **merged** with `just check` and CI green. Record decisions in the owning module's `CLAUDE.md` and update the appropriate open-decision entry.
 - Update `README.md` when a milestone lands, following the checklist below. Never confuse a plan with implemented behavior.
@@ -28,7 +28,7 @@ If any decision is absent or contradictory, list options and impacts for the aut
 5. Run targeted checks during work and `just check-changed` for the final gate (the tests the change can break and those that depend on them, as the PR runs them; master runs whole after the merge); report genuine results.
 6. After merge and green CI, tick progress and synchronize module docs and `README.md`.
 
-## Where we are (last documented: 2026-12-22)
+## Where we are (last documented: 2026-12-23)
 
 | Milestone | Status |
 | --- | --- |

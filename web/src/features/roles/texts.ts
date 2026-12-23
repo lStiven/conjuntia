@@ -128,14 +128,15 @@ export const texts = {
   },
   staff: {
     intro:
-      "Para quien trabaja en el conjunto sin vivir en él (un portero, aseo). Si su correo ya tiene cuenta queda vinculado; si no, recibe una invitación. Después se le asigna un rol.",
+      "Para quien trabaja en el conjunto sin vivir en él (un portero, aseo). Si su correo ya tiene cuenta queda vinculado; si no, recibe una invitación. Cuando tenga cuenta se le asigna un rol.",
     fullName: "Nombre completo",
     documentType: "Tipo de documento",
     documentNumber: "Número de documento",
     email: "Correo electrónico",
     submit: "Registrar",
     submitting: "Registrando…",
-    done: (name: string) => `${name} quedó registrada. Ahora asígnale un rol.`,
+    done: (name: string) =>
+      `Registraste a ${name}. Podrás asignarle un rol cuando tenga cuenta: si aún no la tiene, le llega una invitación al correo.`,
     missing: "Completa todos los datos.",
   },
   documentTypes: {
