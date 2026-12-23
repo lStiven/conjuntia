@@ -110,6 +110,10 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Hueco del backend, cerrado (PR #65, 2026-12-23):** el portero no podía listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Ahora `GET /gate/units`, para `gatehouse.operate`, da el id, la torre y el número de cada unidad, y `GET /units/{id}/residents` dice quién puede autorizar (`can_authorise`). Las pantallas 2 a 4 ya no esperan nada del backend.
 
+**Estado (2026-12-23):**
+
+- [x] Porterías: lista para quien opera la portería y creación solo para la administración (PR #66, 2026-12-23)
+
 ## Etapa 4. Asambleas
 
 **Qué se valida:** que una asamblea completa se puede llevar desde la app: convocatoria, asistencia, quórum, votación y acta.
