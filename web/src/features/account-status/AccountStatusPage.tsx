@@ -25,6 +25,7 @@ import { describeError, SessionChanged, type Problem } from "./problem";
 import { tokenSettled } from "./tokenSettled";
 import { texts } from "./texts";
 import { dayOf, instantDay } from "./dates";
+import { ItemDetail } from "./ItemDetail";
 
 const t = texts;
 
@@ -285,6 +286,7 @@ function ItemsCard({
   const [closed, setClosed] = useState(false);
   // The item just closed: its row is tinted for a moment so the change is seen where it happened.
   const [fresh, setFresh] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ItemResponse | null>(null);
   const listKey = getListItemsCommunitiesCommunityIdAccountStatusUnitsUnitIdItemsGetQueryKey(
     communityId,
     unit.id,
@@ -386,6 +388,14 @@ function ItemsCard({
                       )}
                     </td>
                     <td>
+                      <button
+                        type="button"
+                        className="link-button"
+                        aria-label={t.unit.detailLabel(item.reason)}
+                        onClick={() => setDetail(item)}
+                      >
+                        {t.unit.detail}
+                      </button>{" "}
                       {item.valid_until === null && (
                         <button
                           type="button"
@@ -425,6 +435,13 @@ function ItemsCard({
         )}
       </div>
       <p className="muted">{t.unit.note}</p>
+      {detail !== null && (
+        <ItemDetail
+          item={detail}
+          unit={t.unit.title(unit.tower, unit.number)}
+          onClose={() => setDetail(null)}
+        />
+      )}
     </section>
   );
 }

@@ -10551,6 +10551,17 @@
             "format": "uuid",
             "title": "Opened By"
           },
+          "opened_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened By Name"
+          },
           "opened_by_platform": {
             "type": "boolean",
             "title": "Opened By Platform"
@@ -10567,6 +10578,17 @@
             ],
             "title": "Closed By"
           },
+          "closed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By Name"
+          },
           "closed_by_platform": {
             "type": "boolean",
             "title": "Closed By Platform"
@@ -10582,8 +10604,10 @@
           "valid_from",
           "valid_until",
           "opened_by",
+          "opened_by_name",
           "opened_by_platform",
           "closed_by",
+          "closed_by_name",
           "closed_by_platform"
         ],
         "title": "ItemResponse"

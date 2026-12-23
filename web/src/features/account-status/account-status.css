@@ -79,10 +79,35 @@
   }
 }
 
-/* The action column never shrinks below its word ("Cerrar"), at any width. */
+/* The action column never shrinks below its longest word; its actions stack when it is narrow. */
 .account td:last-child {
   min-width: 4.5rem;
-  white-space: nowrap;
+  white-space: normal;
+
+  & .link-button {
+    white-space: nowrap;
+  }
+}
+
+/* One item's detail, in the side card. */
+.item-detail {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+
+  & dt {
+    color: var(--muted);
+    font-size: 14px;
+  }
+  & dd {
+    margin: 2px 0 0;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+  & dd > .muted {
+    display: block;
+    font-weight: 400;
+  }
 }
 
 .account td.wrap {

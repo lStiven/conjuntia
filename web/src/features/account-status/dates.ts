@@ -22,3 +22,14 @@ export function dayOf(isoDate: string): string {
 export function instantDay(isoInstant: string): string {
   return compact(new Date(isoInstant));
 }
+
+const TIME = new Intl.DateTimeFormat("es-CO", {
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "America/Bogota",
+});
+
+/** An instant with its hour in Bogotá: "13 dic 2026, 3:05 p. m.". */
+export function instantMoment(isoInstant: string): string {
+  return `${instantDay(isoInstant)}, ${TIME.format(new Date(isoInstant))}`;
+}
