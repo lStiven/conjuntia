@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -8,6 +8,7 @@ import {
   HOME,
   LAURA,
   MAIN,
+  RESIDENTS,
   alert,
   button,
   heading,
@@ -29,6 +30,7 @@ describe("without a code", () => {
     await user.click(await button("Sin código, por citófono"));
     await heading("Entrada por citófono");
     const send = await button("Registrar entrada");
+    expect(screen.queryByLabelText("Documento")).not.toBeInTheDocument(); // the unit comes first
     await user.click(send);
     expect(await alert()).toHaveTextContent("Elige la unidad.");
     await pickUnit(user);
@@ -42,10 +44,17 @@ describe("without a code", () => {
     await user.click(screen.getByRole("radio", { name: /Laura Gómez/ }));
     await user.click(send);
     expect(await alert()).toHaveTextContent("Escribe el nombre del visitante.");
+    expect(screen.getByLabelText("Nombre del visitante")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Documento")).toHaveAttribute("aria-invalid", "false");
     await user.type(screen.getByLabelText("Nombre del visitante"), " Jorge Peña ");
     await user.click(send);
     expect(await alert()).toHaveTextContent("El documento lleva de 4 a 20");
-    await user.type(screen.getByLabelText("Documento"), "80123456");
+    expect(screen.getByLabelText("Nombre del visitante")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByLabelText("Documento")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Documento")).toHaveAccessibleDescription(
+      "Con él se registra después su salida. La persona puede pedir que se borre.",
+    );
+    await user.type(screen.getByLabelText("Documento"), " 80123456 ");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(sent).toEqual([]);
     await user.click(send);
@@ -73,6 +82,7 @@ describe("without a code", () => {
     expect(screen.queryByRole("radio", { name: /Laura/ })).not.toBeInTheDocument();
     refuse("post", EXITS, 409, { reason: "not_inside" });
     const field = screen.getByLabelText("Documento");
+    expect(field).toHaveAccessibleDescription("El mismo que mostró al entrar.");
     await user.type(field, "80123456{Enter}");
     expect(await alert()).toHaveTextContent("No hay una entrada por citófono con ese documento");
     expect(field).toHaveValue("80123456");
@@ -101,6 +111,7 @@ describe("without a code", () => {
     await pickUnit(user);
     await user.click(await button(action));
     expect(await alert()).toHaveTextContent("Elige a la persona.");
+    expect(screen.queryByLabelText("Documento")).not.toBeInTheDocument();
     // Anyone who lives there may cross, whether or not they may authorise.
     await user.click(await screen.findByRole("radio", { name: "Camila Ruiz" }));
     await user.click(await button(action));
@@ -130,6 +141,20 @@ describe("without a code", () => {
     expect(screen.queryAllByRole("link", { name: "Ingresar" })).toHaveLength(
       status === 401 ? 1 : 0,
     );
+  });
+
+  it("reads the residents again after a refusal, and forgets it when something changes", async () => {
+    const { user } = open();
+    await user.click(await button("Residente"));
+    await pickUnit(user);
+    await user.click(await screen.findByRole("radio", { name: "Laura Gómez" }));
+    refuse("post", ENTRIES, 422);
+    server.use(http.get(RESIDENTS, () => HttpResponse.json([CAMILA]))); // Laura moved out
+    await user.click(await button("Registrar entrada"));
+    await waitFor(() => expect(screen.queryByRole("radio", { name: /Laura/ })).toBeNull());
+    expect(await alert()).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Camila Ruiz" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("sends once and locks the form while it waits", async () => {

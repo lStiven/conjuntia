@@ -109,7 +109,7 @@ export function CrossingForm({
   const heading = usePageHeading(words.title);
   const [draft, setDraft] = useState(EMPTY);
   const [missing, setMissing] = useState<Missing | null>(null);
-  const crossing = useCrossing(communityId, gate);
+  const crossing = useCrossing(communityId);
   const names = kind === "resident" || direction === "in";
 
   function change(part: Partial<Draft>) {

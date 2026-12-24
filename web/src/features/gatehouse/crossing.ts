@@ -1,16 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  getGateMovementsCommunitiesCommunityIdGatesGateIdMovementsGetQueryKey,
   getListGatesCommunitiesCommunityIdGatesGetQueryKey,
   recordExitCommunitiesCommunityIdGateExitsPost,
   validateEntryCommunitiesCommunityIdGateEntriesPost,
 } from "../../api/generated/gatehouse/gatehouse";
-import {
-  Refusal,
-  type EntryRequest,
-  type ExitRequest,
-  type GateResponse,
-} from "../../api/generated/model";
+import { Refusal, type EntryRequest, type ExitRequest } from "../../api/generated/model";
 import { ApiError, NetworkError } from "../../api/client";
 import { texts } from "./texts";
 
@@ -53,19 +47,11 @@ async function register(communityId: string, crossing: Crossing): Promise<Receip
  * Registers an entry or an exit. What it sends holds a credential or a document, so the
  * mutation is dropped from the cache as soon as nothing shows it (`gcTime: 0`).
  */
-export function useCrossing(communityId: string, gate: GateResponse) {
+export function useCrossing(communityId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (crossing: Crossing) => register(communityId, crossing),
     gcTime: 0,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: getGateMovementsCommunitiesCommunityIdGatesGateIdMovementsGetQueryKey(
-          communityId,
-          gate.id,
-        ),
-      });
-    },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 404) {
         // It may be the gate that is gone, not the code.

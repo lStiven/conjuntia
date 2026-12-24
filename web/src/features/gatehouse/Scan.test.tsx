@@ -2,8 +2,10 @@ import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  CARS,
   ENTRIES,
   EXITS,
+  GATES,
   MAIN,
   TOKEN,
   alert,
@@ -21,6 +23,8 @@ vi.mock(import("./camera"), { spy: true });
 vi.mock(import("./qrReader"), { spy: true });
 
 beforeEach(workingCamera);
+
+const OTHER = { id: "other", name: "Portería sur" };
 
 describe("scanning a code", () => {
   it("lets a visitor in, with no document when it is left empty", async () => {
@@ -125,6 +129,15 @@ describe("scanning a code", () => {
     expect(screen.queryByText("English")).not.toBeInTheDocument();
     await user.click(await button("Volver a la puerta"));
     await heading("Puerta");
+  });
+
+  it("asks for the gate again when it is the gate that is gone", async () => {
+    const { user } = open();
+    await scan(user);
+    refuse("post", ENTRIES, 404);
+    server.use(http.get(GATES, () => HttpResponse.json([CARS, OTHER])));
+    await user.click(await button("Registrar entrada"));
+    expect(await screen.findByText("¿En qué portería estás?")).toBeInTheDocument();
   });
 
   it.each([

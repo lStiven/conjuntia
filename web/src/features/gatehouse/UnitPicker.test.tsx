@@ -40,6 +40,10 @@ describe("finding the unit", () => {
   it("narrows by number and takes the exact one with Enter", async () => {
     const user = await withUnits([...many, { id: id("9"), tower: "1", number: "10" }]);
     const field = await screen.findByLabelText("Apartamento"); // one tower: no question
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(); // nothing takes it by itself
+    const shown = within(screen.getByRole("list", { name: "Apartamentos que coinciden" }));
+    expect(shown.getAllByRole("button")).toHaveLength(12);
+    expect(screen.queryByText(/No hay un apartamento/)).not.toBeInTheDocument();
     expect(field).toHaveAttribute("inputmode", "numeric");
     expect(screen.queryByRole("group", { name: "Torre" })).not.toBeInTheDocument();
     expect(screen.getByText(/Hay 4 más/)).toBeInTheDocument();
@@ -61,13 +65,31 @@ describe("finding the unit", () => {
     await user.type(field, "z");
     expect(screen.getByText("No hay un apartamento con ese número.")).toBeInTheDocument();
     await user.clear(field);
-    await user.type(field, "a{Enter}");
+    await user.type(field, " a{Enter}");
     expect(await screen.findByText("Unidad A-12")).toBeInTheDocument();
+  });
+
+  it("shows only the units of the tower chosen, with letters when any has them", async () => {
+    const user = await withUnits([
+      { id: id("1"), tower: "1", number: "101" },
+      { id: id("2"), tower: "2", number: "202B" },
+    ]);
+    const tower = await screen.findByRole("radio", { name: "1" });
+    expect(screen.queryByText("Cargando las unidades…")).not.toBeInTheDocument();
+    expect(screen.queryByText(/aún no tiene unidades/)).not.toBeInTheDocument();
+    expect(tower).not.toBeChecked();
+    await user.click(tower);
+    expect(tower).toBeChecked();
+    expect(screen.getByRole("button", { name: "101" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "202B" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/más\. Escribe/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Apartamento")).toHaveAttribute("inputmode", "text");
   });
 
   it("says when the community has no units", async () => {
     await withUnits([]);
     expect(await screen.findByText(/aún no tiene unidades/)).toBeInTheDocument();
+    expect(screen.queryByText("Elige la torre para ver sus apartamentos.")).not.toBeInTheDocument();
   });
 
   it("explains why the units could not be read, and retries", async () => {

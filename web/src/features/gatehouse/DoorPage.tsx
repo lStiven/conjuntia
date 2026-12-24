@@ -178,7 +178,7 @@ interface DoorProps {
 function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
   const [direction, setDirection] = useState<Direction>("in");
   const [step, setStep] = useState<Step>({ at: "home" });
-  const crossing = useCrossing(communityId, gate);
+  const crossing = useCrossing(communityId);
   const home = () => setStep({ at: "home" });
   const scan = () => setStep({ at: "scan" });
   const guest = () => setStep({ at: "form", kind: "guest" });
