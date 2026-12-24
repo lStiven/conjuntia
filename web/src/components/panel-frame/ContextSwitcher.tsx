@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useDismiss } from "../dismiss/useDismiss";
 import { Skeleton } from "../skeleton/Skeleton";
 import "./context-switcher.css";
 
@@ -64,37 +65,19 @@ export function ContextSwitcher({
   const listId = useId();
   const switchable = options.some((option) => !option.current) || footer !== undefined;
 
+  useDismiss(open, root, button, () => setOpen(false));
   useEffect(() => {
     if (!open) {
       return undefined;
     }
-    const outside = (event: PointerEvent) => {
-      if (
-        root.current !== null &&
-        event.target instanceof Node &&
-        !root.current.contains(event.target)
-      ) {
-        setOpen(false);
-      }
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        button.current?.focus();
-      }
-    };
     // Choosing a place (a link inside the list) closes it.
     const chosen = (event: MouseEvent) => {
       if (event.target instanceof Element && event.target.closest(".context-pop a") !== null) {
         setOpen(false);
       }
     };
-    document.addEventListener("pointerdown", outside);
-    document.addEventListener("keydown", escape);
     document.addEventListener("click", chosen);
     return () => {
-      document.removeEventListener("pointerdown", outside);
-      document.removeEventListener("keydown", escape);
       document.removeEventListener("click", chosen);
     };
   }, [open]);

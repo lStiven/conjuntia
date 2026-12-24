@@ -22,7 +22,8 @@ export type NavIconName =
   | "phone"
   | "close"
   | "torch"
-  | "down";
+  | "down"
+  | "check";
 
 const PATHS: Record<NavIconName, string> = {
   home: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -53,6 +54,7 @@ const PATHS: Record<NavIconName, string> = {
   close: "M18 6L6 18M6 6l12 12",
   torch: "M13 2L4 14h7l-1 8 9-12h-7z",
   down: "M6 9l6 6 6-6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
 };
 
 export function NavIcon({ name }: { name: NavIconName }) {

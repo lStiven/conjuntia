@@ -121,10 +121,18 @@ openapi:
     uv run python scripts/export_openapi.py
 
 # API dev server on :8000 (interactive docs at /docs), restarting on every source change.
-# Needs the database in .env migrated (just migrate). Queued jobs run only when the internal
-# jobs endpoint is called, as the external cron does in production.
+# Needs the database in .env migrated (just migrate). It also runs the queued jobs (jobs-dev), as
+# the external cron does in production: without them the gate log and the emails stay queued.
 api-dev:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    uv run python scripts/run_jobs.py &
+    trap 'kill $! 2>/dev/null || true' EXIT
     uv run uvicorn mi_conjunto.main:app --reload --reload-dir src --host 127.0.0.1 --port 8000
+
+# Run the queued jobs of the local API every few seconds; api-dev already does it
+jobs-dev:
+    uv run python scripts/run_jobs.py
 
 # Frontend dev server on :5173, with /api proxied to FastAPI on :8000
 web-dev:

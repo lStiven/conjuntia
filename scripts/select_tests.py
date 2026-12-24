@@ -36,7 +36,7 @@ How each changed file counts (first rule that matches; RULES below):
   - `shared`, the app wiring, settings, database, `tests/conftest.py`, migrations, Python
     dependencies, the database role scripts: the whole backend (everything stands on them).
   - A root test (`tests/test_*.py`): that test. A developer script that no test runs
-    (`scripts/create_*.py`): the static checks only.
+    (`scripts/create_*.py`, `scripts/run_jobs.py`): the static checks only.
   - The gate itself (justfile, CI, this script, check-changed.sh, module_coverage.py,
     test-lock.sh): this script's tests and both areas' static checks.
   - openapi.json: the contract test, and the frontend tests that use the generated client files
@@ -134,7 +134,7 @@ RULES: tuple[tuple[str, str], ...] = (
     (r"justfile|\.github/.*", GATE),
     (r"scripts/(select_tests\.py|check-changed\.sh|module_coverage\.py|test-lock\.sh)", GATE),
     (r"scripts/(app-role-grants\.sql|create-app-role\.sh)", API_ALL),
-    (r"scripts/create_[a-z_]+\.py", API_STATIC),
+    (r"scripts/(create_[a-z_]+|run_jobs)\.py", API_STATIC),
     (r"openapi\.json", CONTRACT),
     (r"src/mi_conjunto/[a-z_]+/.+", MODULE_SOURCE),
     (r"tests/test_[a-z_]+\.py", API_ROOT_TEST),

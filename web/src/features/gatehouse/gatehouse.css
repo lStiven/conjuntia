@@ -147,6 +147,9 @@
   font: inherit;
   text-align: left;
 
+  & .gate-name {
+    display: inline-block; /* so that it can move */
+  }
   & strong {
     display: inline-flex;
     align-items: center;
@@ -156,8 +159,57 @@
     overflow-wrap: anywhere;
   }
 }
+/* The gate and the list that unfolds from its name, a sibling of the header's switcher. */
+.gate-switcher {
+  position: relative;
+}
+button.door-gate[aria-expanded="true"] .nav-icon {
+  transform: rotate(180deg);
+}
 button.door-gate {
+  max-width: calc(100% + 24px);
+  margin: -8px -12px;
+  padding: 8px 12px;
+  border-radius: 12px;
   cursor: pointer;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background: var(--line-soft);
+  }
+}
+.gate-pop {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 14px);
+  left: -12px;
+  display: grid;
+  gap: 8px;
+  width: min(22rem, 100% + 24px);
+  max-height: min(24rem, 60dvh);
+  padding: 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.35);
+  transform-origin: 24px 0;
+
+  &[hidden] {
+    display: none;
+  }
+  & .muted {
+    padding: 4px 12px 0;
+    font-size: 13px;
+    text-wrap: balance;
+  }
+  & .gate-choice {
+    gap: 2px;
+  }
+  & .gate-choice button {
+    min-height: 48px;
+    border-color: transparent;
+  }
 }
 
 .door-link {
@@ -351,27 +403,41 @@ button.door-gate {
 
 .gate-choice {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 
   & button {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
     width: 100%;
     min-height: 56px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 10px;
     background: none;
     color: inherit;
     font: inherit;
+    font-weight: 500;
     text-align: left;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
+  & button:hover {
+    background: var(--line-soft);
+  }
   & button[aria-current="true"] {
-    border-color: var(--accent);
     background: var(--accent-soft);
+    font-weight: 650;
+  }
+  & .nav-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--accent);
+    opacity: 0;
+  }
+  & button[aria-current="true"] .nav-icon {
+    opacity: 1;
   }
 }
 
@@ -648,15 +714,54 @@ body:has(.panel-frame.narrow .door-full) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* `backwards`, not `both`: a kept `transform` would hold every fixed or floating child inside. */
   .door-step,
   .door-result > :not(.door-end) {
-    animation: door-in 0.35s var(--ease) both;
+    animation: door-in 0.35s var(--ease) backwards;
+  }
+  /* Transitions, not keyframes: opening and closing can be reversed midway without a jump. The
+   * way out is shorter than the way in. */
+  .gate-pop {
+    transition:
+      opacity 0.26s var(--ease),
+      transform 0.26s var(--ease),
+      display 0.26s allow-discrete;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+    &[hidden] {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.99);
+      transition-duration: 0.22s;
+      transition-timing-function: var(--ease-soft); /* a slow start: the new mark is seen */
+    }
+  }
+  button.door-gate,
+  .gate-choice button {
+    transition: background-color 0.2s var(--ease);
+  }
+  button.door-gate .nav-icon {
+    transition: transform 0.26s var(--ease);
+  }
+  .gate-choice .nav-icon {
+    transition: opacity 0.2s var(--ease);
+  }
+  .gate-name {
+    animation: gate-name-in 0.3s var(--ease) backwards;
   }
   .door-scan {
     transition: transform 0.14s var(--ease);
   }
   .door-scan:active {
     transform: scale(0.98);
+  }
+}
+@keyframes gate-name-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 @keyframes door-in {

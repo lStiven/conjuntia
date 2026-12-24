@@ -19,6 +19,7 @@ import {
   refuse,
   scan,
   workingCamera,
+  type User,
 } from "../../../tests/door";
 import { COMMUNITY_ID } from "../../../tests/fixtures";
 import { server } from "../../../tests/server";
@@ -44,14 +45,21 @@ describe("which gate the device is at", () => {
     await user.click(await button("Portería vehicular"));
     expect(localStorage.getItem(REMEMBERED)).toBe(CARS.id);
 
-    await user.click(await button(/Portería vehicular.*Cambiar de portería/));
-    const sheet = screen.getByRole("dialog", { name: "¿En qué portería estás?" });
-    expect(within(sheet).getByRole("button", { name: "Portería vehicular" })).toHaveAttribute(
+    const place = await button(/Portería vehicular.*Cambiar de portería/);
+    expect(place).toHaveAttribute("aria-expanded", "false");
+    await user.click(place);
+    expect(place).toHaveAttribute("aria-expanded", "true");
+    const list = screen.getByRole("list", { name: "¿En qué portería estás?" });
+    expect(within(list).getByRole("button", { name: "Portería vehicular" })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await user.click(within(sheet).getByRole("button", { name: "Portería principal" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Portería principal" })).not.toHaveAttribute(
+      "aria-current",
+    );
+    await user.click(within(list).getByRole("button", { name: "Portería principal" }));
+    expect(screen.queryByRole("list", { name: "¿En qué portería estás?" })).not.toBeInTheDocument();
+    expect(await button(/Portería principal.*Cambiar de portería/)).toHaveFocus();
     expect(localStorage.getItem(REMEMBERED)).toBe(MAIN.id);
 
     await scan(user, "Salida");
@@ -59,15 +67,44 @@ describe("which gate the device is at", () => {
     expect(sent).toEqual([{ to: "exit", body: { gate_id: MAIN.id, token: TOKEN } }]);
   });
 
-  it("closes the choice without changing it", async () => {
+  it.each<[string, (user: User, place: HTMLElement) => Promise<void>, boolean]>([
+    ["its own button", (user, place) => user.click(place), true],
+    ["Escape", (user) => user.keyboard("{Escape}"), true],
+    ["a touch elsewhere", (user) => user.click(screen.getByRole("heading", { level: 1 })), false],
+    ["the keyboard going past the list", (user) => user.tab({ shift: true }), false],
+  ])("closes the choice with %s, without changing it", async (_how, leave, focused) => {
+    localStorage.setItem(REMEMBERED, CARS.id);
+    const { user } = open({ gates: [MAIN, CARS] });
+    const place = await button(/Cambiar de portería/);
+    expect(place).toHaveAttribute("aria-expanded", "false");
+    await user.click(place);
+    expect(screen.getByRole("button", { name: "Portería principal" })).toBeInTheDocument();
+    await leave(user, place);
+    expect(screen.queryByRole("button", { name: "Portería principal" })).not.toBeInTheDocument();
+    expect(place).toHaveAttribute("aria-expanded", "false");
+    expect(document.activeElement === place).toBe(focused);
+    expect(localStorage.getItem(REMEMBERED)).toBe(CARS.id);
+  });
+
+  it("leaves Escape and the focus alone once it is closed", async () => {
     localStorage.setItem(REMEMBERED, CARS.id);
     const { user } = open({ gates: [MAIN, CARS] });
     await user.click(await button(/Cambiar de portería/));
-    const sheet = screen.getByRole("dialog");
-    const [, close] = within(sheet).getAllByRole("button", { name: "Cerrar" });
-    await user.click(close ?? sheet);
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(localStorage.getItem(REMEMBERED)).toBe(CARS.id);
+    const title = await heading("Puerta");
+    await user.click(title);
+    title.focus();
+    await user.keyboard("{Escape}");
+    expect(title).toHaveFocus();
+  });
+
+  it("keeps the choice open while the keyboard goes through it", async () => {
+    localStorage.setItem(REMEMBERED, CARS.id);
+    const { user } = open({ gates: [MAIN, CARS] });
+    await user.click(await button(/Cambiar de portería/));
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Portería principal" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(localStorage.getItem(REMEMBERED)).toBe(MAIN.id);
   });
 
   it("asks again when the remembered gate is not in the list", async () => {

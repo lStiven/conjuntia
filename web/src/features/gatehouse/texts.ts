@@ -39,7 +39,6 @@ export const texts = {
     change: "Cambiar de portería",
     choose: "¿En qué portería estás?",
     chooseNote: "Todo lo que registres queda a nombre de esta portería.",
-    close: "Cerrar",
     seeGates: "Ver porterías",
     readOnly: "Solo puedes consultar: registrar entradas y salidas es de la portería.",
     direction: "Qué vas a registrar",

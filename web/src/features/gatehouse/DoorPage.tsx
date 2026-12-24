@@ -5,7 +5,6 @@ import type { GateResponse } from "../../api/generated/model";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { NavIcon } from "../../components/panel-nav/NavIcon";
-import { SidePanel } from "../../components/side-panel/SidePanel";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import { useChosenGate } from "./chosenGate";
@@ -20,8 +19,9 @@ import {
 } from "./crossing";
 import { CrossingForm, type FormKind } from "./CrossingForm";
 import "./gatehouse.css";
+import { GateChoice, GateSwitcher } from "./GateSwitcher";
 import { DocumentSearch, LatestMovements } from "./Movements";
-import { GateGlyph, LoadFailure, Notice } from "./parts";
+import { LoadFailure, Notice } from "./parts";
 import { operateProblem } from "./problem";
 import { Scanner } from "./Scanner";
 import { texts } from "./texts";
@@ -99,36 +99,6 @@ function GatesLink({ communityId }: { communityId: string }) {
         {t.seeGates}
       </Link>
     </p>
-  );
-}
-
-function GateChoice({
-  gates,
-  current,
-  onPick,
-}: {
-  gates: readonly GateResponse[];
-  current: string | null;
-  onPick: (gateId: string) => void;
-}) {
-  return (
-    <>
-      <p className="muted">{t.chooseNote}</p>
-      <ul className="gate-choice">
-        {gates.map((gate) => (
-          <li key={gate.id}>
-            <button
-              type="button"
-              aria-current={gate.id === current ? "true" : undefined}
-              onClick={() => onPick(gate.id)}
-            >
-              <GateGlyph />
-              <strong>{gate.name}</strong>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }
 
@@ -304,28 +274,10 @@ function DoorHome({
   readonly onSearch: () => void;
 }) {
   const id = useId();
-  const [choosing, setChoosing] = useState(false);
   const entering = direction === "in";
   return (
     <DoorFrame>
-      {gates.length > 1 ? (
-        <button
-          type="button"
-          className="door-gate"
-          aria-haspopup="dialog"
-          onClick={() => setChoosing(true)}
-        >
-          <span className="muted">{t.here}</span>
-          <strong>
-            {gate.name} <NavIcon name="down" />
-          </strong>
-          <span className="sr-only">. {t.change}</span>
-        </button>
-      ) : (
-        <p className="door-gate">
-          <span className="muted">{t.here}</span> <strong>{gate.name}</strong>
-        </p>
-      )}
+      <GateSwitcher gate={gate} gates={gates} onGate={onGate} />
       <LatestMovements communityId={communityId} gateId={gate.id} onSearch={onSearch} />
       {manages && <GatesLink communityId={communityId} />}
       {reads ? (
@@ -364,28 +316,6 @@ function DoorHome({
             </button>
           </div>
         </div>
-      )}
-      {choosing && (
-        <SidePanel
-          title={t.choose}
-          closeLabel={t.close}
-          onClose={() => setChoosing(false)}
-          sheet
-          footer={
-            <button type="button" className="btn" onClick={() => setChoosing(false)}>
-              {t.close}
-            </button>
-          }
-        >
-          <GateChoice
-            gates={gates}
-            current={gate.id}
-            onPick={(gateId) => {
-              onGate(gateId);
-              setChoosing(false);
-            }}
-          />
-        </SidePanel>
       )}
     </DoorFrame>
   );

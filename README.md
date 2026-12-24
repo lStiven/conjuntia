@@ -459,8 +459,8 @@ just check
 ```
 
 `just api-dev` serves the API with `uvicorn` and restarts it on every change under
-`src/`. Queued jobs (emails, clean-ups) run only when the internal jobs endpoint is
-called, as the external cron does in production.
+`src/`. It also runs the queued jobs (the gate log, emails, clean-ups) every 3 seconds, as
+the external cron does in production (`just jobs-dev` runs only them).
 
 The tests recreate a `<POSTGRES_DB>_test` database and migrate it on every run,
 so they never touch your development data. The API and the integration tests connect as
