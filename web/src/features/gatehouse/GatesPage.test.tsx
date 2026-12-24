@@ -8,7 +8,7 @@ import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
 import { setAccessToken } from "../../auth/session";
 
-const PAGE = `/c/${COMMUNITY_ID}/porteria`;
+const PAGE = `/c/${COMMUNITY_ID}/porteria/porterias`;
 const GATES_URL = "*/api/communities/:id/gates";
 const GUARD: MyStanding = { ...STANDING, permissions: ["gatehouse.operate"] };
 const MANAGER: MyStanding = { ...STANDING, permissions: ["units.manage", "gatehouse.operate"] };
@@ -42,7 +42,7 @@ function refuse(method: "get" | "post", status: number) {
   );
 }
 
-const card = () => screen.findByRole("region", { name: "Porterías" });
+const card = () => screen.findByRole("region", { name: "Porterías del conjunto" });
 const names = (region: HTMLElement) =>
   within(region)
     .getAllByRole("listitem")

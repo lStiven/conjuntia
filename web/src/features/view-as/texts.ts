@@ -9,7 +9,7 @@ export const texts = {
     owner: { label: "Propietario", hint: "Su unidad, visitantes, paquetes y asambleas" },
     tenant: { label: "Arrendatario", hint: "Su unidad, visitantes y paquetes" },
     household: { label: "Miembro del hogar", hint: "Su unidad y paquetes" },
-    gatehouse: { label: "Portería", hint: "Las porterías del conjunto" },
+    gatehouse: { label: "Portería", hint: "Entradas y salidas del conjunto" },
     guest: { label: "Invitado", hint: "Una cuenta que aún no está en ningún conjunto" },
   } satisfies Record<View, { label: string; hint: string }>,
   missing: {

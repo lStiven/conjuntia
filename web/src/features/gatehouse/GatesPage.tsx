@@ -13,7 +13,8 @@ import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import "./gatehouse.css";
-import { createProblem, loadProblem, type Problem } from "./problem";
+import { GateGlyph, LoadFailure, ProblemNotice } from "./parts";
+import { createProblem, loadProblem } from "./problem";
 import { texts } from "./texts";
 
 const t = texts.gates;
@@ -21,29 +22,35 @@ const t = texts.gates;
 const NAME_MAX_LENGTH = 100;
 
 /**
- * Screen 3.1, the community's gates (mockup "MC · 11"). Whoever operates the gatehouse sees the
+ * Screen 3.1, the community's gates (mockup "MC · 11"), reached from the door (author, 2026-12-23).
+ * Whoever operates the gatehouse sees the
  * list; the form is offered to the administration (`units.manage`), where the mockup draws it. That is
  * a convenience: the backend lets anyone with `gatehouse.operate` create a gate.
  */
 export function GatesPage() {
-  const { communityId } = useParams({ from: "/c/$communityId/porteria" });
+  const { communityId } = useParams({ from: "/c/$communityId/porteria/porterias" });
   const gates = useListGatesCommunitiesCommunityIdGatesGet(communityId);
   const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
-  const heading = usePageHeading(texts.title);
+  const heading = usePageHeading(t.title);
   const creates =
     standing.data?.permissions.includes("units.manage") === true && !standing.data.read_only;
 
   return (
     <div className="units">
       <header className="units-head">
+        <p className="crumb">
+          <Link to="/c/$communityId/porteria" params={{ communityId }}>
+            {texts.back}
+          </Link>
+        </p>
         <h1 ref={heading} tabIndex={-1}>
-          {texts.title}
+          {t.title}
         </h1>
-        <p>{texts.intro}</p>
+        <p>{t.intro}</p>
       </header>
       <section className="panel gate-card" aria-labelledby="gates">
         <div className="panel-head">
-          <h2 id="gates">{t.title}</h2>
+          <h2 id="gates">{t.list}</h2>
           {gates.data !== undefined && <span className="muted">{t.count(gates.data.length)}</span>}
         </div>
         {gates.isPending && <GatesSkeleton />}
@@ -80,16 +87,6 @@ function GateList({ gates, creates }: { gates: readonly GateResponse[]; creates:
   );
 }
 
-function GateGlyph() {
-  return (
-    <span className="gate-glyph" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" />
-      </svg>
-    </span>
-  );
-}
-
 function GatesSkeleton() {
   return (
     <SkeletonStatus label={t.loading}>
@@ -102,31 +99,6 @@ function GatesSkeleton() {
         ))}
       </ul>
     </SkeletonStatus>
-  );
-}
-
-function LoadFailure({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
-  return (
-    <div className="gate-problem">
-      <ProblemNotice problem={problem} />
-      {problem.remedy === "retry" && (
-        <button type="button" className="btn" onClick={onRetry}>
-          {texts.retry}
-        </button>
-      )}
-    </div>
-  );
-}
-
-function ProblemNotice({ problem }: { problem: Problem }) {
-  return (
-    <p className="notice warn" role="alert">
-      <StateShape shape="warn" />
-      <span>
-        {problem.message}{" "}
-        {problem.remedy === "sign-in" && <Link to="/ingresar">{texts.signIn}</Link>}
-      </span>
-    </p>
   );
 }
 

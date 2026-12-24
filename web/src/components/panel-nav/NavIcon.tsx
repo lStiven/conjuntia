@@ -1,4 +1,4 @@
-/** The line icons of the panel menus, one set, one size and stroke (the approved mockup's). */
+/** The line icons of the panel menus and the gate, one set, one size and stroke (the approved mockup's). */
 export type NavIconName =
   | "home"
   | "building"
@@ -15,7 +15,14 @@ export type NavIconName =
   | "megaphone"
   | "inbox"
   | "gift"
-  | "pie";
+  | "pie"
+  | "in"
+  | "out"
+  | "box"
+  | "phone"
+  | "close"
+  | "torch"
+  | "down";
 
 const PATHS: Record<NavIconName, string> = {
   home: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -38,6 +45,14 @@ const PATHS: Record<NavIconName, string> = {
   gift: "M20 12v10H4V12M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z",
   pie: "M21.21 15.89A10 10 0 1 1 8 2.83M22 12A10 10 0 0 0 12 2v10z",
   key: "M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4",
+  in: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3",
+  out: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+  box: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
+  phone:
+    "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2",
+  close: "M18 6L6 18M6 6l12 12",
+  torch: "M13 2L4 14h7l-1 8 9-12h-7z",
+  down: "M6 9l6 6 6-6",
 };
 
 export function NavIcon({ name }: { name: NavIconName }) {
