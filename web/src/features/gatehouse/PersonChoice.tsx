@@ -1,0 +1,83 @@
+import { useId } from "react";
+import { useUnitResidentsCommunitiesCommunityIdUnitsUnitIdResidentsGet } from "../../api/generated/gatehouse/gatehouse";
+import type { ResidentResponse } from "../../api/generated/model";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { initials } from "../people";
+import { LoadFailure, Notice } from "./parts";
+import { operateProblem } from "./problem";
+import { texts } from "./texts";
+
+const t = texts.form;
+
+/**
+ * An adult of the unit: who authorises by intercom, or who crosses. When someone must authorise,
+ * whoever may not is shown and cannot be chosen (author, 2026-12-23); the backend checks again.
+ */
+export function PersonChoice({
+  communityId,
+  unitId,
+  authorising,
+  personId,
+  onPick,
+}: {
+  communityId: string;
+  unitId: string;
+  authorising: boolean;
+  personId: string | null;
+  onPick: (person: ResidentResponse) => void;
+}) {
+  const id = useId();
+  const people = useUnitResidentsCommunitiesCommunityIdUnitsUnitIdResidentsGet(communityId, unitId);
+  const note = authorising ? t.authoriseNote : t.whoNote;
+
+  if (people.isPending) {
+    return (
+      <SkeletonStatus label={t.loadingPeople} className="panel">
+        <Skeleton height="56px" />
+        <Skeleton height="56px" />
+      </SkeletonStatus>
+    );
+  }
+  if (people.data === undefined) {
+    return (
+      <LoadFailure
+        problem={operateProblem(people.error, t.notFound)}
+        onRetry={() => void people.refetch()}
+      />
+    );
+  }
+  if (people.data.length === 0) {
+    return <Notice shape="info">{t.noPeople}</Notice>;
+  }
+  return (
+    <fieldset className="panel person-choice" aria-describedby={`${id}-note`}>
+      <legend>{authorising ? t.whoAuthorised : t.who}</legend>
+      {people.data.map((person) => {
+        const barred = authorising && !person.can_authorise;
+        return (
+          <label key={person.person_id} className="person-option">
+            <input
+              type="radio"
+              name={`${id}-person`}
+              checked={person.person_id === personId}
+              disabled={barred}
+              onChange={() => onPick(person)}
+            />
+            <span className="person-avatar" aria-hidden="true">
+              {initials(person.full_name)}
+            </span>
+            <span>
+              <strong>{person.full_name}</strong> {barred && <small>{t.cannotAuthorise}</small>}
+            </span>
+          </label>
+        );
+      })}
+      {authorising && !people.data.some((person) => person.can_authorise) && (
+        <Notice shape="warn">{t.nobodyAuthorises}</Notice>
+      )}
+      <p id={`${id}-note`} className="muted">
+        {note}
+      </p>
+    </fieldset>
+  );
+}

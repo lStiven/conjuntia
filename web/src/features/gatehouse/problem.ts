@@ -35,3 +35,14 @@ export function createProblem(error: unknown): Problem {
   }
   return loadProblem(error);
 }
+
+/** Why something the gate staff needs could not be read; `notFound` names what was asked for. */
+export function operateProblem(error: unknown, notFound: string = p.notFound): Problem {
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status === 403) {
+    return { message: p.cannotOperate, remedy: "none" };
+  }
+  return status === 404 || status === 422
+    ? { message: notFound, remedy: "none" }
+    : loadProblem(error);
+}

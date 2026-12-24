@@ -110,6 +110,8 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Hueco del backend, cerrado (PR #65, 2026-12-23):** el portero no podía listar unidades (`GET /units` exige `units.manage`), y los paquetes y movimientos solo traen `unit_id`. Ahora `GET /gate/units`, para `gatehouse.operate`, da el id, la torre y el número de cada unidad, y `GET /units/{id}/residents` dice quién puede autorizar (`can_authorise`). Las pantallas 2 a 4 ya no esperan nada del backend.
 
+**Código corto para escribir a mano, aprobado por el autor (2026-12-23), por construir:** si la cámara no sirve, el portero elige la unidad y escribe 6 caracteres que el residente ve bajo el QR, en lugar de los 43 de hoy. Va en un cambio aparte, porque necesita el backend: el código corto solo se compara con los códigos y pases de esa unidad. Hasta entonces, sin cámara no se puede registrar la salida de quien entró con código.
+
 **Estado (2026-12-23):**
 
 - [x] Porterías: lista para quien opera la portería y creación solo para la administración (PR #66, 2026-12-23)

@@ -1,0 +1,53 @@
+import { Link } from "@tanstack/react-router";
+import type { ReactNode } from "react";
+import { NavIcon } from "../../components/panel-nav/NavIcon";
+import { StateShape, type Shape } from "../../components/shapes";
+import type { Problem } from "./problem";
+import { texts } from "./texts";
+
+export function GateGlyph({ icon = "in" }: { icon?: "in" | "out" | "box" }) {
+  return (
+    <span className={`gate-glyph ${icon}`} aria-hidden="true">
+      <NavIcon name={icon} />
+    </span>
+  );
+}
+
+/** Something the person must read; `alert` when it appears because of what they just did. */
+export function Notice({
+  shape,
+  alert = false,
+  children,
+}: {
+  shape: Shape;
+  alert?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <p className={`notice ${shape}`} role={alert ? "alert" : undefined}>
+      <StateShape shape={shape} />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+export function ProblemNotice({ problem }: { problem: Problem }) {
+  return (
+    <Notice shape="warn" alert>
+      {problem.message} {problem.remedy === "sign-in" && <Link to="/ingresar">{texts.signIn}</Link>}
+    </Notice>
+  );
+}
+
+export function LoadFailure({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
+  return (
+    <div className="gate-problem">
+      <ProblemNotice problem={problem} />
+      {problem.remedy === "retry" && (
+        <button type="button" className="btn" onClick={onRetry}>
+          {texts.retry}
+        </button>
+      )}
+    </div>
+  );
+}
