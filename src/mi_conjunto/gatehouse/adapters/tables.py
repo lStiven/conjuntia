@@ -186,6 +186,23 @@ class TemporaryPassRow(Base):
     issued_ip: Mapped[str | None] = mapped_column(String(32))
 
 
+class ShortCodeFailureRow(Base):
+    """A short code typed at the gate that matched nothing: what the limit counts and the trace
+    of who tried. Insert-only, and never the digits typed."""
+
+    __tablename__ = "short_code_failure"
+    __table_args__ = (
+        Index("ix_short_code_failure_unit", "community_id", "unit_id", "failed_at"),
+        Index("ix_short_code_failure_account", "community_id", "account_id", "failed_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    community_id: Mapped[UUID]
+    unit_id: Mapped[UUID]
+    account_id: Mapped[UUID]
+    failed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 def _values(enum: type[EventKind] | type[Via]) -> str:
     return ", ".join(repr(member.value) for member in enum)
 

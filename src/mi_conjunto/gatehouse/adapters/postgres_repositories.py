@@ -26,12 +26,14 @@ from mi_conjunto.gatehouse.adapters.tables import (
     GateRow,
     PackageRow,
     QrEntryRow,
+    ShortCodeFailureRow,
     TemporaryPassRow,
     VisitorRow,
     VisitQrRow,
 )
 from mi_conjunto.gatehouse.application.gate_log import SHIP_GATE_EVENT
 from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent, GateEventId, Via
+from mi_conjunto.gatehouse.domain.short_code import RecentFailures
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
@@ -144,6 +146,14 @@ class PostgresQrRepository:
 
     def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrView]:
         return self._views(community_id, VisitQrRow.unit_id == unit_id)
+
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrId]:
+        ids = self._session.scalars(
+            select(VisitQrRow.id).where(
+                VisitQrRow.community_id == community_id, VisitQrRow.unit_id == unit_id
+            )
+        )
+        return [QrId(found) for found in ids]
 
     def count_active(self, community_id: CommunityId, unit_id: UnitId, today: date) -> int:
         return (
@@ -361,6 +371,14 @@ class PostgresPassRepository:
     def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassView]:
         return self._views(community_id, TemporaryPassRow.unit_id == unit_id)
 
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassId]:
+        ids = self._session.scalars(
+            select(TemporaryPassRow.id).where(
+                TemporaryPassRow.community_id == community_id, TemporaryPassRow.unit_id == unit_id
+            )
+        )
+        return [PassId(found) for found in ids]
+
     def _count(self, community_id: CommunityId, *conditions: ColumnElement[bool]) -> int:
         return (
             self._session.scalar(
@@ -462,6 +480,45 @@ class PostgresPassRepository:
 
     def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
         return PostgresQrRepository(self._session).document_hmac_of(community_id, visitor_id)
+
+
+class PostgresShortCodeFailures:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def take_turn(self, community_id: CommunityId, unit_id: UnitId, account_id: UUID) -> None:
+        # The account's lock always first, so two attempts never wait for each other.
+        for who in (f"account:{account_id}", f"unit:{unit_id}"):
+            key = f"gatehouse.short_code:{community_id}:{who}"
+            self._session.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
+
+    def recent(
+        self, community_id: CommunityId, unit_id: UnitId, account_id: UUID, since: datetime
+    ) -> RecentFailures:
+        at_unit = ShortCodeFailureRow.unit_id == unit_id
+        by_account = ShortCodeFailureRow.account_id == account_id
+        unit_count, account_count = self._session.execute(
+            select(func.count().filter(at_unit), func.count().filter(by_account)).where(
+                ShortCodeFailureRow.community_id == community_id,
+                ShortCodeFailureRow.failed_at >= since,
+                at_unit | by_account,
+            )
+        ).one()
+        return RecentFailures(by_unit=unit_count, by_account=account_count)
+
+    def record(
+        self, community_id: CommunityId, unit_id: UnitId, account_id: UUID, at: datetime
+    ) -> None:
+        self._session.add(
+            ShortCodeFailureRow(
+                id=uuid4(),
+                community_id=community_id,
+                unit_id=unit_id,
+                account_id=account_id,
+                failed_at=at,
+            )
+        )
+        self._session.flush()
 
 
 class PostgresVisitorRepository:

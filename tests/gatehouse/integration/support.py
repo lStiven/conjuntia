@@ -19,6 +19,12 @@ from tests.residents.integration.support import (
 )
 
 from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.gatehouse.adapters.postgres_repositories import (
+    PostgresPassRepository,
+    PostgresQrRepository,
+)
+from mi_conjunto.gatehouse.application.short_codes import UnitShortCodes
+from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.domain.person import PersonId
 from mi_conjunto.residents.domain.roles import GUARD
@@ -28,6 +34,7 @@ from mi_conjunto.shared.api import ManualClock
 OWNER = "owner@example.com"
 HOUSEHOLD = "household@example.com"
 GUARD_EMAIL = "guard@example.com"
+KEYS = GatehouseKeys.derive("k" * 40)
 
 
 @dataclass(frozen=True)
@@ -71,3 +78,7 @@ def day(clock: ManualClock, ahead: int = 0) -> str:
     from mi_conjunto.shared.api import local_date
 
     return (local_date(clock.now()) + timedelta(days=ahead)).isoformat()
+
+
+def short_codes(session: Session) -> UnitShortCodes:
+    return UnitShortCodes(PostgresQrRepository(session), PostgresPassRepository(session), KEYS)

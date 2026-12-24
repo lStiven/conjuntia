@@ -2,8 +2,8 @@
 
 A token is `base64url(id || HMAC-SHA256(key, community_id || id)[:16])`, so nothing secret is
 stored and a resident can show the same QR again. A bad signature and an unknown id look the
-same to the caller (`None`). Three keys derive from one secret with different labels, so one
-never unlocks another's purpose.
+same to the caller (`None`). Each key derives from one secret with its own label, so one never
+unlocks another's purpose.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ class GatehouseKeys:
     document: bytes = field(repr=False)
     address: bytes = field(repr=False)
     temporary_pass: bytes = field(repr=False)
+    short_code: bytes = field(repr=False)
 
     @classmethod
     def derive(cls, secret: str) -> GatehouseKeys:
@@ -42,6 +43,7 @@ class GatehouseKeys:
             _derive(raw, b"document"),
             _derive(raw, b"address"),
             _derive(raw, b"pass"),
+            _derive(raw, b"short-code"),
         )
 
     def hash_address(self, address: str) -> str:

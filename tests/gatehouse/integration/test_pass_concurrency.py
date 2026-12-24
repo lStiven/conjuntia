@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
-from tests.gatehouse.integration.support import build
+from tests.gatehouse.integration.support import build, short_codes
 
 from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     CommunityUnits,
@@ -37,7 +37,12 @@ def test_two_issues_at_once_never_pass_the_units_pass_cap(
     def issue(n: int) -> str:
         with session_factory() as session:
             set_community_context(session, community)
-            use = TemporaryPasses(PostgresPassRepository(session), CommunityUnits(session), clock)
+            use = TemporaryPasses(
+                PostgresPassRepository(session),
+                CommunityUnits(session),
+                short_codes(session),
+                clock,
+            )
             start.wait()
             try:
                 use.issue(community, unit, uuid4(), f"V{n}", local_date(clock.now()), None)
