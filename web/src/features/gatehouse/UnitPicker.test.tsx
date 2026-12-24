@@ -58,6 +58,13 @@ describe("finding the unit", () => {
     expect(await screen.findByText("Torre 1 · Apto 10")).toBeInTheDocument();
   });
 
+  it("does not speak of more units when they all fit", async () => {
+    await withUnits(many.slice(0, 12));
+    const list = within(await screen.findByRole("list", { name: "Apartamentos que coinciden" }));
+    expect(list.getAllByRole("button")).toHaveLength(12);
+    expect(screen.queryByText(/Hay \d+ más/)).not.toBeInTheDocument();
+  });
+
   it("takes the only one left, and says when there is none", async () => {
     const user = await withUnits([{ id: id("1"), tower: "", number: "A-12" }]);
     const field = await screen.findByLabelText("Apartamento");
