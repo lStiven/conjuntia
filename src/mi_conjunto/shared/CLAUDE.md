@@ -26,6 +26,34 @@ Generic utilities with no business rules: clock, internal events, job queue, err
 - **The endpoint:** `POST /internal/jobs/run` with `Authorization: Bearer <JOB_RUNNER_SECRET>` (at least 32 characters; the app refuses to start without it). Wrong or missing secret: `401`, nothing runs. It is outside the public contract (`include_in_schema=False`) and answers `{processed, failed, remaining}`: attempts finished in the call (a skipped run is not counted), how many of them failed, and due jobs still pending. Time budget: 20 seconds per call. The app also refuses to start when `JOB_RUNNER_SECRET` equals `JWT_SECRET`: whoever runs the cron would hold the key that signs every token.
 - **Pagination (approved 2026-11-22: cursor/keyset):** a list route takes `page: Pagination` (`?limit=` 1–100, default 50, and `?cursor=`) and answers `CursorPage[Item]` (`items`, `next_cursor`) built with `paginate(session, select(Row), keys, page, key_of)`. Keys are ascending and never NULL, and the last one makes the order unique (normally the id). The cursor is the last row's key values, base64url-encoded; it is not signed, because every query is still filtered by community, and one that does not decode or fit the keys answers `422` (that includes NUL characters, lone surrogates, integers outside `bigint` and non-finite or huge decimals, which PostgreSQL would reject with a 500). Supported key types: `str`, `int`, `Decimal`, `UUID`, `datetime`, `date`; any other fails with `TypeError` on the first page, so in its first test. No total count and no jumping to page N.
 
+## Proposed, not approved: two lanes and a permanent worker (2026-12-24)
+
+Nothing in this section is built, and the rules above stay in force until the author approves it. The explanation for a person, in Spanish, is in `docs/jobs.md`.
+
+**Problem:** every community shares one queue, claimed in `run_after` order, and emails leave at 90 % of the provider's limit (9 per second with the default). A notice of 1,200 emails in one community makes a gate movement of another wait more than 2 minutes with a continuous consumer, and about 7 with one 20-second call per minute.
+
+**Lanes (needed with any way of running the worker):**
+
+- A `lane` column on `shared.job`, `urgent` or `bulk`, with a `CHECK` and the server default `bulk`, so the previous version of the code can still insert. The partial index becomes `(lane, run_after)` for pending jobs.
+- `urgent`: `gatehouse.ship_gate_event` and `identity.invitation_email`. `bulk`: every other kind. The lane belongs to the kind and is declared where the kind is registered, never chosen by each caller.
+- A claim takes jobs of one lane. The job worker role needs `SELECT (lane)`, one more column than its approved grants; it says nothing about the job's contents. It still never reads `kind` or `payload`.
+- Order inside a lane stays `run_after, id`. Taking turns between communities inside `bulk` is left out until one community is seen holding it up.
+
+**Permanent worker (replaces the external cron in production):**
+
+- A process of its own, with the same code and image as the API and another start command. One loop per lane: claim, run, repeat; with nothing due, wait 1 to 2 seconds. It reuses `RunJobs`, the handlers and both roles unchanged in meaning.
+- It also runs `ensure_pending` for the recurring kinds about once a minute, which today only a call of the endpoint does.
+- On `SIGTERM` it stops claiming and finishes the job in progress before it exits, within the host's stop timeout. A database that does not answer makes it wait longer between tries, never exit.
+- Several workers may run at once: claiming already allows it.
+- `POST /internal/jobs/run` stays as a manual fallback, with no cron.
+- Development: `just api-dev` starts this worker instead of `scripts/run_jobs.py`.
+
+**Alerts:** an urgent job due for more than 1 minute, any job in `failed`, and a worker that stopped.
+
+**Tests it needs:** (C) two workers on the same lane never take the same job; a full `bulk` lane does not delay an `urgent` job; a stop signal finishes the job in progress; the loop survives a database outage; the worker role still cannot read `kind` or `payload`.
+
+**Questions for the author:** approve the lanes; approve the worker (a cost decision: a process and a database always on, see `ROADMAP.md`, M15); whether the `urgent` lane gets a lease shorter than 5 minutes (proposed: keep 5 until the delay is measured); whether finished jobs are ever archived or deleted, which today's rule forbids (proposed: decide when the table's size matters).
+
 ## Tables (schema `shared`)
 
 - `job`: `id`, `community_id` (NULL for a global job), `kind`, `payload` (`jsonb`), `status` (`pending`, `done`, `failed`; terminal states are never deleted), `attempts`, `run_after`, `created_at`, `finished_at` (set exactly when not pending), `last_error`. Partial index on `run_after` for pending jobs. `ENABLE`+`FORCE` RLS with the approved policy; column grants to `mi_conjunto_job_worker` as above.
