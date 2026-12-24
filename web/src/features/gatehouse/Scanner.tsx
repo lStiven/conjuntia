@@ -16,12 +16,12 @@ interface ScannerProps {
   readonly direction: Direction;
   /** The text of the first code read; it is told once. */
   readonly onRead: (code: string) => void;
-  readonly onWithoutCode: () => void;
+  readonly onType: () => void;
   readonly onCancel: () => void;
 }
 
 /** Screen 3.2, "Escanear" (mockup "MC · 11"): the camera and, without one, what to do instead. */
-export function Scanner({ direction, onRead, onWithoutCode, onCancel }: ScannerProps) {
+export function Scanner({ direction, onRead, onType, onCancel }: ScannerProps) {
   const [attempt, setAttempt] = useState(0);
   const [problem, setProblem] = useState<CameraProblem | null>(null);
   const title = texts.door[direction];
@@ -46,7 +46,7 @@ export function Scanner({ direction, onRead, onWithoutCode, onCancel }: ScannerP
           <Notice shape="warn" alert>
             {t.problems[problem]}
           </Notice>
-          <p>{direction === "in" ? t.withoutIn : t.withoutOut}</p>
+          <p>{t.without}</p>
           <button
             type="button"
             className="btn cam-wide"
@@ -59,8 +59,8 @@ export function Scanner({ direction, onRead, onWithoutCode, onCancel }: ScannerP
           </button>
         </div>
       )}
-      <button type="button" className="btn cam-wide cam-end" onClick={onWithoutCode}>
-        {problem === null ? t.unreadable : texts.door[direction === "in" ? "guestIn" : "guestOut"]}
+      <button type="button" className="btn cam-wide cam-end" onClick={onType}>
+        {t.type}
       </button>
     </section>
   );

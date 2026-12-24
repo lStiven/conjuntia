@@ -15,6 +15,7 @@ export const UNIT_ID = "00000000-0000-4000-8000-0000000000b1";
 export const OTHER_UNIT_ID = "00000000-0000-4000-8000-0000000000b2";
 export const UNIT_API = "*/api/communities/:id/units/:unit";
 export const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
+export const DIGITS = "482913";
 const PARTNER_ID = "00000000-0000-4000-8000-0000000000a2";
 const NOW = new Date();
 
@@ -97,6 +98,7 @@ export function qrCode(over: Partial<QrResponse> = {}): QrResponse {
     voided_at: null,
     entered_at: null,
     token: TOKEN,
+    short_code: DIGITS,
     ...over,
   };
 }
@@ -114,6 +116,7 @@ export function tempPass(over: Partial<PassResponse> = {}): PassResponse {
     issued_at: daysFromNow(-1),
     voided_at: null,
     token: TOKEN,
+    short_code: DIGITS,
     ...over,
   };
 }

@@ -244,7 +244,7 @@ function Ticket({ visit, onAnother }: { visit: Visit; onAnother: () => void }) {
         <h2 id="ticket">{visit.name}</h2>
         <p className="muted">{visit.terms}</p>
       </div>
-      {visit.token !== null && <VisitCode visit={visit} token={visit.token} />}
+      {visit.code !== null && <VisitCode visit={visit} code={visit.code} />}
       <button type="button" className="btn" onClick={onAnother}>
         {t.another}
       </button>
@@ -355,7 +355,7 @@ function ActiveVisit({
         <StatePill shape="ok">{t.states.active}</StatePill>
       </button>
       <div id={panelId} hidden={!open} className="mu-folded">
-        {open && visit.token !== null && <VisitCode visit={visit} token={visit.token} />}
+        {open && visit.code !== null && <VisitCode visit={visit} code={visit.code} />}
         {error !== null && <Problem error={error} action="void" />}
         {asking ? (
           <Confirm

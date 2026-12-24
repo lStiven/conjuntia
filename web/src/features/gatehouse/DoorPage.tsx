@@ -24,6 +24,7 @@ import { DocumentSearch, LatestMovements } from "./Movements";
 import { LoadFailure, Notice } from "./parts";
 import { operateProblem } from "./problem";
 import { Scanner } from "./Scanner";
+import { ShortCodeStep, type TypedCode } from "./ShortCodeStep";
 import { texts } from "./texts";
 
 const t = texts.door;
@@ -109,25 +110,35 @@ function GatesLink({ communityId }: { communityId: string }) {
 type Step =
   | { readonly at: "home" | "scan" | "search" | "sending" }
   | { readonly at: "form"; readonly kind: FormKind }
+  | { readonly at: "type"; readonly refused: TypedCode | null }
   | {
       readonly at: "document";
-      readonly token: string;
+      readonly code: Code;
       readonly document: string;
       readonly rejected: boolean;
     }
   | { readonly at: "done"; readonly receipt: Receipt }
   | { readonly at: "refused"; readonly failure: Failure; readonly attempt: Attempt };
 
+/** The visitor's code or pass, read by the camera or typed by hand. */
+type Code =
+  | { readonly by: "camera"; readonly token: string }
+  | { readonly by: "hand"; readonly typed: TypedCode };
+
 /** A code sent to the backend, kept to send it again if no answer came. */
 interface Attempt {
-  readonly token: string;
+  readonly code: Code;
   readonly document: string | null;
   /** The same code was already sent once and no answer came. */
   readonly afterLoss: boolean;
 }
 
 function codeCrossing(direction: Direction, gateId: string, attempt: Attempt): Crossing {
-  const at = { gate_id: gateId, token: attempt.token };
+  const { code } = attempt;
+  const at =
+    code.by === "camera"
+      ? { gate_id: gateId, token: code.token }
+      : { gate_id: gateId, unit_id: code.typed.unit.id, short_code: code.typed.digits };
   if (direction === "out") {
     return { direction, body: at, who: texts.receipt.codeOut };
   }
@@ -154,27 +165,29 @@ function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
   const guest = () => setStep({ at: "form", kind: "guest" });
 
   function send(attempt: Attempt) {
-    const { token, document } = attempt;
+    const { code, document } = attempt;
     setStep({ at: "sending" });
     crossing.mutate(codeCrossing(direction, gate.id, attempt), {
       onSuccess: (receipt) => setStep({ at: "done", receipt }),
       onError: (error) => {
         const failure = failureOf(error);
-        setStep(
-          failure.kind === "rejected" && document !== null
-            ? { at: "document", token, document, rejected: true }
-            : { at: "refused", failure, attempt },
-        );
+        if (failure.kind === "rejected" && document !== null) {
+          setStep({ at: "document", code, document, rejected: true });
+        } else if (failure.kind === "not-found" && code.by === "hand") {
+          setStep({ at: "type", refused: code.typed });
+        } else {
+          setStep({ at: "refused", failure, attempt });
+        }
       },
       onSettled: () => crossing.reset(), // nothing keeps the code once it is answered
     });
   }
 
-  function onRead(token: string) {
+  function onCode(code: Code) {
     if (direction === "in") {
-      setStep({ at: "document", token, document: "", rejected: false });
+      setStep({ at: "document", code, document: "", rejected: false });
     } else {
-      send({ token, document: null, afterLoss: false });
+      send({ code, document: null, afterLoss: false });
     }
   }
 
@@ -197,14 +210,31 @@ function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
       );
     case "scan":
       return (
-        <Scanner direction={direction} onRead={onRead} onWithoutCode={guest} onCancel={home} />
+        <Scanner
+          direction={direction}
+          onRead={(token) => onCode({ by: "camera", token })}
+          onType={() => setStep({ at: "type", refused: null })}
+          onCancel={home}
+        />
+      );
+    case "type":
+      return (
+        <ShortCodeStep
+          communityId={communityId}
+          direction={direction}
+          refused={step.refused}
+          onTyped={(typed) => onCode({ by: "hand", typed })}
+          onWithoutCode={guest}
+          onCancel={home}
+        />
       );
     case "document":
       return (
         <DocumentStep
+          title={step.code.by === "camera" ? texts.code.title : texts.code.typed}
           initial={step.document}
           rejected={step.rejected}
-          onRegister={(document) => send({ token: step.token, document, afterLoss: false })}
+          onRegister={(document) => send({ code: step.code, document, afterLoss: false })}
           onCancel={home}
         />
       );

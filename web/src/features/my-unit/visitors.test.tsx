@@ -35,9 +35,12 @@ afterEach(() => {
 function stubCanvas(blob: Blob | null = new Blob(["png"], { type: "image/png" })) {
   const context = {
     fillStyle: "",
+    font: "",
+    textAlign: "",
     fillRect: vi.fn<() => void>(),
     scale: vi.fn<() => void>(),
     fill: vi.fn<() => void>(),
+    fillText: vi.fn<(text: string, x: number, y: number) => void>(),
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only what the drawing uses of a canvas context.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
@@ -98,7 +101,8 @@ describe("Visitantes", () => {
 
     const ticket = within(await screen.findByRole("region", { name: "María Torres" }));
     expect(ticket.getByRole("img", { name: "Código QR de María Torres" })).toBeInTheDocument();
-    expect(ticket.getByText(TOKEN)).toBeInTheDocument();
+    expect(ticket.getByText("482\u00a0913", { normalizer: (text) => text })).toBeInTheDocument();
+    expect(screen.queryByText(TOKEN)).not.toBeInTheDocument();
     expect(ticket.getByText(/^Una sola entrada/)).toBeInTheDocument();
     expect(sent).toEqual({ visitor_name: "María Torres", valid_on: dayFromNow(2) });
     expect(await screen.findByText("1 vigente")).toBeInTheDocument();
@@ -240,6 +244,15 @@ describe("Visitantes", () => {
     expect(create).toHaveBeenCalledOnce();
     expect(revoke).toHaveBeenCalledWith("blob:x");
     expect(context.fillStyle).toBe("#000");
+    // The digits go under the QR, in the room the picture leaves for them.
+    const { size } = drawQr(TOKEN);
+    const [digits, x, y] = context.fillText.mock.calls[0] ?? [];
+    expect([digits, x]).toEqual(["482\u00a0913", size / 2]);
+    expect(y).toBeGreaterThan(size);
+    expect(y).toBeLessThan(size + 8);
+    expect([context.font, context.textAlign]).toEqual(["700 6px sans-serif", "center"]);
+    const [canvas] = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.contexts;
+    expect([canvas?.width, canvas?.height]).toEqual([size * 16, (size + 8) * 16]);
   });
 
   it("points to the written code when the browser cannot make the picture", async () => {
@@ -250,6 +263,6 @@ describe("Visitantes", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     await user.click(screen.getByRole("button", { name: "Guardar imagen" }));
     expect(await screen.findByText(/No pudimos preparar la imagen/)).toBeInTheDocument();
-    expect(screen.getByText(TOKEN)).toBeInTheDocument();
+    expect(screen.getByText("482 913")).toBeInTheDocument();
   });
 });
