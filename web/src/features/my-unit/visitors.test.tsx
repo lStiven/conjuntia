@@ -43,12 +43,13 @@ function stubCanvas(blob: Blob | null = new Blob(["png"], { type: "image/png" })
     fillText: vi.fn<(text: string, x: number, y: number) => void>(),
   };
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only what the drawing uses of a canvas context.
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
+  const drawing = context as never;
+  const getContext = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(drawing);
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => {
     done(blob);
   });
   vi.stubGlobal("Path2D", Object);
-  return context;
+  return Object.assign(context, { canvases: getContext.mock.contexts });
 }
 
 async function openCode() {
@@ -251,8 +252,9 @@ describe("Visitantes", () => {
     expect(y).toBeGreaterThan(size);
     expect(y).toBeLessThan(size + 8);
     expect([context.font, context.textAlign]).toEqual(["700 6px sans-serif", "center"]);
-    const [canvas] = vi.mocked(HTMLCanvasElement.prototype.getContext).mock.contexts;
-    expect([canvas?.width, canvas?.height]).toEqual([size * 16, (size + 8) * 16]);
+    const [canvas] = context.canvases;
+    expect(canvas).toHaveProperty("width", size * 16);
+    expect(canvas).toHaveProperty("height", (size + 8) * 16);
   });
 
   it("points to the written code when the browser cannot make the picture", async () => {
