@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
 from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.gatehouse.domain.short_code import RecentFailures
 from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
@@ -46,6 +47,14 @@ class TooManyActive(DomainError):
 
 class RateLimited(DomainError):
     """Too many issued in the last hour by this person or from this address."""
+
+
+class TooManyWrongCodes(DomainError):
+    """Too many short codes with no match, for the unit or by the staff account."""
+
+    def __init__(self, wait: timedelta) -> None:
+        super().__init__("Too many wrong codes: wait before typing another")
+        self.wait = wait
 
 
 class NotAllowedToVoid(DomainError):
@@ -174,6 +183,34 @@ class PassRepository(Protocol):
     def document_hmac_of(self, community_id: CommunityId, visitor_id: VisitorId) -> str | None:
         """The HMAC of the document the visitor gave at the gate, if any."""
         ...
+
+
+class IssuedQrs(Protocol):
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrId]:
+        """Every visitor code ever issued for the unit, in any state."""
+        ...
+
+
+class IssuedPasses(Protocol):
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassId]:
+        """Every pass ever issued for the unit, in any state."""
+        ...
+
+
+class ShortCodeFailures(Protocol):
+    """The short codes typed at the gate that matched nothing."""
+
+    def take_turn(self, community_id: CommunityId, unit_id: UnitId, account_id: UUID) -> None:
+        """Until the transaction ends, attempts by this account or at this unit take turns."""
+        ...
+
+    def recent(
+        self, community_id: CommunityId, unit_id: UnitId, account_id: UUID, since: datetime
+    ) -> RecentFailures: ...
+
+    def record(
+        self, community_id: CommunityId, unit_id: UnitId, account_id: UUID, at: datetime
+    ) -> None: ...
 
 
 class PackageRepository(Protocol):

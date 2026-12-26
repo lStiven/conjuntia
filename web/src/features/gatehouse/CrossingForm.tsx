@@ -239,6 +239,7 @@ function FormFailure({ failure, rejected }: { failure: Failure; rejected: string
     // `default` only so the function always returns (consistent-return): nothing about the data.
     case "session":
     case "forbidden":
+    case "too-many":
     case "offline":
     case "server":
     default: {

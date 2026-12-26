@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 from uuid import UUID, uuid4
 
@@ -16,6 +17,7 @@ from mi_conjunto.gatehouse.application.ports import (
     UnitNotFound,
     Units,
 )
+from mi_conjunto.gatehouse.application.short_codes import UnitShortCodes
 from mi_conjunto.gatehouse.application.visitor_qrs import (
     ADDRESS_LIMIT_PER_HOUR,
     PERSON_LIMIT_PER_HOUR,
@@ -34,11 +36,12 @@ from mi_conjunto.gatehouse.domain.visit import (
 from mi_conjunto.shared.api import Clock, local_date
 
 
+@dataclass(frozen=True, slots=True)
 class TemporaryPasses:
-    def __init__(self, passes: PassRepository, units: Units, clock: Clock) -> None:
-        self._passes = passes
-        self._units = units
-        self._clock = clock
+    _passes: PassRepository
+    _units: Units
+    _codes: UnitShortCodes
+    _clock: Clock
 
     def issue(
         self,
@@ -71,7 +74,7 @@ class TemporaryPasses:
         days = self._units.pass_days(community_id)
         valid_from, valid_until = pass_window(first_day, days)
         issued = TemporaryPass(
-            id=PassId(uuid4()),
+            id=PassId(self._codes.new_id(community_id, unit_id)),
             community_id=community_id,
             unit_id=unit_id,
             visitor_id=VisitorId(uuid4()),

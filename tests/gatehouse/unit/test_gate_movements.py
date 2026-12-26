@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from botocore.exceptions import ClientError
-from tests.gatehouse.unit.test_temporary_passes import FakePasses
+from tests.gatehouse.unit.test_temporary_passes import FakePasses, temporary_passes
 from tests.gatehouse.unit.test_use_cases import (
     COMMUNITY,
     KEYS,
@@ -21,6 +21,7 @@ from tests.gatehouse.unit.test_use_cases import (
     FakeResidency,
     FakeUnits,
     issue,
+    visitor_qrs,
 )
 
 from mi_conjunto.communities.api import CommunityId, UnitId
@@ -29,8 +30,6 @@ from mi_conjunto.gatehouse.adapters.ship_gate_event import ShipGateEventHandler
 from mi_conjunto.gatehouse.application.entries import EntryRefused
 from mi_conjunto.gatehouse.application.gate_movements import GateMovements, NotAResident
 from mi_conjunto.gatehouse.application.ports import GateNotFound, QrNotFound
-from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
-from mi_conjunto.gatehouse.application.visitor_qrs import VisitorQrs
 from mi_conjunto.gatehouse.domain.gate_log import (
     EventKind,
     GateEvent,
@@ -98,7 +97,7 @@ class Setup:
 
 def test_a_visitor_leaves_with_a_used_code_even_when_it_is_void_or_expired() -> None:
     s = Setup()
-    view = issue(VisitorQrs(s.qrs, s.units, s.clock))
+    view = issue(visitor_qrs(s.qrs, s.units, s.clock))
     token = QrTokens(KEYS).issue(COMMUNITY, view.qr.id)
     with pytest.raises(EntryRefused) as outside:
         s.use.exit_with_token(COMMUNITY, s.gate.id, token, None)
@@ -120,7 +119,7 @@ def test_a_visitor_leaves_with_a_used_code_even_when_it_is_void_or_expired() -> 
 
 def test_a_visitor_leaves_with_a_pass_and_unknown_tokens_and_gates_are_refused() -> None:
     s = Setup()
-    made = TemporaryPasses(s.passes, s.units, s.clock).issue(
+    made = temporary_passes(s.passes, s.units, s.clock).issue(
         COMMUNITY, UNIT, PERSON, "Ana", NOW.date(), None
     )
     token = PassTokens(KEYS).issue(COMMUNITY, made.temporary_pass.id)
@@ -227,7 +226,7 @@ def test_the_job_skips_a_delivered_event_and_fails_for_good_without_one() -> Non
 
 def test_an_exit_with_another_persons_document_is_refused_and_a_matching_one_is_logged() -> None:
     s = Setup()
-    view = issue(VisitorQrs(s.qrs, s.units, s.clock))
+    view = issue(visitor_qrs(s.qrs, s.units, s.clock))
     token = QrTokens(KEYS).issue(COMMUNITY, view.qr.id)
     s.qrs.entered.add(view.qr.id)
     s.qrs.documents[view.qr.visitor_id] = KEYS.hash_document("AB1234")

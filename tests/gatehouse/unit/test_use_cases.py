@@ -18,6 +18,7 @@ from mi_conjunto.gatehouse.application.ports import (
     TooManyActive,
     UnitNotFound,
 )
+from mi_conjunto.gatehouse.application.short_codes import UnitShortCodes
 from mi_conjunto.gatehouse.application.visitor_qrs import (
     ADDRESS_LIMIT_PER_HOUR,
     PERSON_LIMIT_PER_HOUR,
@@ -29,6 +30,7 @@ from mi_conjunto.gatehouse.domain.visit import (
     Gate,
     GateId,
     InvalidGatehouseInput,
+    PassId,
     QrId,
     QrStatus,
     QrView,
@@ -64,6 +66,9 @@ class FakeQrs:
 
     def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrView]:
         return [v for v in self.views.values() if v.qr.unit_id == unit_id]
+
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[QrId]:
+        return [v.qr.id for v in self.list_for_unit(community_id, unit_id)]
 
     def count_active(self, community_id: CommunityId, unit_id: UnitId, today: date) -> int:
         return sum(
@@ -229,17 +234,26 @@ class FakeResidency:
         return self.titular
 
 
+class NoPasses:
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassId]:
+        return []
+
+
+def visitor_qrs(qrs: FakeQrs, units: FakeUnits, clock: ManualClock) -> VisitorQrs:
+    return VisitorQrs(qrs, units, UnitShortCodes(qrs, NoPasses(), KEYS), clock)
+
+
 def issue(use: VisitorQrs, *, person: UUID = PERSON, ip: str | None = None) -> QrView:
     return use.issue(COMMUNITY, UNIT, person, "Juan", TODAY, ip)
 
 
 def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
     qrs = FakeQrs()
-    use = VisitorQrs(qrs, FakeUnits(cap=1), ManualClock(NOW))
+    use = visitor_qrs(qrs, FakeUnits(cap=1), ManualClock(NOW))
     with pytest.raises(InvalidGatehouseInput):
         use.issue(COMMUNITY, UNIT, PERSON, "Juan", TODAY - timedelta(days=1), None)
     with pytest.raises(UnitNotFound):
-        VisitorQrs(qrs, FakeUnits(exists=False), ManualClock(NOW)).issue(
+        visitor_qrs(qrs, FakeUnits(exists=False), ManualClock(NOW)).issue(
             COMMUNITY, UNIT, PERSON, "Juan", TODAY, None
         )
     issue(use)
@@ -250,7 +264,7 @@ def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
 def test_a_person_may_issue_twenty_an_hour_and_an_address_sixty() -> None:
     clock = ManualClock(NOW)
     qrs = FakeQrs()
-    use = VisitorQrs(qrs, FakeUnits(cap=100), clock)
+    use = visitor_qrs(qrs, FakeUnits(cap=100), clock)
     for _ in range(PERSON_LIMIT_PER_HOUR):
         issue(use)
     with pytest.raises(RateLimited):
@@ -288,7 +302,7 @@ def an_entry_setup(*, titular: bool = True) -> tuple[FakeQrs, GateId, QrEntries,
     qrs, gates = FakeQrs(), FakeGates()
     gate = Gate(GateId(uuid4()), COMMUNITY, "Main")
     gates.add(gate)
-    view = issue(VisitorQrs(qrs, FakeUnits(), ManualClock(NOW)))
+    view = issue(visitor_qrs(qrs, FakeUnits(), ManualClock(NOW)))
     token = QrTokens(KEYS).issue(COMMUNITY, view.qr.id)
     return qrs, gate.id, entries(qrs, gates, titular=titular), view, token
 

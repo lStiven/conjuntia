@@ -8,6 +8,16 @@ const t = texts.visitors;
 export type VisitKind = "qr" | "pass";
 export type VisitState = "active" | "used" | "expired" | "void";
 
+/** The QR's text and the same credential in six digits, to type when the camera is no use. */
+export interface VisitCredential {
+  readonly token: string;
+  readonly digits: string;
+}
+
+function credentialOf({ token, short_code: digits }: QrResponse | PassResponse) {
+  return token === null || digits === null ? null : { token, digits };
+}
+
 /** A one-day code or a temporary pass, as the screens list both together. */
 export interface Visit {
   readonly id: string;
@@ -19,7 +29,8 @@ export interface Visit {
   /** What the ticket says about when it serves. */
   readonly terms: string;
   readonly issuedAt: string;
-  readonly token: string | null;
+  /** What lets the visitor in; null for who may see the visit but not use it. */
+  readonly code: VisitCredential | null;
 }
 
 const nameOf = (name: string | null) => name ?? t.erased;
@@ -48,7 +59,7 @@ export function visitOfQr(qr: QrResponse, now: Date): Visit {
           : t.was(`el ${monthDay(qr.valid_on)}`),
     terms: t.oneEntry(day),
     issuedAt: qr.issued_at,
-    token: qr.token,
+    code: credentialOf(qr),
   };
 }
 
@@ -71,7 +82,7 @@ export function visitOfPass(pass: PassResponse, now: Date): Visit {
     detail: t.passFor(span),
     terms: t.manyEntries(span),
     issuedAt: pass.issued_at,
-    token: pass.token,
+    code: credentialOf(pass),
   };
 }
 

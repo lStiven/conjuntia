@@ -67,7 +67,7 @@ export function useCrossing(communityId: string) {
 export type Failure =
   | { readonly kind: "refused"; readonly reason: Refusal }
   | { readonly kind: "not-found" | "rejected" }
-  | { readonly kind: "session" | "forbidden" | "offline" | "server" };
+  | { readonly kind: "session" | "forbidden" | "too-many" | "offline" | "server" };
 
 const REASONS: ReadonlySet<unknown> = new Set(Object.values(Refusal));
 const isReason = (value: unknown): value is Refusal => REASONS.has(value);
@@ -88,6 +88,7 @@ const BY_STATUS: Readonly<Record<number, Failure>> = {
   403: { kind: "forbidden" },
   404: { kind: "not-found" },
   422: { kind: "rejected" },
+  429: { kind: "too-many" },
 };
 
 export function failureOf(error: unknown): Failure {
@@ -104,6 +105,6 @@ export function failureOf(error: unknown): Failure {
 }
 
 /** What is said of a failure that is not about the data: a title and what to do. */
-export function commonWords(kind: "session" | "forbidden" | "offline" | "server") {
+export function commonWords(kind: "session" | "forbidden" | "too-many" | "offline" | "server") {
   return texts.refused[kind];
 }

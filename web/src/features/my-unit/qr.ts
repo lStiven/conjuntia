@@ -1,4 +1,5 @@
 import { encode } from "uqr";
+import type { VisitCredential } from "./visits";
 
 /** Blank modules around the code: the QR standard asks for four, and scanners rely on them. */
 const QUIET = 4;
@@ -21,15 +22,25 @@ export function drawQr(token: string): QrDrawing {
   return { size, path };
 }
 
+/** Six digits as they are read aloud: "482 913", never cut between two lines. */
+export const groupDigits = (digits: string) => `${digits.slice(0, 3)}\u00a0${digits.slice(3)}`;
+
+/** Room under the QR for the digits, and their size, in modules. */
+const CAPTION = 8;
+const CAPTION_SIZE = 6;
+
 /** Whole pixels per module, so the picture has no blurred edges. */
 const SCALE = 16;
 
-/** The code as a PNG to send: always black on white, whatever the theme. Rejects if it cannot. */
-export function qrImage(token: string, fileName: string): Promise<File> {
-  const { size, path } = drawQr(token);
+/**
+ * The code as a PNG to send, with its digits under it for a gate whose camera fails: always black
+ * on white, whatever the theme. Rejects if it cannot.
+ */
+export function qrImage(code: VisitCredential, fileName: string): Promise<File> {
+  const { size, path } = drawQr(code.token);
   const canvas = document.createElement("canvas");
   canvas.width = size * SCALE;
-  canvas.height = size * SCALE;
+  canvas.height = (size + CAPTION) * SCALE;
   const context = canvas.getContext("2d");
   if (context === null) {
     return Promise.reject(new Error("This browser cannot draw the image"));
@@ -40,6 +51,9 @@ export function qrImage(token: string, fileName: string): Promise<File> {
   context.fillStyle = "#000";
   // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- a canvas, not an array.
   context.fill(new Path2D(path));
+  context.font = `700 ${String(CAPTION_SIZE)}px sans-serif`;
+  context.textAlign = "center";
+  context.fillText(groupDigits(code.digits), size / 2, size + CAPTION_SIZE / 2);
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob === null) {

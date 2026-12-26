@@ -5688,6 +5688,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many wrong short codes at this unit or by this account; `Retry-After` says how long to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Invalid name, document or day",
             "content": {
@@ -5790,6 +5800,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EntryRefusedResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many wrong short codes at this unit or by this account; `Retry-After` says how long to wait",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -10147,6 +10167,18 @@
             ],
             "title": "Token"
           },
+          "short_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Code"
+          },
           "document": {
             "anyOf": [
               {
@@ -10215,7 +10247,7 @@
           "gate_id"
         ],
         "title": "EntryRequest",
-        "description": "Three ways in, exactly one per request:\n\n- `token`: a visitor code or a pass (with the `document` typed at the gate, optional);\n- `unit_id` and `person_id`: a person of the unit, without authorisation;\n- `unit_id`, `visitor_name`, `document` and `authorised_by`: no code, authorised by\n  intercom by a resident of the unit."
+        "description": "Four ways in, exactly one per request:\n\n- `token`: a visitor code or a pass (with the `document` typed at the gate, optional);\n- `unit_id` and `short_code`: the same code or pass, typed by hand (`document` optional);\n- `unit_id` and `person_id`: a person of the unit, without authorisation;\n- `unit_id`, `visitor_name`, `document` and `authorised_by`: no code, authorised by\n  intercom by a resident of the unit."
       },
       "EntryResponse": {
         "properties": {
@@ -10301,6 +10333,18 @@
             ],
             "title": "Token"
           },
+          "short_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{6}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Code"
+          },
           "document": {
             "anyOf": [
               {
@@ -10344,7 +10388,7 @@
           "gate_id"
         ],
         "title": "ExitRequest",
-        "description": "Three ways out, exactly one per request:\n\n- `token`: a visitor with their code or pass (the `document` typed is optional);\n- `unit_id` and `person_id`: a person of the unit;\n- `unit_id` and `document`: a visitor who came in authorised by intercom, found by the\n  unit and the document they typed."
+        "description": "Four ways out, exactly one per request:\n\n- `token`: a visitor with their code or pass (the `document` typed is optional);\n- `unit_id` and `short_code`: the same code or pass, typed by hand (`document` optional);\n- `unit_id` and `person_id`: a person of the unit;\n- `unit_id` and `document`: a visitor who came in authorised by intercom, found by the\n  unit and the document they typed."
       },
       "ExitResponse": {
         "properties": {
@@ -11238,6 +11282,17 @@
               }
             ],
             "title": "Token"
+          },
+          "short_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Code"
           }
         },
         "type": "object",
@@ -11252,7 +11307,8 @@
           "status",
           "issued_at",
           "voided_at",
-          "token"
+          "token",
+          "short_code"
         ],
         "title": "PassResponse"
       },
@@ -11537,6 +11593,17 @@
               }
             ],
             "title": "Token"
+          },
+          "short_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Code"
           }
         },
         "type": "object",
@@ -11550,7 +11617,8 @@
           "issued_at",
           "voided_at",
           "entered_at",
-          "token"
+          "token",
+          "short_code"
         ],
         "title": "QrResponse"
       },

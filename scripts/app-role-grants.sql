@@ -213,6 +213,9 @@ BEGIN
             'GRANT UPDATE (delivered_at, delivered_to, delivered_by) ON gatehouse.package TO %I',
             app_role);
     END IF;
+    IF to_regclass('gatehouse.short_code_failure') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.short_code_failure FROM %I', app_role);
+    END IF;
     IF to_regclass('gatehouse.qr_entry') IS NOT NULL THEN
         EXECUTE format('REVOKE UPDATE, DELETE ON gatehouse.qr_entry FROM %I', app_role);
     END IF;

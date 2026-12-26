@@ -36,6 +36,7 @@ from mi_conjunto.gatehouse.application.ports import (
     TooManyActive,
     UnitNotFound,
 )
+from mi_conjunto.gatehouse.application.short_codes import UnitShortCodes
 from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
 from mi_conjunto.gatehouse.application.visitor_qrs import (
     ADDRESS_LIMIT_PER_HOUR,
@@ -75,6 +76,9 @@ class FakePasses:
 
     def list_for_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassView]:
         return [v for v in self.views.values() if v.temporary_pass.unit_id == unit_id]
+
+    def ids_of_unit(self, community_id: CommunityId, unit_id: UnitId) -> Sequence[PassId]:
+        return [v.temporary_pass.id for v in self.list_for_unit(community_id, unit_id)]
 
     def count_active(self, community_id: CommunityId, unit_id: UnitId, now: datetime) -> int:
         return sum(
@@ -138,6 +142,10 @@ class FakePasses:
         return view is not None and view.temporary_pass.status is QrStatus.ACTIVE
 
 
+def temporary_passes(passes: FakePasses, units: FakeUnits, clock: ManualClock) -> TemporaryPasses:
+    return TemporaryPasses(passes, units, UnitShortCodes(FakeQrs(), passes, KEYS), clock)
+
+
 def test_a_window_is_whole_local_days_and_lasts_the_rule() -> None:
     first, until = pass_window(TODAY, 1)
     assert (first, until) == (MIDNIGHT, MIDNIGHT + timedelta(days=1))
@@ -176,11 +184,11 @@ def issue(use: TemporaryPasses, *, person: UUID = PERSON, ip: str | None = None)
 
 def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
     passes = FakePasses()
-    use = TemporaryPasses(passes, FakeUnits(), ManualClock(NOW))
+    use = temporary_passes(passes, FakeUnits(), ManualClock(NOW))
     with pytest.raises(InvalidGatehouseInput):
         use.issue(COMMUNITY, UNIT, PERSON, "Ana", TODAY - timedelta(days=1), None)
     with pytest.raises(UnitNotFound):
-        TemporaryPasses(passes, FakeUnits(exists=False), ManualClock(NOW)).issue(
+        temporary_passes(passes, FakeUnits(exists=False), ManualClock(NOW)).issue(
             COMMUNITY, UNIT, PERSON, "Ana", TODAY, None
         )
     for _ in range(3):  # `FakeUnits` caps passes at 3
@@ -191,7 +199,7 @@ def test_issuing_refuses_a_bad_day_an_unknown_unit_and_a_full_unit() -> None:
 
 def test_rate_limits_per_person_and_per_address() -> None:
     clock = ManualClock(NOW)
-    use = TemporaryPasses(FakePasses(), FakeUnits(), clock)
+    use = temporary_passes(FakePasses(), FakeUnits(), clock)
     # the unit cap is not the subject here: spread the passes over many units
     units = [UnitId(uuid4()) for _ in range(ADDRESS_LIMIT_PER_HOUR + 1)]
     for n in range(PERSON_LIMIT_PER_HOUR):
@@ -211,7 +219,7 @@ def entries_setup(
     passes, gates = FakePasses(), FakeGates()
     gate = Gate(GateId(uuid4()), COMMUNITY, "Main")
     gates.add(gate)
-    view = issue(TemporaryPasses(passes, FakeUnits(), clock))
+    view = issue(temporary_passes(passes, FakeUnits(), clock))
     residency = FakeResidency(titular)
     units = FakeUnits()
     events = FakeEvents()

@@ -55,7 +55,7 @@ export const texts = {
     aim: "Pon el código dentro del marco.",
     opening: "Abriendo la cámara…",
     torch: "Linterna",
-    unreadable: "El código no se deja leer",
+    type: "Escribir el código",
     again: "Intentar de nuevo",
     problems: {
       unsupported: "Este navegador no deja usar la cámara. Prueba con otro o con otro celular.",
@@ -65,12 +65,23 @@ export const texts = {
       busy: "No pudimos abrir la cámara. Cierra otras aplicaciones que la usen e inténtalo de nuevo.",
       reader: "No pudimos cargar el lector. Revisa tu internet e inténtalo de nuevo.",
     },
-    withoutIn: "Mientras tanto, llama a la unidad y registra la entrada por citófono.",
-    withoutOut:
-      "Quien entró por citófono puede salir con su documento. La salida de quien entró con código necesita la cámara.",
+    without: "Mientras tanto, escribe los 6 números que están bajo el código QR.",
+  },
+  shortCode: {
+    title: "Escribir el código",
+    lead: "Elige la unidad a la que va la persona y escribe los números que están bajo su código QR.",
+    code: "Código de 6 números",
+    note: "Solo sirve con la unidad que lo creó.",
+    next: "Continuar",
+    problems: {
+      unit: "Elige la unidad.",
+      digits: "El código lleva 6 números.",
+      unknown: "Ese código no es de esta unidad. Revisa la unidad y los números.",
+    },
   },
   code: {
     title: "Código leído",
+    typed: "Código escrito",
     lead: "Falta registrar la entrada.",
     document: "Documento del visitante (opcional)",
     documentNote:
@@ -117,6 +128,10 @@ export const texts = {
     usedAfterLoss:
       "Si es la misma persona del intento sin conexión, su entrada ya quedó registrada.",
     unknown: ["No reconocemos este código", "No es de este conjunto o no se leyó bien."],
+    "too-many": [
+      "Demasiados códigos equivocados",
+      "Espera 15 minutos antes de escribir otro. Escanear el código sí funciona.",
+    ],
     offline: ["Sin conexión", "Revisa el internet del celular e inténtalo de nuevo."],
     server: ["Algo falló", "El servidor no respondió bien. Inténtalo de nuevo."],
     session: ["Tu sesión terminó", "Ingresa de nuevo para seguir registrando."],

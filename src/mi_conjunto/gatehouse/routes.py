@@ -32,6 +32,7 @@ from mi_conjunto.gatehouse.adapters.postgres_repositories import (
     PostgresPackageRepository,
     PostgresPassRepository,
     PostgresQrRepository,
+    PostgresShortCodeFailures,
     PostgresVisitorRepository,
     ResidentsAccess,
 )
@@ -60,11 +61,15 @@ from mi_conjunto.gatehouse.application.ports import (
     QrNotFound,
     RateLimited,
     TooManyActive,
+    TooManyWrongCodes,
     UnitNotFound,
 )
+from mi_conjunto.gatehouse.application.short_codes import TypedCodes, UnitShortCodes
 from mi_conjunto.gatehouse.application.temporary_passes import TemporaryPasses
 from mi_conjunto.gatehouse.application.visitor_qrs import VisitorQrs
 from mi_conjunto.gatehouse.domain.gate_log import EventKind, GateEvent
+from mi_conjunto.gatehouse.domain.short_code import PATTERN as SHORT_CODE_PATTERN
+from mi_conjunto.gatehouse.domain.short_code import ShortCodes
 from mi_conjunto.gatehouse.domain.tokens import GatehouseKeys, PassTokens, QrTokens
 from mi_conjunto.gatehouse.domain.visit import (
     NAME_MAX_LENGTH,
@@ -103,6 +108,7 @@ router = APIRouter(prefix="/communities/{community_id}", tags=["gatehouse"])
 Operate = Annotated[Actor, CommunityAccess(Permission.GATEHOUSE_OPERATE)]
 Member = Annotated[Actor, CommunityAccess()]  # any member; the route decides what they may do
 
+SHORT_CODE_FIELD: Final = Field(default=None, pattern=SHORT_CODE_PATTERN, repr=False)
 DOCUMENT_FIELD: Final = Field(default=None, min_length=4, max_length=20, repr=False)
 
 
@@ -140,6 +146,8 @@ class QrResponse(BaseModel):
     entered_at: datetime | None
     # Only for the unit's owners and tenants: the token is the whole credential.
     token: str | None = Field(repr=False)
+    # The same credential to type by hand: six digits that only serve with the unit.
+    short_code: str | None = Field(repr=False)
 
 
 class IssuePassRequest(BaseModel):
@@ -163,12 +171,15 @@ class PassResponse(BaseModel):
     voided_at: datetime | None
     # Only for the unit's owners and tenants: the token is the whole credential.
     token: str | None = Field(repr=False)
+    # The same credential to type by hand: six digits that only serve with the unit.
+    short_code: str | None = Field(repr=False)
 
 
 class EntryRequest(BaseModel):
-    """Three ways in, exactly one per request:
+    """Four ways in, exactly one per request:
 
     - `token`: a visitor code or a pass (with the `document` typed at the gate, optional);
+    - `unit_id` and `short_code`: the same code or pass, typed by hand (`document` optional);
     - `unit_id` and `person_id`: a person of the unit, without authorisation;
     - `unit_id`, `visitor_name`, `document` and `authorised_by`: no code, authorised by
       intercom by a resident of the unit.
@@ -176,6 +187,7 @@ class EntryRequest(BaseModel):
 
     gate_id: UUID
     token: str | None = Field(default=None, min_length=1, max_length=200, repr=False)
+    short_code: str | None = SHORT_CODE_FIELD
     # Typed at the gate when the person comes in; it feeds the document index.
     document: str | None = DOCUMENT_FIELD
     unit_id: UUID | None = None
@@ -186,13 +198,14 @@ class EntryRequest(BaseModel):
     @model_validator(mode="after")
     def _one_way_in(self) -> Self:
         by_token = self.token is not None
+        typed = self.short_code is not None
         household = self.person_id is not None
         authorised = self.visitor_name is not None or self.authorised_by is not None
-        if [by_token, household, authorised].count(True) != 1:
-            raise ValueError("Send a token, a person or an authorised visitor, only one of them")
+        if [by_token, typed, household, authorised].count(True) != 1:
+            raise ValueError("Send a code, a person or an authorised visitor, only one of them")
         if by_token and self.unit_id is not None:
             raise ValueError("A token already names the unit")
-        if (household or authorised) and self.unit_id is None:
+        if not by_token and self.unit_id is None:
             raise ValueError("unit_id is required")
         if authorised and (
             self.visitor_name is None or self.document is None or self.authorised_by is None
@@ -204,9 +217,10 @@ class EntryRequest(BaseModel):
 
 
 class ExitRequest(BaseModel):
-    """Three ways out, exactly one per request:
+    """Four ways out, exactly one per request:
 
     - `token`: a visitor with their code or pass (the `document` typed is optional);
+    - `unit_id` and `short_code`: the same code or pass, typed by hand (`document` optional);
     - `unit_id` and `person_id`: a person of the unit;
     - `unit_id` and `document`: a visitor who came in authorised by intercom, found by the
       unit and the document they typed.
@@ -214,22 +228,25 @@ class ExitRequest(BaseModel):
 
     gate_id: UUID
     token: str | None = Field(default=None, min_length=1, max_length=200, repr=False)
+    short_code: str | None = SHORT_CODE_FIELD
     document: str | None = DOCUMENT_FIELD
     unit_id: UUID | None = None
     person_id: UUID | None = None
 
     @model_validator(mode="after")
     def _one_way_out(self) -> Self:
-        if self.token is not None:
-            if self.person_id is not None:
-                raise ValueError("Send a token, a person or a visitor's document, only one")
-            if self.unit_id is not None:
-                raise ValueError("A token already names the unit")
-        elif self.person_id is not None:
-            if self.unit_id is None or self.document is not None:
-                raise ValueError("A person of the unit needs unit_id and types no document")
-        elif self.unit_id is None or self.document is None:
-            raise ValueError("Send a token, a person, or the unit and document of a visitor")
+        given = [self.token, self.short_code, self.person_id]
+        ways = sum(way is not None for way in given)
+        if ways > 1:
+            raise ValueError("Send a code, a person or a visitor's document, only one of them")
+        if self.token is not None and self.unit_id is not None:
+            raise ValueError("A token already names the unit")
+        if self.token is None and self.unit_id is None:
+            raise ValueError("unit_id is required")
+        if self.person_id is not None and self.document is not None:
+            raise ValueError("A person of the unit types no document")
+        if ways == 0 and self.document is None:
+            raise ValueError("Send a code, a person or a visitor's document")
         return self
 
 
@@ -306,7 +323,7 @@ def _entry_visible(
 
 def _qr(
     view: QrView,
-    tokens: QrTokens,
+    keys: GatehouseKeys,
     *,
     show_token: bool = True,
     entry_visible: Callable[[datetime], bool] = lambda _: False,
@@ -323,11 +340,12 @@ def _qr(
         issued_at=qr.issued_at,
         voided_at=qr.voided_at,
         entered_at=entered_at,
-        token=tokens.issue(qr.community_id, qr.id) if show_token else None,
+        token=QrTokens(keys).issue(qr.community_id, qr.id) if show_token else None,
+        short_code=ShortCodes(keys).of(qr.community_id, qr.id) if show_token else None,
     )
 
 
-def _pass(view: PassView, tokens: PassTokens, *, show_token: bool = True) -> PassResponse:
+def _pass(view: PassView, keys: GatehouseKeys, *, show_token: bool = True) -> PassResponse:
     issued = view.temporary_pass
     return PassResponse(
         id=issued.id,
@@ -340,12 +358,19 @@ def _pass(view: PassView, tokens: PassTokens, *, show_token: bool = True) -> Pas
         status=issued.status.value,
         issued_at=issued.issued_at,
         voided_at=issued.voided_at,
-        token=tokens.issue(issued.community_id, issued.id) if show_token else None,
+        token=PassTokens(keys).issue(issued.community_id, issued.id) if show_token else None,
+        short_code=ShortCodes(keys).of(issued.community_id, issued.id) if show_token else None,
     )
 
 
-def _qrs(session: DbSession, clock: AppClock) -> VisitorQrs:
-    return VisitorQrs(PostgresQrRepository(session), CommunityUnits(session), clock)
+def _short_codes(session: DbSession, keys: GatehouseKeys) -> UnitShortCodes:
+    return UnitShortCodes(PostgresQrRepository(session), PostgresPassRepository(session), keys)
+
+
+def _qrs(session: DbSession, clock: AppClock, keys: GatehouseKeys) -> VisitorQrs:
+    return VisitorQrs(
+        PostgresQrRepository(session), CommunityUnits(session), _short_codes(session, keys), clock
+    )
 
 
 @router.post(
@@ -410,7 +435,7 @@ def issue_qr(
         )
     address = None if request.client is None else keys.hash_address(request.client.host)
     try:
-        view = _qrs(session, clock).issue(
+        view = _qrs(session, clock, keys).issue(
             actor.community_id, unit, actor.person_id, body.visitor_name, body.valid_on, address
         )
     except InvalidGatehouseInput as error:
@@ -422,7 +447,7 @@ def issue_qr(
     except RateLimited as error:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=str(error)) from error
     session.commit()
-    return _qr(view, QrTokens(keys))
+    return _qr(view, keys)
 
 
 @router.get("/units/{unit_id}/visitor-qrs", responses=_QR_ERRORS)
@@ -442,11 +467,10 @@ def list_qrs(
     show = actor.is_titular(unit)  # staff see the codes, never the working token
     if not show:  # a titular's relation already proves the unit; staff may name any id
         _require_unit(session, CommunityId(actor.community_id), unit)
-    tokens = QrTokens(keys)
     visible = _entry_visible(session, clock, actor, unit)
     return [
-        _qr(view, tokens, show_token=show, entry_visible=visible)
-        for view in _qrs(session, clock).list(actor.community_id, unit)
+        _qr(view, keys, show_token=show, entry_visible=visible)
+        for view in _qrs(session, clock, keys).list(actor.community_id, unit)
     ]
 
 
@@ -463,7 +487,7 @@ def void_qr(
     a void code answers the same."""
     unit = UnitId(unit_id)
     try:
-        view = _qrs(session, clock).void(
+        view = _qrs(session, clock, keys).void(
             actor.community_id,
             unit,
             QrId(qr_id),
@@ -478,14 +502,16 @@ def void_qr(
     session.commit()
     return _qr(
         view,
-        QrTokens(keys),
+        keys,
         show_token=actor.is_titular(unit),
         entry_visible=_entry_visible(session, clock, actor, unit),
     )
 
 
-def _passes(session: DbSession, clock: AppClock) -> TemporaryPasses:
-    return TemporaryPasses(PostgresPassRepository(session), CommunityUnits(session), clock)
+def _passes(session: DbSession, clock: AppClock, keys: GatehouseKeys) -> TemporaryPasses:
+    return TemporaryPasses(
+        PostgresPassRepository(session), CommunityUnits(session), _short_codes(session, keys), clock
+    )
 
 
 @router.post(
@@ -519,7 +545,7 @@ def issue_pass(
         )
     address = None if request.client is None else keys.hash_address(request.client.host)
     try:
-        view = _passes(session, clock).issue(
+        view = _passes(session, clock, keys).issue(
             actor.community_id, unit, actor.person_id, body.visitor_name, body.first_day, address
         )
     except InvalidGatehouseInput as error:
@@ -531,7 +557,7 @@ def issue_pass(
     except RateLimited as error:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=str(error)) from error
     session.commit()
-    return _pass(view, PassTokens(keys))
+    return _pass(view, keys)
 
 
 @router.get("/units/{unit_id}/passes", responses=_QR_ERRORS)
@@ -552,10 +578,9 @@ def list_passes(
     show = actor.is_titular(unit)
     if not show:  # a titular's relation already proves the unit; staff may name any id
         _require_unit(session, CommunityId(actor.community_id), unit)
-    tokens = PassTokens(keys)
     return [
-        _pass(view, tokens, show_token=show)
-        for view in _passes(session, clock).list(actor.community_id, unit)
+        _pass(view, keys, show_token=show)
+        for view in _passes(session, clock, keys).list(actor.community_id, unit)
     ]
 
 
@@ -572,7 +597,7 @@ def void_pass(
     a void pass answers the same."""
     unit = UnitId(unit_id)
     try:
-        view = _passes(session, clock).void(
+        view = _passes(session, clock, keys).void(
             actor.community_id,
             unit,
             PassId(pass_id),
@@ -585,7 +610,7 @@ def void_pass(
     except NotAllowedToVoid as error:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error)) from error
     session.commit()
-    return _pass(view, PassTokens(keys), show_token=actor.is_titular(unit))
+    return _pass(view, keys, show_token=actor.is_titular(unit))
 
 
 def gate_log_store(request: Request) -> GateLogStore:
@@ -648,8 +673,46 @@ _ENTRY_ERRORS: Final[dict[int | str, dict[str, object]]] = {
         "model": EntryRefusedResponse,
         "description": ("Refused: used, void, expired, not_yet, issuer_lost_access or not_inside"),
     },
+    status.HTTP_429_TOO_MANY_REQUESTS: _error(
+        "Too many wrong short codes at this unit or by this account; `Retry-After` says how "
+        "long to wait"
+    ),
     **_UNPROCESSABLE,
 }
+
+
+def _token(
+    body: EntryRequest | ExitRequest,
+    actor: Actor,
+    session: DbSession,
+    clock: AppClock,
+    keys: GatehouseKeys,
+) -> str | None:
+    """The code or pass the request carries, scanned or typed; `None` when it is another way."""
+    if body.short_code is None or body.unit_id is None:
+        return body.token
+    typed = TypedCodes(
+        _short_codes(session, keys),
+        CommunityUnits(session),
+        PostgresShortCodeFailures(session),
+        clock,
+    )
+    try:
+        token = typed.token(
+            CommunityId(actor.community_id), UnitId(body.unit_id), actor.account_id, body.short_code
+        )
+    except UnitNotFound as error:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except TooManyWrongCodes as error:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=str(error),
+            headers={"Retry-After": str(int(error.wait.total_seconds()))},
+        ) from error
+    if token is None:
+        session.commit()  # the miss counts towards the limit even though the answer is an error
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Code not found")
+    return token
 
 
 @router.post("/gate/entries", responses=_ENTRY_ERRORS)
@@ -669,8 +732,9 @@ def validate_entry(
     gates = PostgresGateRepository(session)
     units = CommunityUnits(session)
     residency = ResidentsAccess(session)
+    token = _token(body, actor, session, clock, keys)
     try:
-        if body.token is not None:
+        if token is not None:
             entries = GateEntries(
                 QrEntries(
                     PostgresQrRepository(session), gates, units, residency, keys, events, clock
@@ -680,7 +744,7 @@ def validate_entry(
                 ),
                 keys,
             )
-            admitted = entries.admit(community, gate, body.token, body.document)
+            admitted = entries.admit(community, gate, token, body.document)
         elif body.person_id is not None and body.unit_id is not None:
             moved = _movements(session, clock, keys).household(
                 community, gate, UnitId(body.unit_id), body.person_id, EventKind.ENTRY
@@ -734,9 +798,10 @@ def record_exit(
     community = CommunityId(actor.community_id)
     gate = GateId(body.gate_id)
     movements = _movements(session, clock, keys)
+    token = _token(body, actor, session, clock, keys)
     try:
-        if body.token is not None:
-            left = movements.exit_with_token(community, gate, body.token, body.document)
+        if token is not None:
+            left = movements.exit_with_token(community, gate, token, body.document)
         elif body.person_id is not None and body.unit_id is not None:
             moved = movements.household(
                 community, gate, UnitId(body.unit_id), body.person_id, EventKind.EXIT

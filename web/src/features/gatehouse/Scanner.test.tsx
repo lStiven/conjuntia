@@ -65,13 +65,14 @@ describe("the camera", () => {
     expect(light).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("offers the way without a code when it cannot be read", async () => {
+  it("offers to type the code when it cannot be read", async () => {
     vi.mocked(loadReader).mockResolvedValue(() => null);
     const { user } = open();
     await scan(user);
     expect(screen.queryByRole("button", { name: "Linterna" })).not.toBeInTheDocument();
-    await user.click(await button("El código no se deja leer"));
-    await heading("Entrada por citófono");
+    await user.click(await button("Escribir el código"));
+    await heading("Escribir el código");
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -84,19 +85,19 @@ describe("the camera", () => {
     const { user } = open();
     await scan(user);
     expect(await alert()).toHaveTextContent(message);
-    expect(await button("Sin código, por citófono")).toBeInTheDocument();
+    expect(await button("Escribir el código")).toBeInTheDocument();
     await user.click(await button("Intentar de nuevo"));
     await heading("Código leído");
   });
 
-  it("lets the camera go when the reader does not load, and says what an exit can do", async () => {
+  it("lets the camera go when the reader does not load, and an exit can be typed too", async () => {
     vi.mocked(loadReader).mockRejectedValue(new Error("offline"));
     const { user } = open();
     await scan(user, "Salida");
     expect(await alert()).toHaveTextContent("No pudimos cargar el lector.");
     expect(stop).toHaveBeenCalledOnce();
-    expect(screen.getByText(/necesita la cámara/)).toBeInTheDocument();
-    await user.click(await button("Sin código, con documento"));
-    await heading("Salida con documento");
+    expect(screen.getByText(/escribe los 6 números/)).toBeInTheDocument();
+    await user.click(await button("Escribir el código"));
+    expect(await button("Registrar salida")).toBeInTheDocument();
   });
 });

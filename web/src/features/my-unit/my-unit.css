@@ -291,11 +291,21 @@
 .mu-code {
   display: grid;
   gap: 14px;
+}
+
+/* The digits are read aloud across a gate: as big as the picture lets them be. */
+.mu-digits {
+  display: grid;
+  gap: 4px;
+  text-align: center;
 
   & code {
     color: var(--ink);
-    font-size: 13px;
-    overflow-wrap: anywhere;
+    font: inherit;
+    font-size: 32px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
   }
 }
 

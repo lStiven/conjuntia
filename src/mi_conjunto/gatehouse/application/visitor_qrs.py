@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Final
 from uuid import UUID, uuid4
@@ -17,6 +18,7 @@ from mi_conjunto.gatehouse.application.ports import (
     UnitNotFound,
     Units,
 )
+from mi_conjunto.gatehouse.application.short_codes import UnitShortCodes
 from mi_conjunto.gatehouse.domain.visit import (
     QrId,
     QrStatus,
@@ -33,11 +35,12 @@ ADDRESS_LIMIT_PER_HOUR: Final = 60
 VOID_REASON: Final = "voided by a resident"
 
 
+@dataclass(frozen=True, slots=True)
 class VisitorQrs:
-    def __init__(self, qrs: QrRepository, units: Units, clock: Clock) -> None:
-        self._qrs = qrs
-        self._units = units
-        self._clock = clock
+    _qrs: QrRepository
+    _units: Units
+    _codes: UnitShortCodes
+    _clock: Clock
 
     def issue(
         self,
@@ -69,7 +72,7 @@ class VisitorQrs:
         ):
             raise RateLimited("Too many codes issued from this address in the last hour")
         qr = VisitQr(
-            id=QrId(uuid4()),
+            id=QrId(self._codes.new_id(community_id, unit_id)),
             community_id=community_id,
             unit_id=unit_id,
             visitor_id=VisitorId(uuid4()),

@@ -5,13 +5,15 @@ import { timeOf } from "../my-unit";
 import { DOCUMENT, commonWords, type Direction, type Failure, type Receipt } from "./crossing";
 import { texts } from "./texts";
 
-/** "Código leído": the optional document (author, 2026-12-23), before the entry is sent. */
+/** "Código leído" or, by hand, "Código escrito": the optional document (author, 2026-12-23), before the entry is sent. */
 export function DocumentStep({
+  title,
   initial,
   rejected,
   onRegister,
   onCancel,
 }: {
+  title: string;
   /** What was typed before the backend refused it. */
   initial: string;
   rejected: boolean;
@@ -20,7 +22,7 @@ export function DocumentStep({
 }) {
   const t = texts.code;
   const id = useId();
-  const heading = usePageHeading(t.title);
+  const heading = usePageHeading(title);
   const [written, setWritten] = useState(initial);
   const [invalid, setInvalid] = useState(rejected);
 
@@ -38,7 +40,7 @@ export function DocumentStep({
     <form className="door-step" onSubmit={submit} noValidate>
       <header className="units-head">
         <h1 ref={heading} tabIndex={-1}>
-          {t.title}
+          {title}
         </h1>
         <p>{t.lead}</p>
       </header>
@@ -160,6 +162,13 @@ function tell(failure: Failure, direction: Direction, afterLoss: boolean): Told 
         verb: t.unconfirmed,
         words: commonWords(failure.kind),
         remedy: failure.kind === "session" ? "sign-in" : "none",
+      };
+    case "too-many":
+      return {
+        state: "warn",
+        verb: t.unconfirmed,
+        words: commonWords(failure.kind),
+        remedy: "without-code",
       };
     // `default` only so the function always returns (consistent-return): no answer came.
     case "offline":
