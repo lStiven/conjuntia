@@ -102,11 +102,12 @@ export function CommunityShell() {
 
   const { pathname } = useLocation();
   const base = `/c/${communityId}`;
-  const segment = pathname.startsWith(base)
-    ? (pathname
+  const path = pathname.startsWith(base)
+    ? pathname
         .slice(base.length)
         .split("/")
-        .find((part) => part !== "") ?? "")
+        .filter((part) => part !== "")
+        .join("/")
     : "";
 
   const { groups, coming } = standing.isSuccess
@@ -121,7 +122,7 @@ export function CommunityShell() {
   // The legend explains the dimmed entries: only whoever still has some in their groups needs it.
   const dimmed = groups.some((entry) => entry.items.some((section) => !section.ready));
 
-  const activeId = standing.isSuccess ? activeEntry(standing.data, segment) : undefined;
+  const activeId = standing.isSuccess ? activeEntry(standing.data, path) : undefined;
 
   const body = (
     <>
@@ -136,7 +137,7 @@ export function CommunityShell() {
         !notFound &&
         !sessionEnded &&
         !failed &&
-        (segment === "" ? (
+        (path === "" ? (
           <CommunityHomeSkeleton label={texts.shell.loading} />
         ) : (
           <SkeletonPage label={texts.shell.loading} />
@@ -229,6 +230,8 @@ export function CommunityShell() {
                   <Link
                     to={section.to}
                     params={{ communityId }}
+                    // A sub-page lights its section, unless it has an entry of its own.
+                    activeOptions={{ exact: section.id !== activeId }}
                     className={className}
                     activeProps={active}
                   >

@@ -159,7 +159,7 @@ export function CrossingForm({
             key={draft.unit.id}
             communityId={communityId}
             unitId={draft.unit.id}
-            authorising={kind === "guest"}
+            purpose={kind === "guest" ? "authorise" : "cross"}
             personId={draft.person?.person_id ?? null}
             onPick={(person) => change({ person })}
           />

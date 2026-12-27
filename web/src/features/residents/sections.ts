@@ -13,6 +13,8 @@ export type SectionRoute =
   | "/c/$communityId/reglas"
   | "/c/$communityId/estado-de-cuenta"
   | "/c/$communityId/porteria"
+  | "/c/$communityId/porteria/paquetes"
+  | "/c/$communityId/porteria/minuta"
   | "/c/$communityId/mi-unidad"
   | "/c/$communityId/visitantes"
   | "/c/$communityId/paquetes";
@@ -128,6 +130,24 @@ export const SECTIONS: readonly Section[] = [
     visibleTo: holds("gatehouse.operate"),
   },
   {
+    id: "gate-packages",
+    icon: "box",
+    ...s.gatePackages,
+    group: "operacion",
+    ready: true,
+    to: "/c/$communityId/porteria/paquetes",
+    visibleTo: holds("gatehouse.operate"),
+  },
+  {
+    id: "gate-log",
+    icon: "doc",
+    ...s.gateLog,
+    group: "operacion",
+    ready: true,
+    to: "/c/$communityId/porteria/minuta",
+    visibleTo: holds("gatehouse.operate"),
+  },
+  {
     id: "reservations",
     icon: "calendar",
     ...s.reservations,
@@ -232,7 +252,8 @@ export function visiblePreview(standing: MyStanding, slug: string): CommunityPre
 /**
  * The screens each role uses most, in the order they earn a place in the phone's bottom bar
  * (design roadmap 2.1, approved by the author 2026-12-15): administration gets Unidades,
- * Residentes and Estado de cuenta; the gatehouse Portería; a resident Mi unidad, Visitantes
+ * Residentes and Estado de cuenta; the gatehouse Portería, Paquetes and Minuta (stage 3, mockup
+ * "MC · 11"); a resident Mi unidad, Visitantes
  * and Paquetes (stage 2, mockup "MC · 7"). Configuration (Roles, Reglas) and the rest go in "Más".
  */
 const BAR_ORDER: readonly string[] = [
@@ -240,6 +261,8 @@ const BAR_ORDER: readonly string[] = [
   "people",
   "account",
   "gate",
+  "gate-packages",
+  "gate-log",
   "my-unit",
   "visitors",
   "packages",
@@ -252,18 +275,23 @@ export function barEntries(standing: MyStanding): string[] {
 }
 
 /**
- * The menu entry of the open screen, from the first path segment after the community (`""` is
- * the start): a finished section by its route, a preview by its slug. Its sub-pages count as it
- * (a unit's detail is under Unidades).
+ * The menu entry of the open screen, from the path after the community (`""` is the start): a
+ * finished section by its route, a preview by its slug. Its sub-pages count as it (a unit's
+ * detail is under Unidades) unless they have an entry of their own (Minuta, under Portería).
  */
-export function activeEntry(standing: MyStanding, segment: string): string | undefined {
-  if (segment === "") {
+export function activeEntry(standing: MyStanding, path: string): string | undefined {
+  if (path === "") {
     return "home";
   }
-  const section = visibleSections(standing).find((entry) =>
-    entry.ready ? entry.to.split("/").at(-1) === segment : previewOf(entry, standing) === segment,
-  );
-  return section?.id;
+  const holding = visibleSections(standing)
+    .map((section) => ({
+      id: section.id,
+      route: section.ready
+        ? section.to.replace("/c/$communityId/", "")
+        : previewOf(section, standing),
+    }))
+    .filter(({ route }) => `${path}/`.startsWith(`${route}/`));
+  return holding.toSorted((a, b) => b.route.length - a.route.length)[0]?.id;
 }
 
 const GROUP_ORDER: readonly SectionGroup[] = [

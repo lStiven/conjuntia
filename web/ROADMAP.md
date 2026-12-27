@@ -112,11 +112,17 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Código corto para escribir a mano, aprobado por el autor (2026-12-23; detalles el 2026-12-24):** si la cámara no sirve, el portero elige la unidad y escribe los 6 números que el residente ve bajo el QR y que también lleva la imagen que comparte. Va en un cambio aparte, con el backend. Las reglas están en `src/mi_conjunto/gatehouse/CLAUDE.md`.
 
-**Estado (2026-12-24):**
+**Estado (2026-12-27):**
 
 - [x] Porterías: lista para quien opera la portería y creación solo para la administración (PR #66, 2026-12-23)
 - [x] Entradas y salidas: QR, pase, citófono, residente y búsqueda por documento (PR #68, 2026-12-24)
-- [ ] Código corto del visitante, para cuando la cámara no sirve
+- [x] Código corto del visitante, para cuando la cámara no sirve (PR #69, 2026-12-25)
+- [ ] Paquetes: recibir y entregar
+- [ ] Minuta: por día y por documento
+- [ ] Borrado de datos de un visitante, en la pantalla Porterías
+- [ ] Cierre de la etapa. El guion de demostración ya se recorrió en Chromium contra el backend real (2026-12-27), con el código corto en lugar de la cámara; se cierra al fusionar lo anterior
+
+**Límites conocidos del backend:** los paquetes sin entregar, la minuta de un día y la búsqueda por documento devuelven como máximo 100 resultados, sin paginación. Las pantallas lo avisan. En el borrado de datos importa más: si una persona tiene más de 100 movimientos en el año, los datos de sus visitas más antiguas no se alcanzan desde la app.
 
 ## Etapa 4. Asambleas
 

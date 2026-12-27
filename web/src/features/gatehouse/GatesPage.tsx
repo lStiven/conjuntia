@@ -6,7 +6,7 @@ import {
   useCreateGateCommunitiesCommunityIdGatesPost,
   useListGatesCommunitiesCommunityIdGatesGet,
 } from "../../api/generated/gatehouse/gatehouse";
-import type { GateResponse } from "../../api/generated/model";
+import type { GateResponse, MyStanding } from "../../api/generated/model";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
@@ -16,14 +16,15 @@ import "./gatehouse.css";
 import { GateGlyph, LoadFailure, ProblemNotice } from "./parts";
 import { createProblem, loadProblem } from "./problem";
 import { texts } from "./texts";
+import { VisitorErasure } from "./VisitorErasure";
 
 const t = texts.gates;
 
 const NAME_MAX_LENGTH = 100;
 
 /**
- * Screen 3.1, the community's gates (mockup "MC · 11"), reached from the door (author, 2026-12-23).
- * Whoever operates the gatehouse sees the
+ * Screens 3.1 and 3.5, the community's gates and the erasure of a visitor's data (mockup
+ * "MC · 11"), reached from the door (author, 2026-12-23). Whoever operates the gatehouse sees the
  * list; the form is offered to the administration (`units.manage`), where the mockup draws it. That is
  * a convenience: the backend lets anyone with `gatehouse.operate` create a gate.
  */
@@ -32,8 +33,12 @@ export function GatesPage() {
   const gates = useListGatesCommunitiesCommunityIdGatesGet(communityId);
   const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
   const heading = usePageHeading(t.title);
-  const creates =
-    standing.data?.permissions.includes("units.manage") === true && !standing.data.read_only;
+  const holds = (permission: MyStanding["permissions"][number]) =>
+    standing.data?.permissions.includes(permission) === true;
+  const creates = holds("units.manage") && standing.data?.read_only === false;
+
+  // Finding the visitor takes `gatehouse.operate`; erasing them, `units.manage`.
+  const erases = creates && holds("gatehouse.operate");
 
   return (
     <div className="units">
@@ -46,7 +51,7 @@ export function GatesPage() {
         <h1 ref={heading} tabIndex={-1}>
           {t.title}
         </h1>
-        <p>{t.intro}</p>
+        <p>{erases ? t.introManager : t.intro}</p>
       </header>
       <section className="panel gate-card" aria-labelledby="gates">
         <div className="panel-head">
@@ -62,6 +67,7 @@ export function GatesPage() {
           <NewGate key={communityId} communityId={communityId} />
         )}
       </section>
+      {erases && <VisitorErasure key={`erase-${communityId}`} communityId={communityId} />}
     </div>
   );
 }

@@ -33,7 +33,11 @@ describe("visible sections", () => {
     ]);
     expect(ids({ ...STANDING, permissions: ["reservations.approve"] })).toEqual(["reservations"]);
     expect(ids({ ...STANDING, permissions: ["service_requests.handle"] })).toEqual(["requests"]);
-    expect(ids({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual(["gate"]);
+    expect(ids({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual([
+      "gate",
+      "gate-packages",
+      "gate-log",
+    ]);
     expect(ids({ ...STANDING, permissions: ["events.convene"] })).toEqual([
       "assemblies",
       "lottery",
@@ -211,6 +215,8 @@ describe("the phone's bottom bar (design roadmap 2.1)", () => {
     expect(barEntries({ ...STANDING, permissions: ["gatehouse.operate"] })).toEqual([
       "home",
       "gate",
+      "gate-packages",
+      "gate-log",
     ]);
     // Configuration alone (Roles, Reglas) is never in the bar: it waits in "Más".
     expect(barEntries({ ...STANDING, permissions: ["community.configure"] })).toEqual(["home"]);
@@ -224,6 +230,11 @@ describe("the phone's bottom bar (design roadmap 2.1)", () => {
     expect(activeEntry({ ...STANDING, relations: [OWNER] }, "mi-unidad")).toBe("my-unit");
     const guard = { ...STANDING, permissions: ["gatehouse.operate" as const] };
     expect(activeEntry(guard, "porteria")).toBe("gate");
+    expect(activeEntry(guard, "porteria/porterias")).toBe("gate");
+    expect(activeEntry(guard, "porteria/paquetes")).toBe("gate-packages");
+    expect(activeEntry(guard, "porteria/minuta")).toBe("gate-log");
+    expect(activeEntry(guard, "porteria-vieja")).toBeUndefined();
+    expect(activeEntry(admin, "unidades/u1")).toBe("units");
     const approver = { ...STANDING, permissions: ["reservations.approve" as const] };
     expect(activeEntry(approver, "reservas")).toBe("reservations");
     expect(activeEntry(admin, "reglas")).toBeUndefined(); // not one of theirs

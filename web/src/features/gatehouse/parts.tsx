@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { NavIcon } from "../../components/panel-nav/NavIcon";
 import { StateShape, type Shape } from "../../components/shapes";
 import type { Problem } from "./problem";
@@ -31,6 +31,16 @@ export function Notice({
   );
 }
 
+/** What was just done. It can take the focus, because the button that did it may be gone. */
+export function Done({ ref, children }: { ref: Ref<HTMLOutputElement>; children: ReactNode }) {
+  return (
+    <output className="notice ok" tabIndex={-1} ref={ref}>
+      <StateShape shape="ok" />
+      <span>{children}</span>
+    </output>
+  );
+}
+
 export function ProblemNotice({ problem }: { problem: Problem }) {
   return (
     <Notice shape="warn" alert>
@@ -49,5 +59,38 @@ export function LoadFailure({ problem, onRetry }: { problem: Problem; onRetry: (
         </button>
       )}
     </div>
+  );
+}
+
+/** One of a few, as native radios: side by side in one bar or, with `chips`, each on its own. */
+export function Segments<T extends string>({
+  legend,
+  options,
+  value,
+  onChange,
+  chips = false,
+}: {
+  legend: string;
+  options: readonly (readonly [T, string])[];
+  value: T;
+  onChange: (value: T) => void;
+  chips?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={chips ? "gate-chips" : "door-direction"}>
+      <legend className="sr-only">{legend}</legend>
+      {options.map(([option, label]) => (
+        <label key={option}>
+          <input
+            type="radio"
+            name={name}
+            checked={option === value}
+            onChange={() => onChange(option)}
+          />
+          <span>{label}</span>
+        </label>
+      ))}
+    </fieldset>
   );
 }

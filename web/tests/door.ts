@@ -2,7 +2,11 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { vi } from "vitest";
-import type { MyStanding, StaffMovementResponse } from "../src/api/generated/model";
+import type {
+  MyStanding,
+  PackageResponse,
+  StaffMovementResponse,
+} from "../src/api/generated/model";
 import { COMMUNITY_ID, STANDING, communityHandlers } from "./fixtures";
 import { renderAt } from "./render";
 import { server } from "./server";
@@ -18,6 +22,9 @@ export const ENTRIES = `${BASE}/gate/entries`;
 export const EXITS = `${BASE}/gate/exits`;
 export const MOVEMENTS = `${BASE}/gates/:gate/movements`;
 export const BY_DOCUMENT = `${BASE}/gate/movements/by-document`;
+export const PACKAGES = `${BASE}/gate/packages`;
+export const DELIVER = `${PACKAGES}/:package/deliver`;
+export const ERASE = `${BASE}/visitors/:visitor/erase`;
 
 export const id = (tail: string) => `00000000-0000-4000-8000-${tail.padStart(12, "0")}`;
 export const GUARD: MyStanding = { ...STANDING, permissions: ["gatehouse.operate"] };
@@ -50,14 +57,30 @@ export const movement = (part: Partial<StaffMovementResponse> = {}): StaffMoveme
   ...part,
 });
 
-/** The door with its backend; `sent` keeps every body it received. */
+export const parcel = (part: Partial<PackageResponse> = {}): PackageResponse => ({
+  id: id("f1"),
+  unit_id: HOME.id,
+  gate_id: MAIN.id,
+  description: "Caja mediana",
+  received_at: "2026-12-01T20:20:00Z",
+  delivered_at: null,
+  delivered_to: null,
+  ...part,
+});
+
+type Sent = "entry" | "exit" | "search" | "receive" | `deliver ${string}` | `erase ${string}`;
+
+/** The door, or another gate screen, with its backend; `sent` keeps every body it received. */
 export function open({
   standing = GUARD,
   gates = [MAIN],
   movements = [] as StaffMovementResponse[],
+  packages = [] as PackageResponse[],
+  at = "porteria",
 } = {}) {
+  let waiting = [...packages];
   setAccessToken("token-1");
-  const sent: { to: "entry" | "exit" | "search"; body: unknown }[] = [];
+  const sent: { to: Sent; body: unknown }[] = [];
   const asked: string[] = [];
   server.use(
     ...communityHandlers(standing),
@@ -80,8 +103,25 @@ export function open({
       sent.push({ to: "search", body: await request.json() });
       return HttpResponse.json(movements);
     }),
+    http.get(PACKAGES, () => HttpResponse.json(waiting)),
+    http.post<never, { unit_id: string; description: string }>(PACKAGES, async ({ request }) => {
+      const body = await request.json();
+      sent.push({ to: "receive", body });
+      const entry = parcel({ ...body, id: id("f9"), received_at: new Date().toISOString() });
+      waiting.push(entry);
+      return HttpResponse.json(entry, { status: 201 });
+    }),
+    http.post<{ package: string }>(DELIVER, async ({ request, params }) => {
+      sent.push({ to: `deliver ${params.package}`, body: await request.json() });
+      waiting = waiting.filter((entry) => entry.id !== params.package);
+      return HttpResponse.json(parcel({ id: params.package }));
+    }),
+    http.post<{ visitor: string }>(ERASE, ({ params }) => {
+      sent.push({ to: `erase ${params.visitor}`, body: null });
+      return HttpResponse.json({ visitor_id: params.visitor, erased_at: "2026-12-24T00:00:00Z" });
+    }),
   );
-  const { router } = renderAt(`/c/${COMMUNITY_ID}/porteria`);
+  const { router } = renderAt(`/c/${COMMUNITY_ID}/${at}`);
   return { sent, asked, router, user: userEvent.setup() };
 }
 
