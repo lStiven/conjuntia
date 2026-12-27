@@ -47,6 +47,8 @@ describe("packages waiting", () => {
     expect(await heading("Paquetes")).toHaveFocus();
     expect(await screen.findByText("Portería principal")).toBeInTheDocument();
     expect(await screen.findByText("2 sin entregar")).toBeInTheDocument();
+    // Nothing just happened, so nothing green says so.
+    expect(document.querySelector("output.notice")).toBeNull();
     expect(await lines()).toEqual([
       "Torre 2 · Apto 504Caja mediana · el 1 de diciembre a las 3:20 p. m.Entregar",
       "Torre 1 · Apto 101Sobre · el 1 de diciembre a las 3:20 p. m.Entregar",
@@ -85,16 +87,22 @@ describe("packages waiting", () => {
     expect(await lines()).toEqual([expect.stringContaining("Unidad Local B")]);
   });
 
-  it("waits for the units too, so no package shows without its own", async () => {
+  it.each([
+    ["the units", UNITS, [HOME]],
+    ["the packages", PACKAGES, [BOX, ENVELOPE]],
+  ])("waits for %s, so no package shows without its unit", async (_what, url, answer) => {
     open();
     const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
     server.use(
-      http.get(UNITS, async () => {
+      http.get(url, async () => {
         await held;
-        return HttpResponse.json([HOME]);
+        return HttpResponse.json(answer);
       }),
     );
-    expect(await screen.findByText("Cargando los paquetes…")).toBeInTheDocument();
+    await screen.findByText("Portería principal");
+    // Long enough for the other answer to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByText("Cargando los paquetes…")).toBeInTheDocument();
     release(undefined);
     expect(await lines()).toHaveLength(2);
     expect(screen.queryByText("Cargando los paquetes…")).not.toBeInTheDocument();
