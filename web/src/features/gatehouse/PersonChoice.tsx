@@ -9,25 +9,35 @@ import { texts } from "./texts";
 
 const t = texts.form;
 
+/** Why a person is chosen: to authorise a visit, to cross the gate, or to take a package. */
+export type Purpose = "authorise" | "cross" | "receive";
+
+const LEGENDS: Readonly<Record<Purpose, string>> = {
+  authorise: t.whoAuthorised,
+  cross: t.who,
+  receive: t.whoReceives,
+};
+
 /**
- * An adult of the unit: who authorises by intercom, or who crosses. When someone must authorise,
+ * An adult of the unit: who authorises by intercom, crosses or takes a package. When someone must authorise,
  * whoever may not is shown and cannot be chosen (author, 2026-12-23); the backend checks again.
  */
 export function PersonChoice({
   communityId,
   unitId,
-  authorising,
+  purpose,
   personId,
   onPick,
 }: {
   communityId: string;
   unitId: string;
-  authorising: boolean;
+  purpose: Purpose;
   personId: string | null;
   onPick: (person: ResidentResponse) => void;
 }) {
   const id = useId();
   const people = useUnitResidentsCommunitiesCommunityIdUnitsUnitIdResidentsGet(communityId, unitId);
+  const authorising = purpose === "authorise";
   const note = authorising ? t.authoriseNote : t.whoNote;
 
   if (people.isPending) {
@@ -51,7 +61,7 @@ export function PersonChoice({
   }
   return (
     <fieldset className="panel person-choice" aria-describedby={`${id}-note`}>
-      <legend>{authorising ? t.whoAuthorised : t.who}</legend>
+      <legend>{LEGENDS[purpose]}</legend>
       {people.data.map((person) => {
         const barred = authorising && !person.can_authorise;
         return (

@@ -1,13 +1,7 @@
-import { Link, useParams } from "@tanstack/react-router";
-import { useId, useState, type ReactNode } from "react";
-import { useListGatesCommunitiesCommunityIdGatesGet } from "../../api/generated/gatehouse/gatehouse";
-import type { GateResponse } from "../../api/generated/model";
-import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
+import { useState } from "react";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { NavIcon } from "../../components/panel-nav/NavIcon";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
-import "../communities/communities.css";
-import { useChosenGate } from "./chosenGate";
+import { AtGate, GateFrame, GatesLink, type Place } from "./AtGate";
 import { DocumentStep, ReceiptStep, RefusedStep } from "./CodeSteps";
 import {
   failureOf,
@@ -18,11 +12,8 @@ import {
   type Receipt,
 } from "./crossing";
 import { CrossingForm, type FormKind } from "./CrossingForm";
-import "./gatehouse.css";
-import { GateChoice, GateSwitcher } from "./GateSwitcher";
-import { DocumentSearch, LatestMovements } from "./Movements";
-import { LoadFailure, Notice } from "./parts";
-import { operateProblem } from "./problem";
+import { LatestMovements } from "./Movements";
+import { Notice, Segments } from "./parts";
 import { Scanner } from "./Scanner";
 import { ShortCodeStep, type TypedCode } from "./ShortCodeStep";
 import { texts } from "./texts";
@@ -34,73 +25,7 @@ const t = texts.door;
  * gate this device is at, then entries and exits, made for one hand on a phone.
  */
 export function DoorPage() {
-  const { communityId } = useParams({ from: "/c/$communityId/porteria/" });
-  return <Doorway key={communityId} communityId={communityId} />;
-}
-
-function Doorway({ communityId }: { communityId: string }) {
-  const gates = useListGatesCommunitiesCommunityIdGatesGet(communityId);
-  const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
-  const [gate, choose] = useChosenGate(communityId, gates.data ?? []);
-  const manages = standing.data?.permissions.includes("units.manage") === true;
-
-  if (gate !== undefined && standing.data !== undefined) {
-    return (
-      <Door
-        communityId={communityId}
-        gate={gate}
-        gates={gates.data ?? []}
-        onGate={choose}
-        manages={manages}
-        reads={standing.data.read_only}
-      />
-    );
-  }
-  return (
-    <DoorFrame>
-      {gates.isPending && (
-        <SkeletonStatus label={t.loading} className="panel">
-          <Skeleton height="56px" />
-          <Skeleton height="56px" />
-        </SkeletonStatus>
-      )}
-      {gates.isLoadingError && (
-        <LoadFailure problem={operateProblem(gates.error)} onRetry={() => void gates.refetch()} />
-      )}
-      {gates.data?.length === 0 && (
-        <Notice shape="info">{manages ? texts.gates.emptyManager : texts.gates.emptyStaff}</Notice>
-      )}
-      {gates.data !== undefined && gates.data.length > 1 && (
-        <section className="panel" aria-label={t.choose}>
-          <h2>{t.choose}</h2>
-          <GateChoice gates={gates.data} current={null} onPick={choose} />
-        </section>
-      )}
-      {manages && gates.data !== undefined && <GatesLink communityId={communityId} />}
-    </DoorFrame>
-  );
-}
-
-function DoorFrame({ children }: { children: ReactNode }) {
-  const heading = usePageHeading(t.title);
-  return (
-    <div className="units door-step">
-      <h1 ref={heading} tabIndex={-1}>
-        {t.title}
-      </h1>
-      {children}
-    </div>
-  );
-}
-
-function GatesLink({ communityId }: { communityId: string }) {
-  return (
-    <p className="crumb">
-      <Link to="/c/$communityId/porteria/porterias" params={{ communityId }}>
-        {t.seeGates}
-      </Link>
-    </p>
-  );
+  return <AtGate title={t.title}>{(place) => <Door {...place} />}</AtGate>;
 }
 
 /**
@@ -108,7 +33,7 @@ function GatesLink({ communityId }: { communityId: string }) {
  * the address, the storage or a log.
  */
 type Step =
-  | { readonly at: "home" | "scan" | "search" | "sending" }
+  | { readonly at: "home" | "scan" | "sending" }
   | { readonly at: "form"; readonly kind: FormKind }
   | { readonly at: "type"; readonly refused: TypedCode | null }
   | {
@@ -146,17 +71,8 @@ function codeCrossing(direction: Direction, gateId: string, attempt: Attempt): C
   return { direction, body: document === null ? at : { ...at, document }, who: null };
 }
 
-interface DoorProps {
-  readonly communityId: string;
-  readonly gate: GateResponse;
-  readonly gates: readonly GateResponse[];
-  readonly onGate: (gateId: string) => void;
-  readonly manages: boolean;
-  /** A platform administrator who only reads: they see, they do not register. */
-  readonly reads: boolean;
-}
-
-function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
+function Door(place: Place) {
+  const { communityId, gate } = place;
   const [direction, setDirection] = useState<Direction>("in");
   const [step, setStep] = useState<Step>({ at: "home" });
   const crossing = useCrossing(communityId);
@@ -195,17 +111,11 @@ function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
     case "home":
       return (
         <DoorHome
-          communityId={communityId}
-          gate={gate}
-          gates={gates}
-          onGate={onGate}
-          manages={manages}
-          reads={reads}
+          place={place}
           direction={direction}
           onDirection={setDirection}
           onScan={scan}
           onForm={(kind) => setStep({ at: "form", kind })}
-          onSearch={() => setStep({ at: "search" })}
         />
       );
     case "scan":
@@ -255,7 +165,9 @@ function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
           onHome={home}
         />
       );
+    // `default` only so the function always returns (consistent-return); the step is "form".
     case "form":
+    default:
       return (
         <CrossingForm
           communityId={communityId}
@@ -266,10 +178,6 @@ function Door({ communityId, gate, gates, onGate, manages, reads }: DoorProps) {
           onCancel={home}
         />
       );
-    // `default` only so the function always returns (consistent-return); the step is "search".
-    case "search":
-    default:
-      return <DocumentSearch communityId={communityId} onHome={home} />;
   }
 }
 
@@ -285,49 +193,37 @@ function Sending() {
 }
 
 function DoorHome({
-  communityId,
-  gate,
-  gates,
-  onGate,
-  manages,
-  reads,
+  place,
   direction,
   onDirection,
   onScan,
   onForm,
-  onSearch,
-}: DoorProps & {
+}: {
+  readonly place: Place;
   readonly direction: Direction;
   readonly onDirection: (direction: Direction) => void;
   readonly onScan: () => void;
   readonly onForm: (kind: FormKind) => void;
-  readonly onSearch: () => void;
 }) {
-  const id = useId();
+  const { communityId, gate, manages, reads } = place;
   const entering = direction === "in";
   return (
-    <DoorFrame>
-      <GateSwitcher gate={gate} gates={gates} onGate={onGate} />
-      <LatestMovements communityId={communityId} gateId={gate.id} onSearch={onSearch} />
+    <GateFrame title={t.title} place={place}>
+      <LatestMovements communityId={communityId} gateId={gate.id} />
       {manages && <GatesLink communityId={communityId} />}
       {reads ? (
         <Notice shape="info">{t.readOnly}</Notice>
       ) : (
         <div className="door-end">
-          <fieldset className="door-direction">
-            <legend className="sr-only">{t.direction}</legend>
-            {(["in", "out"] as const).map((way) => (
-              <label key={way}>
-                <input
-                  type="radio"
-                  name={`${id}-direction`}
-                  checked={way === direction}
-                  onChange={() => onDirection(way)}
-                />
-                <span>{t[way]}</span>
-              </label>
-            ))}
-          </fieldset>
+          <Segments
+            legend={t.direction}
+            options={[
+              ["in", t.in],
+              ["out", t.out],
+            ]}
+            value={direction}
+            onChange={onDirection}
+          />
           <button type="button" className="door-scan" onClick={onScan}>
             <svg viewBox="0 0 64 64" aria-hidden="true">
               <path d="M6 20V10a4 4 0 0 1 4-4h10M44 6h10a4 4 0 0 1 4 4v10M58 44v10a4 4 0 0 1-4 4H44M20 58H10a4 4 0 0 1-4-4V44" />
@@ -347,6 +243,6 @@ function DoorHome({
           </div>
         </div>
       )}
-    </DoorFrame>
+    </GateFrame>
   );
 }

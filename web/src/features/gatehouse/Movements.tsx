@@ -1,11 +1,11 @@
-import { useId, useState, type SubmitEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
 import {
   useGateMovementsCommunitiesCommunityIdGatesGateIdMovementsGet,
   useGateUnitsCommunitiesCommunityIdGateUnitsGet,
   useMovementsByDocumentCommunitiesCommunityIdGateMovementsByDocumentPost,
 } from "../../api/generated/gatehouse/gatehouse";
 import type { StaffMovementResponse } from "../../api/generated/model";
-import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { momentOf, timeOf } from "../my-unit";
 import { bogotaDay } from "../people";
@@ -17,6 +17,8 @@ import { texts } from "./texts";
 const t = texts.movements;
 const HOW: Readonly<Record<string, string>> = t.how;
 const LATEST = 3;
+/** The most the backend gives in one answer. */
+export const DOCUMENT_LIMIT = 100;
 
 /** What a line of the gate log says to the gate staff. */
 function describe({ kind, via }: StaffMovementResponse): string {
@@ -31,14 +33,15 @@ function describe({ kind, via }: StaffMovementResponse): string {
   return how === undefined ? verb : `${verb} ${how}`;
 }
 
-function iconOf(kind: string) {
+/** The three sorts of movement the staff tells apart. */
+export function iconOf(kind: string): "in" | "out" | "box" {
   if (kind === "package" || kind === "handover") {
     return "box";
   }
   return kind === "exit" ? "out" : "in";
 }
 
-function MovementRows({
+export function MovementRows({
   communityId,
   movements,
   everywhere = false,
@@ -80,15 +83,7 @@ function MovementRows({
 }
 
 /** "Lo último aquí": today's last movements of this gate. */
-export function LatestMovements({
-  communityId,
-  gateId,
-  onSearch,
-}: {
-  communityId: string;
-  gateId: string;
-  onSearch: () => void;
-}) {
+export function LatestMovements({ communityId, gateId }: { communityId: string; gateId: string }) {
   const id = useId();
   const [day] = useState(() => bogotaDay(new Date()));
   const latest = useGateMovementsCommunitiesCommunityIdGatesGateIdMovementsGet(
@@ -100,9 +95,9 @@ export function LatestMovements({
     <section className="panel door-latest" aria-labelledby={id}>
       <div className="panel-head">
         <h2 id={id}>{t.latest}</h2>
-        <button type="button" className="door-link" onClick={onSearch}>
-          {t.search}
-        </button>
+        <Link to="/c/$communityId/porteria/minuta" params={{ communityId }} className="door-link">
+          {t.seeLog}
+        </Link>
       </div>
       {latest.isPending && (
         <SkeletonStatus label={t.loading}>
@@ -121,84 +116,74 @@ export function LatestMovements({
 }
 
 /**
- * A visitor's movements by their document (mockup "MC · 11", "Por documento"). It becomes a tab
- * of the "Minuta" when that screen arrives. The document is never kept: the request leaves the
- * cache with the screen.
+ * Finds a visitor's movements in every gate by their document (mockup "MC · 11"), for the
+ * "Minuta" and for erasing their data. `children` draws what was found, never an empty list.
+ * The document is never kept: the request leaves the cache with the screen.
  */
-export function DocumentSearch({
+export function DocumentLookup({
   communityId,
-  onHome,
+  note,
+  children,
 }: {
   communityId: string;
-  onHome: () => void;
+  note: string;
+  children: (movements: readonly StaffMovementResponse[], clear: () => void) => ReactNode;
 }) {
   const id = useId();
-  const heading = usePageHeading(t.searchTitle);
   const [written, setWritten] = useState("");
   const [invalid, setInvalid] = useState(false);
   const search = useMovementsByDocumentCommunitiesCommunityIdGateMovementsByDocumentPost({
     mutation: { gcTime: 0 },
   });
 
+  function write(document: string) {
+    setInvalid(false);
+    search.reset(); // what is shown is always of the document written
+    setWritten(document);
+  }
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
     const document = written.trim();
     if (DOCUMENT.test(document)) {
-      search.mutate({ communityId, data: { document } });
+      search.mutate({ communityId, data: { document }, params: { limit: DOCUMENT_LIMIT } });
     } else {
       setInvalid(true);
     }
   }
 
   return (
-    <div className="door-step">
-      <header className="units-head">
-        <h1 ref={heading} tabIndex={-1}>
-          {t.searchTitle}
-        </h1>
-        <p>{t.searchLead}</p>
-      </header>
-      <form className="panel field" onSubmit={submit} noValidate>
+    <>
+      <form className="field gate-form" onSubmit={submit} noValidate>
         <label htmlFor={id}>{t.document}</label>
-        <input
-          id={id}
-          value={written}
-          autoComplete="off"
-          readOnly={search.isPending}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? `${id}-error ${id}-note` : `${id}-note`}
-          onChange={(event) => {
-            setInvalid(false);
-            search.reset(); // what is shown is always of the document written
-            setWritten(event.target.value);
-          }}
-        />
+        <div className="gate-line">
+          <input
+            id={id}
+            value={written}
+            autoComplete="off"
+            readOnly={search.isPending}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? `${id}-error ${id}-note` : `${id}-note`}
+            onChange={(event) => write(event.target.value)}
+          />
+          <button type="submit" className="btn main" disabled={search.isPending}>
+            {search.isPending ? t.searching : t.submit}
+          </button>
+        </div>
         {invalid && (
           <p id={`${id}-error`} className="gate-error" role="alert">
             {texts.form.missing.document}
           </p>
         )}
         <span id={`${id}-note`} className="muted">
-          {t.documentNote}
+          {note}
         </span>
-        <button type="submit" className="btn main" disabled={search.isPending}>
-          {search.isPending ? t.searching : t.submit}
-        </button>
       </form>
       {search.error !== null && <ProblemNotice problem={operateProblem(search.error)} />}
-      {search.data !== undefined && (
-        <section className="panel" aria-label={t.results}>
-          {search.data.length === 0 ? (
-            <output className="muted">{t.noResults}</output>
-          ) : (
-            <MovementRows communityId={communityId} movements={search.data} everywhere />
-          )}
-        </section>
-      )}
-      <p className="muted">{t.privacy}</p>
-      <button type="button" className="btn" onClick={onHome}>
-        {texts.back}
-      </button>
-    </div>
+      {search.data?.length === 0 && <output className="muted">{t.noResults}</output>}
+      {search.data !== undefined &&
+        search.data.length > 0 &&
+        children(search.data, () => write(""))}
+    </>
   );
 }

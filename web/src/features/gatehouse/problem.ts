@@ -46,3 +46,30 @@ export function operateProblem(error: unknown, notFound: string = p.notFound): P
     ? { message: notFound, remedy: "none" }
     : loadProblem(error);
 }
+
+/** What was sent and got no clear answer: it may have been saved, so nobody says it was not. */
+function sendProblem(error: unknown, byStatus: Readonly<Record<number, string>>, lost: string) {
+  const status = error instanceof ApiError ? error.status : 0;
+  const message = byStatus[status];
+  if (message !== undefined) {
+    return { message, remedy: "none" } as const;
+  }
+  const problem = operateProblem(error);
+  return problem.remedy === "retry" ? { ...problem, message: lost } : problem;
+}
+
+/** Why a package was not registered. Sending it again would register it twice. */
+export function receiveProblem(error: unknown): Problem {
+  const words = { 404: texts.form.notFound, 422: p.descriptionInvalid };
+  return sendProblem(error, words, p.receiveLost);
+}
+
+/** Why a package was not handed over; a 409 never comes here, it closes the panel. */
+export function deliverProblem(error: unknown): Problem {
+  return sendProblem(error, { 404: p.packageGone, 422: p.receiverLeft }, p.deliverLost);
+}
+
+/** Why a visitor's data was not erased. */
+export function eraseProblem(error: unknown): Problem {
+  return sendProblem(error, { 403: p.cannotErase, 404: p.visitorGone }, p.eraseLost);
+}

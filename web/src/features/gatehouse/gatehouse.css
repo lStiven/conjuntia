@@ -131,6 +131,7 @@
 }
 
 .btn.door-big {
+  gap: 8px;
   min-height: 60px;
   border-radius: 14px;
   font-size: 17px;
@@ -213,16 +214,16 @@ button.door-gate {
 }
 
 .door-link {
+  display: inline-flex;
+  align-items: center;
   min-height: 44px;
   margin-block: -12px;
   padding: 0 4px;
   border: 0;
   background: none;
   color: var(--accent);
-  font: inherit;
   font-size: 14px;
   font-weight: 650;
-  cursor: pointer;
 }
 
 .movement-rows > li {
@@ -264,8 +265,74 @@ button.door-gate {
   }
 }
 
+.side-foot .door-big {
+  flex: 1;
+}
+.door-big .nav-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.package-rows > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+
+  & > div {
+    display: grid;
+  }
+}
+
+.gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.notice.erase-confirm {
+  display: grid;
+  gap: 12px;
+
+  & .danger {
+    border-color: color-mix(in srgb, var(--bad) 35%, var(--line));
+    color: var(--bad);
+  }
+}
+
+.day-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 17px;
+  text-align: center;
+
+  & .day-step {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: var(--surface);
+    color: inherit;
+    cursor: pointer;
+  }
+  & .day-step:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  & .nav-icon {
+    width: 20px;
+    height: 20px;
+    transform: rotate(90deg);
+  }
+  & .next .nav-icon {
+    transform: rotate(-90deg);
+  }
+}
+
 /* One of N, as native radios: the input covers its label and the label shows the choice. */
 .door-direction,
+.gate-chips,
 .tower-choice,
 .person-choice,
 .door-fields {
@@ -279,6 +346,7 @@ button.door-gate {
   gap: 16px;
 }
 .door-direction,
+.gate-chips,
 .tower-choice {
   & label {
     position: relative;
@@ -321,6 +389,23 @@ button.door-gate {
     background: var(--surface);
     box-shadow: 0 0 0 1px var(--line);
     color: var(--ink);
+  }
+}
+.gate-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  & span {
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: var(--raised);
+  }
+  & input:checked + span {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
   }
 }
 .tower-choice {

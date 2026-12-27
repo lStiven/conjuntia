@@ -2,7 +2,6 @@ import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  BY_DOCUMENT,
   CARS,
   GATES,
   MAIN,
@@ -128,13 +127,15 @@ describe("which gate the device is at", () => {
   it("says there are none, by who reads it", async () => {
     open({ gates: [] });
     expect(await screen.findByText(/Las crea la administración/)).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Ver porterías" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Porterías y datos de visitantes" }),
+    ).not.toBeInTheDocument();
   });
 
   it("leads the administration to the gates, and back", async () => {
     const { user, router } = open({ standing: MANAGER, gates: [] });
     expect(await screen.findByText(/Crea la primera/)).toBeInTheDocument();
-    await user.click(screen.getByRole("link", { name: "Ver porterías" }));
+    await user.click(screen.getByRole("link", { name: "Porterías y datos de visitantes" }));
     await heading("Porterías");
     expect(router.state.location.pathname).toBe(`/c/${COMMUNITY_ID}/porteria/porterias`);
     await user.click(screen.getByRole("link", { name: "Volver a la puerta" }));
@@ -211,40 +212,10 @@ describe("what happened last", () => {
     expect(await screen.findByText("Hoy no hay movimientos en esta portería.")).toBeInTheDocument();
   });
 
-  it("finds the visits of a document in every gate", async () => {
-    const { user, sent } = open({
-      movements: [movement({ gate_name: CARS.name, occurred_at: "2026-12-01T15:00:00Z" })],
-    });
-    await user.click(await button("Buscar por documento"));
-    expect(await heading("Visitas por documento")).toHaveFocus();
-    const field = screen.getByLabelText("Documento del visitante");
-    await user.type(field, "80.123");
-    await user.click(await button("Buscar"));
-    expect(await alert()).toHaveTextContent("de 4 a 20 letras o números, sin puntos");
-    expect(sent).toEqual([]);
-    await user.clear(field);
-    await user.type(field, " 80123456 ");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    await user.click(await button("Buscar"));
-    const results = await screen.findByRole("region", { name: "Movimientos" });
-    expect(results).toHaveTextContent("Entró con código de un día · Portería vehicular");
-    expect(results).toHaveTextContent("1 de diciembre");
-    expect(sent).toEqual([{ to: "search", body: { document: "80123456" } }]);
-    // What is shown is always of the document written.
-    await user.type(field, "7");
-    expect(screen.queryByRole("region", { name: "Movimientos" })).not.toBeInTheDocument();
-    await user.click(await button("Volver a la puerta"));
-    await heading("Puerta");
-  });
-
-  it("says when a document has no visits, and why a search failed", async () => {
-    const { user } = open();
-    await user.click(await button("Buscar por documento"));
-    const field = await screen.findByLabelText("Documento del visitante");
-    await user.type(field, "80123456{Enter}");
-    expect(await screen.findByText("No hay visitas con ese documento.")).toBeInTheDocument();
-    refuse("post", BY_DOCUMENT, 403);
-    await user.type(field, "7{Enter}");
-    expect(await alert()).toHaveTextContent("No tienes permiso para operar la portería");
+  it("leads to the whole log", async () => {
+    const { user, router } = open();
+    await user.click(await screen.findByRole("link", { name: "Ver minuta" }));
+    expect(await heading("Minuta")).toHaveFocus();
+    expect(router.state.location.pathname).toBe(`/c/${COMMUNITY_ID}/porteria/minuta`);
   });
 });

@@ -112,6 +112,8 @@ export const texts = {
     rules: { label: "Reglas", hint: "Valores del conjunto y su historial" },
     account: { label: "Estado de cuenta", hint: "Pendientes de cada unidad" },
     gate: { label: "Portería", hint: "Entradas y salidas del conjunto" },
+    gatePackages: { label: "Paquetes", hint: "Recibir y entregar en la portería" },
+    gateLog: { label: "Minuta", hint: "Lo que pasó por cada portería" },
     reservations: { label: "Reservas", hint: "Zonas comunes y solicitudes de reserva" },
     requests: { label: "Solicitudes", hint: "Daños y solicitudes de los residentes" },
     assemblies: { label: "Asambleas", hint: "Convocatorias, asistencia y votaciones" },
