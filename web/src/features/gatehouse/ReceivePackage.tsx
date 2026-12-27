@@ -15,13 +15,11 @@ export function ReceivePackage({
   communityId,
   gate,
   onSaved,
-  onSettled,
   onCancel,
 }: {
   communityId: string;
   gate: GateResponse;
   onSaved: (unitName: string) => void;
-  onSettled: () => void;
   onCancel: () => void;
 }) {
   const id = useId();
@@ -49,7 +47,7 @@ export function ReceivePackage({
     }
     reception.mutate(
       { communityId, data: { gate_id: gate.id, unit_id: unit.id, description: written } },
-      { onSuccess: () => onSaved(texts.unit(unit.tower, unit.number)), onSettled },
+      { onSuccess: () => onSaved(texts.unit(unit.tower, unit.number)) },
     );
   }
 

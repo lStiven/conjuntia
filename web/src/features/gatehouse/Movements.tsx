@@ -122,11 +122,9 @@ export function LatestMovements({ communityId, gateId }: { communityId: string; 
  */
 export function DocumentLookup({
   communityId,
-  note,
   children,
 }: {
   communityId: string;
-  note: string;
   children: (movements: readonly StaffMovementResponse[], clear: () => void) => ReactNode;
 }) {
   const id = useId();
@@ -176,7 +174,7 @@ export function DocumentLookup({
           </p>
         )}
         <span id={`${id}-note`} className="muted">
-          {note}
+          {t.documentNote}
         </span>
       </form>
       {search.error !== null && <ProblemNotice problem={operateProblem(search.error)} />}

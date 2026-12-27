@@ -1,4 +1,4 @@
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   getPendingPackagesCommunitiesCommunityIdGatePackagesGetQueryKey,
@@ -27,15 +27,8 @@ export function GatePackagesPage() {
   return <AtGate title={t.title}>{(place) => <GatePackages place={place} />}</AtGate>;
 }
 
-function readAgain(queryClient: QueryClient, communityId: string) {
-  return queryClient.invalidateQueries({
-    queryKey: getPendingPackagesCommunitiesCommunityIdGatePackagesGetQueryKey(communityId),
-  });
-}
-
 function GatePackages({ place }: { place: Place }) {
   const { communityId, gate } = place;
-  const queryClient = useQueryClient();
   const [receiving, setReceiving] = useState(false);
   const [news, setNews] = useState<string | null>(null);
 
@@ -48,8 +41,6 @@ function GatePackages({ place }: { place: Place }) {
           setNews(t.saved(unit));
           setReceiving(false);
         }}
-        // The answer may be lost and the package saved: the list tells.
-        onSettled={() => void readAgain(queryClient, communityId)}
         onCancel={() => setReceiving(false)}
       />
     );
@@ -99,11 +90,14 @@ function Waiting({
 
   /** The package is no longer here: it leaves the list at once, and the list is read again. */
   function gone(entry: PackageResponse, words: string) {
-    queryClient.setQueryData<PackageResponse[]>(
-      getPendingPackagesCommunitiesCommunityIdGatePackagesGetQueryKey(communityId, PARAMS),
-      (list) => list?.filter((other) => other.id !== entry.id),
+    const queryKey = getPendingPackagesCommunitiesCommunityIdGatePackagesGetQueryKey(
+      communityId,
+      PARAMS,
     );
-    void readAgain(queryClient, communityId);
+    queryClient.setQueryData<PackageResponse[]>(queryKey, (list) =>
+      list?.filter((other) => other.id !== entry.id),
+    );
+    void queryClient.invalidateQueries({ queryKey });
     setGiving(null);
     onNews(words);
   }

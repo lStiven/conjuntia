@@ -46,6 +46,8 @@ describe("the log by day", () => {
     expect(await heading("Minuta")).toHaveFocus();
     expect(await screen.findByText("Hoy, 23 de diciembre")).toBeInTheDocument();
     expect(await lines()).toHaveLength(1);
+    expect(screen.queryByText(/^No hay movimientos/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/más recientes/)).not.toBeInTheDocument();
     expect(asked[0]).toMatch(/\/gates\/[^/]*d1\/movements\?day=2026-12-23&limit=100$/);
     const after = await button("Día siguiente");
     expect(after).toBeDisabled();
@@ -121,6 +123,7 @@ describe("the log by document", () => {
       movements: [movement({ gate_name: CARS.name, occurred_at: "2026-12-01T15:00:00Z" })],
     });
     await user.click(await screen.findByRole("radio", { name: "Por documento" }));
+    expect(screen.getByRole("radio", { name: "Por documento" })).toBeChecked();
     const field = screen.getByLabelText("Documento del visitante");
     await user.type(field, "80.123");
     await user.click(await button("Buscar"));

@@ -66,11 +66,38 @@ describe("packages waiting", () => {
     const search = await screen.findByLabelText("Buscar por apartamento");
     await user.type(search, " 50");
     expect(await lines()).toEqual([expect.stringContaining("Apto 504")]);
+    expect(screen.queryByText(/de ese apartamento/)).not.toBeInTheDocument();
     await user.type(search, "9");
     expect(await lines()).toEqual([]);
     expect(
       screen.getByText("No hay paquetes sin entregar de ese apartamento."),
     ).toBeInTheDocument();
+  });
+
+  it("finds a number with letters however it is typed, and never a unit it does not know", async () => {
+    const { user } = open({
+      packages: [parcel({ unit_id: id("b7") }), parcel({ id: id("f2"), unit_id: id("dead") })],
+    });
+    server.use(
+      http.get(UNITS, () => HttpResponse.json([{ id: id("b7"), tower: "", number: "Local B" }])),
+    );
+    await user.type(await screen.findByLabelText("Buscar por apartamento"), "local b");
+    expect(await lines()).toEqual([expect.stringContaining("Unidad Local B")]);
+  });
+
+  it("waits for the units too, so no package shows without its own", async () => {
+    open();
+    const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+    server.use(
+      http.get(UNITS, async () => {
+        await held;
+        return HttpResponse.json([HOME]);
+      }),
+    );
+    expect(await screen.findByText("Cargando los paquetes…")).toBeInTheDocument();
+    release(undefined);
+    expect(await lines()).toHaveLength(2);
+    expect(screen.queryByText("Cargando los paquetes…")).not.toBeInTheDocument();
   });
 
   it("says when there are none, and when the list may be cut short", async () => {
@@ -147,6 +174,7 @@ describe("handing a package over", () => {
     const people = await within(panel).findByRole("group", { name: "¿Quién lo recibe?" });
     expect(people).not.toHaveTextContent("No puede autorizar");
     await user.click(within(people).getByRole("radio", { name: "Camila Ruiz" }));
+    expect(within(people).getByRole("radio", { name: "Camila Ruiz" })).toBeChecked();
     await user.click(confirm);
     const news = await screen.findByText("Entregado a Camila Ruiz, Torre 2 · Apto 504.");
     expect(news.closest("output")).toHaveFocus();
@@ -156,6 +184,24 @@ describe("handing a package over", () => {
     // The next one starts clean.
     await user.click(await button(/Entregar Sobre/));
     expect(screen.queryByText(/Entregado a/)).not.toBeInTheDocument();
+  });
+
+  it("takes it off at once, and then shows what the backend has", async () => {
+    const { user } = open();
+    const { panel, confirm } = await give(user);
+    await user.click(await within(panel).findByRole("radio", { name: "Laura Gómez" }));
+    const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
+    server.use(
+      http.get(PACKAGES, async () => {
+        await held;
+        return HttpResponse.json([ENVELOPE, parcel({ id: id("f3"), description: "Bolsa" })]);
+      }),
+    );
+    await user.click(confirm);
+    await screen.findByText(/Entregado a Laura Gómez/);
+    expect(await lines()).toEqual([expect.stringContaining("Sobre")]);
+    release(undefined);
+    expect(await screen.findByText(/Bolsa/)).toBeInTheDocument();
   });
 
   it("can be left without delivering", async () => {
@@ -247,10 +293,17 @@ describe("receiving a package", () => {
     await pickUnit(user);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     const what = screen.getByLabelText("¿Qué llegó?");
+    expect(what).toHaveAttribute("aria-invalid", "false");
+    expect(what).toHaveAccessibleDescription(/No escribas datos personales/);
     await user.type(what, "  ");
     await user.click(await button("Guardar y avisar"));
     expect(await alert()).toHaveTextContent("Escribe qué llegó.");
     expect(what).toHaveAttribute("aria-invalid", "true");
+    await user.type(what, "Sobre");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await user.click(await button("Cambiar"));
+    await user.click(await button("Guardar y avisar"));
+    expect(await alert()).toHaveTextContent("Elige la unidad.");
     expect(what).toHaveAttribute("maxlength", "100");
     expect(sent).toEqual([]);
   });
@@ -269,6 +322,8 @@ describe("receiving a package", () => {
     await user.click(await button("Guardar y avisar"));
     expect(await alert()).toHaveTextContent(message);
     expect(screen.getByLabelText("¿Qué llegó?")).toHaveValue("Sobre");
+    await user.type(screen.getByLabelText("¿Qué llegó?"), "s");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     server.use(http.get(PACKAGES, () => HttpResponse.json([ENVELOPE]))); // the answer was lost
     await user.click(await button("Cancelar"));
     expect(await lines()).toHaveLength(1);

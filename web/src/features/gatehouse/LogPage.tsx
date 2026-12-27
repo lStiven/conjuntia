@@ -41,7 +41,7 @@ function Log({ place }: { place: Place }) {
         <DayLog communityId={communityId} gateId={gate.id} />
       ) : (
         <section className="panel" aria-label={t.byDocument}>
-          <DocumentLookup communityId={communityId} note={texts.movements.documentNote}>
+          <DocumentLookup communityId={communityId}>
             {(movements) => (
               <section aria-label={texts.movements.results}>
                 <MovementRows communityId={communityId} movements={movements} everywhere />

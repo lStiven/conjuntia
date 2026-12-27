@@ -19,7 +19,7 @@ export function VisitorErasure({ communityId }: { communityId: string }) {
     <section className="panel gate-card" aria-labelledby={id}>
       <h2 id={id}>{t.title}</h2>
       <p className="muted">{t.lead}</p>
-      <DocumentLookup communityId={communityId} note={texts.movements.documentNote}>
+      <DocumentLookup communityId={communityId}>
         {(movements, clear) => (
           <Found communityId={communityId} movements={movements} onCancel={clear} />
         )}

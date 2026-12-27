@@ -47,6 +47,7 @@ describe("erasing a visitor's data", () => {
     const region = await card();
     expect(await within(region).findAllByRole("listitem")).toHaveLength(3);
     expect(region).toHaveTextContent("No se puede deshacer.");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(erased(sent)).toEqual([]);
     await user.click(await button("Borrar sus datos"));
     const done = await screen.findByText(/^Datos borrados\./);
