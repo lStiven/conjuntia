@@ -8,6 +8,8 @@ services:
     volumes:
       - .:/workspaces/mi-conjunto:cached
     command: sleep infinity
+    # `sleep` does not reap finished child processes; without an init they fill `pids_limit`.
+    init: true
     # Resource caps: a runaway process inside the dev container must not starve WSL or Windows.
     mem_limit: 6g
     memswap_limit: 6g
