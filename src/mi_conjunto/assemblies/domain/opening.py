@@ -16,8 +16,9 @@ from decimal import Decimal
 from enum import Enum
 from typing import Final
 
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityRules, UnitId
-from mi_conjunto.shared.api import DomainError, end_of_local_day, local_date, start_of_local_day
+from mi_conjunto.shared.api import end_of_local_day, local_date, start_of_local_day
 
 HUNDRED: Final = Decimal(100)
 # `account_status` answers about an instant are final once it is past by more than a request
@@ -25,12 +26,14 @@ HUNDRED: Final = Decimal(100)
 DEADLINE_MARGIN: Final = timedelta(seconds=10)
 
 
-class OpeningRefused(DomainError):
+class OpeningRefused(Refusal):
     """A rule stops the assembly from opening."""
 
 
 class NotConvened(OpeningRefused):
     """The assembly is not waiting to open (already open, closed or cancelled)."""
+
+    reason = AssemblyReason.NOT_CONVENED
 
     def __init__(self) -> None:
         super().__init__("The assembly is not waiting to open")
@@ -38,6 +41,8 @@ class NotConvened(OpeningRefused):
 
 class DeadlineNotReached(OpeningRefused):
     """The good-standing deadline has not passed, so who may vote is not final yet."""
+
+    reason = AssemblyReason.DEADLINE_NOT_REACHED
 
     def __init__(self, deadline: datetime) -> None:
         super().__init__(f"The assembly cannot open before {deadline.isoformat()}")
@@ -49,6 +54,8 @@ class NotTheDay(OpeningRefused):
     2026-12-10): earlier it would freeze the coefficients and who may vote too soon, later the
     meeting has passed."""
 
+    reason = AssemblyReason.NOT_THE_DAY
+
     def __init__(self, day: date, *, passed: bool) -> None:
         when = "has passed" if passed else "has not arrived"
         super().__init__(f"The assembly opens only on {day.isoformat()}, and that day {when}")
@@ -57,6 +64,8 @@ class NotTheDay(OpeningRefused):
 
 
 class UnitsMismatch(OpeningRefused):
+    reason = AssemblyReason.UNITS_MISMATCH
+
     def __init__(self, confirmed: int, loaded: int) -> None:
         super().__init__(f"{confirmed} units were confirmed but the community has {loaded} loaded")
         self.confirmed = confirmed
@@ -64,6 +73,8 @@ class UnitsMismatch(OpeningRefused):
 
 
 class CoefficientsOutOfTolerance(OpeningRefused):
+    reason = AssemblyReason.COEFFICIENTS_OUT_OF_TOLERANCE
+
     def __init__(self, total: Decimal, tolerance: Decimal) -> None:
         super().__init__(
             f"The coefficients total {total} % and must be 100 % plus or minus {tolerance} %: "

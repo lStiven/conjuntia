@@ -31,16 +31,23 @@ from mi_conjunto.assemblies.domain.proxy import (
     check_can_change,
     check_grant,
 )
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.api import Clock, DomainError
 
 
-class NotAnOwner(DomainError):
-    """Only an owner of the unit grants a proxy for it."""
+class NotAnOwner(Refusal):
+    reason = AssemblyReason.NOT_YOUR_UNIT
+
+    def __init__(self) -> None:
+        super().__init__("Only an owner of the unit grants a proxy for it")
 
 
-class NotYourProxy(DomainError):
-    """Only who granted it or an owner of its unit revokes a proxy."""
+class NotYourProxy(Refusal):
+    reason = AssemblyReason.NOT_YOUR_PROXY
+
+    def __init__(self) -> None:
+        super().__init__("Only who granted it or an owner of the unit revokes a proxy")
 
 
 class GranteeNotFound(DomainError):
@@ -86,12 +93,13 @@ class Proxies:
         by_account: UUID,
     ) -> Granted:
         """An owner names a resident to stand for their unit. Raises `AssemblyNotFound`,
-        `ProxyRefused`, `NotAnOwner` or `GranteeNotFound`; nothing is written then."""
+        `ProxyRefused`, `SelfProxy`, `NotAnOwner`, `GranteeNotFound` or `HolderBusy`; nothing is
+        written then."""
         assembly = self._assembly_shared(community_id, assembly_id)
         check_can_change(assembly)
         now = self._clock.now()
         if not self._owners.is_owner(community_id, grantor_person, unit_id, now):
-            raise NotAnOwner("Only an owner of the unit grants a proxy for it")
+            raise NotAnOwner
         if not self._people.can_hold_proxy(community_id, grantee_person, now):
             raise GranteeNotFound("The proxy holder must be a resident with an account")
         # The count and the write of one grantee's proxies run one at a time.
@@ -137,7 +145,7 @@ class Proxies:
         if by_person != proxy.grantor_person and not self._owners.is_owner(
             community_id, by_person, proxy.unit_id, now
         ):
-            raise NotYourProxy("Only who granted it or an owner of the unit revokes a proxy")
+            raise NotYourProxy
         check_can_change(assembly)
         if not self._proxies.end(
             community_id, proxy_id, status=ProxyStatus.REVOKED, at=now, by=by_account

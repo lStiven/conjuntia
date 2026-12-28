@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Response, status
 from pydantic import BaseModel, Field
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
@@ -20,7 +20,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     PostgresVoteRepository,
     ResidentsOwners,
 )
-from mi_conjunto.assemblies.application.ports import AssemblyNotFound, QuestionNotFound
+from mi_conjunto.assemblies.application.ports import QuestionNotFound
 from mi_conjunto.assemblies.application.questions import Questions
 from mi_conjunto.assemblies.application.results import ResultCache, Results
 from mi_conjunto.assemblies.application.voting import Voting
@@ -28,20 +28,23 @@ from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.question import (
     TEXT_MAX_LENGTH,
     Ballot,
-    InvalidQuestion,
     Majority,
     Question,
     QuestionId,
-    QuestionRefused,
     QuestionStatus,
 )
 from mi_conjunto.assemblies.domain.result import OptionTotal, Result
 from mi_conjunto.assemblies.domain.vote import (
     NotYourUnit,
-    UnitMayNotVote,
-    UnitNotPresent,
     VoteOption,
-    VoteRefused,
+)
+from mi_conjunto.assemblies.routes_errors import (
+    ANSWERED,
+    OWN_FORBIDDEN,
+    acting_person,
+    check_may_read,
+    conflict,
+    http_error,
 )
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.api import (
@@ -63,22 +66,21 @@ Member = Annotated[Actor, CommunityAccess()]
 _ERRORS: Final[dict[int | str, dict[str, object]]] = {
     **COMMUNITY_ACCESS_RESPONSES,
     status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
-    status.HTTP_409_CONFLICT: {
-        "model": ErrorResponse,
-        "description": "The assembly or the question is not in the state this needs",
-    },
+    **conflict("The assembly or the question is not in the state this needs"),
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "model": UnprocessableResponse,
         "description": "An invalid text, majority, ballot or option",
     },
 }
+_READ_ERRORS: Final[dict[int | str, dict[str, object]]] = {**_ERRORS, **OWN_FORBIDDEN}
 _VOTE_ERRORS: Final[dict[int | str, dict[str, object]]] = {
     **_ERRORS,
     status.HTTP_403_FORBIDDEN: {
-        "model": ErrorResponse,
+        **OWN_FORBIDDEN[status.HTTP_403_FORBIDDEN],
         "description": (
             "Not an owner of the unit or the holder of its proxy; the unit may not vote "
-            "(outstanding items); or the unit has not registered its attendance"
+            "(outstanding items); the unit has not registered its attendance; or, as a text, "
+            "the account lacks access to the community"
         ),
     },
 }
@@ -201,21 +203,6 @@ def _voting(session: DbSession, clock: AppClock) -> Voting:
     )
 
 
-def _may_read(actor: Actor) -> None:
-    if not actor.relations and not actor.has(Permission.EVENTS_CONVENE):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed in this community")
-
-
-def _error(error: Exception) -> HTTPException:
-    if isinstance(error, (AssemblyNotFound, QuestionNotFound)):
-        return HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error))
-    if isinstance(error, (NotYourUnit, UnitMayNotVote, UnitNotPresent)):
-        return HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error))
-    if isinstance(error, InvalidQuestion):
-        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error))
-    return HTTPException(status.HTTP_409_CONFLICT, detail=str(error))  # not in that state
-
-
 def _of_assembly(
     questions: Questions, actor: Actor, assembly_id: UUID, question_id: UUID
 ) -> Question:
@@ -239,24 +226,24 @@ def draft_question(
             majority=body.majority,
             ballot=body.ballot,
         )
-    except (AssemblyNotFound, QuestionRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(drafted)
 
 
-@router.get("", responses=_ERRORS)
+@router.get("", responses=_READ_ERRORS)
 def list_questions(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[QuestionResponse]:
     """The assembly's questions in order, with their state."""
-    _may_read(actor)
+    check_may_read(actor)
     try:
         found = _questions(session, clock).list(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except AssemblyNotFound as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return [_response(question) for question in found]
 
 
@@ -265,14 +252,14 @@ def open_question(
     assembly_id: UUID, question_id: UUID, actor: Convener, session: DbSession, clock: AppClock
 ) -> QuestionResponse:
     """Opens the question for votes if the units present hold more than half of the
-    coefficients (rule 12), measured now; 409 `No quorum` otherwise. One question is open at a
+    coefficients (rule 12), measured now; 409 `no_quorum` otherwise. One question is open at a
     time."""
     questions = _questions(session, clock)
     try:
         _of_assembly(questions, actor, assembly_id, question_id)
         opened = questions.open(CommunityId(actor.community_id), QuestionId(question_id))
-    except (AssemblyNotFound, QuestionNotFound, QuestionRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(opened)
 
@@ -286,13 +273,13 @@ def close_question(
     try:
         _of_assembly(questions, actor, assembly_id, question_id)
         closed = questions.close(CommunityId(actor.community_id), QuestionId(question_id))
-    except (QuestionNotFound, QuestionRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(closed)
 
 
-@router.get("/{question_id}/result", responses=_ERRORS)
+@router.get("/{question_id}/result", responses=_READ_ERRORS)
 def question_result(
     assembly_id: UUID, question_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> ResultResponse:
@@ -300,25 +287,25 @@ def question_result(
     (polled; the count is cached for one second), the official saved result once it closed. On
     a secret ballot that is still open the option totals and `approved` are `null`: show
     `participated` until it closes. 409 for a question that has not opened."""
-    _may_read(actor)
+    check_may_read(actor)
     try:
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
         found = _results(session, clock).of(
             CommunityId(actor.community_id), QuestionId(question_id)
         )
-    except (QuestionNotFound, QuestionRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return _result_response(found.question, found.result, official=found.official)
 
 
-@router.get("/{question_id}/votes", responses=_ERRORS)
+@router.get("/{question_id}/votes", responses=_READ_ERRORS)
 def question_votes(
     assembly_id: UUID, question_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[UnitVoteResponse]:
     """Who voted. The convener reads every unit (and, on an open ballot, what each chose, for
     the minutes); a resident reads the units they own or hold a proxy for. A secret ballot
     never gives an option, to anyone."""
-    _may_read(actor)
+    check_may_read(actor)
     community = CommunityId(actor.community_id)
     units: set[UnitId] | None = None
     if not actor.has(Permission.EVENTS_CONVENE):
@@ -334,8 +321,8 @@ def question_votes(
     try:
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
         found = _results(session, clock).votes_of(community, QuestionId(question_id), units)
-    except QuestionNotFound as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return [
         UnitVoteResponse(unit_id=unit, option=None if option is None else option.value)
         for unit, option in found
@@ -366,19 +353,18 @@ def cast_vote(
     200 for an identical retry of an open ballot, 409 for a different vote (or any repeat of a
     secret ballot, whose option is never kept) and for a new vote on a question that is not
     open (an identical retry of an open-ballot vote still answers 200 after it closed)."""
-    if actor.person_id is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only a resident votes")
     try:
+        person = acting_person(actor, NotYourUnit())
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
         cast = _voting(session, clock).cast(
             CommunityId(actor.community_id),
             QuestionId(question_id),
             unit_id=UnitId(body.unit_id),
-            person_id=actor.person_id,
+            person_id=person,
             option=body.option,
         )
-    except (QuestionNotFound, VoteRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     if not cast.created:
         response.status_code = status.HTTP_200_OK

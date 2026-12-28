@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from mi_conjunto.assemblies.domain.question import Ballot, Question, QuestionStatus
-from mi_conjunto.shared.api import DomainError
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 
 
 class VoteOption(StrEnum):
@@ -21,16 +21,20 @@ class VoteOption(StrEnum):
     BLANK = "blank"
 
 
-class VoteRefused(DomainError):
+class VoteRefused(Refusal):
     """A rule stops this vote from being recorded."""
 
 
 class NotYourUnit(VoteRefused):
+    reason = AssemblyReason.NOT_YOUR_UNIT
+
     def __init__(self) -> None:
         super().__init__("Only an owner of the unit, or the holder of its proxy, votes for it")
 
 
 class UnitMayNotVote(VoteRefused):
+    reason = AssemblyReason.UNIT_MAY_NOT_VOTE
+
     def __init__(self) -> None:
         super().__init__(
             "The unit had outstanding items at the deadline: it attends but does not vote"
@@ -38,21 +42,31 @@ class UnitMayNotVote(VoteRefused):
 
 
 class UnitNotPresent(VoteRefused):
+    reason = AssemblyReason.UNIT_NOT_PRESENT
+
     def __init__(self) -> None:
         super().__init__("The unit has not registered its attendance")
 
 
 class QuestionClosed(VoteRefused):
+    reason = AssemblyReason.QUESTION_NOT_OPEN
+
     def __init__(self) -> None:
         super().__init__("The question is not open for votes")
 
 
 class DifferentVote(VoteRefused):
+    reason = AssemblyReason.DIFFERENT_VOTE
+
     def __init__(self) -> None:
         super().__init__("This unit already voted differently on this question")
 
 
 class AlreadyVoted(VoteRefused):
+    """A repeat on a secret ballot, the same whatever the option: it never hints at it."""
+
+    reason = AssemblyReason.ALREADY_VOTED
+
     def __init__(self) -> None:
         super().__init__(
             "This unit already voted on this secret question; a secret vote is never shown "

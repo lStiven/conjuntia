@@ -20,6 +20,7 @@ from typing import Final, NewType
 from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.api import DomainError
 
@@ -29,27 +30,35 @@ CODE_SECONDS: Final = 30
 SEED_BYTES: Final = 32
 
 
-class AttendanceRefused(DomainError):
+class InvalidCode(DomainError):
+    """What was scanned is not a code in force: wrong input, not a refusal."""
+
+    def __init__(self) -> None:
+        super().__init__("The code is invalid or has expired: scan the one on the screen now")
+
+
+class AttendanceRefused(Refusal):
     """A rule stops this attendance from being registered."""
 
 
 class NotOpen(AttendanceRefused):
+    reason = AssemblyReason.ASSEMBLY_NOT_OPEN
+
     def __init__(self) -> None:
         super().__init__("The assembly is not open")
 
 
 class EntryClosed(AttendanceRefused):
+    reason = AssemblyReason.ENTRY_CLOSED
+
     def __init__(self, minutes: int) -> None:
         super().__init__(f"Entry closed {minutes} minutes after the assembly opened")
         self.minutes = minutes
 
 
-class InvalidCode(AttendanceRefused):
-    def __init__(self) -> None:
-        super().__init__("The code is invalid or has expired: scan the one on the screen now")
-
-
 class UnitWithoutOwner(AttendanceRefused):
+    reason = AssemblyReason.UNIT_WITHOUT_OWNER
+
     def __init__(self) -> None:
         super().__init__("The unit has no owner in force, so nobody can be registered for it")
 

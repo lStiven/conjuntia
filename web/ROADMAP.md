@@ -149,7 +149,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 | Preguntas antes de la asamblea | Los propietarios las ven como «Preguntas previstas»; se corrigen o descartan hasta que se abren                                                      |
 | Registrado a mano              | Vota con su propia cuenta desde otro dispositivo. La administración no vota por nadie                                                                |
 
-**Por confirmar por el autor:** quien solo tiene el permiso de convocar ve cuántas unidades presentes no votan, y ve cuáles solo si también gestiona unidades. Es la opción que respeta la regla de estado de cuenta, y el diseño la usa mientras tanto.
+**Confirmado por el autor (2026-12-28):** quien solo tiene el permiso de convocar ve cuántas unidades presentes no votan, nunca cuáles. Cuáles, solo quien también gestiona unidades. Es la opción que respeta la regla de estado de cuenta.
 
 **Huecos del backend.** Los nueve tienen su diseño (ruta, permiso, respuesta, errores y pruebas) en `src/mi_conjunto/assemblies/CLAUDE.md`. Ninguno está construido.
 

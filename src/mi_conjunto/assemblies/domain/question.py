@@ -16,6 +16,7 @@ from typing import Final, NewType, Protocol
 from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyStatus
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.shared.api import DomainError
 
 QuestionId = NewType("QuestionId", UUID)
@@ -56,55 +57,73 @@ class Question:
     result: dict[str, object] | None = None  # the official result, saved when it closed
 
 
-class QuestionRefused(DomainError):
-    """A rule stops this question from being created, opened or closed."""
-
-
-class InvalidQuestion(QuestionRefused):
+class InvalidQuestion(DomainError):
     """A text that is empty or too long."""
 
 
+class QuestionRefused(Refusal):
+    """A rule stops this question from being created, opened or closed."""
+
+
 class AssemblyNotOpen(QuestionRefused):
+    reason = AssemblyReason.ASSEMBLY_NOT_OPEN
+
     def __init__(self) -> None:
         super().__init__("The assembly is not open")
 
 
 class AssemblyNotConvened(QuestionRefused):
+    reason = AssemblyReason.ASSEMBLY_NOT_CONVENED
+
     def __init__(self) -> None:
         super().__init__("Only an assembly still waiting to open can be cancelled")
 
 
 class AssemblyFinished(QuestionRefused):
+    reason = AssemblyReason.ASSEMBLY_FINISHED
+
     def __init__(self) -> None:
         super().__init__("The assembly is closed or cancelled: no more questions")
 
 
 class NotDraft(QuestionRefused):
+    reason = AssemblyReason.QUESTION_NOT_DRAFT
+
     def __init__(self) -> None:
         super().__init__("The question is not waiting to open")
 
 
 class NotOpen(QuestionRefused):
+    reason = AssemblyReason.QUESTION_NOT_OPEN
+
     def __init__(self) -> None:
         super().__init__("The question is not open")
 
 
 class AnotherQuestionOpen(QuestionRefused):
+    reason = AssemblyReason.ANOTHER_QUESTION_OPEN
+
     def __init__(self) -> None:
         super().__init__("Another question is open: close it before opening this one")
 
 
 class NotStarted(QuestionRefused):
+    reason = AssemblyReason.QUESTION_NOT_STARTED
+
     def __init__(self) -> None:
         super().__init__("The question has not opened yet: it has no result")
 
 
 class OpenQuestionRemains(QuestionRefused):
+    reason = AssemblyReason.QUESTION_STILL_OPEN
+
     def __init__(self) -> None:
         super().__init__("A question is still open: close it before closing the assembly")
 
 
 class NoQuorum(QuestionRefused):
+    reason = AssemblyReason.NO_QUORUM
+
     def __init__(self, present: Decimal, total: Decimal) -> None:
         super().__init__(
             f"No quorum: the units present hold {present} % of {total} %, and more than half "

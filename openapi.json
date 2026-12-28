@@ -6995,7 +6995,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7081,11 +7081,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Assemblies Communities  Community Id  Assemblies Get"
                 }
               }
             }
@@ -7176,11 +7184,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Get Assembly Communities  Community Id  Assemblies  Assembly Id  Get"
                 }
               }
             }
@@ -7302,11 +7318,11 @@
             }
           },
           "409": {
-            "description": "Not waiting to open, before the good-standing deadline, the units confirmed do not match the units loaded, or the coefficients are out of tolerance",
+            "description": "Not waiting to open, before the good-standing deadline, not its scheduled day, the units confirmed do not match the units loaded, or the coefficients are out of tolerance",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7412,7 +7428,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7518,7 +7534,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7620,11 +7636,11 @@
             }
           },
           "409": {
-            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "description": "The assembly is not open, entry closed (the community's limit), or, by hand, the unit has no owner",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7716,11 +7732,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Register Attendance Communities  Community Id  Assemblies  Assembly Id  Attendance Post"
                 }
               }
             }
@@ -7736,11 +7760,11 @@
             }
           },
           "409": {
-            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "description": "The assembly is not open, entry closed (the community's limit), or, by hand, the unit has no owner",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7854,11 +7878,11 @@
             }
           },
           "409": {
-            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "description": "The assembly is not open, entry closed (the community's limit), or, by hand, the unit has no owner",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -7970,11 +7994,11 @@
             }
           },
           "409": {
-            "description": "The assembly is not open, or entry closed (the community's limit)",
+            "description": "The assembly is not open, entry closed (the community's limit), or, by hand, the unit has no owner",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8100,7 +8124,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8282,11 +8306,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Grant Proxy Communities  Community Id  Assemblies  Assembly Id  Proxies Post"
                 }
               }
             }
@@ -8302,11 +8334,11 @@
             }
           },
           "409": {
-            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit, or the proxy is no longer granted",
+            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit or in use by another change, or the proxy is no longer granted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8390,11 +8422,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Proxies Communities  Community Id  Assemblies  Assembly Id  Proxies Get"
                 }
               }
             }
@@ -8410,11 +8450,11 @@
             }
           },
           "409": {
-            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit, or the proxy is no longer granted",
+            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit or in use by another change, or the proxy is no longer granted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8506,11 +8546,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Revoke Proxy Communities  Community Id  Assemblies  Assembly Id  Proxies  Proxy Id  Revoke Post"
                 }
               }
             }
@@ -8526,11 +8574,11 @@
             }
           },
           "409": {
-            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit, or the proxy is no longer granted",
+            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit or in use by another change, or the proxy is no longer granted",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8646,7 +8694,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8730,11 +8778,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 List Questions Communities  Community Id  Assemblies  Assembly Id  Questions Get"
                 }
               }
             }
@@ -8754,7 +8810,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8778,7 +8834,7 @@
           "assemblies"
         ],
         "summary": "Open Question",
-        "description": "Opens the question for votes if the units present hold more than half of the\ncoefficients (rule 12), measured now; 409 `No quorum` otherwise. One question is open at a\ntime.",
+        "description": "Opens the question for votes if the units present hold more than half of the\ncoefficients (rule 12), measured now; 409 `no_quorum` otherwise. One question is open at a\ntime.",
         "operationId": "open_question_communities__community_id__assemblies__assembly_id__questions__question_id__open_post",
         "security": [
           {
@@ -8870,7 +8926,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -8986,7 +9042,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -9078,11 +9134,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Question Result Communities  Community Id  Assemblies  Assembly Id  Questions  Question Id  Result Get"
                 }
               }
             }
@@ -9102,7 +9166,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -9198,11 +9262,19 @@
             }
           },
           "403": {
-            "description": "The account lacks the permission this route needs",
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Question Votes Communities  Community Id  Assemblies  Assembly Id  Questions  Question Id  Votes Get"
                 }
               }
             }
@@ -9222,7 +9294,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -9324,11 +9396,19 @@
             }
           },
           "403": {
-            "description": "Not an owner of the unit or the holder of its proxy; the unit may not vote (outstanding items); or the unit has not registered its attendance",
+            "description": "Not an owner of the unit or the holder of its proxy; the unit may not vote (outstanding items); the unit has not registered its attendance; or, as a text, the account lacks access to the community",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Cast Vote Communities  Community Id  Assemblies  Assembly Id  Questions  Question Id  Vote Post"
                 }
               }
             }
@@ -9348,7 +9428,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "$ref": "#/components/schemas/AssemblyRefusal"
                 }
               }
             }
@@ -9455,6 +9535,56 @@
           "full_name"
         ],
         "title": "ActivatedAccountResponse"
+      },
+      "AssemblyReason": {
+        "type": "string",
+        "enum": [
+          "may_not_read",
+          "not_your_unit",
+          "not_your_proxy",
+          "unit_may_not_vote",
+          "unit_not_present",
+          "no_recipients",
+          "idempotency_key_reused",
+          "not_convened",
+          "deadline_not_reached",
+          "not_the_day",
+          "units_mismatch",
+          "coefficients_out_of_tolerance",
+          "assembly_not_open",
+          "assembly_not_convened",
+          "assembly_finished",
+          "assembly_not_closed",
+          "question_still_open",
+          "entry_closed",
+          "unit_without_owner",
+          "proxies_closed",
+          "unit_already_represented",
+          "proxy_limit_reached",
+          "proxy_not_granted",
+          "person_busy",
+          "question_not_draft",
+          "question_not_open",
+          "question_not_started",
+          "another_question_open",
+          "no_quorum",
+          "different_vote",
+          "already_voted"
+        ],
+        "title": "AssemblyReason"
+      },
+      "AssemblyRefusal": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/RefusalDetail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "AssemblyRefusal",
+        "description": "The body of a 403 or a 409 that assemblies answers itself."
       },
       "AssemblyResponse": {
         "properties": {
@@ -11746,6 +11876,23 @@
           "reason"
         ],
         "title": "RefusalBody"
+      },
+      "RefusalDetail": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/AssemblyReason"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "message"
+        ],
+        "title": "RefusalDetail"
       },
       "RegisterCommunityRequest": {
         "properties": {

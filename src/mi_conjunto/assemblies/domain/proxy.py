@@ -15,6 +15,7 @@ from typing import NewType
 from uuid import UUID
 
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyStatus
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.api import DomainError
 
@@ -42,26 +43,34 @@ class Proxy:
     ended_by: UUID | None = None
 
 
-class ProxyRefused(DomainError):
-    """A rule stops this proxy from being granted or revoked."""
+class SelfProxy(DomainError):
+    """The holder named is the owner: wrong input, not a refusal."""
 
-
-class ProxiesClosed(ProxyRefused):
-    def __init__(self) -> None:
-        super().__init__("Proxies are granted and revoked only until the assembly opens")
-
-
-class SelfProxy(ProxyRefused):
     def __init__(self) -> None:
         super().__init__("An owner cannot name themselves as their own proxy holder")
 
 
+class ProxyRefused(Refusal):
+    """A rule stops this proxy from being granted or revoked."""
+
+
+class ProxiesClosed(ProxyRefused):
+    reason = AssemblyReason.PROXIES_CLOSED
+
+    def __init__(self) -> None:
+        super().__init__("Proxies are granted and revoked only until the assembly opens")
+
+
 class UnitAlreadyRepresented(ProxyRefused):
+    reason = AssemblyReason.UNIT_ALREADY_REPRESENTED
+
     def __init__(self) -> None:
         super().__init__("This unit already has a proxy granted for this assembly")
 
 
 class ProxyLimitReached(ProxyRefused):
+    reason = AssemblyReason.PROXY_LIMIT_REACHED
+
     def __init__(self, limit: int) -> None:
         super().__init__(
             f"This person already holds {limit} proxies, the most the community allows"
@@ -70,6 +79,8 @@ class ProxyLimitReached(ProxyRefused):
 
 
 class ProxyNotGranted(ProxyRefused):
+    reason = AssemblyReason.PROXY_NOT_GRANTED
+
     def __init__(self) -> None:
         super().__init__("The proxy is no longer granted")
 

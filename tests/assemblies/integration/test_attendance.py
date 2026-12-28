@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_convene import Headers, community_with_admin, convene
 from tests.assemblies.integration.test_opening import open_it, opened_ready, rows, units
 from tests.residents.integration.support import ADMIN, member, new_unit, people
@@ -185,9 +186,8 @@ def test_only_an_owner_of_the_unit_registers_it_with_the_code(
     admin_scan = scan(client, admin, community, assembly, ids[0], code)  # no unit, no scan
     unknown = scan(client, auth_headers("o0@example.com"), community, assembly, UUID(int=7), code)
 
-    assert others.status_code == 403
-    assert admin_scan.status_code == 403
-    assert unknown.status_code == 403  # not their unit, whatever it is
+    assert refusal(others) == refusal(admin_scan) == (403, "not_your_unit")
+    assert refusal(unknown) == (403, "not_your_unit")  # not their unit, whatever it is
     assert attendance_count(session_factory, community) == 0
 
 
@@ -250,7 +250,7 @@ def test_a_manual_entry_is_refused_for_a_unit_with_no_owner_in_force(
     refused = client.post(f"{base}/attendance/manual", json={"unit_id": str(ids[0])}, headers=admin)
     allowed = client.post(f"{base}/attendance/manual", json={"unit_id": str(ids[1])}, headers=admin)
 
-    assert refused.status_code == 409 and "no owner" in refused.json()["detail"]
+    assert refusal(refused) == (409, "unit_without_owner")
     assert allowed.status_code == 201
     assert attendance_count(session_factory, community) == 1
 
@@ -271,7 +271,7 @@ def test_attendance_needs_an_open_assembly(
     manual = client.post(f"{base}/attendance/manual", json={"unit_id": str(ids[0])}, headers=admin)
     scanned = scan(client, auth_headers("o0@example.com"), community, assembly, ids[0], "X")
 
-    assert code.status_code == manual.status_code == scanned.status_code == 409
+    assert refusal(code) == refusal(manual) == refusal(scanned) == (409, "assembly_not_open")
     assert attendance_count(session_factory, community) == 0
 
 
@@ -304,8 +304,9 @@ def test_the_communitys_entry_limit_closes_the_door_for_both_ways_to_register(
     )
 
     assert on_time.status_code == 201
-    assert late_code.status_code == late_manual.status_code == 409
-    assert "closed" in late_manual.json()["detail"]
+    late_scan = scan(client, auth_headers("o1@example.com"), community, assembly, ids[1], code)
+    assert refusal(late_code) == refusal(late_manual) == (409, "entry_closed")
+    assert refusal(late_scan) == (409, "entry_closed")
     assert attendance_count(session_factory, community) == 1
 
 

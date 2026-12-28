@@ -16,14 +16,16 @@ from uuid import UUID
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.attendance import Method
 from mi_conjunto.assemblies.domain.question import Ballot, Majority
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.assemblies.domain.result import Result
 from mi_conjunto.communities.api import CommunityId
-from mi_conjunto.shared.api import DomainError
 
 MinutesId = NewType("MinutesId", UUID)
 
 
-class AssemblyNotClosed(DomainError):
+class AssemblyNotClosed(Refusal):
+    reason = AssemblyReason.ASSEMBLY_NOT_CLOSED
+
     def __init__(self) -> None:
         super().__init__("The minutes are written once the assembly has closed")
 

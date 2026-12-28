@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_attendance import rows, scan, screen_code
 from tests.assemblies.integration.test_convene import Headers, community_with_admin, convene
 from tests.assemblies.integration.test_opening import open_it, opened_ready, units
@@ -157,7 +158,7 @@ def test_only_an_owner_of_the_unit_grants_a_proxy_for_it(
     )
     by_admin = grant(client, admin, community, assembly, ids[0], grantee)
 
-    assert by_neighbour.status_code == by_admin.status_code == 403
+    assert refusal(by_neighbour) == refusal(by_admin) == (403, "not_your_unit")
     assert rows(session_factory, community, "SELECT 1 FROM assemblies.proxy") == []
 
 
@@ -202,11 +203,12 @@ def test_a_unit_has_one_proxy_until_it_is_revoked(
     replaced = grant(client, owner, community, assembly, ids[0], second)
     twice = revoke(client, owner, community, assembly, one.json()["id"])
 
-    assert one.status_code == 201 and again.status_code == 409
+    assert one.status_code == 201
+    assert refusal(again) == (409, "unit_already_represented")
     assert taken_back.status_code == 200 and taken_back.json()["status"] == "revoked"
     assert taken_back.json()["ended_at"] is not None
     assert replaced.status_code == 201
-    assert twice.status_code == 409  # it is no longer granted
+    assert refusal(twice) == (409, "proxy_not_granted")
 
 
 def test_only_who_granted_it_or_an_owner_of_the_unit_revokes(
@@ -229,7 +231,8 @@ def test_only_who_granted_it_or_an_owner_of_the_unit_revokes(
     by_admin = revoke(client, admin, community, assembly, proxy)
     unknown = revoke(client, auth_headers("o0@example.com"), community, assembly, str(uuid4()))
 
-    assert by_holder.status_code == by_stranger.status_code == by_admin.status_code == 403
+    assert refusal(by_holder) == refusal(by_stranger) == (403, "not_your_proxy")
+    assert refusal(by_admin) == (403, "not_your_proxy")
     assert unknown.status_code == 404
 
 
@@ -251,7 +254,7 @@ def test_a_holder_over_the_communitys_limit_is_refused(
     third = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], holder)
 
     assert first.status_code == 201
-    assert second.status_code == 409 and "most the community allows" in second.json()["detail"]
+    assert refusal(second) == (409, "proxy_limit_reached")
     assert freed.status_code == 200
     assert third.status_code == 201  # the place is free again
 
@@ -275,7 +278,7 @@ def test_proxies_close_when_the_assembly_opens(
     late_grant = grant(client, other, community, assembly, ids[2], holder)
     late_revoke = revoke(client, owner, community, assembly, proxy)
 
-    assert late_grant.status_code == late_revoke.status_code == 409
+    assert refusal(late_grant) == refusal(late_revoke) == (409, "proxies_closed")
     states = rows(session_factory, community, "SELECT status FROM assemblies.proxy")
     assert [state.status for state in states] == ["granted"]  # the earlier one stands
 
@@ -306,8 +309,9 @@ def test_the_holder_registers_the_unit_with_the_code_and_the_entry_names_who_is_
 
     assert by_holder.status_code == 201, by_holder.text
     assert by_holder.json()["representing_person_id"] == str(grantor)
-    assert by_stranger.status_code == 403
-    assert by_holder_of_revoked.status_code == 403  # a revoked proxy gives nothing
+    assert refusal(by_stranger) == (403, "not_your_unit")
+    # A revoked proxy gives nothing.
+    assert refusal(by_holder_of_revoked) == (403, "not_your_unit")
     entry = rows(
         session_factory,
         community,
@@ -453,14 +457,14 @@ def test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two(
                 )
             except ProxyRefused as refused:
                 session.rollback()
-                return type(refused).__name__
+                return refused.reason.value
             session.commit()
             return "granted"
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         outcomes = sorted(pool.map(name, range(3)))
 
-    assert outcomes == ["ProxyLimitReached", "granted", "granted"]
+    assert outcomes == ["granted", "granted", "proxy_limit_reached"]
     granted = rows(
         session_factory, community, "SELECT 1 FROM assemblies.proxy WHERE status = 'granted'"
     )
@@ -504,14 +508,14 @@ def test_two_owners_of_one_unit_naming_different_holders_at_once_leave_one_proxy
                 )
             except ProxyRefused as refused:
                 session.rollback()
-                return type(refused).__name__
+                return refused.reason.value
             session.commit()
             return "granted"
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         outcomes = sorted(pool.map(name, range(2)))
 
-    assert outcomes == ["UnitAlreadyRepresented", "granted"]
+    assert outcomes == ["granted", "unit_already_represented"]
     assert len(rows(session_factory, community, "SELECT 1 FROM assemblies.proxy")) == 1
 
 
@@ -545,7 +549,7 @@ def test_a_grant_waits_while_another_transaction_holds_the_holders_person_row(
                 )
             except ProxyRefused as refused:
                 session.rollback()
-                return type(refused).__name__
+                return refused.reason.value
             session.commit()
             return "granted"
 

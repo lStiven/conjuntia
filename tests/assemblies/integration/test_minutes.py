@@ -11,6 +11,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_attendance import rows
 from tests.assemblies.integration.test_convene import Headers
 from tests.assemblies.integration.test_questions import (
@@ -143,7 +144,8 @@ def test_minutes_are_refused_while_the_assembly_is_still_open(
     community, admin, assembly, _ = voting_world(
         client, session_factory, open_account, auth_headers, clock
     )
-    assert client.post(f"{base(community, assembly)}/minutes", headers=admin).status_code == 409
+    refused = client.post(f"{base(community, assembly)}/minutes", headers=admin)
+    assert refusal(refused) == (409, "assembly_not_closed")
 
 
 def test_a_job_for_an_open_or_missing_assembly_or_a_bad_payload_fails_for_good(

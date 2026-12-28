@@ -34,12 +34,12 @@ from mi_conjunto.assemblies.domain.minutes import (
 from mi_conjunto.assemblies.domain.question import Ballot, QuestionId, QuestionStatus
 from mi_conjunto.assemblies.domain.result import result_from_json
 from mi_conjunto.communities.api import CommunityId, UnitId
-from mi_conjunto.shared.api import Clock
+from mi_conjunto.shared.api import Clock, DomainError
 
 Renderer = Callable[[MinutesData], bytes]
 
 
-class MinutesNotReady(Exception):
+class MinutesNotReady(DomainError):
     """The job has not written them yet."""
 
 

@@ -33,6 +33,7 @@ from mi_conjunto.assemblies.domain.attendance import (
     code_is_valid,
     current_code,
 )
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.api import Clock, DomainError
 
@@ -41,8 +42,13 @@ class UnitNotInAssembly(DomainError):
     """The unit is not one of this community's."""
 
 
-class NotTheOwner(DomainError):
-    """Only an owner of the unit registers it with the code."""
+class NotTheOwner(Refusal):
+    """Only an owner of the unit, or its proxy holder, registers it with the code."""
+
+    reason = AssemblyReason.NOT_YOUR_UNIT
+
+    def __init__(self) -> None:
+        super().__init__("Only an owner of the unit or its proxy holder registers it")
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +109,7 @@ class Attendances:
                 # the reaction that voids it has run.
                 or not self._owners.is_owner(community_id, proxy.grantor_person, unit_id, now)
             ):
-                raise NotTheOwner("Only an owner of the unit or its proxy holder registers it")
+                raise NotTheOwner
             represented = proxy.grantor_person
         if not code_is_valid(self._seed(assembly), assembly_id, code, now):
             raise InvalidCode

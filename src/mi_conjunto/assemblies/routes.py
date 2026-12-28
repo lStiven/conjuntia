@@ -1,7 +1,7 @@
 """FastAPI endpoints of assemblies (M11.1): convening an assembly and reading it.
 
 `events.convene` creates one; whoever is related to a unit (or convenes) reads. A domain error
-is answered with its status and message.
+is answered by `routes_errors.http_error`.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Header, Query, Response, status
 from pydantic import AwareDatetime, BaseModel, Field
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
@@ -29,12 +29,10 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
 from mi_conjunto.assemblies.application.attendance import (
     Attendances,
     NotTheOwner,
-    UnitNotInAssembly,
 )
 from mi_conjunto.assemblies.application.closing import CancelAssembly, CloseAssembly
 from mi_conjunto.assemblies.application.convene import Assemblies
 from mi_conjunto.assemblies.application.opening import OpenAssembly
-from mi_conjunto.assemblies.application.ports import AssemblyNotFound, NoRecipients
 from mi_conjunto.assemblies.domain.assembly import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
     IDEMPOTENCY_KEY_MIN_LENGTH,
@@ -42,13 +40,17 @@ from mi_conjunto.assemblies.domain.assembly import (
     TITLE_MAX_LENGTH,
     Assembly,
     AssemblyId,
-    IdempotencyKeyReused,
-    InvalidAssembly,
 )
-from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceRefused, InvalidCode
-from mi_conjunto.assemblies.domain.opening import OpeningRefused
-from mi_conjunto.assemblies.domain.question import QuestionRefused
-from mi_conjunto.communities.api import CommunityId, NoticeTooShort, UnitId
+from mi_conjunto.assemblies.domain.attendance import Attendance
+from mi_conjunto.assemblies.routes_errors import (
+    ANSWERED,
+    OWN_FORBIDDEN,
+    acting_person,
+    check_may_read,
+    conflict,
+    http_error,
+)
+from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
     Actor,
@@ -119,13 +121,6 @@ def _response(assembly: Assembly) -> AssemblyResponse:
     )
 
 
-def _may_read(actor: Actor) -> None:
-    """Reading needs a person related to a unit (the approved design), or the convener: a staff
-    member with no unit, such as a guard, is a member but reads nothing here."""
-    if not actor.relations and not actor.has(Permission.EVENTS_CONVENE):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed in this community")
-
-
 def _assemblies(session: DbSession, clock: AppClock) -> Assemblies:
     return Assemblies(
         PostgresAssemblyRepository(session),
@@ -149,13 +144,10 @@ _UNPROCESSABLE: Final[dict[int | str, dict[str, object]]] = {
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
         **_UNPROCESSABLE,
-        status.HTTP_409_CONFLICT: {
-            "model": ErrorResponse,
-            "description": (
-                "The community has no owners to send the notice to, or the Idempotency-Key "
-                "was used for a different assembly"
-            ),
-        },
+        **conflict(
+            "The community has no owners to send the notice to, or the Idempotency-Key was used "
+            "for a different assembly"
+        ),
         status.HTTP_200_OK: {
             "model": AssemblyResponse,
             "description": "A repeat of an earlier request: the assembly already created",
@@ -185,17 +177,15 @@ def convene_assembly(
             location=body.location,
             scheduled_at=body.scheduled_at,
         )
-    except (InvalidAssembly, NoticeTooShort) as error:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)) from error
-    except (NoRecipients, IdempotencyKeyReused) as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     if not convened.created:
         response.status_code = status.HTTP_200_OK
     return _response(convened.assembly)
 
 
-@router.get("", responses={**COMMUNITY_ACCESS_RESPONSES})
+@router.get("", responses={**COMMUNITY_ACCESS_RESPONSES, **OWN_FORBIDDEN})
 def list_assemblies(
     actor: Member,
     session: DbSession,
@@ -203,7 +193,7 @@ def list_assemblies(
     limit: Annotated[int, Query(ge=1, le=LIST_LIMIT)] = 50,
 ) -> list[AssemblyResponse]:
     """The community's assemblies, the latest meeting first."""
-    _may_read(actor)
+    check_may_read(actor)
     found = _assemblies(session, clock).list(CommunityId(actor.community_id), limit)
     return [_response(a) for a in found]
 
@@ -212,19 +202,20 @@ def list_assemblies(
     "/{assembly_id}",
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
+        **OWN_FORBIDDEN,
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
     },
 )
 def get_assembly(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> AssemblyResponse:
-    _may_read(actor)
+    check_may_read(actor)
     try:
         found = _assemblies(session, clock).get(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except AssemblyNotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return _response(found)
 
 
@@ -233,13 +224,11 @@ def get_assembly(
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
-        status.HTTP_409_CONFLICT: {
-            "model": ErrorResponse,
-            "description": (
-                "Not waiting to open, before the good-standing deadline, the units confirmed "
-                "do not match the units loaded, or the coefficients are out of tolerance"
-            ),
-        },
+        **conflict(
+            "Not waiting to open, before the good-standing deadline, not its scheduled day, the "
+            "units confirmed do not match the units loaded, or the coefficients are out of "
+            "tolerance"
+        ),
     },
 )
 def open_assembly(
@@ -261,10 +250,8 @@ def open_assembly(
     )
     try:
         opened = use(CommunityId(actor.community_id), AssemblyId(assembly_id), body.units_confirmed)
-    except AssemblyNotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except OpeningRefused as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(opened)
 
@@ -274,10 +261,7 @@ def open_assembly(
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
-        status.HTTP_409_CONFLICT: {
-            "model": ErrorResponse,
-            "description": "The assembly is not open, or a question is still open",
-        },
+        **conflict("The assembly is not open, or a question is still open"),
     },
 )
 def close_assembly(
@@ -293,10 +277,8 @@ def close_assembly(
     )
     try:
         closed = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
-    except AssemblyNotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except QuestionRefused as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(closed)
 
@@ -306,10 +288,7 @@ def close_assembly(
     responses={
         **COMMUNITY_ACCESS_RESPONSES,
         status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
-        status.HTTP_409_CONFLICT: {
-            "model": ErrorResponse,
-            "description": "The assembly has already opened, closed or been cancelled",
-        },
+        **conflict("The assembly has already opened, closed or been cancelled"),
     },
 )
 def cancel_assembly(assembly_id: UUID, actor: Convener, session: DbSession) -> AssemblyResponse:
@@ -318,10 +297,8 @@ def cancel_assembly(assembly_id: UUID, actor: Convener, session: DbSession) -> A
     use = CancelAssembly(PostgresAssemblyRepository(session), PostgresAssemblyClosings(session))
     try:
         cancelled = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
-    except AssemblyNotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except QuestionRefused as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(cancelled)
 
@@ -373,21 +350,11 @@ def _attendances(session: DbSession, clock: AppClock) -> Attendances:
 _ATTENDANCE_ERRORS: Final[dict[int | str, dict[str, object]]] = {
     **COMMUNITY_ACCESS_RESPONSES,
     status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
-    status.HTTP_409_CONFLICT: {
-        "model": ErrorResponse,
-        "description": "The assembly is not open, or entry closed (the community's limit)",
-    },
+    **conflict(
+        "The assembly is not open, entry closed (the community's limit), or, by hand, the unit "
+        "has no owner"
+    ),
 }
-
-
-def _attendance_error(error: Exception) -> HTTPException:
-    if isinstance(error, (AssemblyNotFound, UnitNotInAssembly)):
-        return HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error))
-    if isinstance(error, NotTheOwner):
-        return HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error))
-    if isinstance(error, InvalidCode):
-        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error))
-    return HTTPException(status.HTTP_409_CONFLICT, detail=str(error))  # not open, entry closed
 
 
 @router.get(
@@ -402,8 +369,8 @@ def attendance_code(
         code = _attendances(session, clock).code(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except (AssemblyNotFound, AttendanceRefused) as error:
-        raise _attendance_error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return CodeResponse(code=code.value, valid_until=code.valid_until)
 
 
@@ -411,6 +378,7 @@ def attendance_code(
     "/{assembly_id}/attendance",
     responses={
         **_ATTENDANCE_ERRORS,
+        **OWN_FORBIDDEN,
         status.HTTP_200_OK: {
             "model": AttendanceResponse,
             "description": "The unit was already registered: the earlier entry",
@@ -433,19 +401,17 @@ def register_attendance(
     """An owner, or the holder of the unit's granted proxy, registers the unit with the code on
     the room's screen (the entry then names the owner represented). A unit counts once: a
     second owner (or a repeat) gets the first entry back with 200."""
-    if actor.person_id is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only an owner registers a unit")
     try:
         registered = _attendances(session, clock).scan(
             CommunityId(actor.community_id),
             AssemblyId(assembly_id),
-            person_id=actor.person_id,
+            person_id=acting_person(actor, NotTheOwner()),
             account_id=actor.account_id,
             unit_id=UnitId(body.unit_id),
             code=body.code,
         )
-    except (AssemblyNotFound, AttendanceRefused, UnitNotInAssembly, NotTheOwner) as error:
-        raise _attendance_error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     if not registered.created:
         response.status_code = status.HTTP_200_OK
@@ -481,8 +447,8 @@ def register_attendance_manually(
             unit_id=UnitId(body.unit_id),
             account_id=actor.account_id,
         )
-    except (AssemblyNotFound, AttendanceRefused, UnitNotInAssembly) as error:
-        raise _attendance_error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     if not registered.created:
         response.status_code = status.HTTP_200_OK
@@ -498,6 +464,6 @@ def list_attendance(
         found = _attendances(session, clock).list(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except AssemblyNotFound as error:
-        raise _attendance_error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return [_attendance_response(a) for a in found]
