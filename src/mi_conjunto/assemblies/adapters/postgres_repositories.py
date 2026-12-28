@@ -26,6 +26,7 @@ from mi_conjunto.assemblies.adapters.tables import (
     VoteRow,
 )
 from mi_conjunto.assemblies.application.jobkinds import GENERATE_MINUTES
+from mi_conjunto.assemblies.application.ports import HolderBusy
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
 from mi_conjunto.assemblies.domain.minutes import MinutesId, StoredMinutes
@@ -51,6 +52,7 @@ from mi_conjunto.communities.api import (
 )
 from mi_conjunto.notifications.api import notify
 from mi_conjunto.residents.api import (
+    PersonBusy,
     PersonId,
     account_of,
     audience,
@@ -835,7 +837,10 @@ class ResidentsPeople:
         self._session = session
 
     def lock(self, community_id: CommunityId, person_id: UUID) -> bool:
-        return lock_person(self._session, community_id, PersonId(person_id))
+        try:
+            return lock_person(self._session, community_id, PersonId(person_id))
+        except PersonBusy as error:
+            raise HolderBusy from error
 
     def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
         person = PersonId(person_id)

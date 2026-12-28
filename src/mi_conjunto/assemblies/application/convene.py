@@ -101,7 +101,7 @@ class Assemblies:
         )
         recipients = self._notices.audience(community_id, now)
         if not recipients:
-            raise NoRecipients("The community has no owners to send the notice to")
+            raise NoRecipients
         if not self._assemblies.add(assembly):
             # A simultaneous request with the same key committed first: it sent the notice.
             winner = self._assemblies.by_key(community_id, idempotency_key)

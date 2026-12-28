@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, status
 from pydantic import BaseModel
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
@@ -21,23 +21,27 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     ResidentsOwners,
     ResidentsPeople,
 )
-from mi_conjunto.assemblies.application.ports import AssemblyNotFound
 from mi_conjunto.assemblies.application.proxies import (
-    GranteeNotFound,
     NotAnOwner,
     NotYourProxy,
     Proxies,
-    ProxyNotFound,
 )
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
-from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyRefused, SelfProxy
+from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId
+from mi_conjunto.assemblies.routes_errors import (
+    ANSWERED,
+    OWN_FORBIDDEN,
+    MayNotRead,
+    acting_person,
+    conflict,
+    http_error,
+)
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
     Actor,
     CommunityAccess,
     Permission,
-    PersonBusy,
 )
 from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
 
@@ -54,13 +58,11 @@ _ERRORS: Final[dict[int | str, dict[str, object]]] = {
         "model": ErrorResponse,
         "description": "No such assembly, proxy or proxy holder",
     },
-    status.HTTP_409_CONFLICT: {
-        "model": ErrorResponse,
-        "description": (
-            "The assembly already opened, the unit already has a proxy, the holder is at the "
-            "community's limit, or the proxy is no longer granted"
-        ),
-    },
+    **OWN_FORBIDDEN,
+    **conflict(
+        "The assembly already opened, the unit already has a proxy, the holder is at the "
+        "community's limit or in use by another change, or the proxy is no longer granted"
+    ),
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "model": UnprocessableResponse,
         "description": "An owner cannot name themselves",
@@ -106,23 +108,6 @@ def _proxies(session: DbSession, clock: AppClock) -> Proxies:
     )
 
 
-def _person(actor: Actor) -> UUID:
-    """The person acting: a platform administrator has none and holds no unit."""
-    if actor.person_id is None:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Only a resident does this")
-    return actor.person_id
-
-
-def _error(error: Exception) -> HTTPException:
-    if isinstance(error, (AssemblyNotFound, ProxyNotFound, GranteeNotFound)):
-        return HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error))
-    if isinstance(error, (NotAnOwner, NotYourProxy)):
-        return HTTPException(status.HTTP_403_FORBIDDEN, detail=str(error))
-    if isinstance(error, SelfProxy):
-        return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error))
-    return HTTPException(status.HTTP_409_CONFLICT, detail=str(error))  # refused, busy
-
-
 @router.post("", status_code=status.HTTP_201_CREATED, responses=_ERRORS)
 def grant_proxy(
     assembly_id: UUID, body: GrantRequest, actor: Member, session: DbSession, clock: AppClock
@@ -134,12 +119,12 @@ def grant_proxy(
             CommunityId(actor.community_id),
             AssemblyId(assembly_id),
             unit_id=UnitId(body.unit_id),
-            grantor_person=_person(actor),
+            grantor_person=acting_person(actor, NotAnOwner()),
             grantee_person=body.grantee_person_id,
             by_account=actor.account_id,
         )
-    except (AssemblyNotFound, ProxyRefused, NotAnOwner, GranteeNotFound, PersonBusy) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(granted.proxy)
 
@@ -155,11 +140,11 @@ def revoke_proxy(
             CommunityId(actor.community_id),
             AssemblyId(assembly_id),
             ProxyId(proxy_id),
-            by_person=_person(actor),
+            by_person=acting_person(actor, NotYourProxy()),
             by_account=actor.account_id,
         )
-    except (AssemblyNotFound, ProxyNotFound, NotYourProxy, ProxyRefused) as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     return _response(revoked)
 
@@ -170,11 +155,13 @@ def list_proxies(
 ) -> list[ProxyResponse]:
     """Every proxy of the assembly for whoever convenes; the ones they granted or hold for
     anyone else."""
-    person = None if actor.has(Permission.EVENTS_CONVENE) else _person(actor)
+    convenes = actor.has(Permission.EVENTS_CONVENE)
     try:
         found = _proxies(session, clock).list(
-            CommunityId(actor.community_id), AssemblyId(assembly_id), person
+            CommunityId(actor.community_id),
+            AssemblyId(assembly_id),
+            None if convenes else acting_person(actor, MayNotRead()),
         )
-    except AssemblyNotFound as error:
-        raise _error(error) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return [_response(proxy) for proxy in found]

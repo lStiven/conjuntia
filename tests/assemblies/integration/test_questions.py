@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_attendance import rows
 from tests.assemblies.integration.test_convene import Headers, community_with_admin
 from tests.assemblies.integration.test_opening import open_it, opened_ready, units
@@ -239,7 +240,7 @@ def test_a_question_opens_only_with_more_than_half_of_the_coefficients_present(
     attend(client, admin, community, assembly, ids[2])
     more_than_half = step(client, admin, community, assembly, question, "open")
 
-    assert exactly_half.status_code == 409 and "No quorum" in exactly_half.json()["detail"]
+    assert refusal(exactly_half) == (409, "no_quorum")
     assert more_than_half.status_code == 200, more_than_half.text
     body = more_than_half.json()
     assert body["status"] == "open" and Decimal(body["quorum_coefficient"]) == Decimal("75")
@@ -269,7 +270,7 @@ def test_a_unit_counts_once_and_a_unit_with_outstanding_items_still_counts_for_q
     )
 
     assert opened.status_code == 200 and Decimal(opened.json()["quorum_coefficient"]) == 75
-    assert owing_votes.status_code == 403 and "outstanding" in owing_votes.json()["detail"]
+    assert refusal(owing_votes) == (403, "unit_may_not_vote")
     assert clean_votes.status_code == 201
 
 
@@ -292,9 +293,10 @@ def test_a_question_needs_an_open_assembly_and_one_is_open_at_a_time(
     closed_twice = step(client, admin, community, assembly, first, "close")
     next_one = step(client, admin, community, assembly, second, "open")
 
-    assert while_open.status_code == again.status_code == 409
+    assert refusal(while_open) == (409, "another_question_open")
+    assert refusal(again) == (409, "question_not_draft")
     assert closed.status_code == 200 and closed.json()["closed_at"] is not None
-    assert closed_twice.status_code == 409
+    assert refusal(closed_twice) == (409, "question_not_open")
     assert next_one.status_code == 200
 
 
@@ -312,7 +314,7 @@ def test_a_question_cannot_open_before_the_assembly_does(
 
     early = step(client, admin, community, assembly, question, "open")
 
-    assert early.status_code == 409 and "not open" in early.json()["detail"]
+    assert refusal(early) == (409, "assembly_not_open")
 
 
 def test_a_vote_is_recorded_once_and_a_retry_answers_the_same(
@@ -334,7 +336,7 @@ def test_a_vote_is_recorded_once_and_a_retry_answers_the_same(
 
     assert first.status_code == 201 and first.json()["option"] == "yes"
     assert retry.status_code == 200 and retry.json()["option"] == "yes"
-    assert changed.status_code == 409 and "differently" in changed.json()["detail"]
+    assert refusal(changed) == (409, "different_vote")
     stored = rows(session_factory, community, "SELECT option FROM assemblies.vote")
     assert [row.option for row in stored] == ["yes"]
 
@@ -361,8 +363,8 @@ def test_only_an_owner_or_the_proxy_holder_votes_and_only_a_unit_that_is_present
         client, auth_headers("o0@example.com"), community, assembly, question, ids[0], "yes"
     )
 
-    assert neighbour.status_code == convener.status_code == 403
-    assert absent_owner.status_code == 403 and "attendance" in absent_owner.json()["detail"]
+    assert refusal(neighbour) == refusal(convener) == (403, "not_your_unit")
+    assert refusal(absent_owner) == (403, "unit_not_present")
     assert holder.status_code == 201  # the holder votes for the unit they represent
     assert owner_after.status_code == 200  # the owner's identical vote is the same one
     stored = rows(session_factory, community, "SELECT representative_person FROM assemblies.vote")
@@ -394,7 +396,7 @@ def test_a_proxy_stops_counting_when_its_grantor_stops_being_the_owner(
 
     holder = vote(client, auth_headers("o1@example.com"), community, assembly, question, ids[0])
 
-    assert holder.status_code == 403
+    assert refusal(holder) == (403, "not_your_unit")
     assert count(session_factory, community, "vote") == 0
 
 
@@ -420,7 +422,7 @@ def test_a_vote_on_a_question_that_is_not_open_is_refused(
     after = vote(client, auth_headers("o1@example.com"), community, assembly, question, ids[1])
     retry_after = vote(client, owner, community, assembly, question, ids[0])  # an old vote's retry
 
-    assert before.status_code == after.status_code == 409
+    assert refusal(before) == refusal(after) == (409, "question_not_open")
     assert during.status_code == 201
     assert retry_after.status_code == 200  # it was recorded: the retry is still the same answer
     assert count(session_factory, community, "vote") == 1
@@ -449,7 +451,7 @@ def test_a_secret_ballot_keeps_who_voted_and_the_totals_but_never_who_chose_what
 
     assert (yes.status_code, no.status_code, yes_too.status_code) == (201, 201, 201)
     assert yes.json()["option"] is None  # never given back
-    assert again.status_code == 409 and "secret" in again.json()["detail"]
+    assert refusal(again) == (409, "already_voted")
     assert count(session_factory, community, "vote") == 0  # nothing links a unit to an option
     assert count(session_factory, community, "participation") == 3
     tally = {
@@ -584,14 +586,14 @@ def test_both_owners_and_the_proxy_holder_voting_at_once_leave_one_vote(
                 )
             except VoteRefused as refused:
                 session.rollback()
-                return type(refused).__name__
+                return refused.reason.value
             session.commit()
             return "recorded"
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         outcomes = sorted(pool.map(cast, range(3)))
 
-    assert outcomes == ["DifferentVote", "DifferentVote", "recorded"]
+    assert outcomes == ["different_vote", "different_vote", "recorded"]
     assert count(session_factory, community, "vote") == 1
 
 
@@ -663,7 +665,7 @@ def test_votes_racing_the_closing_are_each_recorded_before_it_or_refused_after_i
                 )
             except VoteRefused as refused:
                 session.rollback()
-                return type(refused).__name__
+                return refused.reason.value
             session.commit()
             return "recorded"
 
@@ -687,7 +689,7 @@ def test_votes_racing_the_closing_are_each_recorded_before_it_or_refused_after_i
         assert closing.result() == "closed"
 
     recorded = outcomes.count("recorded")
-    assert set(outcomes) <= {"recorded", "QuestionClosed"}
+    assert set(outcomes) <= {"recorded", "question_not_open"}
     assert count(session_factory, community, "vote") == recorded
     # The official result, counted at closing, holds exactly the votes that were recorded.
     official = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
@@ -695,7 +697,7 @@ def test_votes_racing_the_closing_are_each_recorded_before_it_or_refused_after_i
     assert official["yes"]["votes"] == recorded
     late = vote(client, auth_headers("o0@example.com"), community, assembly, question, ids[0])
     if outcomes[0] != "recorded":  # one that came after the closing stays refused
-        assert late.status_code == 409
+        assert refusal(late) == (409, "question_not_open")
 
 
 def _assemblies(session: Session) -> Any:
@@ -850,7 +852,8 @@ def test_a_result_of_a_question_that_has_not_opened_is_409_and_of_another_assemb
         client, session_factory, open_account, auth_headers, clock
     )
     pending = draft(client, admin, community, assembly)
-    assert result_of(client, admin, community, assembly, pending).status_code == 409
+    unopened = result_of(client, admin, community, assembly, pending)
+    assert refusal(unopened) == (409, "question_not_started")
     assert result_of(client, admin, community, assembly, str(uuid4())).status_code == 404
     assert result_of(client, admin, community, str(uuid4()), pending).status_code == 404
 
@@ -962,7 +965,7 @@ def test_an_assembly_closes_only_when_no_question_is_open(
 
     assert client.post(path, headers=auth_headers("o0@example.com")).status_code == 403
     refused = client.post(path, headers=admin)
-    assert refused.status_code == 409
+    assert refusal(refused) == (409, "question_still_open")
     assert (
         rows(session_factory, community, "SELECT status FROM assemblies.assembly")[0][0] == "open"
     )
@@ -971,7 +974,8 @@ def test_an_assembly_closes_only_when_no_question_is_open(
     closed = client.post(path, headers=admin)
     assert closed.status_code == 200
     assert closed.json()["status"] == "closed" and closed.json()["closed_at"] is not None
-    assert client.post(path, headers=admin).status_code == 409  # already closed
+    already_closed = client.post(path, headers=admin)
+    assert refusal(already_closed) == (409, "assembly_not_open")
     assert (
         client.post(
             f"/communities/{community}/assemblies/{uuid4()}/close", headers=admin
@@ -984,7 +988,7 @@ def test_an_assembly_closes_only_when_no_question_is_open(
         json={"text": "¿Otra?", "majority": "simple", "ballot": "open"},
         headers=admin,
     )
-    assert late.status_code == 409
+    assert refusal(late) == (409, "assembly_finished")
 
 
 def test_two_different_questions_opening_at_once_leave_one_open_and_one_clear_409(
@@ -1003,13 +1007,14 @@ def test_two_different_questions_opening_at_once_leave_one_open_and_one_clear_40
     second = draft(client, admin, community, assembly, text_="¿Otra pregunta?")
     start = Barrier(2)
 
-    def open_(question: str) -> int:
+    def open_(question: str) -> Any:
         start.wait()
-        return int(step(client, admin, community, assembly, question, "open").status_code)
+        return step(client, admin, community, assembly, question, "open")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        codes = sorted(pool.map(open_, [first, second]))
-    assert codes == [200, 409]  # never a 500 from the aborted transaction
+        won, lost = sorted(pool.map(open_, [first, second]), key=lambda a: int(a.status_code))
+    assert won.status_code == 200
+    assert refusal(lost) == (409, "another_question_open")  # never a 500
     assert [
         r[0]
         for r in rows(
@@ -1069,6 +1074,6 @@ def test_closing_waits_for_a_vote_in_flight_and_counts_it_then_refuses_later_one
     official = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
     assert official["participated"] == 1 and official["yes"]["votes"] == 1
     late = vote(client, auth_headers("o1@example.com"), community, assembly, question, ids[1])
-    assert late.status_code == 409
+    assert refusal(late) == (409, "question_not_open")
     after = rows(session_factory, community, "SELECT result FROM assemblies.question")[0].result
     assert after == official  # the result does not change

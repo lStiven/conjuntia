@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_convene import (
     Headers,
     community_with_admin,
@@ -240,8 +241,9 @@ def test_a_unit_that_got_into_good_standing_after_the_deadline_still_may_not_vot
 @pytest.mark.parametrize(
     ("coefficients", "confirmed", "why"),
     [
-        (("25", "25", "25", "25"), 3, "units"),  # the administrator counted wrong
-        (("25", "25", "25", "24"), 4, "100 %"),  # 99 % is outside the 0.05 % tolerance
+        (("25", "25", "25", "25"), 3, "units_mismatch"),  # the administrator counted wrong
+        # 99 % is outside the 0.05 % tolerance
+        (("25", "25", "25", "24"), 4, "coefficients_out_of_tolerance"),
         (("25", "25", "25", "25.04"), 4, None),  # 100.04 % is inside it
     ],
 )
@@ -264,8 +266,7 @@ def test_opening_needs_the_units_confirmed_and_the_coefficients_within_tolerance
     if why is None:
         assert answer.status_code == 200, answer.text
         return
-    assert answer.status_code == 409, answer.text
-    assert why in answer.json()["detail"]
+    assert refusal(answer) == (409, why)
     status = rows(session_factory, community, "SELECT status FROM assemblies.assembly")[0][0]
     assert status == "convened"  # nothing was written
     assert rows(session_factory, community, "SELECT 1 FROM assemblies.assembly_unit") == []
@@ -284,8 +285,8 @@ def test_it_cannot_open_before_the_good_standing_deadline(
 
     early = open_it(client, admin, community, assembly, 4)
 
-    assert early.status_code == 409, early.text
-    assert "cannot open before" in early.json()["detail"]
+    assert refusal(early) == (409, "deadline_not_reached")
+    assert "cannot open before" in early.json()["detail"]["message"]
 
 
 def test_it_opens_only_on_its_scheduled_day(
@@ -306,8 +307,9 @@ def test_it_opens_only_on_its_scheduled_day(
     admin = auth_headers("admin@example.com")
     late = open_it(client, admin, community, assembly, 4)
 
-    assert early.status_code == 409 and "has not arrived" in early.json()["detail"]
-    assert late.status_code == 409 and "has passed" in late.json()["detail"]
+    assert refusal(early) == refusal(late) == (409, "not_the_day")
+    assert "has not arrived" in early.json()["detail"]["message"]
+    assert "has passed" in late.json()["detail"]["message"]
     status = rows(session_factory, community, "SELECT status FROM assemblies.assembly")[0].status
     assert status == "convened"
 
@@ -328,7 +330,7 @@ def test_an_assembly_opens_once_and_only_for_who_convenes(
     assert open_it(client, admin, community, assembly, 4).status_code == 200
     again = open_it(client, admin, community, assembly, 4)
 
-    assert again.status_code == 409
+    assert refusal(again) == (409, "not_convened")
     assert open_it(client, admin, community, str(uuid4()), 4).status_code == 404
 
 
@@ -382,16 +384,16 @@ def test_two_simultaneous_openings_have_one_winner_and_one_copy(
             start.wait()
             try:
                 use(community, assembly, 4)
-            except NotConvened:
+            except NotConvened as refused:
                 session.rollback()
-                return "refused"
+                return refused.reason.value
             session.commit()
             return "opened"
 
     with ThreadPoolExecutor(max_workers=competitors) as pool:
         outcomes = sorted(pool.map(open_now, range(competitors)))
 
-    assert outcomes == ["opened"] + ["refused"] * (competitors - 1)
+    assert outcomes == ["not_convened"] * (competitors - 1) + ["opened"]
     assert len(rows(session_factory, community, "SELECT 1 FROM assemblies.assembly_unit")) == 4
 
 
@@ -429,7 +431,9 @@ def test_an_assembly_that_has_not_opened_can_be_cancelled_once_and_only_by_the_c
     assert client.post(path, headers=auth_headers("o0@example.com")).status_code == 403
     cancelled = client.post(path, headers=admin)
     assert cancelled.status_code == 200 and cancelled.json()["status"] == "cancelled"
-    assert client.post(path, headers=admin).status_code == 409  # already cancelled
-    assert open_it(client, admin, community, assembly, 4).status_code == 409  # and never opens
+    already_cancelled = client.post(path, headers=admin)
+    assert refusal(already_cancelled) == (409, "assembly_not_convened")
+    never_opens = open_it(client, admin, community, assembly, 4)
+    assert refusal(never_opens) == (409, "not_convened")
     missing = f"/communities/{community}/assemblies/{uuid4()}/cancel"
     assert client.post(missing, headers=admin).status_code == 404

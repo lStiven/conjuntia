@@ -16,6 +16,7 @@ from enum import StrEnum
 from typing import Final, NewType
 from uuid import UUID
 
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityId, CommunityRules, check_notice_period
 from mi_conjunto.shared.api import LOCAL_ZONE, DomainError, local_date
 
@@ -50,8 +51,10 @@ class InvalidAssembly(DomainError):
     """A title, place or date that breaks a rule."""
 
 
-class IdempotencyKeyReused(DomainError):
+class IdempotencyKeyReused(Refusal):
     """The key was used before for a different meeting."""
+
+    reason = AssemblyReason.IDEMPOTENCY_KEY_REUSED
 
     def __init__(self) -> None:
         super().__init__("This Idempotency-Key was already used for a different assembly")

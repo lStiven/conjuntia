@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
+from tests.assemblies.integration.refusals import refusal
 from tests.residents.integration.support import (
     ADMIN,
     GRANTOR,
@@ -172,7 +173,7 @@ def test_a_community_without_owners_answers_409_and_writes_nothing(
 
     refused = convene(client, admin, community, clock)
 
-    assert refused.status_code == 409, refused.text
+    assert refusal(refused) == (409, "no_recipients")
     assert assemblies_of(session_factory, community) == 0
 
 
@@ -302,7 +303,7 @@ def test_staff_without_a_unit_cannot_read_assemblies(
     listed = client.get(f"/communities/{community}/assemblies", headers=staff)
     one = client.get(f"/communities/{community}/assemblies/{made['id']}", headers=staff)
 
-    assert listed.status_code == one.status_code == 403
+    assert refusal(listed) == refusal(one) == (403, "may_not_read")
 
 
 def test_a_repeated_request_with_the_same_key_returns_the_same_assembly_and_sends_nothing_again(
@@ -337,7 +338,7 @@ def test_the_same_key_for_a_different_assembly_is_a_409_and_writes_nothing(
 
     other = convene(client, admin, community, clock, days=30, key="same-key-123")
 
-    assert other.status_code == 409, other.text
+    assert refusal(other) == (409, "idempotency_key_reused")
     assert assemblies_of(session_factory, community) == 1
 
 

@@ -9,14 +9,12 @@ from __future__ import annotations
 from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Response, status
 from pydantic import BaseModel
 
 from mi_conjunto.assemblies.adapters.jobs import build_minutes
-from mi_conjunto.assemblies.application.minutes import MinutesNotReady
-from mi_conjunto.assemblies.application.ports import AssemblyNotFound
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
-from mi_conjunto.assemblies.domain.minutes import AssemblyNotClosed
+from mi_conjunto.assemblies.routes_errors import ANSWERED, conflict, http_error
 from mi_conjunto.communities.api import CommunityId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -54,10 +52,7 @@ class MinutesRequested(BaseModel):
             "model": MinutesRequested,
             "description": "The minutes already exist: download them",
         },
-        status.HTTP_409_CONFLICT: {
-            "model": ErrorResponse,
-            "description": "The assembly has not closed",
-        },
+        **conflict("The assembly has not closed"),
     },
 )
 def request_minutes(
@@ -68,10 +63,8 @@ def request_minutes(
         ready = build_minutes(session, clock).request(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except AssemblyNotFound as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
-    except AssemblyNotClosed as error:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     session.commit()
     if ready:
         response.status_code = status.HTTP_200_OK
@@ -95,8 +88,8 @@ def download_minutes(
         found = build_minutes(session, clock).get(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
-    except (AssemblyNotFound, MinutesNotReady) as error:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error)) from error
+    except ANSWERED as error:
+        raise http_error(error) from error
     return Response(
         content=found.content,
         media_type="application/pdf",

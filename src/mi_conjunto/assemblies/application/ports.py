@@ -14,6 +14,7 @@ from mi_conjunto.assemblies.domain.minutes import StoredMinutes
 from mi_conjunto.assemblies.domain.opening import UnitCopy
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId, ProxyStatus
 from mi_conjunto.assemblies.domain.question import Question, QuestionId
+from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.assemblies.domain.result import OptionTotal
 from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
@@ -24,8 +25,20 @@ class AssemblyNotFound(DomainError):
     """No such assembly in this community."""
 
 
-class NoRecipients(DomainError):
-    """The community has no owner to send the notice to."""
+class NoRecipients(Refusal):
+    reason = AssemblyReason.NO_RECIPIENTS
+
+    def __init__(self) -> None:
+        super().__init__("The community has no owners to send the notice to")
+
+
+class HolderBusy(Refusal):
+    """Another change that counts what the holder has is in progress: try again."""
+
+    reason = AssemblyReason.PERSON_BUSY
+
+    def __init__(self) -> None:
+        super().__init__("Another change involving this person is in progress")
 
 
 class AssemblyRepository(Protocol):
@@ -189,7 +202,8 @@ class VoteRepository(Protocol):
 
 class People(Protocol):
     def lock(self, community_id: CommunityId, person_id: UUID) -> bool:
-        """Locks the person's row until the transaction ends; `False` if there is no such person."""
+        """Locks the person's row until the transaction ends; `False` if there is no such
+        person. Raises `HolderBusy` when another transaction does not release it in time."""
         ...
 
     def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
