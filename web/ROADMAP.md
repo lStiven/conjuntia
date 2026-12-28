@@ -22,7 +22,7 @@ Una pantalla solo llama endpoints que ya están en `openapi.json`. Si le falta u
 | 1. Configurar un conjunto | El administrador deja el conjunto listo: reglas, personas, roles, estado de cuenta | Aprobado (Mockup Fase 1) | Cerrada (2026-12-23)    |
 | 2. Mi unidad (residente)  | Lo que ve un propietario o arrendatario de su unidad                               | Aprobado (MC 7)          | Cerrada (2026-12-23)    |
 | 3. Portería               | El portero registra entradas, salidas y paquetes desde el celular                  | Aprobado (MC 11)         | Cerrada (2026-12-27)    |
-| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | En revisión (MC 12)      | Listo (M11), con huecos |
+| 4. Asambleas              | Convocar, asistencia, poderes, votación, resultados y acta                         | Aprobado (MC 12)         | Listo (M11), con huecos |
 | 5. Sorteo de parqueaderos | Inscripción, sorteo verificable y resultado                                        | Falta mockup             | Pendiente (M12)         |
 | 6. Reservas               | Zonas comunes, solicitudes y aprobación                                            | Falta mockup             | Pendiente (M13)         |
 | 7. Solicitudes            | Daños, ruido, mantenimiento y su seguimiento                                       | Falta mockup             | Pendiente (M14)         |
@@ -132,34 +132,60 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Guion de demostración:** convocar una asamblea, otorgar un poder, abrirla, registrar asistencia con el código y de forma manual, abrir una pregunta, votar desde dos unidades, cerrarla, ver el resultado y descargar el acta.
 
-| Orden | Pantalla                                                      | Endpoints                                                            | Dependencia del backend                                                                       |
-| ----- | ------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 1     | **Asambleas**: listado, convocar y cancelar                   | `GET`, `POST /assemblies`; `GET /assemblies/{id}`; `POST .../cancel` | B6 y B8                                                                                       |
-| 2     | **Poderes**: otorgar y revocar                                | `/assemblies/{id}/proxies` y `revoke`                                | B2, B3 y B6                                                                                   |
-| 3     | **Asistencia**: código, registro y registro manual            | `/attendance/code`, `/attendance`, `/attendance/manual`              | B1, B4 y B6                                                                                   |
-| 4     | **Conducción**: abrir y cerrar la asamblea, quórum, preguntas | `open`, `close`, `/questions` y sus `open`, `close`                  | B1, B5, B6 y B7. No hay tiempo real: la pantalla se actualiza consultando cada pocos segundos |
-| 5     | **Votación** del residente y **resultados**                   | `/questions/{id}/vote`, `/result`, `/votes`                          | B5 y B9. Sin tiempo real, igual que la anterior                                               |
-| 6     | **Acta** en PDF                                               | `GET`, `POST /assemblies/{id}/minutes`                               | Ninguna                                                                                       |
+**Diseño:** MC · 12 Mockup · Etapa 4 · Asambleas, aprobado por el autor el 2026-12-28 con las decisiones de abajo ya aplicadas. La tabla que une cada acción con su endpoint está en el propio mockup.
 
-**Diseño:** MC · 12 Mockup · Etapa 4 · Asambleas, en revisión desde el 2026-12-27. No se construye hasta que el autor lo apruebe. La tabla que une cada acción con su endpoint está en el propio mockup.
+**Decisiones del autor (2026-12-28):**
 
-**Huecos del backend que encontró el mockup (2026-12-27).** En el mockup llevan la marca «Falta B…». Ninguno está aprobado ni construido:
+| Tema                           | Decisión                                                                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apoderado de otra unidad       | Con un código que esa persona le da al propietario. Nadie busca vecinos por nombre                                                                   |
+| Dónde se ve ese código         | En el menú «Más», para todo residente con cuenta                                                                                                     |
+| Quién ve Asambleas             | Propietarios, quien convoca y quien tenga un poder vigente (solo esa asamblea). Cambia la regla de M11, que dejaba leer a toda persona de una unidad |
+| Convocatoria                   | Por correo, solo a los propietarios                                                                                                                  |
+| Acta                           | La descarga solo la administración                                                                                                                   |
+| Voto secreto                   | Oculta los totales mientras la pregunta está abierta                                                                                                 |
+| Quórum en vivo                 | Lo ven la administración y la pantalla de la sala; los residentes, desde que se abre una pregunta                                                    |
+| Cancelación                    | Se avisa por correo a los propietarios y a los apoderados vigentes                                                                                   |
+| Preguntas antes de la asamblea | Los propietarios las ven como «Preguntas previstas»; se corrigen o descartan hasta que se abren                                                      |
+| Registrado a mano              | Vota con su propia cuenta desde otro dispositivo. La administración no vota por nadie                                                                |
 
-| Hueco | Qué falta                                                                                                                                                                      |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| B1    | Leer el quórum en vivo antes de abrir una pregunta: hoy solo llega con `quorum_coefficient`, al abrirla                                                                        |
-| B2    | Elegir como apoderado a una persona de otra unidad; depende de la decisión sobre privacidad                                                                                    |
-| B3    | El nombre y la unidad en cada poder: `GET /proxies` solo trae ids                                                                                                              |
-| B4    | Que el residente lea la asistencia ya registrada de sus unidades y de las que representa                                                                                       |
-| B5    | Qué unidades presentes no pueden votar: `may_vote` se guarda, pero ninguna ruta lo devuelve                                                                                    |
-| B6    | El plazo para estar al día y el tope de poderes para el residente (`GET /rules` responde 403), y las unidades, las reglas y los nombres para quien solo tiene `events.convene` |
-| B7    | Corregir o descartar una pregunta que no se ha abierto                                                                                                                         |
-| B8    | Avisar a los propietarios cuando se cancela una asamblea                                                                                                                       |
-| B9    | Un código de causa en los 403 y 409: hoy solo traen un texto en inglés                                                                                                         |
+**Por confirmar por el autor:** quien solo tiene el permiso de convocar ve cuántas unidades presentes no votan, y ve cuáles solo si también gestiona unidades. Es la opción que respeta la regla de estado de cuenta, y el diseño la usa mientras tanto.
 
-**Decisiones pendientes del autor (presentadas el 2026-12-27):** cómo se elige al apoderado de otra unidad, quién ve Asambleas y recibe la convocatoria, quién descarga el acta, si el voto secreto oculta los totales mientras la pregunta está abierta, quién ve el quórum en vivo, si se avisa la cancelación, si los residentes ven las preguntas antes de la asamblea y cómo vota quien no tiene celular o cuenta.
+**Huecos del backend.** Los nueve tienen su diseño (ruta, permiso, respuesta, errores y pruebas) en `src/mi_conjunto/assemblies/CLAUDE.md`. Ninguno está construido.
 
-**Pendiente del abogado:** la segunda convocatoria, el quórum con morosos y la sentencia C-522. El mockup no los da por resueltos.
+**Orden propuesto de las PR.** Primero el backend:
+
+| Orden | PR del backend                               | Huecos                   | Por qué en ese lugar                                                                    |
+| ----- | -------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------- |
+| 1     | Código de causa en 403 y 409                 | B9                       | Cambia la forma de los errores: conviene antes de agregar rutas y de que la web los lea |
+| 2     | Quién lee, «mis unidades» y el plazo         | B4, B5 y B6 (residente)  | Aplica la nueva regla de lectura, de la que dependen las demás lecturas                 |
+| 3     | Quórum en vivo y datos para quien convoca    | B1, B5 y B6 (convocante) | Solo lecturas; las usan las pantallas 7, 9 y 10                                         |
+| 4     | Código de apoderado y nombres en los poderes | B2 y B3                  | Trae una tabla nueva y toca privacidad: revisión de seguridad propia                    |
+| 5     | Corregir y descartar preguntas               | B7                       | Cambia los estados de una pregunta                                                      |
+| 6     | Correo de cancelación                        | B8                       | Independiente; hace falta para la pantalla 7                                            |
+
+Después, una pantalla por PR:
+
+| Orden | Pantalla                                                                           | Endpoints                                                                                                                                 | Necesita                                                   |
+| ----- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| 7     | **Asambleas**: listado, convocar y cancelar                                        | `GET`, `POST /assemblies`; `GET /assemblies/{id}`; `POST .../cancel`; `GET /assemblies/convening-rules`                                   | PR 1, 2, 3 y 6                                             |
+| 8     | **Poderes** y **Mi código de apoderado**                                           | `/assemblies/{id}/proxies`, `holder` y `revoke`; `/proxy-code`; `my-units`                                                                | PR 1, 2 y 4                                                |
+| 9     | **Abrir y asistencia**: comprobaciones, código, registro, registro a mano y quórum | `opening-check`, `open`, `units`, `/attendance`, `/attendance/code`, `/attendance/manual`, `/attendance/not-voting`, `quorum`, `my-units` | PR 1, 2 y 3                                                |
+| 10    | **Preguntas**: crear, corregir, descartar, abrir y cerrar                          | `/questions` y sus `open`, `close` y `discard`; `/result`                                                                                 | PR 1, 3 y 5. Sin tiempo real: consulta cada pocos segundos |
+| 11    | **Votación** del residente y **resultados**                                        | `/questions/{id}/vote`, `/result`, `/votes`; `my-units`                                                                                   | PR 1 y 2. Sin tiempo real, igual que la anterior           |
+| 12    | **Cierre y acta** en PDF, y recorrido completo de la etapa                         | `close`; `GET`, `POST /assemblies/{id}/minutes`                                                                                           | Ninguna                                                    |
+
+El menú muestra Asambleas a los propietarios y a quien convoca. A un residente que no es propietario se la muestra si `GET /assemblies` le devuelve alguna, porque `/me` no sabe de poderes.
+
+**Pendiente del abogado, sin resolver:**
+
+- La segunda convocatoria, el quórum con morosos y la sentencia C-522.
+- Si la administración puede dar un poder en nombre de un propietario.
+- Cómo vota quien no tiene cuenta.
+- La base del 70 %: la app usa los coeficientes presentes; el art. 46 habla de los que integran el conjunto.
+- La mayoría simple (encontrado el 2026-12-28): la app compara el Sí contra el No; el art. 45 pide la mitad más uno de los coeficientes representados en la sesión.
+
+Las dos últimas pueden cambiar si una pregunta queda aprobada. Las pantallas se pueden construir, pero la app no debería usarse en una asamblea real hasta tener la respuesta.
 
 ## Etapas 5 a 7. Módulos que esperan al backend
 
