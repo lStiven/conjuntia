@@ -62,6 +62,27 @@ Each one needs the author before its milestone starts.
 | M8 | In-app announcements (approved direction, 2026-11-30): a **personal inbox** as one more channel next to email and WhatsApp, because an announcement can go to the whole community, a tower, specific units or specific people. Each recipient gets their own row with a read state. Decided 2026-11-30: only the administrators of each community publish (a new permission held by community administrators); residents only receive. Approved defaults (2026-12-04): visible until the administrator archives it; no email copy; the administrator sees aggregate read counts only; inbox rows kept 1 year. Still pending: the WhatsApp text. Needs M8 for the permission and `residents.api.audience`, which is built with its first caller (M11's notice of meeting, or these announcements if they come first); the announcements themselves are not part of M8. |
 | M15 | Hosting: which free tiers run the API, Postgres and DynamoDB. The Postgres provider must let us create the job worker role with `BYPASSRLS` (decision of 2026-11-22 on the M5 queue). |
 
+### Pending work
+
+Postponed tasks and known bugs are tracked in the [GitHub issues](https://github.com/lStiven/conjuntia/issues), which hold their status. Each kind of information has one place:
+
+| What | Where |
+| --- | --- |
+| A postponed task or a bug that is not fixed at once | An issue |
+| Order and status of milestones and web stages | This file and `web/ROADMAP.md` |
+| A business rule still undecided | "Open decisions", above |
+| A rule or decision already taken | The module's `CLAUDE.md` |
+| What each person can do and the test that proves it | `docs/flujos.md` |
+
+How issues are kept:
+
+- **New:** search for an existing one first. An issue is written in Spanish and says what is missing, why it was postponed and what unblocks it.
+- **Progress:** tick its checkboxes when the pull request that resolves them merges. If what unblocks it changes, edit the text.
+- **Done:** the pull request that completes it says `Closes #N`, so the merge closes it. One that covers only a part says `Refs #N`.
+- **Discarded:** close it as "not planned", with the reason in a comment.
+- **Documents** link to the issue and do not repeat its status.
+- The repository is public: an issue never holds a security weakness, a legal question, a secret or personal data. Those go to the project owner directly.
+
 ### Cross-cutting questions to validate (not approved decisions)
 
 These are review items, **not changes to the accepted scope or milestone order**. Resolve them in the owning module/phase when relevant:
@@ -81,6 +102,7 @@ When the author resolves any item, record the decision where it belongs; do not 
 - `just check` passes: lint, `mypy --strict`, per-module coverage of at least 90 %, `pip-audit`.
 - Every rule marked (C) has its concurrency test.
 - Relevant access-control, tenant-boundary, state-transition and failure/retry cases are covered with assertions, not coverage percentage alone.
+- Every flow of the milestone is in [`docs/flujos.md`](docs/flujos.md) with the test that proves it, or the reason it has none; none says `FALTA`.
 - Public endpoints changed by the milestone have documented request/response schemas, permissions and error contracts consistent with OpenAPI.
 - Confirmed functional assumptions are traceable to the project document or a recorded approved module decision.
 - Migrations are reversible and compatible with the previous version of the code; `tests/test_migrations.py` passes.
@@ -250,7 +272,7 @@ Needs: M6 and M8.
 - [x] Minimum data for visitors and minors, with deletion on request
 - [x] (C) The same QR scanned at 2 gates at once lets one person in, once
 - [x] (C) A 1-day pass stops working the next day
-- [ ] **Full test round of the whole app at the close of M10 (author, 2026-12-08):** end-to-end (e2e) tests of the app, backend and web together, across M0 to M10. It also finishes a check the 2026-12-08 backend review left undone: remove the lock or constraint behind each of these `(C)` tests and confirm the test fails (`test_invitation_concurrency`, `test_sessions_concurrency`, `test_units_load_concurrency`, `test_coefficient_update_concurrency`, `test_tolerance_concurrency`, `test_rules_change_concurrency`, `test_items_isolation_and_concurrency`, `test_notice_concurrency`, `test_send_slots_concurrency`, `test_job_queue_concurrency`). Four others were checked that day (login, last administrator, unit lock, address lock).
+- [ ] **Full test round of the whole app at the close of M10 (author, 2026-12-08):** end-to-end (e2e) tests of the app, backend and web together, across M0 to M10. It also finishes a check the 2026-12-08 backend review left undone: remove the lock or constraint behind each of these `(C)` tests and confirm the test fails (`test_invitation_concurrency`, `test_sessions_concurrency`, `test_units_load_concurrency`, `test_coefficient_update_concurrency`, `test_tolerance_concurrency`, `test_rules_change_concurrency`, `test_items_isolation_and_concurrency`, `test_notice_concurrency`, `test_send_slots_concurrency`, `test_job_queue_concurrency`). Four others were checked that day (login, last administrator, unit lock, address lock). Issues: #86, #87, #88, #89 and #90.
 
 ### M11 assemblies
 
@@ -316,7 +338,7 @@ Needs: M2 for the login; each screen needs its endpoints in `openapi.json`. Rule
 
 - [x] W0 Foundation: devcontainer with Node and pnpm; `web/` with the stack and the quality gate (`just web-check`, part of `just check` and of CI); generated API client; routes with the community in the URL; MSW and test setup
 - [x] W0 `openapi.json` versioned and checked by a backend test (`just openapi`)
-- [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7. Merged by 2026-12-22: login with the refresh cookie, communities, units, rules and changing one unit's coefficient; still missing: changing coefficients by CSV (`PATCH /units`)
+- [ ] W1 Login and the platform administrator's screens for the endpoints that exist (communities, units, coefficients, rules); the refresh cookie arrives with M7. Merged by 2026-12-22: login with the refresh cookie, communities, units, rules and changing one unit's coefficient; still missing: changing coefficients by CSV (`PATCH /units`, issue #75)
 - Each later screen lands after its backend milestone, never before its contract is approved. The definition of done applies to every screen, with the frontend gate.
 - The screen-by-screen order, what the author can see at each stage and the backend dependencies of each screen are in [`web/ROADMAP.md`](web/ROADMAP.md) (in Spanish, for the author).
 

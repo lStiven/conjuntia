@@ -201,13 +201,19 @@ Mientras tanto, cada una sigue como vista previa en el menú. Su mockup puede ad
 
 Se intercalan entre etapas cuando hagan falta para una demostración. Ninguno bloquea a las etapas anteriores.
 
-| Tema                           | Qué falta                                                                                                              | Dependencia del backend                                                                           |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Plataforma: lista de conjuntos | Filtro y enlace para entrar a un conjunto                                                                              | Ninguna: el backend deja entrar al administrador de plataforma con todos los permisos de personal |
-| Plataforma: inicio             | Cifras reales (conjuntos, administradores, invitaciones)                                                               | No hay endpoint de cifras                                                                         |
-| Unidades                       | Filtro por torre y número; cambiar coeficientes por CSV                                                                | Ninguna (`PATCH /units`). Crear una unidad suelta no tiene endpoint                               |
-| Inicio del residente           | «Para ti hoy» en lugar de la tarjeta de ejemplo (sale de la etapa 2, 2026-12-23). Mockup MC · 10 en revisión del autor | Ninguna                                                                                           |
-| Cuenta                         | Recuperar contraseña                                                                                                   | No hay endpoint                                                                                   |
-| Correo                         | Que las invitaciones lleguen de verdad                                                                                 | El proveedor es simulado hasta M15                                                                |
-| Avisos internos                | Pantalla "Avisos"                                                                                                      | Sin hito asignado                                                                                 |
-| App instalable                 | Instalación en el celular y comportamiento sin conexión                                                                | Ninguna                                                                                           |
+El detalle y el estado de cada tema están en su issue.
+
+| Tema                                                    | Issue                                                 | ¿Necesita backend?                     |
+| ------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------- |
+| Unidades: filtro y coeficientes por CSV                 | [#75](https://github.com/lStiven/conjuntia/issues/75) | No                                     |
+| Plataforma: filtrar los conjuntos y entrar a uno        | [#76](https://github.com/lStiven/conjuntia/issues/76) | No                                     |
+| Plataforma: cifras reales en el inicio                  | [#77](https://github.com/lStiven/conjuntia/issues/77) | Sí                                     |
+| Cuenta: recuperar la contraseña                         | [#78](https://github.com/lStiven/conjuntia/issues/78) | Sí                                     |
+| Avisos internos y bandeja del residente                 | [#79](https://github.com/lStiven/conjuntia/issues/79) | Sí, sin hito asignado                  |
+| Inicio del residente: «Para ti hoy»                     | [#80](https://github.com/lStiven/conjuntia/issues/80) | No                                     |
+| App instalable                                          | [#81](https://github.com/lStiven/conjuntia/issues/81) | No                                     |
+| Mejoras de Reglas (fase 3 de la hoja de ruta de diseño) | [#82](https://github.com/lStiven/conjuntia/issues/82) | Solo una parte                         |
+| Pulido visual (fase 4 de la hoja de ruta de diseño)     | [#83](https://github.com/lStiven/conjuntia/issues/83) | No                                     |
+| Correo: que las invitaciones lleguen de verdad          | Hito M15                                              | Sí, el proveedor es simulado hasta M15 |
+
+Crear una unidad suelta no tiene endpoint: las unidades se cargan por CSV.
