@@ -1,0 +1,41 @@
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+
+  & svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.opening {
+  display: grid;
+  place-items: center;
+  min-height: 80dvh;
+  animation: arrive 0.3s var(--ease-soft);
+
+  & .brand-mark {
+    scale: 1.6;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .opening .brand-mark {
+    animation: opening-breathe 1.6s var(--ease-soft) infinite alternate;
+  }
+}
+@keyframes opening-breathe {
+  to {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}

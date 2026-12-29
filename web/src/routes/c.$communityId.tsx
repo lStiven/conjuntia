@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { restoreSession } from "../auth/restore";
+import { Opening } from "../components/brand/Brand";
 import { CommunityShell } from "../features/residents";
 
 export const Route = createFileRoute("/c/$communityId")({
@@ -11,5 +12,8 @@ export const Route = createFileRoute("/c/$communityId")({
       throw redirect({ to: "/ingresar" });
     }
   },
+  pendingComponent: Opening,
+  pendingMs: 150,
+  pendingMinMs: 0,
   component: CommunityShell,
 });

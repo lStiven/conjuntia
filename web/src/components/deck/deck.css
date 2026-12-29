@@ -1,0 +1,141 @@
+/* Cards side by side on a phone (Deck.tsx). On a wider screen the deck has no box of its own. */
+.deck,
+.deck-track,
+.slide {
+  display: contents;
+}
+
+@media (max-width: 700px) {
+  .deck {
+    display: block;
+    min-width: 0;
+    /* The cards that wait at the side never widen the screen. */
+    contain: inline-size;
+  }
+  .deck-track {
+    /* The cards reach the edges of the screen as they pass; at rest they keep the page's margin. */
+    --edge: 16px;
+    position: relative; /* so a card's own absolute boxes stay inside the row */
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    margin-inline: calc(-1 * var(--edge));
+    padding: 2px var(--edge) 10px;
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--edge);
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    .deck & .deck-group {
+      display: contents;
+    }
+    .deck & [data-slide] {
+      flex: 0 0 100%;
+      min-width: 0;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+    & .slide {
+      display: grid;
+      gap: 12px;
+    }
+    &.by-tabs {
+      gap: 32px;
+      box-sizing: content-box;
+      align-items: flex-start;
+
+      & .slide {
+        align-content: start;
+      }
+    }
+    /* The edge of the next card says there is more (NN/g: dots alone go unnoticed). */
+    .deck &.by-peek.many [data-slide] {
+      flex-basis: calc(100% - 28px);
+    }
+  }
+
+  .deck-peek {
+    display: flex;
+    justify-content: center;
+
+    & button {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: pointer;
+
+      &::before {
+        content: "";
+        width: 8px;
+        height: 8px;
+        border-radius: 99px;
+        background: var(--ink);
+        opacity: 0.35;
+      }
+      &[aria-current="true"]::before {
+        width: 22px;
+        opacity: 1;
+      }
+    }
+  }
+
+  /* The names stay at hand while a long list scrolls under them. */
+  .deck-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    gap: 6px;
+    margin-inline: -16px;
+    padding: 6px 16px 10px;
+    overflow-x: auto;
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+    scrollbar-width: none;
+
+    & button {
+      flex: 1 0 auto;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 99px;
+      background: var(--surface);
+      color: var(--muted);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &[aria-current="true"] {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+    }
+  }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: no-preference) {
+  .deck-track,
+  .deck-tabs {
+    scroll-behavior: smooth;
+  }
+  .deck-track.by-tabs {
+    transition: height 0.35s var(--ease);
+  }
+  .deck-peek button::before {
+    transition:
+      width 0.3s var(--ease),
+      opacity 0.3s var(--ease);
+  }
+  .deck-tabs button {
+    transition:
+      background-color 0.25s var(--ease),
+      color 0.25s var(--ease);
+  }
+}

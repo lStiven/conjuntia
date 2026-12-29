@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useActivateInvitationIdentityInvitationsActivatePost } from "../../api/generated/identity/identity";
 import { StateShape } from "../../components/shapes";
+import { Landscape } from "../../components/landscape/Landscape";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
 import { describeActivateError } from "./activateProblem";
 import "./identity.css";
@@ -40,6 +41,7 @@ export function ActivatePage() {
 
   return (
     <>
+      <Landscape />
       <SiteHeader showSignIn />
       <main className="auth">
         {isSuccess ? (

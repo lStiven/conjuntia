@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { AppearanceControls } from "../appearance/AppearanceControls";
 import { NavIcon } from "../panel-nav/NavIcon";
 import {
@@ -57,10 +57,14 @@ export function BottomBar({ nav, legend, actions, texts }: BottomBarProps) {
     .filter((group) => group.items.length > 0);
   const moreActive = nav.activeId !== undefined && !primary.includes(nav.activeId);
 
+  // Where the pill sits: under the open screen's entry, or under "Más" when it is in there.
+  const at = moreActive ? bar.length : bar.findIndex((item) => item.id === nav.activeId);
+  const pill = { "--at": at, "--count": bar.length + 1 } as CSSProperties;
+
   return (
     <>
       <nav aria-label={nav.label} className="bottom-bar">
-        <ul>
+        <ul style={pill} className={at < 0 ? undefined : "marked"}>
           {bar.map((item) => (
             <li key={item.id}>
               {nav.renderLink(

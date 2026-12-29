@@ -1,121 +1,89 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { PALETTES, type Palette } from "./appearance";
-import { swatches, type MiniColors } from "./texts";
+import { THEMES, type Theme } from "./appearance";
+import { MOMENTS, type Moment } from "./hour";
 
-// Vitest runs from web/. The appearance menu draws each palette in miniature with its own values,
-// so they must stay the palette's real ones (design roadmap 2.8). Read from disk because Vitest
-// empties every stylesheet it imports, `?raw` too; the change gate runs the whole frontend for a
-// change under src/styles/ (scripts/select_tests.py).
+// Vitest runs from web/ and empties every stylesheet it imports, `?raw` too, so they are read
+// from disk; the change gate runs the whole frontend for a change under src/styles/
+// (scripts/select_tests.py).
 const tokens = readFileSync("src/styles/tokens.css", "utf8");
-// The menu's entries that are not connected yet soften `--muted` towards the card (V.2).
+// The menu's entries that are not connected yet soften `--muted` towards the card.
 const menu = readFileSync("src/components/panel-nav/panel-nav.css", "utf8");
 const soonShare = Number(
   /color-mix\(in srgb, var\(--muted\) (\d+)%, var\(--surface\)\)/.exec(menu)?.[1] ?? Number.NaN,
 );
 
-/** The hex declarations of the first rule whose selector is exactly `selector` (none: empty). */
-function block(selector: string): Record<string, string> {
-  const start = tokens.indexOf(`${selector} {`);
+/** The hex declarations of the first rule whose selector is exactly `selector`. */
+function block(selector: string): Map<string, string> {
+  const start = tokens.indexOf(`\n${selector} {`);
   if (start < 0) {
-    return {};
+    throw new Error(`tokens.css has no rule ${selector}`);
   }
-  const body = tokens.slice(start + selector.length + 2, tokens.indexOf("}", start));
-  const values: Record<string, string> = {};
-  for (const match of body.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\s*;/gi)) {
-    const [, name, value] = match;
-    if (name !== undefined && value !== undefined) {
-      values[name] = value.toLowerCase();
-    }
-  }
-  return values;
-}
-
-function selectors(palette: Palette): { day: string; night: string; system: string } {
-  return palette === "senal"
-    ? {
-        day: ":root",
-        night: ':root[data-theme="dark"]',
-        system: '  :root:not([data-theme="light"])',
-      }
-    : {
-        day: `:root[data-palette="${palette}"]`,
-        night: `:root[data-palette="${palette}"][data-theme="dark"]`,
-        system: `  :root[data-palette="${palette}"]:not([data-theme="light"])`,
-      };
-}
-
-function channel(value: number): number {
-  const c = value / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance(hex: string): number {
-  const n = Number.parseInt(hex.slice(1), 16);
-  return 0.2126 * channel(n >> 16) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-}
-
-/** `color-mix(in srgb, a share%, b)`: each channel mixed as written, then rounded. */
-function mix(a: string, b: string, share: number): string {
-  const [x, y] = [Number.parseInt(a.slice(1), 16), Number.parseInt(b.slice(1), 16)];
-  const mixed = [16, 8, 0].map((shift) =>
-    Math.round((((x >> shift) & 255) * share + ((y >> shift) & 255) * (100 - share)) / 100),
+  const body = tokens.slice(start, tokens.indexOf("}", start));
+  return new Map(
+    [...body.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map(([, name = "", value = ""]) => [
+      name,
+      value,
+    ]),
   );
-  return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 }
 
-function contrast(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
+/** Every color showing at a moment in a mode, the shared state colors included. */
+function colors(moment: Moment, theme: Theme): (name: string) => string {
+  const states = block(theme === "dark" ? ':root[data-theme="dark"]' : ":root");
+  const own = block(`:root[data-moment="${moment}"][data-theme="${theme}"]`);
+  return (name) => {
+    const value = own.get(name) ?? states.get(name);
+    if (value === undefined) {
+      throw new Error(`${name} has no value at ${moment}, ${theme}`);
+    }
+    return value;
+  };
+}
+
+const channels = (hex: string) =>
+  [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
+
+function luminance(rgb: readonly number[]): number {
+  const [r = 0, g = 0, b = 0] = rgb.map((c) =>
+    c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+  );
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The contrast of two colors, the first mixed `share` % over the second as `color-mix` does. */
+function contrast(a: string, b: string, share = 100): number {
+  const ground = channels(b);
+  const mixed = channels(a).map((c, i) => (c * share + (ground[i] ?? 0) * (100 - share)) / 100);
+  const [x, y] = [luminance(mixed), luminance(ground)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-describe("the palettes in src/styles/tokens.css", () => {
-  for (const palette of PALETTES) {
-    for (const mode of ["day", "night"] as const) {
-      it(`${palette} (${mode}): the miniature draws the palette's own colors`, () => {
-        const declared = block(selectors(palette)[mode]);
-        const mini: MiniColors = swatches[palette][mode];
-        expect({
-          bg: declared["--bg"],
-          surface: declared["--surface"],
-          ink: declared["--ink"],
-          accent: declared["--accent"],
-          support: declared["--support"],
-        }).toEqual(mini);
-      });
+const TEXTS = ["--ink", "--muted", "--accent", "--support", "--ok", "--warn", "--bad"];
+const GROUNDS = ["--bg", "--surface", "--raised"];
 
-      it(`${palette} (${mode}): every text color, the states and the menu's "Próximo" reach 4.5:1 on the page and the cards`, () => {
-        // State colors are declared once, in Señal's blocks, and shared by every palette.
-        const declared = { ...block(selectors("senal")[mode]), ...block(selectors(palette)[mode]) };
-        declared["--soon"] = mix(declared["--muted"] ?? "", declared["--surface"] ?? "", soonShare);
-        const texts = ["--ink", "--muted", "--accent", "--support", "--ok", "--warn", "--bad"];
-        const pairs: [string, string][] = [
-          ...[...texts, "--soon"].flatMap((text): [string, string][] => [
-            [text, "--surface"],
-            [text, "--bg"],
-          ]),
-          ["--on-accent", "--accent"],
-        ];
-        const below = pairs
-          .map(([text, ground]) => ({
-            pair: `${text} on ${ground}`,
-            ratio: contrast(declared[text] ?? "#000000", declared[ground] ?? "#000000"),
-          }))
-          .filter(({ ratio }) => ratio < 4.5);
-        expect(below).toEqual([]);
-      });
-    }
-  }
+describe.each(MOMENTS)("the colors of %s", (moment) => {
+  describe.each(THEMES)("in %s", (theme) => {
+    const color = colors(moment, theme);
 
-  it("reads how much the menu softens its coming entries", () => {
-    expect(soonShare).toBeGreaterThan(0);
-    expect(soonShare).toBeLessThanOrEqual(100);
-  });
+    it("keep every text at 4.5:1 or more on the page, the cards and the panels", () => {
+      const below = GROUNDS.flatMap((ground) =>
+        TEXTS.filter((text) => contrast(color(text), color(ground)) < 4.5).map(
+          (text) => `${text} on ${ground}`,
+        ),
+      );
+      expect(below).toEqual([]);
+      expect(contrast(color("--on-accent"), color("--accent"))).toBeGreaterThanOrEqual(4.5);
+    });
 
-  it("keeps the night values for the system preference equal to the forced night", () => {
-    for (const palette of PALETTES) {
-      const { night, system } = selectors(palette);
-      expect({ palette, values: block(system) }).toEqual({ palette, values: block(night) });
-    }
+    it("keep the menu's coming entries at 4.5:1 or more on their card", () => {
+      expect(contrast(color("--muted"), color("--surface"), soonShare)).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("keep the ink at 4.5:1 or more straight on the sky", () => {
+      for (const sky of ["--sky-1", "--sky-2", "--sky-3"]) {
+        expect(contrast(color("--ink"), color(sky))).toBeGreaterThanOrEqual(4.5);
+      }
+    });
   });
 });

@@ -3,6 +3,9 @@ import { useSyncExternalStore } from "react";
 /** Below this width the panel's menu is the bottom bar (design roadmap 2.1). */
 export const NARROW = "(max-width: 1039px)";
 
+/** A phone: cards that pile up go side by side (`Deck`). The same width as the CSS of the phone. */
+export const PHONE = "(max-width: 700px)";
+
 function list(query: string): MediaQueryList | null {
   return typeof window.matchMedia === "function" ? window.matchMedia(query) : null;
 }

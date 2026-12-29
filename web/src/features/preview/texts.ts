@@ -4,6 +4,7 @@ export const texts = {
     title: "Vista previa con datos de ejemplo.",
     body: "Esta pantalla todavía no está conectada al sistema: nada de lo que ves aquí es real, se guarda ni se envía.",
   },
+  cards: "Tarjetas del inicio",
   sampleTag: "Ejemplo",
   sampleNote:
     "Las tarjetas marcadas como «Ejemplo» muestran datos ficticios de secciones que aún no están conectadas.",

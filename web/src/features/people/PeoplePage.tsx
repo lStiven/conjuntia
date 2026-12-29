@@ -8,6 +8,7 @@ import {
   useListPeopleCommunitiesCommunityIdPeopleGet,
   useMyStandingCommunitiesCommunityIdMeGet,
 } from "../../api/generated/residents/residents";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
@@ -42,8 +43,16 @@ export function PeoplePage() {
         </h1>
         <p>{t.finder.intro}</p>
       </header>
-      <UnitFinder communityId={communityId} />
-      {mayList && <Directory communityId={communityId} />}
+      <Deck label={t.finder.title} by="tabs">
+        <Slide name={t.tabs.finder}>
+          <UnitFinder communityId={communityId} />
+        </Slide>
+        {mayList && (
+          <Slide name={t.tabs.directory}>
+            <Directory communityId={communityId} />
+          </Slide>
+        )}
+      </Deck>
     </div>
   );
 }
@@ -75,7 +84,7 @@ function UnitFinder({ communityId }: { communityId: string }) {
         <h2 id="finder">{t.finder.searchTitle}</h2>
       </div>
       {units.isPending ? (
-        <SkeletonStatus label={t.finder.loadingUnits} className="inline-form">
+        <SkeletonStatus label={t.finder.loadingUnits} className="inline-form unit-find">
           <div className="field" aria-hidden="true">
             {t.finder.tower}
             <Skeleton height="48px" />
@@ -104,7 +113,7 @@ function UnitFinder({ communityId }: { communityId: string }) {
           </span>
         </p>
       ) : (
-        <form className="inline-form" onSubmit={submit}>
+        <form className="inline-form unit-find" onSubmit={submit}>
           <label className="field">
             {t.finder.tower}
             <input

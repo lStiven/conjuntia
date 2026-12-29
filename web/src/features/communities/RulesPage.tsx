@@ -11,7 +11,9 @@ import {
   useListRuleChangesCommunitiesCommunityIdRulesChangesGet,
 } from "../../api/generated/communities/communities";
 import type { RuleName, RulesResponse } from "../../api/generated/model";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
+import { PHONE, useMediaQuery } from "../../components/panel-frame/useMediaQuery";
 import { NavIcon, type NavIconName } from "../../components/panel-nav/NavIcon";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
@@ -219,6 +221,7 @@ function problemOf(field: RuleField, value: string): string | null {
 
 function RulesForm({ communityId, rules }: { communityId: string; rules: RulesResponse }) {
   const queryClient = useQueryClient();
+  const phone = useMediaQuery(PHONE);
   // Values kept with "Listo" and not saved yet; a rule equal to its saved value is never here.
   // They come back from the session storage after a reload or a visit to another screen.
   const [drafts, setDrafts] = useState<Drafts>(() => loadDrafts(communityId, rules));
@@ -329,132 +332,144 @@ function RulesForm({ communityId, rules }: { communityId: string; rules: RulesRe
         }
       }}
     >
-      {/* Nothing can be edited while a save is on its way: its answer clears the drafts. */}
-      <fieldset className="rules-main" disabled={change.isPending}>
-        {RULE_COLUMNS.map((column) => (
-          <div key={column.map((group) => group.id).join()} className="rules-col">
-            {column.map((group) => {
-              const changes = group.fields.filter(
-                (field) => drafts[field.rule] !== undefined,
-              ).length;
-              // A group with a change, an open row, a refusal or a fresh save stays open: what
-              // is going on is never hidden. The others open and close by hand.
-              const busy =
-                changes > 0 ||
-                group.fields.some(
-                  (field) =>
-                    open?.rule === field.rule || refused.has(field.rule) || saved.has(field.rule),
-                );
-              const expanded = busy || shown.has(group.id);
-              return (
-                <section
-                  key={group.id}
-                  className={`card rules-group${expanded ? "" : " is-collapsed"}`}
-                  aria-labelledby={`rules-${group.id}`}
-                >
-                  <div className="rules-group-head">
-                    <span className="rules-group-icon">
-                      <NavIcon name={GROUP_ICONS[group.id]} />
-                    </span>
-                    <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
-                    {changes > 0 && (
-                      <span key={changes} className="pill info">
-                        {t.groupChanges(changes)}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="btn quiet rules-fold"
-                      aria-label={`${expanded ? t.hideGroup : t.showGroup} ${t.groups[group.id]}`}
-                      aria-expanded={expanded}
-                      aria-controls={`rules-${group.id}-list`}
-                      aria-disabled={busy}
-                      onClick={() => {
-                        if (!busy) {
-                          setShown((current) => {
-                            const next = new Set(current);
-                            if (!next.delete(group.id)) {
-                              next.add(group.id);
-                            }
-                            return next;
-                          });
-                        }
-                      }}
+      <Deck label={t.title} by="tabs">
+        {/* Nothing can be edited while a save is on its way: its answer clears the drafts. */}
+        <fieldset className="rules-main deck-group" disabled={change.isPending}>
+          {RULE_COLUMNS.map((column) => (
+            <div key={column.map((group) => group.id).join()} className="rules-col deck-group">
+              {column.map((group) => {
+                const changes = group.fields.filter(
+                  (field) => drafts[field.rule] !== undefined,
+                ).length;
+                // A group with a change, an open row, a refusal or a fresh save stays open: what
+                // is going on is never hidden. The others open and close by hand.
+                const busy =
+                  changes > 0 ||
+                  group.fields.some(
+                    (field) =>
+                      open?.rule === field.rule || refused.has(field.rule) || saved.has(field.rule),
+                  );
+                // On a phone each group is a card of its own, one swipe away: nothing to fold.
+                const expanded = phone || busy || shown.has(group.id);
+                return (
+                  <Slide key={group.id} name={t.groups[group.id]}>
+                    <section
+                      className={`card rules-group${expanded ? "" : " is-collapsed"}`}
+                      aria-labelledby={`rules-${group.id}`}
                     >
-                      {expanded ? t.hideGroup : t.showGroup}
-                      <span className="rules-fold-count" aria-hidden="true">
-                        {t.rulesIn(group.fields.length)}
-                      </span>
-                    </button>
-                  </div>
-                  <ul className="rules-list" id={`rules-${group.id}-list`} hidden={!expanded}>
-                    {group.fields.map((field) => {
-                      const draft = drafts[field.rule];
-                      const isOpen = open?.rule === field.rule;
-                      return (
-                        <li key={field.rule}>
-                          <RuleRow
-                            field={field}
-                            saved={shownValue(field, rules)}
-                            draft={draft}
-                            justSaved={saved.has(field.rule)}
-                            locked={open !== null && !isOpen}
-                            open={isOpen ? open : null}
-                            error={refused.has(field.rule) ? refusalOf(field) : null}
-                            onOpen={() =>
-                              setOpen({
-                                rule: field.rule,
-                                value: draft ?? shownValue(field, rules),
-                                problem: null,
-                              })
-                            }
-                            onType={(value) => setOpen({ rule: field.rule, value, problem: null })}
-                            onDone={() => {
-                              if (open === null) {
-                                return;
-                              }
-                              const problem = problemOf(field, open.value);
-                              if (problem === null) {
-                                keep(field, open.value);
-                                setOpen(null);
-                              } else {
-                                setOpen({ ...open, problem });
+                      <div className="rules-group-head">
+                        <span className="rules-group-icon">
+                          <NavIcon name={GROUP_ICONS[group.id]} />
+                        </span>
+                        <h2 id={`rules-${group.id}`}>{t.groups[group.id]}</h2>
+                        {changes > 0 && (
+                          <span key={changes} className="pill info">
+                            {t.groupChanges(changes)}
+                          </span>
+                        )}
+                        {!phone && (
+                          <button
+                            type="button"
+                            className="btn quiet rules-fold"
+                            aria-label={`${expanded ? t.hideGroup : t.showGroup} ${t.groups[group.id]}`}
+                            aria-expanded={expanded}
+                            aria-controls={`rules-${group.id}-list`}
+                            aria-disabled={busy}
+                            onClick={() => {
+                              if (!busy) {
+                                setShown((current) => {
+                                  const next = new Set(current);
+                                  if (!next.delete(group.id)) {
+                                    next.add(group.id);
+                                  }
+                                  return next;
+                                });
                               }
                             }}
-                            onCancel={() => setOpen(null)}
-                            onUndo={() => undo(field.rule)}
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-        ))}
-      </fieldset>
-      <div className="rules-aside">
-        <Pending
-          pending={pending}
-          drafts={drafts}
-          rules={rules}
-          saving={change.isPending}
-          editing={open !== null}
-          problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
-          signInInstead={statusOf(change.error) === 401}
-          saved={change.isSuccess ? change.data.changed.length : null}
-          restored={restored}
-          onUndo={undo}
-          onDiscard={() => {
-            setDrafts({});
-            setRestored(0);
-            setOpen(null);
-            change.reset();
-          }}
-        />
-        <History communityId={communityId} />
-      </div>
+                          >
+                            {expanded ? t.hideGroup : t.showGroup}
+                            <span className="rules-fold-count" aria-hidden="true">
+                              {t.rulesIn(group.fields.length)}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                      <ul className="rules-list" id={`rules-${group.id}-list`} hidden={!expanded}>
+                        {group.fields.map((field) => {
+                          const draft = drafts[field.rule];
+                          const isOpen = open?.rule === field.rule;
+                          return (
+                            <li key={field.rule}>
+                              <RuleRow
+                                field={field}
+                                saved={shownValue(field, rules)}
+                                draft={draft}
+                                justSaved={saved.has(field.rule)}
+                                locked={open !== null && !isOpen}
+                                open={isOpen ? open : null}
+                                error={refused.has(field.rule) ? refusalOf(field) : null}
+                                onOpen={() =>
+                                  setOpen({
+                                    rule: field.rule,
+                                    value: draft ?? shownValue(field, rules),
+                                    problem: null,
+                                  })
+                                }
+                                onType={(value) =>
+                                  setOpen({ rule: field.rule, value, problem: null })
+                                }
+                                onDone={() => {
+                                  if (open === null) {
+                                    return;
+                                  }
+                                  const problem = problemOf(field, open.value);
+                                  if (problem === null) {
+                                    keep(field, open.value);
+                                    setOpen(null);
+                                  } else {
+                                    setOpen({ ...open, problem });
+                                  }
+                                }}
+                                onCancel={() => setOpen(null)}
+                                onUndo={() => undo(field.rule)}
+                              />
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </section>
+                  </Slide>
+                );
+              })}
+            </div>
+          ))}
+        </fieldset>
+        <div className="rules-aside deck-group">
+          <Slide name={t.tabs.pending}>
+            <Pending
+              pending={pending}
+              drafts={drafts}
+              rules={rules}
+              saving={change.isPending}
+              editing={open !== null}
+              problem={change.isError ? saveProblem(change.error, sentTolerance) : null}
+              signInInstead={statusOf(change.error) === 401}
+              saved={change.isSuccess ? change.data.changed.length : null}
+              restored={restored}
+              onUndo={undo}
+              onDiscard={() => {
+                setDrafts({});
+                setRestored(0);
+                setOpen(null);
+                change.reset();
+              }}
+            />
+          </Slide>
+          <Slide name={t.tabs.history}>
+            <History communityId={communityId} />
+          </Slide>
+        </div>
+      </Deck>
       {pending.length > 0 && (
         <a className="rules-mbar" href="#rules-pending">
           <strong>{t.pending(pending.length)}</strong>
@@ -989,54 +1004,57 @@ function History({ communityId }: { communityId: string }) {
 function RulesSkeleton() {
   return (
     <SkeletonStatus label={t.loading} className="rules-layout">
-      <div className="rules-main" aria-hidden="true">
-        {RULE_COLUMNS.map((column) => (
-          <div key={column.map((group) => group.id).join()} className="rules-col">
-            {column.map((group) => (
-              <section
-                key={group.id}
-                className={`card rules-group${group.id === "assemblies" ? "" : " is-collapsed"}`}
-              >
-                <div className="rules-group-head">
-                  <span className="rules-group-icon">
-                    <NavIcon name={GROUP_ICONS[group.id]} />
-                  </span>
-                  <h2>{t.groups[group.id]}</h2>
-                  <Skeleton width="96px" height="36px" className="rules-fold" />
-                </div>
-                {group.id === "assemblies" && (
-                  <ul className="rules-list">
-                    {group.fields.map((field) => (
-                      <li key={field.rule}>
-                        <div className="rule-row">
-                          <div className="rule-text">
-                            <span className="rule-name">{t.fields[field.rule].label}</span>
-                            <span className="rule-hint">{hintOf(field)}</span>
+      <Deck label={t.title} by="tabs" waiting>
+        <div className="rules-main deck-group" aria-hidden="true">
+          {RULE_COLUMNS.map((column) => (
+            <div key={column.map((group) => group.id).join()} className="rules-col deck-group">
+              {column.map((group) => (
+                <section
+                  key={group.id}
+                  data-slide={t.groups[group.id]}
+                  className={`card rules-group${group.id === "assemblies" ? "" : " is-collapsed"}`}
+                >
+                  <div className="rules-group-head">
+                    <span className="rules-group-icon">
+                      <NavIcon name={GROUP_ICONS[group.id]} />
+                    </span>
+                    <h2>{t.groups[group.id]}</h2>
+                    <Skeleton width="96px" height="36px" className="rules-fold" />
+                  </div>
+                  {group.id === "assemblies" && (
+                    <ul className="rules-list">
+                      {group.fields.map((field) => (
+                        <li key={field.rule}>
+                          <div className="rule-row">
+                            <div className="rule-text">
+                              <span className="rule-name">{t.fields[field.rule].label}</span>
+                              <span className="rule-hint">{hintOf(field)}</span>
+                            </div>
+                            <div className="rule-read">
+                              <Skeleton width="72px" height="28px" />
+                            </div>
                           </div>
-                          <div className="rule-read">
-                            <Skeleton width="72px" height="28px" />
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="rules-aside" aria-hidden="true">
-        <section className="card">
-          <h2>{t.pendingTitle}</h2>
-          <Skeleton height="56px" />
-        </section>
-        <section className="card">
-          <h2>{t.history.title}</h2>
-          <Skeleton className="skeleton-line" />
-          <Skeleton className="skeleton-line" />
-        </section>
-      </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="rules-aside deck-group" aria-hidden="true">
+          <section className="panel" data-slide={t.tabs.pending}>
+            <h2>{t.pendingTitle}</h2>
+            <Skeleton height="56px" />
+          </section>
+          <section className="panel" data-slide={t.tabs.history}>
+            <h2>{t.history.title}</h2>
+            <Skeleton className="skeleton-line" />
+            <Skeleton className="skeleton-line" />
+          </section>
+        </div>
+      </Deck>
     </SkeletonStatus>
   );
 }

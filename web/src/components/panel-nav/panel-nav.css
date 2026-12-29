@@ -6,7 +6,7 @@
   gap: 4px;
 }
 
-/* The tab indicator: one tint-and-bar element that sits on the open entry. PanelNav writes its
+/* The tab indicator: one filled element that sits on the open entry. PanelNav writes its
  * place (--ind-x, --ind-y, --ind-w, --ind-h) from the link the router marks `on`; with no open
  * entry it is hidden. It lies under the links (they are positioned and come later). */
 .panel-nav::before {
@@ -16,9 +16,8 @@
   width: var(--ind-w, 0);
   height: var(--ind-h, 0);
   transform: translate(var(--ind-x, 0), var(--ind-y, 0));
-  border-radius: 12px;
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-radius: var(--r-ctl);
+  background: var(--accent);
   opacity: 0;
   pointer-events: none;
 }
@@ -28,7 +27,7 @@
 }
 
 .panel-nav[data-indicator="soon"]::before {
-  box-shadow: inset 3px 0 0 var(--muted);
+  background: var(--line-soft);
 }
 
 /* It moves only after the first placement has been painted, and never under reduced motion;
@@ -36,9 +35,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .panel-nav[data-ready]::before {
     transition:
-      transform 0.35s var(--ease),
-      width 0.35s var(--ease),
-      height 0.35s var(--ease),
+      transform 0.55s var(--ease),
+      width 0.55s var(--ease),
+      height 0.55s var(--ease),
       opacity 0.2s var(--ease);
   }
 }
@@ -100,7 +99,7 @@
 
 .panel-group-title {
   padding: 4px 12px;
-  /* The palette's support color (design roadmap 2.8), 4.5:1 or more on the menu card. */
+  /* The hour's support color, 4.5:1 or more on the menu card. */
   color: var(--support);
   font-size: 12px;
   font-weight: 650;
@@ -113,9 +112,9 @@
   gap: 8px;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 12px;
+  border-radius: var(--r-ctl);
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 550;
   transition:
     background-color 0.2s var(--ease),
     color 0.2s var(--ease);
@@ -125,19 +124,17 @@
     color: var(--ink);
   }
   &:focus-visible {
-    border-radius: 12px;
+    border-radius: var(--r-ctl);
   }
-  /* The open screen: a tint and a bar, so it is not told by color alone. The indicator draws
-   * them once it has been placed; until then (or without script) the link draws them itself. */
+  /* The open screen: filled and heavier, so it is not told by color alone. The indicator draws
+   * the fill once it has been placed; until then (or without script) the link draws it itself. */
   &.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 650;
-    box-shadow: inset 3px 0 0 var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
   }
   .panel-nav[data-indicator] &.on {
     background: transparent;
-    box-shadow: none;
   }
   /* Not connected yet: softer ink (still above 4.5:1) and a hollow square at the end. It opens
    * the section's preview with example data. */
@@ -145,11 +142,8 @@
     color: color-mix(in srgb, var(--muted) 88%, var(--surface));
   }
   &.soon.on {
+    background: var(--line-soft);
     color: var(--ink);
-    box-shadow: inset 3px 0 0 var(--muted);
-  }
-  .panel-nav[data-indicator] &.soon.on {
-    box-shadow: none;
   }
 }
 

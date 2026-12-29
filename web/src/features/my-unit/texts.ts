@@ -24,6 +24,12 @@ export const texts = {
   } satisfies Record<RelationKind, string>,
   unit: {
     title: "Mi unidad",
+    tabs: {
+      standing: "Estado",
+      packages: "Paquetes",
+      guests: "Visitas",
+      people: "Personas",
+    },
     household:
       "Los códigos de visitante y el estado de cuenta los manejan los propietarios y arrendatarios de la unidad.",
   },
@@ -202,6 +208,7 @@ export const texts = {
     },
   },
   visitors: {
+    tabs: { create: "Autorizar", list: "Autorizadas" },
     title: "Visitantes",
     lead: "Crea un código para que tu visitante entre sin que la portería llame al citófono.",
     create: "Nuevo visitante",

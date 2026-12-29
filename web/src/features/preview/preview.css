@@ -13,14 +13,6 @@
   justify-content: space-between;
   gap: 16px 20px;
 
-  & h1 {
-    font-size: clamp(1.65rem, 3vw, 2.25rem);
-    font-stretch: 108%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    text-wrap: balance;
-  }
   & h1:focus-visible {
     outline: none;
   }
@@ -79,6 +71,9 @@
 @media (min-width: 1040px) {
   .preview-card.span-wide {
     grid-column: span 7;
+  }
+  .preview-card.span-half {
+    grid-column: span 6;
   }
   .preview-card.span-narrow {
     grid-column: span 5;
@@ -288,7 +283,6 @@
 .preview-card .mid {
   font-size: 1.6rem;
   font-weight: 700;
-  font-stretch: 118%;
   letter-spacing: -0.02em;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -400,7 +394,6 @@
     display: block;
     font-size: 1.5rem;
     font-weight: 700;
-    font-stretch: 118%;
     letter-spacing: -0.02em;
   }
   & span {
@@ -448,5 +441,20 @@
 @media (max-width: 560px) {
   .preview-card {
     padding: 18px 16px;
+  }
+}
+
+@media (max-width: 700px) {
+  .preview,
+  .summary-samples > .preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  /* On a start the cards are a row that slides (Deck). */
+  .preview-grid:has(> .deck) {
+    display: block;
+  }
+  .preview-card {
+    padding: 16px 18px;
   }
 }

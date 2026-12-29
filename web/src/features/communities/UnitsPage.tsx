@@ -10,6 +10,7 @@ import {
 } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import type { UnitResponse } from "../../api/generated/model";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { CSV_FILE, FileDrop } from "../../components/file-drop/FileDrop";
 import { StateShape } from "../../components/shapes";
@@ -47,12 +48,18 @@ export function UnitsPage() {
         </h1>
         <p>{t.units.intro}</p>
       </header>
-      <UnitsBody
-        communityId={communityId}
-        units={units}
-        tolerance={rules.isSuccess ? rules.data.coefficient_tolerance : null}
-      />
-      {mayUpload && <UploadCard key={communityId} communityId={communityId} />}
+      <Deck label={t.units.title} by="tabs">
+        <UnitsBody
+          communityId={communityId}
+          units={units}
+          tolerance={rules.isSuccess ? rules.data.coefficient_tolerance : null}
+        />
+        {mayUpload && (
+          <Slide name={t.units.tabs.upload}>
+            <UploadCard key={communityId} communityId={communityId} />
+          </Slide>
+        )}
+      </Deck>
     </div>
   );
 }
@@ -73,42 +80,46 @@ function UnitsBody({
   if (units.isPending) {
     // The same two panels the list will fill, with their real titles and table header.
     return (
-      <SkeletonStatus label={t.units.loading} className="skeleton-contents">
-        <section className="panel total" aria-hidden="true">
-          <div className="panel-head">
-            <h2>{t.total.title}</h2>
-          </div>
-          <div className="total-figure">
-            <Skeleton className="skeleton-big" width="60%" />
-            <p className="muted">
-              <Skeleton className="skeleton-line" width="80%" />
-            </p>
-          </div>
-          <div className="total-detail">
-            <Skeleton height="10px" />
-            <div className="scale">
-              <span>{t.total.scaleStart}</span>
-              <span>{t.total.scaleEnd}</span>
+      <SkeletonStatus label={t.units.loading} className="skeleton-contents deck-group">
+        <Slide name={t.units.tabs.total}>
+          <section className="panel total" aria-hidden="true">
+            <div className="panel-head">
+              <h2>{t.total.title}</h2>
             </div>
-            <Skeleton height="52px" />
+            <div className="total-figure">
+              <Skeleton className="skeleton-big" width="60%" />
+              <p className="muted">
+                <Skeleton className="skeleton-line" width="80%" />
+              </p>
+            </div>
+            <div className="total-detail">
+              <Skeleton height="10px" />
+              <div className="scale">
+                <span>{t.total.scaleStart}</span>
+                <span>{t.total.scaleEnd}</span>
+              </div>
+              <Skeleton height="52px" />
+            </div>
+          </section>
+        </Slide>
+        <Slide name={t.units.tabs.list}>
+          <div className="panel" aria-hidden="true">
+            <div className="panel-head">
+              <h2>{t.list.title}</h2>
+              <span className="muted">
+                <Skeleton className="skeleton-line" width="72px" />
+              </span>
+            </div>
+            <SkeletonTable
+              wrapClassName="table-wrap"
+              columns={[
+                { label: t.list.tower },
+                { label: t.list.number },
+                { label: t.list.coefficient, numeric: true },
+              ]}
+            />
           </div>
-        </section>
-        <div className="panel" aria-hidden="true">
-          <div className="panel-head">
-            <h2>{t.list.title}</h2>
-            <span className="muted">
-              <Skeleton className="skeleton-line" width="72px" />
-            </span>
-          </div>
-          <SkeletonTable
-            wrapClassName="table-wrap"
-            columns={[
-              { label: t.list.tower },
-              { label: t.list.number },
-              { label: t.list.coefficient, numeric: true },
-            ]}
-          />
-        </div>
+        </Slide>
       </SkeletonStatus>
     );
   }
@@ -123,7 +134,7 @@ function UnitsBody({
             ? t.units.notFound
             : t.units.loadFailed;
     return (
-      <>
+      <Slide name={t.units.tabs.list}>
         <p className="notice warn" role="alert">
           <StateShape shape="warn" />
           <span>{message}</span>
@@ -143,64 +154,68 @@ function UnitsBody({
             )
           )}
         </div>
-      </>
+      </Slide>
     );
   }
   const list = units.data;
   return (
     <>
       {list.length > 0 && (
-        <TotalCard
-          communityId={communityId}
-          coefficients={list.map((unit) => unit.coefficient)}
-          tolerance={tolerance}
-        />
+        <Slide name={t.units.tabs.total}>
+          <TotalCard
+            communityId={communityId}
+            coefficients={list.map((unit) => unit.coefficient)}
+            tolerance={tolerance}
+          />
+        </Slide>
       )}
-      <div className="panel">
-        <div className="panel-head">
-          <h2 id="units-list">{t.list.title}</h2>
-          <span className="muted">{t.units.count(list.length)}</span>
-        </div>
-        {list.length === 0 ? (
-          <p className="notice info">
-            <StateShape shape="info" />
-            <span>{t.units.empty}</span>
-          </p>
-        ) : (
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable area must be reachable by keyboard (WCAG 2.1.1)
-          <section className="table-wrap" aria-labelledby="units-list" tabIndex={0}>
-            <table>
-              <caption className="sr-only">{t.list.caption}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t.list.tower}</th>
-                  <th scope="col">{t.list.number}</th>
-                  <th scope="col" className="num">
-                    {t.list.coefficient}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((unit) => (
-                  <tr key={unit.id} className="row-link">
-                    <td>{unit.tower}</td>
-                    <td>
-                      <Link
-                        to="/c/$communityId/unidades/$unitId"
-                        params={{ communityId, unitId: unit.id }}
-                        aria-label={t.list.open(unit.tower, unit.number)}
-                      >
-                        {unit.number}
-                      </Link>
-                    </td>
-                    <td className="num">{withComma(unit.coefficient)} %</td>
+      <Slide name={t.units.tabs.list}>
+        <div className="panel">
+          <div className="panel-head">
+            <h2 id="units-list">{t.list.title}</h2>
+            <span className="muted">{t.units.count(list.length)}</span>
+          </div>
+          {list.length === 0 ? (
+            <p className="notice info">
+              <StateShape shape="info" />
+              <span>{t.units.empty}</span>
+            </p>
+          ) : (
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable area must be reachable by keyboard (WCAG 2.1.1)
+            <section className="table-wrap" aria-labelledby="units-list" tabIndex={0}>
+              <table>
+                <caption className="sr-only">{t.list.caption}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t.list.tower}</th>
+                    <th scope="col">{t.list.number}</th>
+                    <th scope="col" className="num">
+                      {t.list.coefficient}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        )}
-      </div>
+                </thead>
+                <tbody>
+                  {list.map((unit) => (
+                    <tr key={unit.id} className="row-link">
+                      <td>{unit.tower}</td>
+                      <td>
+                        <Link
+                          to="/c/$communityId/unidades/$unitId"
+                          params={{ communityId, unitId: unit.id }}
+                          aria-label={t.list.open(unit.tower, unit.number)}
+                        >
+                          {unit.number}
+                        </Link>
+                      </td>
+                      <td className="num">{withComma(unit.coefficient)} %</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+        </div>
+      </Slide>
     </>
   );
 }

@@ -10,6 +10,7 @@ import {
   useVoidPassCommunitiesCommunityIdUnitsUnitIdPassesPassIdVoidPost,
   useVoidQrCommunitiesCommunityIdUnitsUnitIdVisitorQrsQrIdVoidPost,
 } from "../../api/generated/gatehouse/gatehouse";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { addDays, nearDay, shortWeekday } from "./dates";
 import { Card, Choice, Confirm, Done, Loaded, Problem, StatePill } from "./parts";
 import { texts } from "./texts";
@@ -59,40 +60,46 @@ function VisitorsOfUnit(context: UnitContext) {
 
   return (
     <div className="mu-grid">
-      {issued === null ? (
-        <NewVisit
-          context={context}
-          onIssued={(visit) => {
-            setVoided(null);
-            setIssued(visit);
-          }}
-          refresh={refresh}
-        />
-      ) : (
-        <Ticket
-          visit={issued}
-          onAnother={() => {
-            setIssued(null);
-          }}
-        />
-      )}
-      <div className="mu-stack">
-        {voided !== null && <Done>{t.voided(voided)}</Done>}
-        <Loaded query={visits} label={t.loading}>
-          {(all) => (
-            <VisitLists
-              all={all}
+      <Deck label={t.title} by="tabs">
+        <Slide name={t.tabs.create}>
+          {issued === null ? (
+            <NewVisit
               context={context}
+              onIssued={(visit) => {
+                setVoided(null);
+                setIssued(visit);
+              }}
               refresh={refresh}
-              onVoided={(visit) => {
-                setVoided(visit.name);
-                // The ticket on screen would still look like it works.
-                setIssued((shown) => (shown?.id === visit.id ? null : shown));
+            />
+          ) : (
+            <Ticket
+              visit={issued}
+              onAnother={() => {
+                setIssued(null);
               }}
             />
           )}
-        </Loaded>
-      </div>
+        </Slide>
+        <Slide name={t.tabs.list}>
+          <div className="mu-stack">
+            {voided !== null && <Done>{t.voided(voided)}</Done>}
+            <Loaded query={visits} label={t.loading} card={t.active}>
+              {(all) => (
+                <VisitLists
+                  all={all}
+                  context={context}
+                  refresh={refresh}
+                  onVoided={(visit) => {
+                    setVoided(visit.name);
+                    // The ticket on screen would still look like it works.
+                    setIssued((shown) => (shown?.id === visit.id ? null : shown));
+                  }}
+                />
+              )}
+            </Loaded>
+          </div>
+        </Slide>
+      </Deck>
     </div>
   );
 }

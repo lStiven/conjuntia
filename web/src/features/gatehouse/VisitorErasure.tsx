@@ -16,7 +16,7 @@ const t = texts.erase;
 export function VisitorErasure({ communityId }: { communityId: string }) {
   const id = useId();
   return (
-    <section className="panel gate-card" aria-labelledby={id}>
+    <section className="panel" aria-labelledby={id}>
       <h2 id={id}>{t.title}</h2>
       <p className="muted">{t.lead}</p>
       <DocumentLookup communityId={communityId}>

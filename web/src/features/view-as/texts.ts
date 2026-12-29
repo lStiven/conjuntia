@@ -16,5 +16,7 @@ export const texts = {
     unit: "Tu cuenta no tiene una unidad aquí. Regístrala como propietaria en Unidades.",
     role: "Tu cuenta no administra este conjunto.",
   },
+  hour: "Hora del día",
+  now: "Ahora",
   note: "Solo cambia lo que ves en esta pestaña. Lo que guardes es real y se hace con los permisos de tu cuenta.",
 } as const;

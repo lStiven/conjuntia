@@ -6,11 +6,11 @@ import {
   useMovementsByDocumentCommunitiesCommunityIdGateMovementsByDocumentPost,
 } from "../../api/generated/gatehouse/gatehouse";
 import type { StaffMovementResponse } from "../../api/generated/model";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton } from "../../components/skeleton/Skeleton";
 import { momentOf, timeOf } from "../my-unit";
 import { bogotaDay } from "../people";
 import { DOCUMENT } from "./crossing";
-import { GateGlyph, LoadFailure, ProblemNotice } from "./parts";
+import { GateGlyph, LoadFailure, ProblemNotice, RowsSkeleton } from "./parts";
 import { operateProblem } from "./problem";
 import { texts } from "./texts";
 
@@ -99,11 +99,7 @@ export function LatestMovements({ communityId, gateId }: { communityId: string; 
           {t.seeLog}
         </Link>
       </div>
-      {latest.isPending && (
-        <SkeletonStatus label={t.loading}>
-          <Skeleton height="56px" />
-        </SkeletonStatus>
-      )}
+      {latest.isPending && <RowsSkeleton label={t.loading} rows={LATEST} />}
       {latest.isLoadingError && (
         <LoadFailure problem={operateProblem(latest.error)} onRetry={() => void latest.refetch()} />
       )}

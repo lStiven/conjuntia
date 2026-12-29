@@ -180,3 +180,33 @@
     gap: 8px;
   }
 }
+
+/* A phone: tower and number on one line. */
+@media (max-width: 700px) {
+  /* Each kind of person is a card of its own, one swipe from the next. */
+  .people .unit-grid {
+    display: block;
+  }
+  .unit-people > .panel-head {
+    display: none;
+  }
+  .people .deck .people-group {
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .people .unit-find {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    & input {
+      width: 100%;
+      min-width: 0;
+    }
+    & .btn,
+    & .notice {
+      grid-column: 1 / -1;
+    }
+  }
+}

@@ -103,11 +103,14 @@ export function Loaded<T>({
   query,
   label,
   rows,
+  card,
   children,
 }: {
   query: Query<T>;
   label: string;
   rows?: number;
+  /** The title of the card the data brings, when these rows are not inside one already. */
+  card?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   if (query.data !== undefined) {
@@ -124,7 +127,17 @@ export function Loaded<T>({
       />
     );
   }
-  return <RowsSkeleton label={label} {...(rows === undefined ? {} : { rows })} />;
+  const loading = <RowsSkeleton label={label} {...(rows === undefined ? {} : { rows })} />;
+  return card === undefined ? (
+    loading
+  ) : (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{card}</h2>
+      </div>
+      {loading}
+    </section>
+  );
 }
 
 /** One choice of a few, as a row of native radios. */

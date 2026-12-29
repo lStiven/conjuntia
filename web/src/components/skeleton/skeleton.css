@@ -1,5 +1,5 @@
 /* Loading placeholders. A soft sheen crosses each block; only `transform` moves, and reduced
- * motion leaves the blocks still. Built from the tokens, so every palette and theme fits. */
+ * motion leaves the blocks still. Built from the tokens, so every hour and theme fits. */
 
 .skeleton {
   position: relative;
@@ -60,7 +60,7 @@
   display: grid;
   gap: 20px;
   margin-top: 10px;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
 }
 
 .skeleton-card {
@@ -83,6 +83,8 @@
  * line height, so put the block inside the element that will hold the real text). */
 .skeleton-line {
   height: 1lh;
+  /* The line keeps its height and draws less, so two lines read as two. */
+  clip-path: inset(14% 0 round 6px);
 }
 
 /* A right-aligned block, for a numeric column. */

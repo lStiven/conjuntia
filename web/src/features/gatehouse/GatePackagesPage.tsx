@@ -7,12 +7,11 @@ import {
 } from "../../api/generated/gatehouse/gatehouse";
 import type { GateUnitResponse, PackageResponse } from "../../api/generated/model";
 import { NavIcon } from "../../components/panel-nav/NavIcon";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { momentOf } from "../my-unit";
 import { bogotaDay } from "../people";
 import { AtGate, GateFrame, type Place } from "./AtGate";
 import { DeliverPanel } from "./DeliverPanel";
-import { Done, LoadFailure } from "./parts";
+import { Done, LoadFailure, RowsSkeleton } from "./parts";
 import { operateProblem } from "./problem";
 import { ReceivePackage } from "./ReceivePackage";
 import { texts } from "./texts";
@@ -105,44 +104,47 @@ function Waiting({
   return (
     <GateFrame title={t.title} place={place}>
       {news !== null && <Done ref={told}>{news}</Done>}
-      {error !== null && (
-        <LoadFailure
-          problem={operateProblem(error)}
-          onRetry={() => {
-            void packages.refetch();
-            void units.refetch();
-          }}
-        />
-      )}
-      {error === null && (packages.data === undefined || units.data === undefined) && (
-        <SkeletonStatus label={t.loading} className="panel">
-          <Skeleton height="56px" />
-          <Skeleton height="56px" />
-          <Skeleton height="56px" />
-        </SkeletonStatus>
-      )}
-      {packages.data !== undefined && units.data !== undefined && (
-        <WaitingList
-          packages={packages.data}
-          unitOf={unitOf}
-          onGive={
-            reads
-              ? null
-              : (entry) => {
-                  onNews(null);
-                  setGiving(entry);
-                }
-          }
-        />
-      )}
-      {!reads && (
-        <div className="door-end">
-          <button type="button" className="btn main door-big" onClick={onReceive}>
-            <NavIcon name="plus" />
-            {t.receive}
-          </button>
-        </div>
-      )}
+      <div className="door-columns">
+        {error !== null && (
+          <LoadFailure
+            problem={operateProblem(error)}
+            onRetry={() => {
+              void packages.refetch();
+              void units.refetch();
+            }}
+          />
+        )}
+        {error === null && (packages.data === undefined || units.data === undefined) && (
+          <section className="panel">
+            <div className="panel-head">
+              <h2>{t.waiting}</h2>
+            </div>
+            <RowsSkeleton label={t.loading} of="packages" />
+          </section>
+        )}
+        {packages.data !== undefined && units.data !== undefined && (
+          <WaitingList
+            packages={packages.data}
+            unitOf={unitOf}
+            onGive={
+              reads
+                ? null
+                : (entry) => {
+                    onNews(null);
+                    setGiving(entry);
+                  }
+            }
+          />
+        )}
+        {!reads && (
+          <div className="door-end">
+            <button type="button" className="btn main door-big" onClick={onReceive}>
+              <NavIcon name="plus" />
+              {t.receive}
+            </button>
+          </div>
+        )}
+      </div>
       {giving !== null && (
         <DeliverPanel
           communityId={communityId}

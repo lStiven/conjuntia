@@ -1,6 +1,7 @@
 /** Every text of the units screens, for review. */
 export const texts = {
   units: {
+    tabs: { total: "Total", list: "Lista", upload: "Cargar" },
     title: "Unidades",
     intro: "Las unidades del conjunto, con su coeficiente de copropiedad.",
     loading: "Cargando las unidades…",
@@ -75,6 +76,7 @@ export const texts = {
       "Otra carga o actualización de coeficientes está en curso, o el conjunto cambió. Revisa la lista e inténtalo de nuevo en unos segundos.",
   },
   rules: {
+    tabs: { pending: "Cambios", history: "Historial" },
     title: "Reglas del conjunto",
     intro:
       "Valores que el conjunto puede ajustar. Cada cambio queda en el historial, con su fecha y si lo hizo la plataforma o la administración del conjunto.",

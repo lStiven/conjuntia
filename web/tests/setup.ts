@@ -1,8 +1,12 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { setAccessToken } from "../src/auth/session";
 import { server } from "./server";
+
+// The first test of a file starts cold (modules, router, MSW) and on a busy machine took longer than
+// the default second to draw its screen, so it failed now and then. What never appears still fails.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom has no popover API: it hides every [popover] and never opens one. This shim toggles
 // the target of a [popovertarget] button on click, as a browser does, so tests can open menus.

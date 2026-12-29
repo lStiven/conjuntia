@@ -9,11 +9,6 @@
     width: fit-content;
     max-width: 100%;
     border-radius: 8px;
-    font-size: 32px;
-    font-stretch: 92%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
   }
   & .units-head p {
     margin-top: 8px;
@@ -74,7 +69,6 @@
 
 .big {
   font-size: clamp(2rem, 5vw, 2.7rem);
-  font-stretch: 118%;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.05;
@@ -501,7 +495,6 @@
   display: inline-block;
   font-size: 1.35rem;
   font-weight: 700;
-  font-stretch: 112%;
   letter-spacing: -0.01em;
   line-height: 1.1;
   white-space: nowrap;
@@ -509,14 +502,12 @@
   & small {
     font-size: 0.62em;
     font-weight: 600;
-    font-stretch: 100%;
     letter-spacing: 0;
     color: var(--muted);
   }
   /* A word ("Trimestral", "Sí", "Sin límite") reads at body weight, not as a big figure. */
   &.is-word {
     font-size: 1.05rem;
-    font-stretch: 100%;
     letter-spacing: 0;
   }
   .is-changed & {
@@ -607,11 +598,6 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-}
-
-.btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.98);
-  transition-duration: 0.1s;
 }
 
 /* The open row: its control, the saved value for reference, then "Cancelar" and "Listo". */
@@ -749,7 +735,6 @@
   font: inherit;
   font-size: 1.35rem;
   font-weight: 700;
-  font-stretch: 112%;
   font-variant-numeric: tabular-nums;
   text-align: right;
 
@@ -793,6 +778,13 @@
 }
 
 /* One of N: native radios, styled through their label (web/CLAUDE.md). */
+/* On a phone each group is its own tab: there is nothing to fold. */
+@media (max-width: 700px) {
+  .skeleton.rules-fold {
+    display: none;
+  }
+}
+
 .rule-options {
   display: flex;
   flex-wrap: wrap;
@@ -1181,8 +1173,11 @@
 @container (max-width: 27rem) {
   .rule-row {
     grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-block: 8px;
   }
   .rule-row.is-open {
+    gap: 8px;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       "text text"

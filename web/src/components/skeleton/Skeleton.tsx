@@ -51,17 +51,17 @@ export function SkeletonStatus({
 }) {
   return (
     // No aria-busy here: a busy region may silence the very label it holds.
-    <div className={className}>
+    <div className={className === undefined ? "loading" : `loading ${className}`}>
       <output className="sr-only">{label}</output>
       {children}
     </div>
   );
 }
 
-/** A whole screen loading: a heading, a lead and a grid of cards. */
+/** A screen loading before it is known which cards it has: a heading, a lead and one card. */
 export function SkeletonPage({
   label,
-  cards = 4,
+  cards = 1,
 }: {
   readonly label: string;
   readonly cards?: number;

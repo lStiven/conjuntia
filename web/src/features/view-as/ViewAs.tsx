@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { setMinuteSource, useAppearance } from "../../components/appearance/appearance";
 import { chooseView, currentView, onStanding, realStanding } from "./state";
 import { texts } from "./texts";
 import { VIEWS, missingFor } from "./views";
@@ -36,8 +37,38 @@ export function ViewAs({ open }: { open: (path: string) => void }) {
             );
           })}
         </ul>
+        <HourPicker />
         <p>{texts.note}</p>
       </div>
     </details>
+  );
+}
+
+/** Shows the app at another hour, to look at the colors of the four moments of the day. */
+function HourPicker() {
+  const { minute } = useAppearance();
+  const time = [Math.floor(minute / 60), minute % 60]
+    .map((part) => part.toString().padStart(2, "0"))
+    .join(":");
+  return (
+    <div className="view-as-hour">
+      <label>
+        {texts.hour}: <output>{time}</output>
+        <input
+          type="range"
+          min="0"
+          max="1439"
+          step="5"
+          value={minute}
+          onChange={(event) => {
+            const chosen = event.target.valueAsNumber;
+            setMinuteSource(() => chosen);
+          }}
+        />
+      </label>
+      <button type="button" onClick={() => setMinuteSource(null)}>
+        {texts.now}
+      </button>
+    </div>
   );
 }

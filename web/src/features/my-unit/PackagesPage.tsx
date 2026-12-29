@@ -5,6 +5,7 @@ import {
 } from "../../api/generated/gatehouse/gatehouse";
 import type { PackageResponse } from "../../api/generated/model";
 import { useListUnitPeopleCommunitiesCommunityIdUnitsUnitIdRelationsGet } from "../../api/generated/residents/residents";
+import { Skeleton } from "../../components/skeleton/Skeleton";
 import { dayHeading, momentOf, timeOf } from "./dates";
 import { byDay, describeMovement } from "./movements";
 import { Card, Choice, Loaded, StatePill } from "./parts";
@@ -72,7 +73,7 @@ function Packages({ communityId, unit, today }: UnitContext) {
       : (people.data.find((person) => person.person_id === entry.delivered_to)?.full_name ??
         t.toSomeone);
   return (
-    <Loaded query={packages} label={t.loadingPackages} rows={3}>
+    <Loaded query={packages} label={t.loadingPackages} rows={3} card={t.waiting}>
       {(data) => {
         if (data.length === 0) {
           return <Empty title={t.emptyPackages} hint={t.emptyPackagesHint} />;
@@ -137,12 +138,17 @@ function Movements({ communityId, unit, today }: UnitContext) {
     unit.id,
   );
   return (
-    <Loaded query={movements} label={t.loadingMovements} rows={4}>
+    <Loaded
+      query={movements}
+      label={t.loadingMovements}
+      rows={4}
+      card={<Skeleton className="skeleton-line" width="8rem" />}
+    >
       {(data) =>
         data.length === 0 ? (
           <Empty title={t.emptyMovements} hint={t.emptyMovementsHint} />
         ) : (
-          <div className="mu-log">
+          <div className="mu-grid">
             {byDay(data).map(({ day, entries }) => (
               <Card key={day} id={`day-${day}`} title={dayHeading(day, today)}>
                 <ul className="mu-rows">

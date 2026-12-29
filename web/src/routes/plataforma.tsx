@@ -1,5 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { restoreSession } from "../auth/restore";
+import { Opening } from "../components/brand/Brand";
 import { PlatformShell } from "../features/platform";
 
 export const Route = createFileRoute("/plataforma")({
@@ -11,5 +12,8 @@ export const Route = createFileRoute("/plataforma")({
       throw redirect({ to: "/ingresar" });
     }
   },
+  pendingComponent: Opening,
+  pendingMs: 150,
+  pendingMinMs: 0,
   component: PlatformShell,
 });

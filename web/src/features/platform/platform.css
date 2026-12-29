@@ -7,14 +7,6 @@
 }
 
 .onboard-head {
-  & h1 {
-    font-size: clamp(1.65rem, 3vw, 2.25rem);
-    font-stretch: 108%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    text-wrap: balance;
-  }
   & h1:focus-visible {
     outline: none;
   }

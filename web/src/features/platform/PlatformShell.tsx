@@ -48,6 +48,7 @@ export function PlatformShell() {
   );
 
   const { pathname } = useLocation();
+  const openSection = PLATFORM_SECTIONS.find((entry) => pathname.startsWith(entry.to));
   const groups: PanelGroup[] = [
     { items: [{ id: "home", label: texts.nav.home, icon: "home", ready: true }] },
     { title: texts.nav.group, items: PLATFORM_SECTIONS },
@@ -106,6 +107,7 @@ export function PlatformShell() {
       context={context}
       actions={<SignOutButton />}
       moreTexts={texts.nav.more}
+      scene={openSection === undefined}
       navPending={account.isPending}
       nav={
         allowed
@@ -115,11 +117,10 @@ export function PlatformShell() {
               groups,
               // Three entries in all: every one fits in the phone's bar.
               primary: ["home", ...PLATFORM_SECTIONS.map((section) => section.id)],
-              activeId:
-                PLATFORM_SECTIONS.find((section) => pathname.startsWith(section.to))?.id ?? "home",
+              activeId: openSection?.id ?? "home",
               renderLink: (item, label, className) => {
-                const section = PLATFORM_SECTIONS.find((entry) => entry.id === item.id);
-                return section === undefined ? (
+                const target = PLATFORM_SECTIONS.find((entry) => entry.id === item.id);
+                return target === undefined ? (
                   <Link
                     to="/plataforma"
                     activeOptions={{ exact: true }}
@@ -130,7 +131,7 @@ export function PlatformShell() {
                   </Link>
                 ) : (
                   <Link
-                    to={section.to}
+                    to={target.to}
                     className={className}
                     activeProps={{ className: `${className} on` }}
                   >

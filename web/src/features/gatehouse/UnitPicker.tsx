@@ -41,7 +41,15 @@ export function UnitPicker({
     <section className="panel" aria-label={t.unit}>
       {units.isPending && (
         <SkeletonStatus label={t.loadingUnits}>
-          <Skeleton height="56px" />
+          <div className="field" aria-hidden="true">
+            {t.number}
+            <Skeleton height="56px" />
+          </div>
+          <div className="unit-chips picker-chips" aria-hidden="true">
+            {["a", "b", "c", "d", "e"].map((chip) => (
+              <Skeleton key={chip} width="72px" height="48px" />
+            ))}
+          </div>
         </SkeletonStatus>
       )}
       {units.isLoadingError && (

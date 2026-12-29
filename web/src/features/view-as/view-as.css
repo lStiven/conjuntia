@@ -65,6 +65,17 @@
   }
 }
 
+.view-as-hour {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+
+  & input {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+}
+
 .view-as-panel {
   position: absolute;
   right: 0;

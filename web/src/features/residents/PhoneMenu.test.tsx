@@ -62,9 +62,7 @@ describe("the panel's menu on a phone", () => {
     await user.click(within(sheet).getByRole("button", { name: /^Próximamente/ }));
     expect(within(sheet).getByRole("link", { name: /Avisos/ })).toBeVisible();
     expect(within(sheet).getByText(/Abren una vista previa/)).toBeVisible();
-    expect(
-      within(sheet).getByRole("button", { name: "Cambiar entre día y noche" }),
-    ).toBeInTheDocument();
+    expect(within(sheet).getByRole("group", { name: "Apariencia" })).toBeInTheDocument();
     expect(within(sheet).getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
 
     // Escape closes it and gives the focus back to Más.

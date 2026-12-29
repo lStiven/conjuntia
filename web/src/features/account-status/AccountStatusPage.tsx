@@ -13,6 +13,7 @@ import {
 } from "../../api/generated/account-status/account-status";
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
 import type { ItemKind, ItemResponse, UnitResponse } from "../../api/generated/model";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { CSV_FILE, FileDrop } from "../../components/file-drop/FileDrop";
 import { StateShape } from "../../components/shapes";
@@ -58,46 +59,54 @@ export function AccountStatusPage() {
         </h1>
         <p>{t.intro}</p>
       </header>
-      {units.isPending && (
-        // The search card as it will be: real title, labels and hint; only the boxes are grey.
-        <SkeletonStatus label={t.loading} className="skeleton-contents">
-          <section className="panel" aria-hidden="true">
-            <div className="panel-head">
-              <h2>{t.search.title}</h2>
-            </div>
-            <div className="account-search">
-              <div className="field">
-                {t.search.tower}
-                <Skeleton height="48px" />
-              </div>
-              <div className="field">
-                {t.search.number}
-                <Skeleton height="48px" />
-              </div>
-              <Skeleton height="48px" width="120px" />
-            </div>
-            <p className="muted">{t.search.towerHint}</p>
-          </section>
-        </SkeletonStatus>
-      )}
-      {units.isError && <LoadError error={units.error} retry={() => void units.refetch()} />}
-      {units.isSuccess && (
-        <>
-          <SearchCard
-            empty={units.data.length === 0}
-            notFound={looked !== null && unit === undefined}
-            looked={looked}
-            onSearch={setLooked}
-          />
-          {unit !== undefined && (
-            <UnitSection key={unit.id} communityId={communityId} unit={unit} />
+      <Deck label={t.title} by="tabs">
+        <Slide name={t.tabs.search}>
+          {units.isPending && (
+            // The search card as it will be: real title, labels and hint; only the boxes are grey.
+            <SkeletonStatus label={t.loading} className="skeleton-contents">
+              <section className="panel" aria-hidden="true">
+                <div className="panel-head">
+                  <h2>{t.search.title}</h2>
+                </div>
+                <div className="account-search">
+                  <div className="field">
+                    {t.search.tower}
+                    <Skeleton height="48px" />
+                  </div>
+                  <div className="field">
+                    {t.search.number}
+                    <Skeleton height="48px" />
+                  </div>
+                  <Skeleton height="48px" width="120px" />
+                </div>
+                <p className="muted">{t.search.towerHint}</p>
+              </section>
+            </SkeletonStatus>
           )}
-        </>
-      )}
-      <div className="account-files">
-        <OpenFileCard communityId={communityId} />
-        <CloseFileCard communityId={communityId} />
-      </div>
+          {units.isError && <LoadError error={units.error} retry={() => void units.refetch()} />}
+          {units.isSuccess && (
+            <>
+              <SearchCard
+                empty={units.data.length === 0}
+                notFound={looked !== null && unit === undefined}
+                looked={looked}
+                onSearch={setLooked}
+              />
+              {unit !== undefined && (
+                <UnitSection key={unit.id} communityId={communityId} unit={unit} />
+              )}
+            </>
+          )}
+        </Slide>
+        <div className="account-files deck-group">
+          <Slide name={t.tabs.open}>
+            <OpenFileCard communityId={communityId} />
+          </Slide>
+          <Slide name={t.tabs.close}>
+            <CloseFileCard communityId={communityId} />
+          </Slide>
+        </div>
+      </Deck>
     </div>
   );
 }

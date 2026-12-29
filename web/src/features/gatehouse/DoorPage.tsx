@@ -13,7 +13,7 @@ import {
 } from "./crossing";
 import { CrossingForm, type FormKind } from "./CrossingForm";
 import { LatestMovements } from "./Movements";
-import { Notice, Segments } from "./parts";
+import { Notice, Segments, Swap } from "./parts";
 import { Scanner } from "./Scanner";
 import { ShortCodeStep, type TypedCode } from "./ShortCodeStep";
 import { texts } from "./texts";
@@ -206,7 +206,7 @@ function DoorHome({
   readonly onForm: (kind: FormKind) => void;
 }) {
   const { communityId, gate, manages, reads } = place;
-  const entering = direction === "in";
+  const at = direction === "in" ? 0 : 1;
   return (
     <GateFrame title={t.title} place={place}>
       <LatestMovements communityId={communityId} gateId={gate.id} />
@@ -214,7 +214,7 @@ function DoorHome({
       {reads ? (
         <Notice shape="info">{t.readOnly}</Notice>
       ) : (
-        <div className="door-end">
+        <div className="door-end door-actions">
           <Segments
             legend={t.direction}
             options={[
@@ -229,12 +229,15 @@ function DoorHome({
               <path d="M6 20V10a4 4 0 0 1 4-4h10M44 6h10a4 4 0 0 1 4 4v10M58 44v10a4 4 0 0 1-4 4H44M20 58H10a4 4 0 0 1-4-4V44" />
               <path d="M19 19h10v10H19zM35 19h10v10H35zM19 35h10v10H19zM35 35h4v4h-4zM41 41h4v4h-4z" />
             </svg>
-            <strong>{t.scan}</strong> <small>{entering ? t.scanIn : t.scanOut}</small>
+            <strong>{t.scan}</strong>{" "}
+            <small>
+              <Swap texts={[t.scanIn, t.scanOut]} at={at} />
+            </small>
           </button>
           <div className="door-two">
             <button type="button" className="btn" onClick={() => onForm("guest")}>
               <NavIcon name="phone" />
-              {entering ? t.guestIn : t.guestOut}
+              <Swap texts={[t.guestIn, t.guestOut]} at={at} />
             </button>
             <button type="button" className="btn" onClick={() => onForm("resident")}>
               <NavIcon name="users" />
