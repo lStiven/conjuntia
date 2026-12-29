@@ -187,6 +187,7 @@ Taken on the review of the mockup MC · 12. Until the change that builds each on
 - **Residents see the drafts** as planned questions before the assembly, so a draft must be editable (B7).
 - **Whoever is registered by hand votes with their own account** from any device. The administrator never votes for anyone. Someone with no account counts towards quorum and does not vote in the app: a question for the lawyer.
 - **Who may not vote:** each person sees it for the units they own or represent. The convener sees how many present units may not vote; which ones needs `units.manage` too, since it reveals outstanding items (`account_status/CLAUDE.md`). Confirmed by the author on 2026-12-28: whoever only convenes sees how many, never which.
+- **The history belongs to the unit (author, 2026-12-29):** whether it could vote, its attendance and its open-ballot votes are facts of the unit, not of the person who owned it. Its current owner reads them in every assembly, also in those held before they owned it.
 
 ## Design of the web's gaps (B1 to B9, technical, 2026-12-28; built: B9, B4, B5 for residents and B6 for residents)
 
