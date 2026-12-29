@@ -522,18 +522,20 @@ class PostgresProxyCodeRepository:
         self._session = session
 
     def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None:
-        return self._session.scalar(
-            select(ProxyCodeRow.code).where(
-                ProxyCodeRow.community_id == community_id, ProxyCodeRow.person_id == person_id
-            )
-        )
+        row = self._one(community_id, ProxyCodeRow.person_id == person_id)
+        return None if row is None else row.code
 
     def person_with(self, community_id: CommunityId, code: str) -> UUID | None:
-        return self._session.scalar(
-            select(ProxyCodeRow.person_id).where(
-                ProxyCodeRow.community_id == community_id, ProxyCodeRow.code == code
-            )
-        )
+        row = self._one(community_id, ProxyCodeRow.code == code)
+        return None if row is None else row.person_id
+
+    def _one(self, community_id: CommunityId, which: ColumnElement[bool]) -> ProxyCodeRow | None:
+        # Read again every time: the row may have changed since this session last saw it.
+        return self._session.scalars(
+            select(ProxyCodeRow)
+            .where(ProxyCodeRow.community_id == community_id, which)
+            .execution_options(populate_existing=True)
+        ).one_or_none()
 
     def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
         statement = insert(ProxyCodeRow).values(

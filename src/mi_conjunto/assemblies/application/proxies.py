@@ -81,28 +81,17 @@ class NamedProxy:
     grantee_name: str
 
 
+@dataclass(frozen=True, slots=True)
 class Proxies:
-    def __init__(
-        self,
-        assemblies: AssemblyRepository,
-        proxies: ProxyRepository,
-        codes: ProxyCodeRepository,
-        owners: Owners,
-        people: People,
-        facts: UnitFacts,
-        rules: Rules,
-        clock: Clock,
-        new_id: Callable[[], UUID] = uuid4,
-    ) -> None:
-        self._assemblies = assemblies
-        self._proxies = proxies
-        self._codes = codes
-        self._owners = owners
-        self._people = people
-        self._facts = facts
-        self._rules = rules
-        self._clock = clock
-        self._new_id = new_id
+    assemblies: AssemblyRepository
+    proxies: ProxyRepository
+    codes: ProxyCodeRepository
+    owners: Owners
+    people: People
+    facts: UnitFacts
+    rules: Rules
+    clock: Clock
+    new_id: Callable[[], UUID] = uuid4
 
     def grant(
         self,
@@ -119,30 +108,30 @@ class Proxies:
         written then."""
         assembly = self._assembly_shared(community_id, assembly_id)
         check_can_change(assembly)
-        now = self._clock.now()
-        if not self._owners.is_owner(community_id, grantor_person, unit_id, now):
+        now = self.clock.now()
+        if not self.owners.is_owner(community_id, grantor_person, unit_id, now):
             raise NotAnOwner
         if isinstance(holder, UUID):
             # Someone of the unit, whom the owner already sees: an id is no way around the code.
-            if not self._people.has_unit_access(community_id, holder, unit_id, now):
+            if not self.people.has_unit_access(community_id, holder, unit_id, now):
                 raise HolderNotFound
             grantee_person = holder
         else:
             grantee_person = self._person_with(community_id, holder)
-        if not self._people.can_hold_proxy(community_id, grantee_person, now):
+        if not self.people.can_hold_proxy(community_id, grantee_person, now):
             raise HolderNotFound
         # The count and the write of one grantee's proxies run one at a time.
-        if not self._people.lock(community_id, grantee_person):
+        if not self.people.lock(community_id, grantee_person):
             raise HolderNotFound
-        held = self._proxies.count_granted_to(community_id, assembly_id, grantee_person)
+        held = self.proxies.count_granted_to(community_id, assembly_id, grantee_person)
         check_grant(
             grantor=grantor_person,
             grantee=grantee_person,
             held_by_grantee=held,
-            limit=self._rules(community_id).max_proxies_per_person,
+            limit=self.rules(community_id).max_proxies_per_person,
         )
         proxy = Proxy(
-            id=ProxyId(self._new_id()),
+            id=ProxyId(self.new_id()),
             community_id=community_id,
             assembly_id=assembly_id,
             unit_id=unit_id,
@@ -152,7 +141,7 @@ class Proxies:
             granted_at=now,
             granted_by=by_account,
         )
-        if not self._proxies.add(proxy):
+        if not self.proxies.add(proxy):
             raise UnitAlreadyRepresented
         return self._named(community_id, [proxy])[0]
 
@@ -170,16 +159,16 @@ class Proxies:
         `SelfProxy`."""
         if not owns_a_unit:
             raise NotAnOwner
-        assembly = self._assemblies.get(community_id, assembly_id)
+        assembly = self.assemblies.get(community_id, assembly_id)
         if assembly is None:
             raise AssemblyNotFound("Assembly not found")
         check_can_change(assembly)
         holder = self._person_with(community_id, code)
         if holder == person:
             raise SelfProxy
-        if not self._people.can_hold_proxy(community_id, holder, self._clock.now()):
+        if not self.people.can_hold_proxy(community_id, holder, self.clock.now()):
             raise HolderNotFound
-        return self._facts.names(community_id, [holder])[holder]
+        return self.facts.names(community_id, [holder])[holder]
 
     def revoke(
         self,
@@ -192,26 +181,26 @@ class Proxies:
     ) -> NamedProxy:
         """The grantor or an owner of the unit takes it back, before the assembly opens."""
         assembly = self._assembly_shared(community_id, assembly_id)
-        proxy = self._proxies.get(community_id, proxy_id)
+        proxy = self.proxies.get(community_id, proxy_id)
         if proxy is None or proxy.assembly_id != assembly_id:
             raise ProxyNotFound("Proxy not found")
-        now = self._clock.now()
-        if by_person != proxy.grantor_person and not self._owners.is_owner(
+        now = self.clock.now()
+        if by_person != proxy.grantor_person and not self.owners.is_owner(
             community_id, by_person, proxy.unit_id, now
         ):
             raise NotYourProxy
         check_can_change(assembly)
-        if not self._proxies.end(
+        if not self.proxies.end(
             community_id, proxy_id, status=ProxyStatus.REVOKED, at=now, by=by_account
         ):
             raise ProxyNotGranted
-        ended = self._proxies.get(community_id, proxy_id)
+        ended = self.proxies.get(community_id, proxy_id)
         assert ended is not None  # it was just read in this transaction
         return self._named(community_id, [ended])[0]
 
     def every(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[NamedProxy]:
         """Every proxy of the assembly, for whoever convenes."""
-        return self._named(community_id, self._proxies.list(community_id, assembly_id))
+        return self._named(community_id, self.proxies.list(community_id, assembly_id))
 
     def of(
         self,
@@ -221,20 +210,20 @@ class Proxies:
         owned: Collection[UnitId],
     ) -> Sequence[NamedProxy]:
         """Those of the units they own, which they may revoke, and those they hold granted."""
-        found = self._proxies.list_for(community_id, assembly_id, person, owned)
+        found = self.proxies.list_for(community_id, assembly_id, person, owned)
         return self._named(community_id, found)
 
     def _person_with(self, community_id: CommunityId, code: HolderCode) -> UUID:
         read = read_code(code)
-        person = None if read is None else self._codes.person_with(community_id, read)
+        person = None if read is None else self.codes.person_with(community_id, read)
         if person is None:
             raise HolderNotFound
         return person
 
     def _named(self, community_id: CommunityId, proxies: Sequence[Proxy]) -> list[NamedProxy]:
-        labels = self._facts.labels(community_id, {proxy.unit_id for proxy in proxies})
+        labels = self.facts.labels(community_id, {proxy.unit_id for proxy in proxies})
         persons = {p for proxy in proxies for p in (proxy.grantor_person, proxy.grantee_person)}
-        names = self._facts.names(community_id, persons)
+        names = self.facts.names(community_id, persons)
         return [
             NamedProxy(
                 proxy,
@@ -246,7 +235,7 @@ class Proxies:
         ]
 
     def _assembly_shared(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly:
-        assembly = self._assemblies.get_shared(community_id, assembly_id)
+        assembly = self.assemblies.get_shared(community_id, assembly_id)
         if assembly is None:
             raise AssemblyNotFound("Assembly not found")
         return assembly
