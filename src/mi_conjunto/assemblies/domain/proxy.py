@@ -20,6 +20,8 @@ from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.shared.api import DomainError
 
 ProxyId = NewType("ProxyId", UUID)
+# What an owner typed to name a holder: still to be read and looked up. Never logged.
+HolderCode = NewType("HolderCode", str)
 
 
 class ProxyStatus(StrEnum):

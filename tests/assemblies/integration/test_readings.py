@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.assemblies.integration.test_attendance import scan, screen_code
 from tests.assemblies.integration.test_convene import Headers, community_with_admin
 from tests.assemblies.integration.test_opening import open_it, opened_ready, units
-from tests.assemblies.integration.test_proxies import grant, person_of
+from tests.assemblies.integration.test_proxies import code_of, grant
 from tests.residents.integration.support import ADMIN, member, new_unit, people
 
 from mi_conjunto.communities.api import UnitId
@@ -39,8 +39,8 @@ def test_my_units_come_from_the_community_until_the_opening_and_from_its_copy_af
     ids = units(session_factory, open_account, clock, community, ("40", "30", "20", "10"))
     assembly, admin = opened_ready(client, auth_headers, community, clock, admin)
     holder = auth_headers("o1@example.com")
-    grantee = person_of(session_factory, community, ids[1])
-    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], grantee)
+    code = code_of(session_factory, clock, community, ids[1])
+    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code)
     assert given.status_code == 201
 
     waiting = read(client, holder, community, f"{assembly}/my-units").json()

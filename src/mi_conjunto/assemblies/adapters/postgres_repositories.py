@@ -8,7 +8,20 @@ from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import Integer, String, Uuid, and_, func, literal, or_, select, text, update
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    String,
+    Uuid,
+    and_,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    true,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +33,7 @@ from mi_conjunto.assemblies.adapters.tables import (
     AttendanceRow,
     MinutesRow,
     ParticipationRow,
+    ProxyCodeRow,
     ProxyRow,
     QuestionRow,
     TallyRow,
@@ -58,6 +72,7 @@ from mi_conjunto.residents.api import (
     PersonId,
     account_of,
     audience,
+    has_unit_access,
     is_owner,
     is_resident,
     lock_person,
@@ -67,6 +82,7 @@ from mi_conjunto.residents.api import (
 from mi_conjunto.shared.api import Clock, enqueue_job
 
 UNIQUE_VIOLATION: Final = "23505"
+CODE_TAKEN: Final = "uq_proxy_code_community_id_code"
 
 
 def _assembly(row: AssemblyRow) -> Assembly:
@@ -440,17 +456,31 @@ class PostgresProxyRepository:
         ).one_or_none()
         return None if row is None else _proxy(row)
 
-    def list(
-        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Proxy]:
+        return self._of_assembly(community_id, assembly_id, true())
+
+    def list_for(
+        self,
+        community_id: CommunityId,
+        assembly_id: AssemblyId,
+        person: UUID,
+        owned: Collection[UnitId],
     ) -> Sequence[Proxy]:
-        query = select(ProxyRow).where(
-            ProxyRow.community_id == community_id, ProxyRow.assembly_id == assembly_id
+        holds = and_(
+            ProxyRow.grantee_person == person, ProxyRow.status == ProxyStatus.GRANTED.value
         )
-        if person is not None:
-            query = query.where(
-                or_(ProxyRow.grantor_person == person, ProxyRow.grantee_person == person)
+        return self._of_assembly(community_id, assembly_id, or_(ProxyRow.unit_id.in_(owned), holds))
+
+    def _of_assembly(
+        self, community_id: CommunityId, assembly_id: AssemblyId, which: ColumnElement[bool]
+    ) -> Sequence[Proxy]:
+        rows = self._session.scalars(
+            select(ProxyRow)
+            .where(
+                ProxyRow.community_id == community_id, ProxyRow.assembly_id == assembly_id, which
             )
-        rows = self._session.scalars(query.order_by(ProxyRow.granted_at, ProxyRow.id))
+            .order_by(ProxyRow.granted_at, ProxyRow.id)
+        )
         return [_proxy(row) for row in rows]
 
     def granted_to(
@@ -485,6 +515,48 @@ class PostgresProxyRepository:
             .returning(ProxyRow.id)
         )
         return len(list(voided))
+
+
+class PostgresProxyCodeRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None:
+        return self._session.scalar(
+            select(ProxyCodeRow.code).where(
+                ProxyCodeRow.community_id == community_id, ProxyCodeRow.person_id == person_id
+            )
+        )
+
+    def person_with(self, community_id: CommunityId, code: str) -> UUID | None:
+        return self._session.scalar(
+            select(ProxyCodeRow.person_id).where(
+                ProxyCodeRow.community_id == community_id, ProxyCodeRow.code == code
+            )
+        )
+
+    def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        statement = insert(ProxyCodeRow).values(
+            community_id=community_id, person_id=person_id, code=code, created_at=at
+        )
+        try:
+            # A savepoint: the caller draws another code in the same transaction.
+            with self._session.begin_nested():
+                self._session.execute(
+                    statement.on_conflict_do_update(
+                        index_elements=["community_id", "person_id"],
+                        set_={
+                            "code": statement.excluded.code,
+                            "created_at": statement.excluded.created_at,
+                        },
+                    )
+                )
+        except IntegrityError as error:
+            diagnosis = getattr(error.orig, "diag", None)
+            if getattr(diagnosis, "constraint_name", None) == CODE_TAKEN:
+                return False
+            raise
+        return True
 
 
 def _question(row: QuestionRow) -> Question:
@@ -890,6 +962,11 @@ class ResidentsPeople:
         return account_of(self._session, community_id, person) is not None and is_resident(
             self._session, community_id, person, at
         )
+
+    def has_unit_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return has_unit_access(self._session, community_id, PersonId(person_id), unit_id, at)
 
 
 class ResidentsOwners:

@@ -17,6 +17,7 @@ class AssemblyReason(StrEnum):
     MAY_NOT_READ = "may_not_read"
     NOT_YOUR_UNIT = "not_your_unit"
     NOT_YOUR_PROXY = "not_your_proxy"
+    NOT_A_RESIDENT = "not_a_resident"
     UNIT_MAY_NOT_VOTE = "unit_may_not_vote"
     UNIT_NOT_PRESENT = "unit_not_present"
     # Convening.
@@ -37,7 +38,8 @@ class AssemblyReason(StrEnum):
     # Attendance.
     ENTRY_CLOSED = "entry_closed"
     UNIT_WITHOUT_OWNER = "unit_without_owner"
-    # Proxies.
+    # Proxies. `HOLDER_NOT_FOUND` is the only one answered 404, whatever hides the holder.
+    HOLDER_NOT_FOUND = "holder_not_found"
     PROXIES_CLOSED = "proxies_closed"
     UNIT_ALREADY_REPRESENTED = "unit_already_represented"
     PROXY_LIMIT_REACHED = "proxy_limit_reached"

@@ -1,6 +1,7 @@
 """How every route of assemblies answers an error: one function, and the models it declares.
 
-A refusal (403 or 409) carries a reason code; a 404 and a 422 carry a text. The 403 of the
+A refusal (403 or 409) carries a reason code; a 404 and a 422 carry a text, except the 404 of a
+proxy holder, which carries its reason. The 403 of the
 access to the community comes from `residents` and carries a text too, so a route that also
 refuses with its own 403 declares both bodies (`OWN_FORBIDDEN`).
 """
@@ -16,7 +17,7 @@ from pydantic import BaseModel
 from mi_conjunto.assemblies.application.attendance import UnitNotInAssembly
 from mi_conjunto.assemblies.application.minutes import MinutesNotReady
 from mi_conjunto.assemblies.application.ports import AssemblyNotFound, QuestionNotFound
-from mi_conjunto.assemblies.application.proxies import GranteeNotFound, ProxyNotFound
+from mi_conjunto.assemblies.application.proxies import ProxyNotFound
 from mi_conjunto.assemblies.domain.assembly import InvalidAssembly
 from mi_conjunto.assemblies.domain.attendance import InvalidCode
 from mi_conjunto.assemblies.domain.proxy import SelfProxy
@@ -28,7 +29,6 @@ from mi_conjunto.shared.api import DomainError, ErrorResponse
 
 NOT_FOUND: Final = (
     AssemblyNotFound,
-    GranteeNotFound,
     MinutesNotReady,
     ProxyNotFound,
     QuestionNotFound,
@@ -44,10 +44,17 @@ FORBIDDEN: Final = frozenset(
         AssemblyReason.MAY_NOT_READ,
         AssemblyReason.NOT_YOUR_UNIT,
         AssemblyReason.NOT_YOUR_PROXY,
+        AssemblyReason.NOT_A_RESIDENT,
         AssemblyReason.UNIT_MAY_NOT_VOTE,
         AssemblyReason.UNIT_NOT_PRESENT,
     }
 )
+
+
+def _status_of(reason: AssemblyReason) -> int:
+    if reason is AssemblyReason.HOLDER_NOT_FOUND:
+        return status.HTTP_404_NOT_FOUND
+    return status.HTTP_403_FORBIDDEN if reason in FORBIDDEN else status.HTTP_409_CONFLICT
 
 
 class RefusalDetail(BaseModel):
@@ -56,7 +63,7 @@ class RefusalDetail(BaseModel):
 
 
 class AssemblyRefusal(BaseModel):
-    """The body of a 403 or a 409 that assemblies answers itself."""
+    """The body of a 403 or a 409 that assemblies answers itself, and of a holder's 404."""
 
     detail: RefusalDetail
 
@@ -79,9 +86,8 @@ def conflict(description: str) -> dict[int | str, dict[str, object]]:
 def http_error(error: DomainError) -> HTTPException:
     """The answer to an error in `ANSWERED`."""
     if isinstance(error, Refusal):
-        code = status.HTTP_403_FORBIDDEN if error.reason in FORBIDDEN else status.HTTP_409_CONFLICT
         detail = RefusalDetail(reason=error.reason, message=str(error))
-        return HTTPException(code, detail=detail.model_dump(mode="json"))
+        return HTTPException(_status_of(error.reason), detail=detail.model_dump(mode="json"))
     if isinstance(error, NOT_FOUND):
         return HTTPException(status.HTTP_404_NOT_FOUND, detail=str(error))
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error))

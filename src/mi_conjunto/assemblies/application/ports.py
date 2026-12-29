@@ -93,10 +93,18 @@ class ProxyRepository(Protocol):
         self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
     ) -> Proxy | None: ...
 
-    def list(
-        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Proxy]:
+        """Every proxy of the assembly, oldest first."""
+        ...
+
+    def list_for(
+        self,
+        community_id: CommunityId,
+        assembly_id: AssemblyId,
+        person: UUID,
+        owned: Collection[UnitId],
     ) -> Sequence[Proxy]:
-        """Every proxy of the assembly, or only those `person` granted or holds. Oldest first."""
+        """Only those of the units `owned`, in any state, and those `person` holds granted."""
         ...
 
     def granted_to(
@@ -110,6 +118,17 @@ class ProxyRepository(Protocol):
     ) -> int:
         """Voids what the person granted for the unit at assemblies that are not closed or
         cancelled yet; the number voided."""
+        ...
+
+
+class ProxyCodeRepository(Protocol):
+    def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None: ...
+
+    def person_with(self, community_id: CommunityId, code: str) -> UUID | None: ...
+
+    def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        """The person's only code from now on. `False` when someone else of the community has
+        it: nothing is written then."""
         ...
 
 
@@ -216,6 +235,12 @@ class People(Protocol):
 
     def can_hold_proxy(self, community_id: CommunityId, person_id: UUID, at: datetime) -> bool:
         """A resident with an account: someone who can enter the app and act."""
+        ...
+
+    def has_unit_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        """Any relation in force with that unit."""
         ...
 
 

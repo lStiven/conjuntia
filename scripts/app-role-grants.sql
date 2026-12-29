@@ -153,6 +153,12 @@ BEGIN
         EXECUTE format(
             'GRANT UPDATE (status, ended_at, ended_by) ON assemblies.proxy TO %I', app_role);
     END IF;
+    -- A proxy code is changed in place, never deleted nor handed to another person.
+    IF to_regclass('assemblies.proxy_code') IS NOT NULL THEN
+        EXECUTE format('REVOKE UPDATE, DELETE ON assemblies.proxy_code FROM %I', app_role);
+        EXECUTE format(
+            'GRANT UPDATE (code, created_at) ON assemblies.proxy_code TO %I', app_role);
+    END IF;
     -- Questions only move along, votes and participations are written once, a tally only
     -- counts up; nothing is deleted.
     IF to_regclass('assemblies.question') IS NOT NULL THEN

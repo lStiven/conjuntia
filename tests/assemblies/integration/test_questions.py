@@ -21,7 +21,7 @@ from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_attendance import rows
 from tests.assemblies.integration.test_convene import Headers, community_with_admin
 from tests.assemblies.integration.test_opening import open_it, opened_ready, units
-from tests.assemblies.integration.test_proxies import grant, person_of
+from tests.assemblies.integration.test_proxies import code_of, grant, person_of
 from tests.residents.integration.support import ADMIN, member, people
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
@@ -86,7 +86,7 @@ def voting_world(
             community,
             assembly,
             ids[unit],
-            person_of(session_factory, community, ids[holder_unit]),
+            code_of(session_factory, clock, community, ids[holder_unit]),
         )
         assert made.status_code == 201, made.text
     assert open_it(client, admin, community, assembly, 4).status_code == 200

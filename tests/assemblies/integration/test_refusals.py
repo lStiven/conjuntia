@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session, sessionmaker
 from tests.assemblies.integration.refusals import refusal
 from tests.assemblies.integration.test_convene import Headers
-from tests.assemblies.integration.test_proxies import convened_world, grant, person_of, revoke
+from tests.assemblies.integration.test_proxies import (
+    code_of,
+    convened_world,
+    grant,
+    person_of,
+    revoke,
+)
 from tests.assemblies.integration.test_questions import base, open_question, vote, voting_world
 from tests.residents.integration.support import (
     ADMIN,
@@ -118,13 +124,14 @@ def test_a_holder_another_change_is_using_answers_busy(
         session_factory, open_account, auth_headers, clock, client
     )
     holder = person_of(session_factory, community, ids[1])
+    code = code_of(session_factory, clock, community, ids[1])
     owner = auth_headers("o0@example.com")
 
     with session_factory() as holding:  # never commits: the grant gives up waiting
         set_community_context(holding, community)
         assert lock_person(holding, community, PersonId(holder))
-        busy = grant(client, owner, community, assembly, ids[0], holder)
-    retried = grant(client, owner, community, assembly, ids[0], holder)
+        busy = grant(client, owner, community, assembly, ids[0], code)
+    retried = grant(client, owner, community, assembly, ids[0], code)
 
     assert refusal(busy) == (409, "person_busy")
     assert retried.status_code == 201  # nothing was half written

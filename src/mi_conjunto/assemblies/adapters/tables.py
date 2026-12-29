@@ -130,6 +130,21 @@ class AssemblyUnitRow(Base):
     may_vote: Mapped[bool]
 
 
+class ProxyCodeRow(Base):
+    """The code a resident gives to be named a proxy holder: one per person, the current one only.
+    The application role has no `DELETE`, and `UPDATE` only on the code and its instant."""
+
+    __tablename__ = "proxy_code"
+    __table_args__ = (
+        UniqueConstraint("community_id", "code", name="uq_proxy_code_community_id_code"),
+    )
+
+    community_id: Mapped[UUID] = mapped_column(primary_key=True)
+    person_id: Mapped[UUID] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class ProxyRow(Base):
     """A proxy is ended (`revoked` or `void`), never deleted: the application role has no
     `DELETE`, and `UPDATE` only on the columns that end it."""

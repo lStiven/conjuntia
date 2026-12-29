@@ -7,12 +7,24 @@ from collections.abc import Iterator
 
 import pytest
 
-from mi_conjunto.assemblies import routes, routes_minutes, routes_proxies, routes_questions
+from mi_conjunto.assemblies import (
+    routes,
+    routes_minutes,
+    routes_proxies,
+    routes_proxy_code,
+    routes_questions,
+)
 from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.assemblies.routes_errors import FORBIDDEN, INVALID, NOT_FOUND
 from mi_conjunto.shared.api import DomainError
 
-ROUTES = (routes, routes_minutes, routes_proxies, routes_questions)  # import every refusal
+ROUTES = (  # import every refusal
+    routes,
+    routes_minutes,
+    routes_proxies,
+    routes_proxy_code,
+    routes_questions,
+)
 
 # The only causes that several classes give: to whoever reads the screen they are the same one.
 SHARED = {
@@ -64,6 +76,7 @@ def test_the_reasons_answered_403() -> None:
         "may_not_read",
         "not_your_unit",
         "not_your_proxy",
+        "not_a_resident",
         "unit_may_not_vote",
         "unit_not_present",
     } == FORBIDDEN

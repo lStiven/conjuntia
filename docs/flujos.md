@@ -16,7 +16,7 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Estado de cuenta (`account_status`) | Pendiente |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
-| Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades» y lo que consulta quien convoca |
+| Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades», lo que consulta quien convoca y los poderes |
 | Sorteos, reservas y solicitudes (`lottery`, `reservations`, `service_requests`) | Módulos sin construir |
 
 ## Formato
@@ -71,6 +71,26 @@ Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (con
 | ASA-19 | Quien convoca | Pregunta desde qué fecha puede convocar | La primera fecha que la convocatoria acepta | Unitaria | `test_the_earliest_date_is_the_first_one_convening_accepts` |
 | ASA-20 | Quien no puede convocar | Pide cualquiera de estas consultas | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
 | ASA-21 | Persona de otro conjunto | Pide «mis unidades», el quórum, las unidades que no votan o las de la asamblea | Responde igual que si la asamblea no existiera | Integración | `test_readings.py`, `test_another_communitys_assembly_reads_like_a_missing_one` |
+
+El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code and names in the proxies». Las pruebas unitarias son de `tests/assemblies/unit/test_proxy_code.py`; las de integración, de `test_proxy_codes.py`, salvo ASA-33, que es de `test_proxies.py`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| ASA-22 | Residente | Pide su código de apoderado sin tener uno | Responde que no tiene y no se guarda nada | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
+| ASA-23 | Residente | Crea su código y después lo cambia | El anterior deja de servir de inmediato; los poderes ya dados con él se conservan | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
+| ASA-24 | Portería, plataforma o alguien sin relación vigente con una unidad | Pide o crea un código | 403 si es miembro sin unidad; 404 si ya no es miembro | Integración | `test_only_someone_related_to_a_unit_has_a_code` |
+| ASA-25 | Propietario | Escribe el código de un residente de otra unidad, con espacios y minúsculas | Ve el nombre, lo confirma y da el poder. El apoderado empieza a ver esa asamblea | Integración | `test_an_owner_names_with_the_code_a_resident_of_another_unit_who_then_reads_the_assembly` |
+| ASA-26 | Propietario | Escribe un código desconocido, mal escrito, de otro conjunto o de alguien que ya no es residente | La misma respuesta en todos los casos, sin decir la causa. No se guarda nada | Integración | `test_a_code_that_names_nobody_here_answers_the_same_whatever_the_cause` |
+| ASA-27 | Propietario | Escribe su propio código | 422 | Integración | `test_a_code_that_names_nobody_here_answers_the_same_whatever_the_cause` |
+| ASA-28 | Propietario | Envía el código y el id a la vez, o ninguno | 422 | Integración | `test_naming_takes_exactly_one_of_the_code_and_the_id` |
+| ASA-29 | Propietario | Nombra por id a alguien de su unidad, o a un vecino | A quien es de su unidad, sí; el id de un vecino responde igual que uno que no existe | Integración | `test_an_id_names_only_someone_of_the_same_unit` |
+| ASA-30 | Quien no es propietario, incluido quien convoca | Consulta de quién es un código | 403 | Integración | `test_only_an_owner_looks_a_code_up` |
+| ASA-31 | Propietario | Consulta un código cuando la asamblea ya abrió, cerró o se canceló | 409 | Unitaria | `test_a_code_is_looked_up_only_by_an_owner_and_while_proxies_are_granted` |
+| ASA-32 | Quien convoca, propietarios y apoderado | Ven los poderes con nombres y unidad | Quien convoca, todos; un propietario, los de sus unidades; el apoderado, los que tiene vigentes; los demás, ninguno | Integración | `test_each_person_reads_the_names_of_the_proxies_that_are_theirs` |
+| ASA-33 | Tres propietarios | Nombran a la vez a la misma persona, con límite de dos | Quedan dos poderes y el tercero recibe 409 | Integración | `test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two` |
+| ASA-34 | Residente | Crea su código dos veces a la vez | Queda uno solo, el que lee después | Integración | `test_two_simultaneous_first_codes_of_one_person_leave_the_one_that_is_read_afterwards` |
+| ASA-35 | Dos residentes | Reciben el mismo código a la vez | Cada uno termina con uno distinto | Integración | `test_two_people_drawing_the_same_code_at_once_end_with_different_ones` |
+| ASA-36 | Propietario y apoderado | El código cambia mientras se usa | El poder queda para quien lo tenía, nunca para otra persona | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_its_person` |
 
 ## Cuándo usar una e2e
 

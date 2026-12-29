@@ -1,37 +1,42 @@
 """FastAPI endpoints of proxies (M11.3), under an assembly.
 
 An owner names a resident to stand for their unit until the assembly opens and can take it
-back until then. The convener reads every proxy of the assembly; anyone else reads those they
-granted or hold.
+back until then: with the code the resident gave them, or by id when they are of the same unit.
+The convener reads every proxy of the assembly; an owner, those of their units; a holder, those
+they hold.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Final
+from typing import Annotated, Final, Self
 from uuid import UUID
 
 from fastapi import APIRouter, status
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CommunityRulesInForce,
     PostgresAssemblyRepository,
+    PostgresProxyCodeRepository,
     PostgresProxyRepository,
+    PostgresUnitFacts,
     ResidentsOwners,
     ResidentsPeople,
 )
 from mi_conjunto.assemblies.application.proxies import (
+    NamedProxy,
     NotAnOwner,
     NotYourProxy,
     Proxies,
 )
 from mi_conjunto.assemblies.application.reading import MayNotRead
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
-from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId
+from mi_conjunto.assemblies.domain.proxy import HolderCode, ProxyId
 from mi_conjunto.assemblies.routes_errors import (
     ANSWERED,
     OWN_FORBIDDEN,
+    AssemblyRefusal,
     acting_person,
     conflict,
     http_error,
@@ -42,7 +47,6 @@ from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
     Actor,
     CommunityAccess,
-    Permission,
 )
 from mi_conjunto.shared.api import AppClock, DbSession, ErrorResponse, UnprocessableResponse
 
@@ -56,8 +60,11 @@ Member = Annotated[Actor, CommunityAccess()]
 _ERRORS: Final[dict[int | str, dict[str, object]]] = {
     **COMMUNITY_ACCESS_RESPONSES,
     status.HTTP_404_NOT_FOUND: {
-        "model": ErrorResponse,
-        "description": "No such assembly, proxy or proxy holder",
+        "model": AssemblyRefusal | ErrorResponse,
+        "description": (
+            "No such assembly or proxy, as a text; or `holder_not_found`: the code or the id "
+            "names nobody this owner may name"
+        ),
     },
     **OWN_FORBIDDEN,
     **conflict(
@@ -66,32 +73,62 @@ _ERRORS: Final[dict[int | str, dict[str, object]]] = {
     ),
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "model": UnprocessableResponse,
-        "description": "An owner cannot name themselves",
+        "description": "An owner cannot name themselves, and names a holder in exactly one way",
     },
 }
 
 
 class GrantRequest(BaseModel):
+    """The holder, in exactly one of the two ways."""
+
     unit_id: UUID
-    grantee_person_id: UUID  # a resident of the community with an account
+    grantee_person_id: UUID | None = None  # only someone related to that same unit
+    holder_code: str | None = None  # the code they gave the owner; case and spaces do not matter
+
+    @model_validator(mode="after")
+    def _one_way(self) -> Self:
+        if (self.grantee_person_id is None) == (self.holder_code is None):
+            raise ValueError("Send exactly one of grantee_person_id and holder_code")
+        return self
+
+    @property
+    def holder(self) -> UUID | HolderCode:
+        return self.grantee_person_id or HolderCode(self.holder_code or "")
+
+
+class HolderRequest(BaseModel):
+    code: str
+
+
+class HolderResponse(BaseModel):
+    name: str
 
 
 class ProxyResponse(BaseModel):
     id: UUID
     unit_id: UUID
+    tower: str
+    number: str
     grantor_person_id: UUID
+    grantor_name: str
     grantee_person_id: UUID
+    grantee_name: str
     status: str  # `granted`, `revoked` (by an owner) or `void` (the grantor stopped being owner)
     granted_at: datetime
     ended_at: datetime | None
 
 
-def _response(proxy: Proxy) -> ProxyResponse:
+def _response(named: NamedProxy) -> ProxyResponse:
+    proxy = named.proxy
     return ProxyResponse(
         id=proxy.id,
         unit_id=proxy.unit_id,
+        tower=named.tower,
+        number=named.number,
         grantor_person_id=proxy.grantor_person,
+        grantor_name=named.grantor_name,
         grantee_person_id=proxy.grantee_person,
+        grantee_name=named.grantee_name,
         status=proxy.status.value,
         granted_at=proxy.granted_at,
         ended_at=proxy.ended_at,
@@ -102,8 +139,10 @@ def _proxies(session: DbSession, clock: AppClock) -> Proxies:
     return Proxies(
         PostgresAssemblyRepository(session),
         PostgresProxyRepository(session),
+        PostgresProxyCodeRepository(session),
         ResidentsOwners(session),
         ResidentsPeople(session),
+        PostgresUnitFacts(session),
         CommunityRulesInForce(session),
         clock,
     )
@@ -121,13 +160,32 @@ def grant_proxy(
             AssemblyId(assembly_id),
             unit_id=UnitId(body.unit_id),
             grantor_person=acting_person(actor, NotAnOwner()),
-            grantee_person=body.grantee_person_id,
+            holder=body.holder,
             by_account=actor.account_id,
         )
     except ANSWERED as error:
         raise http_error(error) from error
     session.commit()
-    return _response(granted.proxy)
+    return _response(granted)
+
+
+@router.post("/holder", responses=_ERRORS)
+def find_holder(
+    assembly_id: UUID, body: HolderRequest, actor: Member, session: DbSession, clock: AppClock
+) -> HolderResponse:
+    """The name of the resident whose code this is, so an owner confirms who it is before
+    granting. A `POST` with the code in the body, so it stays out of the access logs."""
+    try:
+        name = _proxies(session, clock).holder_name(
+            CommunityId(actor.community_id),
+            AssemblyId(assembly_id),
+            HolderCode(body.code),
+            person=acting_person(actor, NotAnOwner()),
+            owns_a_unit=bool(reader_of(actor).owned),
+        )
+    except ANSWERED as error:
+        raise http_error(error) from error
+    return HolderResponse(name=name)
 
 
 @router.post("/{proxy_id}/revoke", responses=_ERRORS)
@@ -154,18 +212,18 @@ def revoke_proxy(
 def list_proxies(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[ProxyResponse]:
-    """Every proxy of the assembly for whoever convenes; the ones they granted or hold for
-    anyone else who may read it."""
-    convenes = actor.has(Permission.EVENTS_CONVENE)
+    """Every proxy of the assembly for whoever convenes; for anyone else who may read it, those
+    of the units they own and those they hold granted."""
+    community, assembly = CommunityId(actor.community_id), AssemblyId(assembly_id)
+    reader = reader_of(actor)
     try:
-        reading(session, clock).assembly(
-            CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor)
-        )
-        found = _proxies(session, clock).list(
-            CommunityId(actor.community_id),
-            AssemblyId(assembly_id),
-            None if convenes else acting_person(actor, MayNotRead()),
-        )
+        reading(session, clock).assembly(community, assembly, reader)
+        proxies = _proxies(session, clock)
+        if reader.convenes:
+            found = proxies.every(community, assembly)
+        else:
+            person = acting_person(actor, MayNotRead())
+            found = proxies.of(community, assembly, person, reader.owned)
     except ANSWERED as error:
         raise http_error(error) from error
-    return [_response(proxy) for proxy in found]
+    return [_response(named) for named in found]
