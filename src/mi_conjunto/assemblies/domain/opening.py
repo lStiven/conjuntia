@@ -149,6 +149,44 @@ def terms_of(assembly: Assembly, in_force: CommunityRules) -> Terms:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class OpeningCheck:
+    """Whether an assembly could open at an instant, one fact at a time. The number of units is
+    not judged: the administrator confirms it."""
+
+    units_loaded: int
+    coefficient_total: Decimal
+    coefficient_tolerance: Decimal
+    coefficients_ok: bool
+    opens_on: date  # the only day it opens, in Colombian time
+    is_the_day: bool
+    good_standing_deadline: datetime
+    deadline_passed: bool  # by `DEADLINE_MARGIN`, so who may vote is final
+
+
+def check_opening(
+    *,
+    scheduled_at: datetime,
+    now: datetime,
+    rules: CommunityRules,
+    coefficients: Mapping[UnitId, Decimal],
+) -> OpeningCheck:
+    """The checks of an opening: `plan_opening` refuses what this says does not hold."""
+    deadline = good_standing_deadline(scheduled_at, rules)
+    day = local_date(scheduled_at)
+    total = sum(coefficients.values(), Decimal(0))
+    return OpeningCheck(
+        units_loaded=len(coefficients),
+        coefficient_total=total,
+        coefficient_tolerance=rules.coefficient_tolerance,
+        coefficients_ok=abs(total - HUNDRED) <= rules.coefficient_tolerance,
+        opens_on=day,
+        is_the_day=start_of_local_day(day) <= now < end_of_local_day(day),
+        good_standing_deadline=deadline,
+        deadline_passed=now > deadline + DEADLINE_MARGIN,
+    )
+
+
 def plan_opening(
     *,
     scheduled_at: datetime,
@@ -163,19 +201,17 @@ def plan_opening(
 
     A unit may vote when it was in good standing at the deadline, or when the community lets
     units with outstanding items vote (rule 8)."""
-    deadline = good_standing_deadline(scheduled_at, rules)
-    if now <= deadline + DEADLINE_MARGIN:
-        raise DeadlineNotReached(deadline + DEADLINE_MARGIN)
-    day = local_date(scheduled_at)
-    if now < start_of_local_day(day):
-        raise NotTheDay(day, passed=False)
-    if now >= end_of_local_day(day):
-        raise NotTheDay(day, passed=True)
-    if units_confirmed != len(coefficients):
-        raise UnitsMismatch(units_confirmed, len(coefficients))
-    total = sum(coefficients.values(), Decimal(0))
-    if abs(total - HUNDRED) > rules.coefficient_tolerance:
-        raise CoefficientsOutOfTolerance(total, rules.coefficient_tolerance)
+    check = check_opening(
+        scheduled_at=scheduled_at, now=now, rules=rules, coefficients=coefficients
+    )
+    if not check.deadline_passed:
+        raise DeadlineNotReached(check.good_standing_deadline + DEADLINE_MARGIN)
+    if not check.is_the_day:
+        raise NotTheDay(check.opens_on, passed=now > scheduled_at)
+    if units_confirmed != check.units_loaded:
+        raise UnitsMismatch(units_confirmed, check.units_loaded)
+    if not check.coefficients_ok:
+        raise CoefficientsOutOfTolerance(check.coefficient_total, check.coefficient_tolerance)
     standing = set(in_good_standing)
     units = tuple(
         UnitCopy(
@@ -185,4 +221,4 @@ def plan_opening(
         )
         for unit, coefficient in coefficients.items()
     )
-    return Opening(total=total, units=units, rules=rules_snapshot(rules))
+    return Opening(total=check.coefficient_total, units=units, rules=rules_snapshot(rules))

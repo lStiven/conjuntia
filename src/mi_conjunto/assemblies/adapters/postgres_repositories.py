@@ -48,6 +48,7 @@ from mi_conjunto.communities.api import (
     community_names,
     community_rules,
     community_unit_coefficients,
+    community_unit_labels,
     unit_coefficients,
     unit_labels,
 )
@@ -237,6 +238,30 @@ class PostgresAssemblyOpenings:
         )
 
 
+def _of_present_units(what: Any, community_id: CommunityId, assembly_id: Any) -> Any:
+    """Selects `what` over the copies of the units that registered their attendance."""
+    return (
+        select(what)
+        .select_from(AssemblyUnitRow)
+        .join(
+            AttendanceRow,
+            and_(
+                AttendanceRow.community_id == AssemblyUnitRow.community_id,
+                AttendanceRow.assembly_id == AssemblyUnitRow.assembly_id,
+                AttendanceRow.unit_id == AssemblyUnitRow.unit_id,
+            ),
+        )
+        .where(
+            AssemblyUnitRow.community_id == community_id,
+            AssemblyUnitRow.assembly_id == assembly_id,
+        )
+    )
+
+
+def _unit_copy(row: AssemblyUnitRow) -> UnitCopy:
+    return UnitCopy(UnitId(row.unit_id), row.coefficient, row.may_vote)
+
+
 def _attendance(row: AttendanceRow) -> Attendance:
     return Attendance(
         id=AttendanceId(row.id),
@@ -308,6 +333,10 @@ class PostgresAttendanceRepository:
             .order_by(AttendanceRow.arrived_at, AttendanceRow.id)
         )
         return [_attendance(row) for row in rows]
+
+    def present(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[UnitCopy]:
+        rows = self._session.scalars(_of_present_units(AssemblyUnitRow, community_id, assembly_id))
+        return [_unit_copy(row) for row in rows]
 
 
 def _proxy(row: ProxyRow) -> Proxy:
@@ -533,22 +562,8 @@ class PostgresQuestionRepository:
 
     @staticmethod
     def _present(community_id: CommunityId, assembly_id: Any) -> Any:
-        return (
-            select(func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0))
-            .select_from(AssemblyUnitRow)
-            .join(
-                AttendanceRow,
-                and_(
-                    AttendanceRow.community_id == AssemblyUnitRow.community_id,
-                    AttendanceRow.assembly_id == AssemblyUnitRow.assembly_id,
-                    AttendanceRow.unit_id == AssemblyUnitRow.unit_id,
-                ),
-            )
-            .where(
-                AssemblyUnitRow.community_id == community_id,
-                AssemblyUnitRow.assembly_id == assembly_id,
-            )
-        )
+        total = func.coalesce(func.sum(AssemblyUnitRow.coefficient), 0)
+        return _of_present_units(total, community_id, assembly_id)
 
     def present_coefficient(self, community_id: CommunityId, assembly_id: AssemblyId) -> Decimal:
         return Decimal(self._session.scalar(self._present(community_id, assembly_id)) or 0)
@@ -912,7 +927,8 @@ class CopiedUnits:
 
 
 class PostgresUnitFacts:
-    """The copied units, `communities.api` and `residents.api` as the `UnitFacts` port."""
+    """The copied units, `communities.api` and `residents.api` as the `UnitFacts` and
+    `UnitNames` ports."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -921,6 +937,9 @@ class PostgresUnitFacts:
         self, community_id: CommunityId, unit_ids: Collection[UnitId]
     ) -> dict[UnitId, tuple[str, str]]:
         return unit_labels(self._session, community_id, unit_ids)
+
+    def community_labels(self, community_id: CommunityId) -> dict[UnitId, tuple[str, str]]:
+        return community_unit_labels(self._session, community_id)
 
     def names(self, community_id: CommunityId, person_ids: Collection[UUID]) -> dict[UUID, str]:
         persons = {PersonId(person) for person in person_ids}
@@ -942,10 +961,7 @@ class PostgresUnitFacts:
                 AssemblyUnitRow.unit_id.in_(unit_ids),
             )
         )
-        return {
-            UnitId(row.unit_id): UnitCopy(UnitId(row.unit_id), row.coefficient, row.may_vote)
-            for row in rows
-        }
+        return {UnitId(row.unit_id): _unit_copy(row) for row in rows}
 
 
 class CommunityCensus:
