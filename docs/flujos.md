@@ -16,7 +16,7 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Estado de cuenta (`account_status`) | Pendiente |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
-| Asambleas (`assemblies`) | En parte: quién las lee y «mis unidades» |
+| Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades» y lo que consulta quien convoca |
 | Sorteos, reservas y solicitudes (`lottery`, `reservations`, `service_requests`) | Módulos sin construir |
 
 ## Formato
@@ -55,6 +55,21 @@ La regla de lectura está en `src/mi_conjunto/assemblies/CLAUDE.md`, «Reading r
 | ASA-08 | Copropietario con poder del otro | Ve sus unidades | La unidad sale una vez, como propia | Unitaria | `test_a_unit_owned_and_also_represented_is_one_row_as_its_owner` |
 | ASA-09 | Quien lee una asamblea | Ve el plazo y las reglas | Las vigentes hasta que abre; después, las que se copiaron | Unitaria | `test_the_terms_follow_the_rules_until_the_opening_freezes_them` |
 | ASA-10 | Apoderado | Recibe un poder, asiste, vota y ve el resultado | Lee solo esa asamblea en cada paso, también después del cierre | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
+
+Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (convener)». Las pruebas unitarias son de `tests/assemblies/unit/test_convener_view.py`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| ASA-11 | Quien convoca | Ve el quórum mientras llega la gente | Con la mitad exacta no hay quórum; con el coeficiente mínimo por encima, sí. Una unidad con deuda suma | Unitaria | `test_exactly_half_is_no_quorum_and_the_smallest_coefficient_above_is` |
+| ASA-12 | Dos propietarios de una unidad | Registran su asistencia | La unidad suma una sola vez al quórum | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL. La entrada única la cubre `test_attendance.py` |
+| ASA-13 | Quien convoca | Ve el quórum de una asamblea sin abrir, cancelada o cerrada | 409 si no abrió; si ya cerró, lo sigue viendo | Unitaria | `test_the_quorum_is_read_once_opened_and_also_after_closing` |
+| ASA-14 | Quien convoca y administra unidades | Ve qué unidades presentes no votan | Solo las presentes, sin decir por qué | Unitaria | `test_the_units_not_voting_are_the_present_ones_only` |
+| ASA-15 | Quien tiene solo uno de los dos permisos | Ve qué unidades presentes no votan | 403 | Unitaria | `test_naming_the_units_that_may_not_vote_needs_both_permissions` |
+| ASA-16 | Quien convoca | Revisa si la asamblea puede abrir | Cada comprobación coincide con lo que respondería al abrir | Unitaria | `test_the_check_says_what_opening_would_answer` |
+| ASA-17 | Quien convoca | Revisa una asamblea que ya abrió, cerró o se canceló | 409 | Unitaria | `test_only_an_assembly_waiting_to_open_is_checked` |
+| ASA-18 | Quien convoca | Ve las unidades de la asamblea | Las del conjunto hasta que abre; después, solo las que se copiaron | Unitaria | `test_a_unit_loaded_after_the_opening_is_not_one_of_the_assembly` |
+| ASA-19 | Quien convoca | Pregunta desde qué fecha puede convocar | La primera fecha que la convocatoria acepta | Unitaria | `test_the_earliest_date_is_the_first_one_convening_accepts` |
+| ASA-20 | Residente o persona de otro conjunto | Pide cualquiera de estas consultas | 403 el residente; 404 la persona de otro conjunto | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
 
 ## Cuándo usar una e2e
 

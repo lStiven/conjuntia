@@ -263,9 +263,14 @@ class RuleChange:
             raise InvalidRules("changed_at must be in UTC")
 
 
+def earliest_event_at(now: datetime, rules: CommunityRules) -> datetime:
+    """The first instant an event convened at `now` may take place."""
+    return now + timedelta(days=rules.min_notice_days)
+
+
 def check_notice_period(now: datetime, event_at: datetime, rules: CommunityRules) -> None:
     """Refuses an event closer than `rules.min_notice_days` full days (exactly that many is
     allowed). Shared by `assemblies` and `lottery` (approved 2026-12-04). Both instants are
     timezone-aware; raises `NoticeTooShort`."""
-    if event_at < now + timedelta(days=rules.min_notice_days):
+    if event_at < earliest_event_at(now, rules):
         raise NoticeTooShort(rules.min_notice_days)

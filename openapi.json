@@ -7121,6 +7121,92 @@
         }
       }
     },
+    "/communities/{community_id}/assemblies/convening-rules": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Convening Rules",
+        "description": "What the date of a new assembly must respect. Convening checks it again.",
+        "operationId": "convening_rules_communities__community_id__assemblies_convening_rules_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConveningRulesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/communities/{community_id}/assemblies/{assembly_id}": {
       "get": {
         "tags": [
@@ -8117,6 +8203,428 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttendanceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/opening-check": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Opening Check",
+        "description": "What opening the assembly now would find, by the same checks. It reserves nothing:\n`POST .../open` checks again.",
+        "operationId": "opening_check_communities__community_id__assemblies__assembly_id__opening_check_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningCheckResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly is not waiting to open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/quorum": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Live Quorum",
+        "description": "The quorum with the units registered so far, to be polled. Opening a question measures\nit again.",
+        "operationId": "live_quorum_communities__community_id__assemblies__assembly_id__quorum_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuorumResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly has not opened, or was cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/attendance/not-voting": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Units Not Voting",
+        "description": "The present units that may not vote, by tower and number; never why. It also needs\n`units.manage`.",
+        "operationId": "units_not_voting_communities__community_id__assemblies__assembly_id__attendance_not_voting_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NamedUnitResponse"
+                  },
+                  "title": "Response Units Not Voting Communities  Community Id  Assemblies  Assembly Id  Attendance Not Voting Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly has not opened, or was cancelled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/units": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Assembly Units",
+        "description": "The units to register by hand and to name in the attendance and the votes, by tower and\nnumber: the community's until the assembly opens, the ones it opened with afterwards.",
+        "operationId": "assembly_units_communities__community_id__assemblies__assembly_id__units_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NamedUnitResponse"
+                  },
+                  "title": "Response Assembly Units Communities  Community Id  Assemblies  Assembly Id  Units Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account lacks the permission this route needs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -10304,6 +10812,25 @@
         ],
         "title": "ConveneRequest"
       },
+      "ConveningRulesResponse": {
+        "properties": {
+          "min_notice_days": {
+            "type": "integer",
+            "title": "Min Notice Days"
+          },
+          "earliest_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Earliest At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "min_notice_days",
+          "earliest_at"
+        ],
+        "title": "ConveningRulesResponse"
+      },
       "CreateRoleRequest": {
         "properties": {
           "name": {
@@ -11404,6 +11931,30 @@
         ],
         "title": "MyUnitResponse"
       },
+      "NamedUnitResponse": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "tower",
+          "number"
+        ],
+        "title": "NamedUnitResponse"
+      },
       "OpenReportResponse": {
         "properties": {
           "items_opened": {
@@ -11430,6 +11981,56 @@
           "units_confirmed"
         ],
         "title": "OpenRequest"
+      },
+      "OpeningCheckResponse": {
+        "properties": {
+          "units_loaded": {
+            "type": "integer",
+            "title": "Units Loaded"
+          },
+          "coefficient_total": {
+            "type": "string",
+            "title": "Coefficient Total"
+          },
+          "coefficient_tolerance": {
+            "type": "string",
+            "title": "Coefficient Tolerance"
+          },
+          "coefficients_ok": {
+            "type": "boolean",
+            "title": "Coefficients Ok"
+          },
+          "opens_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Opens On"
+          },
+          "is_the_day": {
+            "type": "boolean",
+            "title": "Is The Day"
+          },
+          "good_standing_deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Good Standing Deadline"
+          },
+          "deadline_passed": {
+            "type": "boolean",
+            "title": "Deadline Passed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "units_loaded",
+          "coefficient_total",
+          "coefficient_tolerance",
+          "coefficients_ok",
+          "opens_on",
+          "is_the_day",
+          "good_standing_deadline",
+          "deadline_passed"
+        ],
+        "title": "OpeningCheckResponse"
       },
       "OptionTotalResponse": {
         "properties": {
@@ -12069,6 +12670,44 @@
           "quorum_coefficient"
         ],
         "title": "QuestionResponse"
+      },
+      "QuorumResponse": {
+        "properties": {
+          "present_coefficient": {
+            "type": "string",
+            "title": "Present Coefficient"
+          },
+          "total_coefficient": {
+            "type": "string",
+            "title": "Total Coefficient"
+          },
+          "reached": {
+            "type": "boolean",
+            "title": "Reached"
+          },
+          "units_present": {
+            "type": "integer",
+            "title": "Units Present"
+          },
+          "units_total": {
+            "type": "integer",
+            "title": "Units Total"
+          },
+          "units_not_voting": {
+            "type": "integer",
+            "title": "Units Not Voting"
+          }
+        },
+        "type": "object",
+        "required": [
+          "present_coefficient",
+          "total_coefficient",
+          "reached",
+          "units_present",
+          "units_total",
+          "units_not_voting"
+        ],
+        "title": "QuorumResponse"
       },
       "Refusal": {
         "type": "string",

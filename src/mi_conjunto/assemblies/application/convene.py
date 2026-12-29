@@ -30,7 +30,7 @@ from mi_conjunto.assemblies.domain.assembly import (
     convene,
     same_request,
 )
-from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.communities.api import CommunityId, earliest_event_at
 from mi_conjunto.shared.api import Clock
 
 
@@ -38,6 +38,12 @@ from mi_conjunto.shared.api import Clock
 class Convened:
     assembly: Assembly
     created: bool  # False: the request was a repeat and nothing new was written or sent
+
+
+@dataclass(frozen=True, slots=True)
+class Notice:
+    min_days: int
+    earliest_at: datetime  # moves with the clock: one computed earlier is already too soon
 
 
 class Assemblies:
@@ -54,6 +60,11 @@ class Assemblies:
         self._notices = notices
         self._clock = clock
         self._new_id = new_id
+
+    def notice(self, community_id: CommunityId) -> Notice:
+        """What a date must respect if the assembly is convened now."""
+        rules = self._rules(community_id)
+        return Notice(rules.min_notice_days, earliest_event_at(self._clock.now(), rules))
 
     def convene(
         self,

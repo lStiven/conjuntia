@@ -22,6 +22,7 @@ from mi_conjunto.assemblies.adapters.jobs import GenerateMinutesHandler
 from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.application.jobkinds import GENERATE_MINUTES
 from mi_conjunto.assemblies.routes import router as assemblies
+from mi_conjunto.assemblies.routes_convener import router as assemblies_convener
 from mi_conjunto.assemblies.routes_minutes import router as assemblies_minutes
 from mi_conjunto.assemblies.routes_proxies import router as assemblies_proxies
 from mi_conjunto.assemblies.routes_questions import router as assemblies_questions
@@ -114,6 +115,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     account_status,
     gatehouse,
     assemblies,
+    assemblies_convener,
     assemblies_minutes,
     assemblies_proxies,
     assemblies_questions,

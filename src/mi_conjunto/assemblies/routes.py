@@ -220,6 +220,21 @@ def list_assemblies(
     return [_response(a, in_force) for a in found]
 
 
+class ConveningRulesResponse(BaseModel):
+    min_notice_days: int
+    # The earliest meeting if it were convened at this instant: a moment later it is too soon, so
+    # a screen offers a time after it.
+    earliest_at: datetime
+
+
+# Before `/{assembly_id}`, which would take `convening-rules` for an id.
+@router.get("/convening-rules", responses=COMMUNITY_ACCESS_RESPONSES)
+def convening_rules(actor: Convener, session: DbSession, clock: AppClock) -> ConveningRulesResponse:
+    """What the date of a new assembly must respect. Convening checks it again."""
+    notice = _assemblies(session, clock).notice(CommunityId(actor.community_id))
+    return ConveningRulesResponse(min_notice_days=notice.min_days, earliest_at=notice.earliest_at)
+
+
 @router.get(
     "/{assembly_id}",
     responses={

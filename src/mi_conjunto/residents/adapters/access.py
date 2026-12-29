@@ -10,7 +10,7 @@ The order is fixed and a test pins it (M8.2c):
 4. set the community context from the same path parameter;
 5. load, from what is valid at the request's instant, the person's roles and unit relations;
    no valid role and no valid relation: 404 (an expired tenant is no longer a member);
-6. the route's permission is missing: 403;
+6. any of the route's permissions is missing: 403;
 7. hand the handler an immutable `Actor`.
 
 Every request reads PostgreSQL: a revocation or an expiry is effective at once (rule 6).
@@ -74,7 +74,7 @@ COMMUNITY_ACCESS_RESPONSES: dict[int | str, dict[str, object]] = {
 
 
 def community_access(  # noqa: C901 - debt from before C90 (2026-12-15)
-    permission: Permission | None,
+    *permissions: Permission,
 ) -> Callable[[UUID, CurrentAccountId, DbSession, AppClock, Request], Iterator[Actor]]:
     def resolve(
         community_id: Annotated[UUID, Path()],
@@ -117,7 +117,7 @@ def community_access(  # noqa: C901 - debt from before C90 (2026-12-15)
                     if not standing.is_member:
                         raise _forbidden() if read_only else _not_found()
                     actor = Actor.member(account_id, community, standing)
-                if permission is not None and not actor.has(permission):
+                if not all(actor.has(permission) for permission in permissions):
                     raise _forbidden()
                 yield actor
         finally:
@@ -126,16 +126,17 @@ def community_access(  # noqa: C901 - debt from before C90 (2026-12-15)
     return resolve
 
 
-def CommunityAccess(permission: Permission | None = None) -> DependsMarker:
-    """`actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)]`. `None`: any member."""
-    marker: DependsMarker = Depends(community_access(permission))
+def CommunityAccess(*permissions: Permission) -> DependsMarker:
+    """`actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)]`. With several, the
+    actor needs all of them; with none, any member passes."""
+    marker: DependsMarker = Depends(community_access(*permissions))
     return marker
 
 
 def guard_for(permission: str | None) -> Callable[..., Caller]:
     """The real check behind a `shared.api.community_guard(permission)` of a module below
     `residents` (wired in `main.py`). An unknown permission name fails at start-up."""
-    access = community_access(None if permission is None else Permission(permission))
+    access = community_access(*([] if permission is None else [Permission(permission)]))
 
     # A default, not `Annotated[...]`: the annotation is a string here and `access` is local.
     def guard(actor: Actor = Depends(access)) -> Caller:  # noqa: B008
