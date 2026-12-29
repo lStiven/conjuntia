@@ -64,12 +64,13 @@ Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (con
 | ASA-12 | Dos propietarios de una unidad | Registran su asistencia | La unidad suma una sola vez al quórum | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL. La entrada única la cubre `test_attendance.py` |
 | ASA-13 | Quien convoca | Ve el quórum de una asamblea sin abrir, cancelada o cerrada | 409 si no abrió; si ya cerró, lo sigue viendo | Unitaria | `test_the_quorum_is_read_once_opened_and_also_after_closing` |
 | ASA-14 | Quien convoca y administra unidades | Ve qué unidades presentes no votan | Solo las presentes, sin decir por qué | Unitaria | `test_the_units_not_voting_are_the_present_ones_only` |
-| ASA-15 | Quien tiene solo uno de los dos permisos | Ve qué unidades presentes no votan | 403 | Unitaria | `test_naming_the_units_that_may_not_vote_needs_both_permissions` |
+| ASA-15 | Quien tiene solo uno de los dos permisos | Ve qué unidades presentes no votan | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
 | ASA-16 | Quien convoca | Revisa si la asamblea puede abrir | Cada comprobación coincide con lo que respondería al abrir | Unitaria | `test_the_check_says_what_opening_would_answer` |
 | ASA-17 | Quien convoca | Revisa una asamblea que ya abrió, cerró o se canceló | 409 | Unitaria | `test_only_an_assembly_waiting_to_open_is_checked` |
 | ASA-18 | Quien convoca | Ve las unidades de la asamblea | Las del conjunto hasta que abre; después, solo las que se copiaron | Unitaria | `test_a_unit_loaded_after_the_opening_is_not_one_of_the_assembly` |
 | ASA-19 | Quien convoca | Pregunta desde qué fecha puede convocar | La primera fecha que la convocatoria acepta | Unitaria | `test_the_earliest_date_is_the_first_one_convening_accepts` |
-| ASA-20 | Residente o persona de otro conjunto | Pide cualquiera de estas consultas | 403 el residente; 404 la persona de otro conjunto | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
+| ASA-20 | Quien no puede convocar | Pide cualquiera de estas consultas | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
+| ASA-21 | Persona de otro conjunto | Pide cualquiera de estas consultas | Responde igual que si la asamblea no existiera | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
 
 ## Cuándo usar una e2e
 

@@ -38,6 +38,7 @@ from mi_conjunto.assemblies.domain.opening import (
     plan_opening,
 )
 from mi_conjunto.assemblies.domain.question import AssemblyNotOpen
+from mi_conjunto.assemblies.routes import router as assemblies_router
 from mi_conjunto.assemblies.routes_convener import router
 from mi_conjunto.communities.api import (
     CommunityId,
@@ -278,17 +279,22 @@ def test_the_earliest_date_is_the_first_one_convening_accepts() -> None:
 
 
 @pytest.mark.parametrize(
-    ("held", "status"),
+    ("route", "held", "status"),
     [
-        ({Permission.EVENTS_CONVENE}, 403),
-        ({Permission.UNITS_MANAGE}, 403),
-        ({Permission.EVENTS_CONVENE, Permission.UNITS_MANAGE}, 404),  # let in: no such assembly
+        ("convening-rules", {Permission.UNITS_MANAGE}, 403),
+        ("{id}/opening-check", {Permission.UNITS_MANAGE}, 403),
+        ("{id}/quorum", {Permission.UNITS_MANAGE}, 403),
+        ("{id}/units", {Permission.UNITS_MANAGE}, 403),
+        ("{id}/units", {Permission.EVENTS_CONVENE}, 404),  # let in: no such assembly
+        # Which units may not vote reveals who has outstanding items: both permissions.
+        ("{id}/attendance/not-voting", {Permission.UNITS_MANAGE}, 403),
+        ("{id}/attendance/not-voting", {Permission.EVENTS_CONVENE}, 403),
+        ("{id}/attendance/not-voting", {Permission.EVENTS_CONVENE, Permission.UNITS_MANAGE}, 404),
     ],
 )
-def test_naming_the_units_that_may_not_vote_needs_both_permissions(
-    monkeypatch: pytest.MonkeyPatch, held: set[Permission], status: int
+def test_who_may_ask_for_each_reading(
+    monkeypatch: pytest.MonkeyPatch, route: str, held: set[Permission], status: int
 ) -> None:
-    """Which units they are reveals who has outstanding items."""
     person = PersonId(uuid4())
     standings = SimpleNamespace(load=lambda *_: Standing(person, frozenset(held), ()))
     memberships = SimpleNamespace(person_of=lambda *_: person)
@@ -299,6 +305,7 @@ def test_naming_the_units_that_may_not_vote_needs_both_permissions(
     session = MagicMock()
     session.scalars.return_value.one_or_none.return_value = None  # no assembly has that id
     app = FastAPI()
+    app.include_router(assemblies_router)
     app.include_router(router)
     app.dependency_overrides = {
         current_account_id: uuid4,
@@ -306,8 +313,6 @@ def test_naming_the_units_that_may_not_vote_needs_both_permissions(
         app_clock: lambda: ManualClock(MEETING),
     }
 
-    answer = TestClient(app).get(
-        f"/communities/{COMMUNITY}/assemblies/{uuid4()}/attendance/not-voting"
-    )
+    answer = TestClient(app).get(f"/communities/{COMMUNITY}/assemblies/{route.format(id=uuid4())}")
 
     assert answer.status_code == status, answer.text
