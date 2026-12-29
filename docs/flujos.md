@@ -16,7 +16,7 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Estado de cuenta (`account_status`) | Pendiente |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
-| Asambleas (`assemblies`) | Pendiente |
+| Asambleas (`assemblies`) | En parte: quién las lee y «mis unidades» |
 | Sorteos, reservas y solicitudes (`lottery`, `reservations`, `service_requests`) | Módulos sin construir |
 
 ## Formato
@@ -38,6 +38,23 @@ Cada flujo cubre:
 4. Las fallas a la mitad: sin red, sesión vencida o un servicio caído.
 5. Dos personas que lo hacen a la vez.
 6. Si tiene pantalla: cargando, vacía, con error y al recargar.
+
+## Asambleas
+
+La regla de lectura está en `src/mi_conjunto/assemblies/CLAUDE.md`, «Reading rule». Las pruebas unitarias son de `tests/assemblies/unit/test_reading.py`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| ASA-01 | Propietario o quien convoca | Ve las asambleas | Las ve todas, la más reciente primero | Unitaria | `test_an_owner_and_whoever_convenes_read_every_assembly` |
+| ASA-02 | Apoderado que no es propietario | Ve las asambleas | Solo la de su poder; otra responde igual que una que no existe | Unitaria | `test_a_holder_who_owns_nothing_reads_only_the_assembly_of_the_proxy` |
+| ASA-03 | Apoderado con el poder revocado o anulado, o cuyo poderdante ya no es propietario | Ve la asamblea | Deja de verla de inmediato | Unitaria | `test_a_proxy_that_stopped_counting_stops_reading_at_once` |
+| ASA-04 | Portería u otro miembro sin unidad | Ve las asambleas | 403 en todas las lecturas | Integración | `test_refusals.py`, `test_staff_without_a_unit_is_told_so_on_every_read` |
+| ASA-05 | Persona de otro conjunto | Ve una asamblea | Responde igual que una que no existe | Integración | `test_convene.py`, `test_another_communitys_assembly_answers_like_a_missing_one` |
+| ASA-06 | Propietario o apoderado | Ve sus unidades antes de abrir | El coeficiente de hoy; si puede votar aún no está decidido | Unitaria | `test_my_units_before_the_opening_show_todays_coefficient_and_no_decision` |
+| ASA-07 | Propietario o apoderado | Ve sus unidades con la asamblea abierta | Lo que se copió al abrir y su asistencia, aunque la registrara otra persona | Unitaria | `test_my_units_after_the_opening_show_what_was_copied_and_the_attendance` |
+| ASA-08 | Copropietario con poder del otro | Ve sus unidades | La unidad sale una vez, como propia | Unitaria | `test_a_unit_owned_and_also_represented_is_one_row_as_its_owner` |
+| ASA-09 | Quien lee una asamblea | Ve el plazo y las reglas | Las vigentes hasta que abre; después, las que se copiaron | Unitaria | `test_the_terms_follow_the_rules_until_the_opening_freezes_them` |
+| ASA-10 | Apoderado | Recibe un poder, asiste, vota y ve el resultado | Lee solo esa asamblea en cada paso, también después del cierre | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
 
 ## Cuándo usar una e2e
 

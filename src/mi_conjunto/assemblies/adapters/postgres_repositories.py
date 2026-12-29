@@ -48,6 +48,7 @@ from mi_conjunto.communities.api import (
     community_names,
     community_rules,
     community_unit_coefficients,
+    unit_coefficients,
     unit_labels,
 )
 from mi_conjunto.notifications.api import notify
@@ -59,6 +60,7 @@ from mi_conjunto.residents.api import (
     is_owner,
     is_resident,
     lock_person,
+    names_of_persons,
     unit_has_owner,
 )
 from mi_conjunto.shared.api import Clock, enqueue_job
@@ -140,12 +142,14 @@ class PostgresAssemblyRepository:
         ).one_or_none()
         return None if row is None else _assembly(row)
 
-    def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
+    def list(
+        self, community_id: CommunityId, limit: int, only: Collection[AssemblyId] | None = None
+    ) -> Sequence[Assembly]:
+        query = select(AssemblyRow).where(AssemblyRow.community_id == community_id)
+        if only is not None:
+            query = query.where(AssemblyRow.id.in_(only))
         rows = self._session.scalars(
-            select(AssemblyRow)
-            .where(AssemblyRow.community_id == community_id)
-            .order_by(AssemblyRow.scheduled_at.desc(), AssemblyRow.id)
-            .limit(limit)
+            query.order_by(AssemblyRow.scheduled_at.desc(), AssemblyRow.id).limit(limit)
         )
         return [_assembly(row) for row in rows]
 
@@ -282,6 +286,18 @@ class PostgresAttendanceRepository:
         ).one_or_none()
         return None if row is None else _attendance(row)
 
+    def of_units(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Attendance]:
+        rows = self._session.scalars(
+            select(AttendanceRow).where(
+                AttendanceRow.community_id == community_id,
+                AttendanceRow.assembly_id == assembly_id,
+                AttendanceRow.unit_id.in_(unit_ids),
+            )
+        )
+        return {UnitId(row.unit_id): _attendance(row) for row in rows}
+
     def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Attendance]:
         rows = self._session.scalars(
             select(AttendanceRow)
@@ -407,6 +423,18 @@ class PostgresProxyRepository:
             )
         rows = self._session.scalars(query.order_by(ProxyRow.granted_at, ProxyRow.id))
         return [_proxy(row) for row in rows]
+
+    def granted_to(
+        self, community_id: CommunityId, person: UUID, assembly_id: AssemblyId | None = None
+    ) -> Sequence[Proxy]:
+        query = select(ProxyRow).where(
+            ProxyRow.community_id == community_id,
+            ProxyRow.grantee_person == person,
+            ProxyRow.status == ProxyStatus.GRANTED.value,
+        )
+        if assembly_id is not None:
+            query = query.where(ProxyRow.assembly_id == assembly_id)
+        return [_proxy(row) for row in self._session.scalars(query)]
 
     def void_granted_by(
         self, community_id: CommunityId, person: UUID, unit_id: UnitId, at: datetime
@@ -881,6 +909,43 @@ class CopiedUnits:
             )
             is not None
         )
+
+
+class PostgresUnitFacts:
+    """The copied units, `communities.api` and `residents.api` as the `UnitFacts` port."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def labels(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, tuple[str, str]]:
+        return unit_labels(self._session, community_id, unit_ids)
+
+    def names(self, community_id: CommunityId, person_ids: Collection[UUID]) -> dict[UUID, str]:
+        persons = {PersonId(person) for person in person_ids}
+        found = names_of_persons(self._session, community_id, persons)
+        return {person: name for person, name in found.items()}
+
+    def current_coefficients(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Decimal]:
+        return unit_coefficients(self._session, community_id, unit_ids)
+
+    def copied(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, UnitCopy]:
+        rows = self._session.scalars(
+            select(AssemblyUnitRow).where(
+                AssemblyUnitRow.community_id == community_id,
+                AssemblyUnitRow.assembly_id == assembly_id,
+                AssemblyUnitRow.unit_id.in_(unit_ids),
+            )
+        )
+        return {
+            UnitId(row.unit_id): UnitCopy(UnitId(row.unit_id), row.coefficient, row.may_vote)
+            for row in rows
+        }
 
 
 class CommunityCensus:

@@ -23,7 +23,7 @@ from mi_conjunto.assemblies.domain.proxy import SelfProxy
 from mi_conjunto.assemblies.domain.question import InvalidQuestion
 from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import NoticeTooShort
-from mi_conjunto.residents.api import Actor, Permission
+from mi_conjunto.residents.api import Actor
 from mi_conjunto.shared.api import DomainError, ErrorResponse
 
 NOT_FOUND: Final = (
@@ -93,17 +93,3 @@ def acting_person(actor: Actor, refusal: Refusal) -> UUID:
     if actor.person_id is None:
         raise refusal
     return actor.person_id
-
-
-class MayNotRead(Refusal):
-    reason = AssemblyReason.MAY_NOT_READ
-
-    def __init__(self) -> None:
-        super().__init__("Only a person related to a unit, or the convener, reads assemblies")
-
-
-def check_may_read(actor: Actor) -> None:
-    """Reading needs a person related to a unit (the approved design), or the convener: a staff
-    member with no unit, such as a guard, is a member but reads nothing here."""
-    if not actor.relations and not actor.has(Permission.EVENTS_CONVENE):
-        raise http_error(MayNotRead())

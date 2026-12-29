@@ -27,6 +27,7 @@
   are an owner or tenant, without saying which), for the gate staff.
 - `account_of`: the account a person is linked to (notifications resolves addresses with it).
 - `names_by_account`: the full name of the person each account has here, for an audit's "who".
+- `names_of_persons`: the full name of each person asked for, for whoever may know who they are.
 - `TenancyEnded`, `LeaseEnding`, `ANNOUNCE_EXPIRY`, `AnnounceExpiryHandler`: the events of the
   recurring expiry job and the job itself, for the composition root.
 - `LeaseNotRenewing`: published when an owner marks a lease "not renewing".
@@ -172,6 +173,14 @@ def names_by_account(
     return PostgresPersonRepository(session).names_by_account(community_id, account_ids)
 
 
+def names_of_persons(
+    session: Session, community_id: CommunityId, person_ids: Collection[PersonId]
+) -> dict[PersonId, str]:
+    """Full name of each person of the community, names only; an unknown id is absent. The
+    caller checks that the reader may know them."""
+    return PostgresPersonRepository(session).names(community_id, person_ids)
+
+
 def lock_person(session: Session, community_id: CommunityId, person_id: PersonId) -> bool:
     """Locks the person's row until the transaction ends, so whoever counts what the person
     holds (the proxies of an assembly) counts and writes before another does the same. `False`
@@ -216,6 +225,7 @@ __all__ = [
     "is_titular",
     "lock_person",
     "names_by_account",
+    "names_of_persons",
     "relation_started",
     "titulars_of_unit",
     "unit_has_owner",

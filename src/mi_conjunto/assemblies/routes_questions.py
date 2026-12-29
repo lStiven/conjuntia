@@ -1,7 +1,7 @@
 """FastAPI endpoints of questions and votes (M11.4), under an assembly.
 
-`events.convene` drafts, opens and closes questions; whoever is related to a unit reads them
-and votes for the units they may vote for (an owner, or the holder of its proxy).
+`events.convene` drafts, opens and closes questions; whoever may read the assembly
+reads them, and an owner, or the holder of its proxy, votes for a unit.
 """
 
 from __future__ import annotations
@@ -42,10 +42,10 @@ from mi_conjunto.assemblies.routes_errors import (
     ANSWERED,
     OWN_FORBIDDEN,
     acting_person,
-    check_may_read,
     conflict,
     http_error,
 )
+from mi_conjunto.assemblies.routes_reading import reader_of, reading
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -237,8 +237,10 @@ def list_questions(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[QuestionResponse]:
     """The assembly's questions in order, with their state."""
-    check_may_read(actor)
     try:
+        reading(session, clock).assembly(
+            CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor)
+        )
         found = _questions(session, clock).list(
             CommunityId(actor.community_id), AssemblyId(assembly_id)
         )
@@ -287,8 +289,10 @@ def question_result(
     (polled; the count is cached for one second), the official saved result once it closed. On
     a secret ballot that is still open the option totals and `approved` are `null`: show
     `participated` until it closes. 409 for a question that has not opened."""
-    check_may_read(actor)
     try:
+        reading(session, clock).assembly(
+            CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor)
+        )
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
         found = _results(session, clock).of(
             CommunityId(actor.community_id), QuestionId(question_id)
@@ -305,20 +309,17 @@ def question_votes(
     """Who voted. The convener reads every unit (and, on an open ballot, what each chose, for
     the minutes); a resident reads the units they own or hold a proxy for. A secret ballot
     never gives an option, to anyone."""
-    check_may_read(actor)
-    community = CommunityId(actor.community_id)
-    units: set[UnitId] | None = None
-    if not actor.has(Permission.EVENTS_CONVENE):
-        units = {UnitId(r.unit_id) for r in actor.relations if r.kind.value == "owner"}
-        held = PostgresProxyRepository(session).list(
-            community, AssemblyId(assembly_id), actor.person_id
-        )
-        units |= {
-            UnitId(p.unit_id)
-            for p in held
-            if p.grantee_person == actor.person_id and p.status.value == "granted"
-        }
+    community, assembly, reader = (
+        CommunityId(actor.community_id),
+        AssemblyId(assembly_id),
+        reader_of(actor),
+    )
+    rule = reading(session, clock)
+    units: frozenset[UnitId] | None = None
     try:
+        rule.assembly(community, assembly, reader)
+        if not reader.convenes:
+            units = reader.owned | {p.unit_id for p in rule.held(community, reader, assembly)}
         _of_assembly(_questions(session, clock), actor, assembly_id, question_id)
         found = _results(session, clock).votes_of(community, QuestionId(question_id), units)
     except ANSWERED as error:

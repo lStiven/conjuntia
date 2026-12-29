@@ -7017,7 +7017,7 @@
           "assemblies"
         ],
         "summary": "List Assemblies",
-        "description": "The community's assemblies, the latest meeting first.",
+        "description": "The assemblies the caller may read, the latest meeting first: every one for an owner or\nwhoever convenes, those of the proxies they hold (maybe none) for anyone else with a unit.",
         "operationId": "list_assemblies_communities__community_id__assemblies_get",
         "security": [
           {
@@ -7197,6 +7197,114 @@
                     }
                   ],
                   "title": "Response 403 Get Assembly Communities  Community Id  Assemblies  Assembly Id  Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/my-units": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "My Units",
+        "description": "The units the caller stands for in this assembly, their own first: the ones they own and\nthe ones whose proxy they hold. Empty for a convener with no unit.",
+        "operationId": "my_units_communities__community_id__assemblies__assembly_id__my_units_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyUnitResponse"
+                  },
+                  "title": "Response My Units Communities  Community Id  Assemblies  Assembly Id  My Units Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 My Units Communities  Community Id  Assemblies  Assembly Id  My Units Get"
                 }
               }
             }
@@ -8360,7 +8468,7 @@
           "assemblies"
         ],
         "summary": "List Proxies",
-        "description": "Every proxy of the assembly for whoever convenes; the ones they granted or hold for\nanyone else.",
+        "description": "Every proxy of the assembly for whoever convenes; the ones they granted or hold for\nanyone else who may read it.",
         "operationId": "list_proxies_communities__community_id__assemblies__assembly_id__proxies_get",
         "security": [
           {
@@ -9671,6 +9779,19 @@
               }
             ],
             "title": "Coefficient Total"
+          },
+          "good_standing_deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Good Standing Deadline"
+          },
+          "max_proxies_per_person": {
+            "type": "integer",
+            "title": "Max Proxies Per Person"
+          },
+          "unit_with_outstanding_items_may_vote": {
+            "type": "boolean",
+            "title": "Unit With Outstanding Items May Vote"
           }
         },
         "type": "object",
@@ -9685,7 +9806,10 @@
           "opened_at",
           "closed_at",
           "units_confirmed",
-          "coefficient_total"
+          "coefficient_total",
+          "good_standing_deadline",
+          "max_proxies_per_person",
+          "unit_with_outstanding_items_may_vote"
         ],
         "title": "AssemblyResponse"
       },
@@ -11021,6 +11145,14 @@
         ],
         "title": "MarkItemRequest"
       },
+      "Method": {
+        "type": "string",
+        "enum": [
+          "qr",
+          "manual"
+        ],
+        "title": "Method"
+      },
       "MinutesRequested": {
         "properties": {
           "ready": {
@@ -11204,6 +11336,74 @@
         "title": "MyStanding",
         "description": "`person_id` is null for a platform administrator, who holds every staff permission and\nno relation to a unit."
       },
+      "MyUnitResponse": {
+        "properties": {
+          "unit_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Unit Id"
+          },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
+          "relation": {
+            "$ref": "#/components/schemas/StandsAs"
+          },
+          "grantor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grantor Name"
+          },
+          "coefficient": {
+            "type": "string",
+            "title": "Coefficient"
+          },
+          "may_vote": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "May Vote"
+          },
+          "attendance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnAttendanceResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_id",
+          "tower",
+          "number",
+          "relation",
+          "grantor_name",
+          "coefficient",
+          "may_vote",
+          "attendance"
+        ],
+        "title": "MyUnitResponse"
+      },
       "OpenReportResponse": {
         "properties": {
           "items_opened": {
@@ -11248,6 +11448,24 @@
           "coefficient"
         ],
         "title": "OptionTotalResponse"
+      },
+      "OwnAttendanceResponse": {
+        "properties": {
+          "arrived_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Arrived At"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          }
+        },
+        "type": "object",
+        "required": [
+          "arrived_at",
+          "method"
+        ],
+        "title": "OwnAttendanceResponse"
       },
       "PackageRequest": {
         "properties": {
@@ -12751,6 +12969,14 @@
         ],
         "title": "StandingItemResponse",
         "description": "What a resident learns about an open item: its kind and the date of the debt. Never the\nreason (free text that can name a person) and never an amount: Mi Conjunto handles no money."
+      },
+      "StandsAs": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "proxy"
+        ],
+        "title": "StandsAs"
       },
       "TokenResponse": {
         "properties": {

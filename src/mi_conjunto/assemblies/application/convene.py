@@ -18,7 +18,6 @@ from datetime import datetime
 from uuid import UUID, uuid4
 
 from mi_conjunto.assemblies.application.ports import (
-    AssemblyNotFound,
     AssemblyRepository,
     NoRecipients,
     Notices,
@@ -109,12 +108,3 @@ class Assemblies:
             return repeated(winner)
         self._notices.send(community_id, recipients, texts.subject, texts.body)
         return Convened(assembly, created=True)
-
-    def get(self, community_id: CommunityId, assembly_id: AssemblyId) -> Assembly:
-        found = self._assemblies.get(community_id, assembly_id)
-        if found is None:
-            raise AssemblyNotFound("Assembly not found")
-        return found
-
-    def list(self, community_id: CommunityId, limit: int) -> list[Assembly]:
-        return list(self._assemblies.list(community_id, limit))

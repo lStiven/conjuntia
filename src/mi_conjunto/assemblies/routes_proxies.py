@@ -26,16 +26,17 @@ from mi_conjunto.assemblies.application.proxies import (
     NotYourProxy,
     Proxies,
 )
+from mi_conjunto.assemblies.application.reading import MayNotRead
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import Proxy, ProxyId
 from mi_conjunto.assemblies.routes_errors import (
     ANSWERED,
     OWN_FORBIDDEN,
-    MayNotRead,
     acting_person,
     conflict,
     http_error,
 )
+from mi_conjunto.assemblies.routes_reading import reader_of, reading
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
@@ -154,9 +155,12 @@ def list_proxies(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[ProxyResponse]:
     """Every proxy of the assembly for whoever convenes; the ones they granted or hold for
-    anyone else."""
+    anyone else who may read it."""
     convenes = actor.has(Permission.EVENTS_CONVENE)
     try:
+        reading(session, clock).assembly(
+            CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor)
+        )
         found = _proxies(session, clock).list(
             CommunityId(actor.community_id),
             AssemblyId(assembly_id),

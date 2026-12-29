@@ -57,8 +57,10 @@ class AssemblyRepository(Protocol):
         before the opening."""
         ...
 
-    def list(self, community_id: CommunityId, limit: int) -> Sequence[Assembly]:
-        """Newest meeting first."""
+    def list(
+        self, community_id: CommunityId, limit: int, only: Collection[AssemblyId] | None = None
+    ) -> Sequence[Assembly]:
+        """Newest meeting first; `only` limits it to those, before the limit counts."""
         ...
 
 
@@ -95,6 +97,12 @@ class ProxyRepository(Protocol):
         self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
     ) -> Sequence[Proxy]:
         """Every proxy of the assembly, or only those `person` granted or holds. Oldest first."""
+        ...
+
+    def granted_to(
+        self, community_id: CommunityId, person: UUID, assembly_id: AssemblyId | None = None
+    ) -> Sequence[Proxy]:
+        """The granted proxies `person` holds, of one assembly or of all."""
         ...
 
     def void_granted_by(
@@ -244,6 +252,12 @@ class AttendanceRepository(Protocol):
         self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId
     ) -> Attendance | None: ...
 
+    def of_units(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Attendance]:
+        """The attendance of each of those units that has one."""
+        ...
+
     def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Attendance]:
         """In arrival order."""
         ...
@@ -260,6 +274,28 @@ class Owners(Protocol):
 class UnitsOfAssembly(Protocol):
     def has(self, community_id: CommunityId, assembly_id: AssemblyId, unit_id: UnitId) -> bool:
         """Whether the unit was copied when the assembly opened (it exists in the community)."""
+        ...
+
+
+class UnitFacts(Protocol):
+    """What a person reads about the units they stand for."""
+
+    def labels(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, tuple[str, str]]:
+        """The tower and number of each unit."""
+        ...
+
+    def names(self, community_id: CommunityId, person_ids: Collection[UUID]) -> dict[UUID, str]: ...
+
+    def current_coefficients(
+        self, community_id: CommunityId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, Decimal]: ...
+
+    def copied(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, UnitCopy]:
+        """What the opening copied of those units; one loaded later is absent."""
         ...
 
 

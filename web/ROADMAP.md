@@ -151,7 +151,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 
 **Confirmado por el autor (2026-12-28):** quien solo tiene el permiso de convocar ve cuántas unidades presentes no votan, nunca cuáles. Cuáles, solo quien también gestiona unidades. Es la opción que respeta la regla de estado de cuenta.
 
-**Huecos del backend.** Los nueve tienen su diseño (ruta, permiso, respuesta, errores y pruebas) en `src/mi_conjunto/assemblies/CLAUDE.md`. Ninguno está construido.
+**Huecos del backend.** Los nueve tienen su diseño (ruta, permiso, respuesta, errores y pruebas) en `src/mi_conjunto/assemblies/CLAUDE.md`, que también dice cuáles están construidos.
 
 **Orden propuesto de las PR.** Primero el backend:
 

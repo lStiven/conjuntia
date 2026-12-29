@@ -16,6 +16,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Final
 
+from mi_conjunto.assemblies.domain.assembly import Assembly
 from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
 from mi_conjunto.communities.api import CommunityRules, UnitId
 from mi_conjunto.shared.api import end_of_local_day, local_date, start_of_local_day
@@ -115,6 +116,37 @@ def rules_snapshot(rules: CommunityRules) -> dict[str, object]:
         return value
 
     return {key: plain(value) for key, value in dataclasses.asdict(rules).items()}
+
+
+@dataclass(frozen=True, slots=True)
+class Terms:
+    """What the community's rules mean for one assembly, for whoever takes part in it."""
+
+    good_standing_deadline: datetime
+    max_proxies_per_person: int
+    unit_with_outstanding_items_may_vote: bool
+
+
+def terms_of(assembly: Assembly, in_force: CommunityRules) -> Terms:
+    """From the rules in force until the assembly opens, from the ones it copied afterwards."""
+    rules = in_force
+    if assembly.rules is not None:
+        days = assembly.rules["outstanding_items_deadline_days"]
+        proxies = assembly.rules["max_proxies_per_person"]
+        assert isinstance(days, int) and isinstance(proxies, int)  # `rules_snapshot` wrote them
+        rules = dataclasses.replace(
+            in_force,
+            outstanding_items_deadline_days=days,
+            max_proxies_per_person=proxies,
+            unit_with_outstanding_items_may_vote=(
+                assembly.rules["unit_with_outstanding_items_may_vote"] is True
+            ),
+        )
+    return Terms(
+        good_standing_deadline=good_standing_deadline(assembly.scheduled_at, rules),
+        max_proxies_per_person=rules.max_proxies_per_person,
+        unit_with_outstanding_items_may_vote=rules.unit_with_outstanding_items_may_vote,
+    )
 
 
 def plan_opening(
