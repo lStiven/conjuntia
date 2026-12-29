@@ -84,6 +84,16 @@ Objetivo: que el residente y el administrador vean primero **lo que les toca hoy
 - [ ] **4.7 Ayuda para términos.** «Poderes», «Coeficientes» y «Pases temporales» necesitan una línea que los explique.
 - [ ] **4.8 Foco tras guardar.** Comprobar con lector de pantalla que se anuncia «Guardado» y mover el foco si no.
 
+## Fase 5 — Identidad visual
+
+Objetivo: que la aplicación tenga una apariencia propia y se use con comodidad en el celular. Las reglas están en [`IDENTIDAD_VISUAL.md`](IDENTIDAD_VISUAL.md).
+
+- [~] **5.1 Colores, tipografía y paisaje.** *(Construida en la rama `web/identidad-visual`; aprobada por el autor en la aplicación el 2026-12-29.)* El color sigue la hora de Bogotá y la persona elige entre claro y oscuro. Reemplaza las cuatro paletas y el selector de la tarea 2.8. Archivo cambia por Onest.
+- [~] **5.2 Movimiento.** *(Misma rama.)* Entrada y salida de pantallas, indicador que se desliza en los menús, tarjetas que crecen y skeleton que da paso al contenido. Con movimiento reducido todo es inmediato.
+- [~] **5.3 Celular primero.** *(Misma rama.)* Las tarjetas agrupadas se deslizan hacia los lados y los títulos son más pequeños.
+- [~] **5.4 Distribución en pantallas grandes.** *(Misma rama.)* Revisadas 24 pantallas de administración, residentes y portería.
+- [~] **5.5 Skeletons en todas las pantallas.** *(Misma rama.)* Con la forma y la cantidad de lo que llega; completa la tarea 2.6.
+
 ## Verificación pendiente (necesita navegador)
 
 - [~] **V.1** Revisar con capturas a 390×844 y a 1280×800: menú móvil, barra de guardado fija, scroll del historial. *(2026-12-15: capturas en Chromium sin interfaz de las pantallas con sesión, su skeleton, la hoja «Más» y las paletas, en la rama `web/diseno-fase2-final`. Falta la barra de guardado de Reglas con cambios pendientes.)*
@@ -101,3 +111,4 @@ Esta crítica no se pudo ver renderizada: el entorno no tenía Chrome instalado.
 | 2026-12-22 | Fase 2 fusionada (PR #60, CI de master en verde) y cerrada, con 4.2, 4.3 y V.2. Sigue la Fase 1 junto con el Resumen del administrador (etapa 1 de `web/ROADMAP.md`); su mockup, el MC · 9, está por hacer. | — |
 | 2026-12-23 | El autor aprueba el mockup MC · 9 (roles avisados 7 días antes, «Unidades al día» como ejemplo, inicio del residente en la etapa 2). Empieza la construcción de 1.1 a 1.4. | — |
 | 2026-12-23 | Fusionado el Resumen del administrador (PR #62, CI de master en verde): cerradas 1.1, 1.3 y 1.4, y la parte de la administración de 1.2. De la Fase 1 solo queda «Para ti hoy» del residente, en la etapa 2. | — |
+| 2026-12-29 | El autor aprueba en la aplicación la nueva identidad visual (fase 5): colores según la hora, Onest, paisaje, movimiento, tarjetas deslizables en celular, distribución en pantallas grandes y skeletons en todas las pantallas. Sin nueva crítica con puntaje. | — |

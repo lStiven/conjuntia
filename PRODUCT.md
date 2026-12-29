@@ -32,7 +32,7 @@ Built around Colombian community rules: one entry per QR even at two gates, one 
 ## Capabilities and Constraints
 
 - Stack: React 19, Vite, TypeScript, TanStack Router and Query, generated API client; tokens in `web/src/styles/`.
-- Existing token system: four palettes (Señal, Petróleo, Grafito, Violeta) with day, night and system modes; state colors (ok, warn, bad) are fixed.
+- Token system: the hour of Bogotá gives the colors (four moments of the day) and the person chooses light or dark; state colors (ok, warn, bad) are fixed. Rules in `docs/design/IDENTIDAD_VISUAL.md`.
 - Texts live in one `texts.ts` per feature and are in Spanish (Colombia).
 - Undecided: the author mentioned a `conjuntia` folder of current sketches; none was found in this workspace, so the artifacts above are the sketch source until it is located.
 
@@ -55,4 +55,4 @@ The approved design system is a starting point, not a rule: the author is open t
 
 ## Accessibility & Inclusion
 
-Lint enforces `jsx-a11y`; day and night modes are required. Target: WCAG 2.2 AA (`web/CLAUDE.md`).
+Lint enforces `jsx-a11y`; light and dark modes are required. Target: WCAG 2.2 AA (`web/CLAUDE.md`).
