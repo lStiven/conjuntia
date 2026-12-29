@@ -11,7 +11,7 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Módulo | Flujos |
 | --- | --- |
 | Ingreso y sesión (`identity`) | Pendiente |
-| Conjuntos, unidades y reglas (`communities`) | Pendiente |
+| Conjuntos, unidades y reglas (`communities`) | En parte: filtrar unidades y actualizar coeficientes por CSV |
 | Residentes y roles (`residents`) | Pendiente |
 | Estado de cuenta (`account_status`) | Pendiente |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
@@ -38,6 +38,20 @@ Cada flujo cubre:
 4. Las fallas a la mitad: sin red, sesión vencida o un servicio caído.
 5. Dos personas que lo hacen a la vez.
 6. Si tiene pantalla: cargando, vacía, con error y al recargar.
+
+## Conjuntos, unidades y reglas
+
+Las reglas están en `src/mi_conjunto/communities/CLAUDE.md`, «Units load» y «Coefficient updates». Las pruebas de pantalla son de `web/src/features/communities/UnitsPage.test.tsx`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CON-01 | Administración | Filtra las unidades por torre y número | La lista se reduce y dice cuántas quedan; el total sigue siendo el del conjunto | Pantalla | `narrows the list by tower and by number, says how many are left, and keeps the total` |
+| CON-02 | Administración | Filtra y ninguna unidad coincide | Lo dice y ofrece ver todas | Pantalla | `says when nothing matches and brings every unit back` |
+| CON-03 | Administración | Actualiza coeficientes con un CSV | Dice cuántos cambiaron y el total nuevo, y la lista se actualiza | Pantalla | `sends the picked file as text/csv, says what changed and reads the list again` |
+| CON-04 | Administración | Envía un CSV con una unidad que no existe | No cambia ningún coeficiente y señala la línea | Pantalla | `lists the units that do not exist, and says that nothing changed` |
+| CON-05 | Administración | Envía coeficientes que suman más que el límite | No cambia ninguno y dice cuál sería el total | Pantalla | `explains a total above the limit, and reads the list again` |
+| CON-06 | Persona sin permiso | Actualiza coeficientes con un CSV | 403, y la pantalla lo dice | Pantalla | `says who may not change them` |
+| CON-07 | Administración | Carga una torre nueva cuando el conjunto ya suma 100 % | No se crea ninguna unidad; se le indica bajar primero los coeficientes actuales | Pantalla | `says to lower the current coefficients first` |
 
 ## Asambleas
 

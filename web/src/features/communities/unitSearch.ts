@@ -17,3 +17,27 @@ export function findUnit(
     units.find((unit) => clean(unit.tower) === clean(tower) && clean(unit.number) === clean(number))
   );
 }
+
+/** Which units the list shows; `null` is every tower, `""` the units that have none. */
+export interface UnitFilter {
+  readonly tower: string | null;
+  readonly number: string;
+}
+
+const inOrder = new Intl.Collator("es-CO", { numeric: true });
+
+/** Each tower of the units once, "2" before "10". */
+export function towersOf(units: readonly UnitResponse[]): readonly string[] {
+  return [...new Set(units.map((unit) => unit.tower))].toSorted(inOrder.compare);
+}
+
+/** The units of the tower whose number contains what was typed. */
+export function filterUnits(
+  units: readonly UnitResponse[],
+  { tower, number }: UnitFilter,
+): readonly UnitResponse[] {
+  const typed = clean(number);
+  return units.filter(
+    (unit) => (tower === null || unit.tower === tower) && clean(unit.number).includes(typed),
+  );
+}

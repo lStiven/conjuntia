@@ -289,7 +289,9 @@ describe("loading units from a CSV", () => {
     await pickAndSubmit();
     expect(await screen.findByText("62 unidades creadas.", { exact: false })).toBeInTheDocument();
     expect(screen.getByText(/Total cargado ahora: 96,420000 %/)).toBeInTheDocument();
-    expect(screen.getByText(/Línea 4: torre 1, número 102/)).toBeInTheDocument();
+    expect(screen.getByText("Línea 4").closest("li")).toHaveTextContent(
+      "Línea 4: torre 1, número 102",
+    );
     expect(
       screen.getByText("Already exists with coefficient 0.3985; the file has 0.412"),
     ).toHaveAttribute("lang", "en");
@@ -298,7 +300,8 @@ describe("loading units from a CSV", () => {
       text: "tower,number,coefficient\n1,101,0.400000\n",
     });
     expect(await screen.findByRole("table")).toBeInTheDocument();
-    expect(screen.getByLabelText("Archivo CSV")).toHaveValue("");
+    const card = within(screen.getByRole("region", { name: "Cargar unidades desde un CSV" }));
+    expect(card.getByLabelText("Archivo CSV")).toHaveValue("");
   });
 
   it("says when every row already existed", async () => {
@@ -362,7 +365,7 @@ describe("loading units from a CSV", () => {
     await user.upload(await screen.findByLabelText("Archivo CSV"), csv());
     await screen.findByText(/Listo para enviar/);
     await user.click(screen.getByRole("button", { name: "Cargar unidades" }));
-    const sending = await screen.findByRole("button", { name: "Cargando…" });
+    const sending = await screen.findByRole("button", { name: "Enviando…" });
     expect(sending).toHaveAttribute("aria-disabled", "true");
     await user.click(sending);
     gate.resolve();
@@ -391,7 +394,7 @@ describe("loading units from a CSV", () => {
     );
     await pickAndSubmit();
     expect(await screen.findByRole("alert")).toHaveTextContent("No se creó ninguna unidad");
-    const problem = document.getElementById("units-problem");
+    const problem = document.getElementById("units-load-problem");
     if (problem === null) {
       throw new Error("The refused rows are not on the page");
     }
@@ -540,5 +543,211 @@ describe("loading units from a CSV", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
+  });
+});
+
+const TOWERS = [
+  unit("A", "101", "20.000000"),
+  unit("A", "504", "30.000000"),
+  unit("B", "101", "50.000000"),
+];
+const UPDATE = "Actualizar coeficientes desde un CSV";
+
+const unitsShown = () => screen.getAllByRole("link", { name: /^Ver la unidad/ }).length;
+
+describe("finding units in the list", () => {
+  it("narrows the list by tower and by number, says how many are left, and keeps the total", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Torre"), "A");
+    expect(unitsShown()).toBe(2);
+    expect(screen.getByText("2 de 3 unidades")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Número"), " 50");
+    expect(unitsShown()).toBe(1);
+    expect(screen.getByRole("link", { name: "Ver la unidad: torre A, apto 504" })).toBeVisible();
+    // The total is the community's, whatever the list shows.
+    expect(screen.getByText("100,000000")).toBeInTheDocument();
+  });
+
+  it("says when nothing matches and brings every unit back", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Torre"), "B");
+    await user.type(screen.getByLabelText("Número"), "999");
+    expect(screen.getByText("Ninguna unidad coincide con el filtro.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver todas" }));
+    expect(unitsShown()).toBe(3);
+    expect(screen.getByLabelText("Torre")).toHaveDisplayValue("Todas");
+    expect(screen.getByLabelText("Número")).toHaveValue("");
+    expect(screen.getByLabelText("Número")).toHaveFocus();
+  });
+
+  it("asks for no tower when there is only one", async () => {
+    open(MANAGER, [unit("A", "101", "50.000000"), unit("A", "102", "50.000000")]);
+    expect(await screen.findByLabelText("Número")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Torre")).not.toBeInTheDocument();
+  });
+
+  it("names the units that have no tower", async () => {
+    open(MANAGER, [...TOWERS, unit("", "7", "1.000000")]);
+    const user = userEvent.setup();
+    await user.selectOptions(await screen.findByLabelText("Torre"), "Sin torre");
+    expect(unitsShown()).toBe(1);
+    expect(screen.getByText("1 de 4 unidades")).toBeInTheDocument();
+  });
+
+  it("does not carry the filter into another community", async () => {
+    const view = open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText("Número"), "504");
+    await view.router.navigate({
+      to: "/c/$communityId/unidades",
+      params: { communityId: OTHER_COMMUNITY_ID },
+    });
+    await waitFor(() => {
+      expect(screen.getByLabelText("Número")).toHaveValue("");
+    });
+  });
+});
+
+async function sendUpdate() {
+  const user = userEvent.setup();
+  const card = within(await screen.findByRole("region", { name: UPDATE }));
+  await user.upload(card.getByLabelText("Archivo CSV"), csv());
+  await card.findByText(/Listo para enviar/);
+  await user.click(card.getByRole("button", { name: "Actualizar coeficientes" }));
+  return card;
+}
+const updateAnswers = (body: Record<string, unknown>, status = 200) =>
+  http.patch("*/api/communities/:id/units", () => HttpResponse.json(body, { status }));
+
+describe("updating coefficients from a CSV", () => {
+  it("sends the picked file as text/csv, says what changed and reads the list again", async () => {
+    open(MANAGER, TOWERS);
+    let received: { type: string | null; text: string } | null = null;
+    let updated = false;
+    server.use(
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json(updated ? [unit("A", "101", "9.074420")] : TOWERS),
+      ),
+      http.patch("*/api/communities/:id/units", async ({ request }) => {
+        received = { type: request.headers.get("content-type"), text: await request.text() };
+        updated = true;
+        return HttpResponse.json({
+          units_updated: 2,
+          unchanged: [{ line: 4, tower: "B", number: "101" }],
+          total_coefficient: "59.074420",
+        });
+      }),
+    );
+    const card = await sendUpdate();
+    expect(await card.findByText(/2 coeficientes actualizados\./)).toBeInTheDocument();
+    expect(card.getByText(/1 unidad ya tenía ese coeficiente\./)).toBeInTheDocument();
+    expect(card.getByText(/Total cargado ahora: 59,074420 %/)).toBeInTheDocument();
+    expect(received).toEqual({
+      type: "text/csv",
+      text: "tower,number,coefficient\n1,101,0.400000\n",
+    });
+    expect(card.getByLabelText("Archivo CSV")).toHaveValue("");
+    expect(await screen.findByText("9,074420 %")).toBeInTheDocument();
+  });
+
+  it("says when the file changes nothing", async () => {
+    open(MANAGER, TOWERS);
+    server.use(
+      updateAnswers({
+        units_updated: 0,
+        unchanged: [
+          { line: 2, tower: "A", number: "101" },
+          { line: 3, tower: "A", number: "504" },
+        ],
+        total_coefficient: "100.000000",
+      }),
+    );
+    const card = await sendUpdate();
+    expect(await card.findByText(/Ningún coeficiente cambió\./)).toBeInTheDocument();
+    expect(card.getByText(/2 unidades ya tenían ese coeficiente\./)).toBeInTheDocument();
+  });
+
+  it("lists the units that do not exist, and says that nothing changed", async () => {
+    open(MANAGER, TOWERS);
+    const message = "No unit of the community has this tower and number";
+    server.use(
+      updateAnswers(
+        { detail: { message: "Unknown", errors: [{ line: 2, message }], truncated: false } },
+        422,
+      ),
+    );
+    const card = await sendUpdate();
+    expect(await card.findByRole("alert")).toHaveTextContent("No se cambió ningún coeficiente");
+    expect(card.getByText("Línea 2")).toBeInTheDocument();
+    expect(card.getByText(message)).toHaveAttribute("lang", "en");
+  });
+
+  it("explains a total above the limit, and reads the list again", async () => {
+    open(MANAGER, TOWERS);
+    let listed = 0;
+    server.use(
+      http.get("*/api/communities/:id/units", () => {
+        listed += 1;
+        return HttpResponse.json(TOWERS);
+      }),
+      updateAnswers({ detail: { message: "Too much", total_coefficient: "100.600000" } }, 409),
+    );
+    const card = await sendUpdate();
+    const alert = await card.findByRole("alert");
+    expect(alert).toHaveTextContent("No se cambió ningún coeficiente");
+    expect(alert).toHaveTextContent("el total sería 100,600000 %");
+    await waitFor(() => {
+      expect(listed).toBe(2);
+    });
+  });
+
+  it("says who may not change them", async () => {
+    open(MANAGER, TOWERS);
+    server.use(updateAnswers({ detail: "x" }, 403));
+    const card = await sendUpdate();
+    expect(await card.findByRole("alert")).toHaveTextContent(
+      "No tienes permiso para cambiar los coeficientes",
+    );
+  });
+
+  it("is offered only when there are units to change", async () => {
+    open();
+    expect(await screen.findByText(/Todavía no hay unidades/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: UPDATE })).not.toBeInTheDocument();
+  });
+});
+
+async function loadTooMuch() {
+  server.use(
+    http.post("*/api/communities/:id/units", () =>
+      HttpResponse.json(
+        { detail: { message: "Too much", total_coefficient: "190.000000" } },
+        { status: 409 },
+      ),
+    ),
+  );
+  const user = userEvent.setup();
+  const card = within(await screen.findByRole("region", { name: "Cargar unidades desde un CSV" }));
+  await user.upload(card.getByLabelText("Archivo CSV"), csv());
+  await card.findByText(/Listo para enviar/);
+  await user.click(card.getByRole("button", { name: "Cargar unidades" }));
+  return card.findByRole("alert");
+}
+
+describe("loading a new tower into a community that adds up to 100 %", () => {
+  it("says to lower the current coefficients first", async () => {
+    open(MANAGER, TOWERS);
+    const alert = await loadTooMuch();
+    expect(alert).toHaveTextContent("el total sería 190,000000 %");
+    expect(alert).toHaveTextContent("baja primero los coeficientes de las unidades actuales");
+  });
+
+  it("does not say it when there are no units yet: the file itself is wrong", async () => {
+    open();
+    await screen.findByText(/Todavía no hay unidades/);
+    expect(await loadTooMuch()).not.toHaveTextContent("baja primero");
   });
 });

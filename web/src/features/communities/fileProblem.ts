@@ -1,15 +1,14 @@
 import { ApiError, NetworkError } from "../../api/client";
 import type { RowErrorResponse, UnitsFileRejection } from "../../api/generated/model";
+import type { FileProblem } from "../../components/csv-card/CsvCard";
 import { withComma } from "./coefficient";
 import { texts } from "./texts";
 
-export interface LoadProblem {
-  readonly message: string;
-  /** The rows the backend refused, when the whole file was rejected. */
-  readonly rows: readonly RowErrorResponse[];
-  readonly truncated: boolean;
-  /** The session is over: the way forward is to sign in, not to retry. */
-  readonly signInInstead: boolean;
+/** What a refusal means for what the file was for: creating units or changing coefficients. */
+export interface Refusals {
+  readonly forbidden: string;
+  readonly rejected: string;
+  readonly tooMuch: (total: string) => string;
 }
 
 const NO_ROWS: readonly RowErrorResponse[] = [];
@@ -38,11 +37,11 @@ function detailOf(body: unknown): unknown {
 }
 
 /**
- * The Spanish message for what loading a units file answered. The backend's English text is
+ * The Spanish message for what sending a units file answered. The backend's English text is
  * never the message: a refused row keeps its line number (the useful part) and its text is
  * shown apart, marked as a technical detail.
  */
-export function describeLoadError(error: unknown): LoadProblem {
+export function describeFileError(error: unknown, refused: Refusals): FileProblem {
   const problems = texts.problems;
   const plain = { rows: NO_ROWS, truncated: false, signInInstead: false } as const;
   if (error instanceof NetworkError) {
@@ -56,7 +55,7 @@ export function describeLoadError(error: unknown): LoadProblem {
     case 401:
       return { ...plain, signInInstead: true, message: problems.sessionEnded };
     case 403:
-      return { ...plain, message: problems.forbidden };
+      return { ...plain, message: refused.forbidden };
     case 404:
       return { ...plain, message: problems.notFound };
     case 408:
@@ -68,25 +67,25 @@ export function describeLoadError(error: unknown): LoadProblem {
     case 409: {
       const total = totalOf(detail);
       if (total !== null) {
-        return { ...plain, message: problems.tooMuch(withComma(total)) };
+        return { ...plain, message: refused.tooMuch(withComma(total)) };
       }
       if (isFileRejection(detail)) {
-        return rejection(detail);
+        return rejection(detail, refused);
       }
       return { ...plain, message: problems.conflict };
     }
     case 422:
       return isFileRejection(detail)
-        ? rejection(detail)
+        ? rejection(detail, refused)
         : { ...plain, message: problems.invalidFile };
     default:
       return { ...plain, message: problems.unexpected };
   }
 }
 
-function rejection(detail: UnitsFileRejection): LoadProblem {
+function rejection(detail: UnitsFileRejection, refused: Refusals): FileProblem {
   return {
-    message: texts.problems.rejected,
+    message: refused.rejected,
     rows: detail.errors,
     truncated: detail.truncated,
     signInInstead: false,
