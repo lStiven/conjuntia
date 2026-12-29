@@ -45,12 +45,17 @@ describe("describeFileError", () => {
     expect(problem.message).toBe(refused.rejected);
     expect(problem.rows).toEqual(rejection.errors);
     expect(problem.truncated).toBe(true);
+    expect(problem.signInInstead).toBe(false);
   });
 
   it("treats a 422 without a row list as an unreadable file", () => {
     expect(
       describeFileError(error(422, { detail: [{ loc: [], msg: "x", type: "y" }] })).message,
     ).toBe(texts.problems.invalidFile);
+    expect(describeFileError(error(422, { detail: { errors: [] } })).message).toBe(
+      texts.problems.invalidFile,
+    );
+    expect(describeFileError(error(422, null)).rows).toEqual([]);
     expect(describeFileError(error(422, null)).message).toBe(texts.problems.invalidFile);
   });
 

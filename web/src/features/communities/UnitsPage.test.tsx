@@ -289,6 +289,9 @@ describe("loading units from a CSV", () => {
     await pickAndSubmit();
     expect(await screen.findByText("62 unidades creadas.", { exact: false })).toBeInTheDocument();
     expect(screen.getByText(/Total cargado ahora: 96,420000 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Resultado de la carga/).closest("p")).toHaveTextContent(
+      /^Resultado de la carga\. 62 unidades creadas\. Total cargado ahora: 96,420000 %\.$/,
+    );
     expect(screen.getByText("Línea 4").closest("li")).toHaveTextContent(
       "Línea 4: torre 1, número 102",
     );
@@ -313,6 +316,7 @@ describe("loading units from a CSV", () => {
     );
     await pickAndSubmit();
     expect(await screen.findByText(/Todas las filas ya existían/)).toBeInTheDocument();
+    expect(screen.queryByText(/omitida/)).not.toBeInTheDocument();
   });
 
   it("says one unit in the singular", async () => {
@@ -561,10 +565,15 @@ describe("finding units in the list", () => {
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText("Torre"), "A");
     expect(unitsShown()).toBe(2);
+    expect(screen.getByLabelText("Torre")).toHaveDisplayValue("A");
     expect(screen.getByText("2 de 3 unidades")).toBeInTheDocument();
     await user.type(screen.getByLabelText("Número"), " 50");
     expect(unitsShown()).toBe(1);
     expect(screen.getByRole("link", { name: "Ver la unidad: torre A, apto 504" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Ver la unidad: torre A, apto 504" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades/${unit("A", "504", "").id}`,
+    );
     // The total is the community's, whatever the list shows.
     expect(screen.getByText("100,000000")).toBeInTheDocument();
   });
@@ -581,6 +590,19 @@ describe("finding units in the list", () => {
     expect(screen.getByLabelText("Torre")).toHaveDisplayValue("Todas");
     expect(screen.getByLabelText("Número")).toHaveValue("");
     expect(screen.getByLabelText("Número")).toHaveFocus();
+  });
+
+  it("goes back to every tower from the same field, and spaces alone filter nothing", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    const tower = await screen.findByLabelText("Torre");
+    await user.selectOptions(tower, "B");
+    await user.selectOptions(tower, "Todas");
+    expect(unitsShown()).toBe(3);
+    await user.type(screen.getByLabelText("Número"), "  ");
+    expect(screen.getByText("3 unidades")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Número"), "504");
+    expect(screen.getByText("1 de 3 unidades")).toBeInTheDocument();
   });
 
   it("asks for no tower when there is only one", async () => {
@@ -642,9 +664,10 @@ describe("updating coefficients from a CSV", () => {
       }),
     );
     const card = await sendUpdate();
-    expect(await card.findByText(/2 coeficientes actualizados\./)).toBeInTheDocument();
-    expect(card.getByText(/1 unidad ya tenía ese coeficiente\./)).toBeInTheDocument();
-    expect(card.getByText(/Total cargado ahora: 59,074420 %/)).toBeInTheDocument();
+    const result = await card.findByText(/2 coeficientes actualizados\./);
+    expect(result).toHaveTextContent(
+      /^Resultado de la actualización\. 2 coeficientes actualizados\. 1 unidad ya tenía ese coeficiente\. Total cargado ahora: 59,074420 %\.$/,
+    );
     expect(received).toEqual({
       type: "text/csv",
       text: "tower,number,coefficient\n1,101,0.400000\n",
@@ -683,6 +706,10 @@ describe("updating coefficients from a CSV", () => {
     expect(await card.findByRole("alert")).toHaveTextContent("No se cambió ningún coeficiente");
     expect(card.getByText("Línea 2")).toBeInTheDocument();
     expect(card.getByText(message)).toHaveAttribute("lang", "en");
+    expect(card.getByText("Línea 2").closest("li")).toHaveTextContent(
+      /^Línea 2 \(detalle técnico: No unit of the community has this tower and number\)$/,
+    );
+    expect(card.queryByRole("link", { name: "Ingresar" })).not.toBeInTheDocument();
   });
 
   it("explains a total above the limit, and reads the list again", async () => {
@@ -702,6 +729,51 @@ describe("updating coefficients from a CSV", () => {
     await waitFor(() => {
       expect(listed).toBe(2);
     });
+  });
+
+  it("says nothing of unchanged units when every one changed, and clears it for the next file", async () => {
+    open(MANAGER, TOWERS);
+    server.use(updateAnswers({ units_updated: 1, unchanged: [], total_coefficient: "99.000000" }));
+    const card = await sendUpdate();
+    expect(await card.findByText(/1 coeficiente actualizado\./)).toBeInTheDocument();
+    expect(card.queryByText(/ese coeficiente/)).not.toBeInTheDocument();
+    await userEvent.upload(card.getByLabelText("Archivo CSV"), csv());
+    await waitFor(() => {
+      expect(card.queryByText(/1 coeficiente actualizado\./)).not.toBeInTheDocument();
+    });
+  });
+
+  it("reads again only the list, and only when the units may have changed", async () => {
+    open(CONFIGURER, TOWERS);
+    const read = { units: 0, rules: 0 };
+    server.use(
+      http.get("*/api/communities/:id/units", () => {
+        read.units += 1;
+        return HttpResponse.json(TOWERS);
+      }),
+      http.get("*/api/communities/:id/rules", () => {
+        read.rules += 1;
+        return HttpResponse.json(RULES);
+      }),
+      updateAnswers({ detail: "x" }, 415),
+    );
+    const refused = await sendUpdate();
+    expect(await refused.findByRole("alert")).toHaveTextContent("no es un CSV");
+    expect(refused.queryByText(/Corrige estas filas/)).not.toBeInTheDocument();
+    expect(read).toEqual({ units: 1, rules: 1 });
+    server.use(updateAnswers({ units_updated: 1, unchanged: [], total_coefficient: "99.000000" }));
+    await sendUpdate();
+    await waitFor(() => {
+      expect(read).toEqual({ units: 2, rules: 1 });
+    });
+  });
+
+  it("describes the file it expects before anything is sent", async () => {
+    open(MANAGER, TOWERS);
+    const card = within(await screen.findByRole("region", { name: UPDATE }));
+    expect(card.getByLabelText("Archivo CSV")).toHaveAccessibleDescription(
+      /tower,number,coefficient/,
+    );
   });
 
   it("says who may not change them", async () => {

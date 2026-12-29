@@ -21,7 +21,7 @@ describe("findUnit", () => {
 
   it("prefers what was typed exactly over a match that ignores case", () => {
     const lower = { ...UNIT, id: "u2", tower: "torre a" };
-    expect(findUnit([lower, UNIT], "Torre A", "12B")).toBe(UNIT);
+    expect(findUnit([lower, UNIT], " Torre A ", " 12B ")).toBe(UNIT);
   });
 });
 
