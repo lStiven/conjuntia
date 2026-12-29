@@ -1,32 +1,53 @@
 import { useParams } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useGetCommunityCommunitiesCommunityIdGet } from "../../api/generated/communities/communities";
 import type { MyStanding } from "../../api/generated/model";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonLines, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { PreviewCardView, SUMMARY_CARDS, previewTexts } from "../preview";
-import { AdminSummary, MattersSkeleton } from "../summary";
+import {
+  AdminSummary,
+  AtHandSkeleton,
+  MattersSkeleton,
+  lastStart,
+  rememberStart,
+} from "../summary";
 import "./residents.css";
 import { texts } from "./texts";
 
 /**
- * The start loading (design roadmap 2.6): the header and the raised card of the administrator's
- * summary, in their own classes, so the title and the rows sit where the loaded ones will. Who
- * the person is arrives with this same answer, so the other starts share this shape.
+ * The start loading (design roadmap 2.6), in the loaded cards' own classes, so nothing moves
+ * when they arrive. Who the person is comes in this same answer, so it draws what this device
+ * showed the last time.
  */
-export function CommunityHomeSkeleton({ label }: { label: string }) {
+export function CommunityHomeSkeleton({
+  label,
+  communityId,
+}: {
+  label: string;
+  communityId: string;
+}) {
+  const { kind, count } = lastStart(communityId);
   return (
     <SkeletonStatus label={label} className="community-home preview">
       <header className="summary-head" aria-hidden="true">
-        <h1>
+        <h1 className="scene-title">
           <Skeleton className="skeleton-line" width="min(16rem, 60vw)" />
         </h1>
         <p>
           <Skeleton className="skeleton-line" width="min(26rem, 75vw)" />
         </p>
       </header>
-      <MattersSkeleton />
+      {kind === "matters" ? (
+        <>
+          <MattersSkeleton count={count} />
+          <AtHandSkeleton />
+        </>
+      ) : (
+        <CardsSkeleton count={count} />
+      )}
     </SkeletonStatus>
   );
 }
@@ -51,6 +72,17 @@ export function CommunityHomePage() {
   const written = texts.home.today(now);
   const today = written.charAt(0).toLocaleUpperCase("es-CO") + written.slice(1);
 
+  const whoSees = (
+    <details className="who-sees">
+      <summary>{texts.home.whoSees.title}</summary>
+      <ul>
+        {texts.home.whoSees.rows.map((row) => (
+          <li key={row}>{row}</li>
+        ))}
+      </ul>
+    </details>
+  );
+
   return (
     <section className="community-home preview">
       {administers ? (
@@ -61,19 +93,18 @@ export function CommunityHomePage() {
           now={now}
           today={today}
           samples={<SampleCards standing={standing.data} />}
+          whoSees={whoSees}
         />
       ) : (
         <>
-          <header className="preview-head">
-            <div>
-              <h1>{community.data.name}</h1>
-              <p>
-                {today}.{" "}
-                {permissions.length > 0
-                  ? texts.home.staffLead
-                  : relations.length > 0 && texts.home.residentLead}
-              </p>
-            </div>
+          <header className="summary-head">
+            <h1 className="scene-title">{community.data.name}</h1>
+            <p>
+              <span className="summary-day">{today}. </span>
+              {permissions.length > 0
+                ? texts.home.staffLead
+                : relations.length > 0 && texts.home.residentLead}
+            </p>
           </header>
           {permissions.length === 0 && relations.length === 0 ? (
             <p className="notice info">
@@ -82,37 +113,75 @@ export function CommunityHomePage() {
             </p>
           ) : (
             <>
-              <SampleCards standing={standing.data} />
+              <SampleCards standing={standing.data} grouped />
               <p className="summary-foot">{previewTexts.sampleNote}</p>
             </>
           )}
         </>
       )}
-      <details className="who-sees">
-        <summary>{texts.home.whoSees.title}</summary>
-        <ul>
-          {texts.home.whoSees.rows.map((row) => (
-            <li key={row}>{row}</li>
-          ))}
-        </ul>
-      </details>
+      {!administers && whoSees}
     </section>
   );
 }
 
+function CardsSkeleton({ count }: { count: number }) {
+  const span = count > 1 ? "span-half" : "span-full";
+  return (
+    <div className="preview-grid" aria-hidden="true">
+      <Deck label={previewTexts.cards} by="peek" waiting>
+        {Array.from({ length: count }, (_, card) => (
+          <section
+            key={card}
+            className={`card preview-card ${span}`}
+            data-slide={(card + 1).toString()}
+          >
+            <h2>
+              <Skeleton className="skeleton-line" width="min(12rem, 60%)" />
+            </h2>
+            <SkeletonLines lines={4} />
+          </section>
+        ))}
+      </Deck>
+    </div>
+  );
+}
+
 /** The example cards of what is not connected yet, by what the person will see. */
-function SampleCards({ standing }: { standing: MyStanding }) {
+function SampleCards({
+  standing,
+  grouped = false,
+}: {
+  standing: MyStanding;
+  /** Side by side on a phone; not inside a card that already is one of a row. */
+  grouped?: boolean;
+}) {
   const { permissions, relations } = standing;
+  const cards = [
+    ...(permissions.includes("units.manage") ? [SUMMARY_CARDS.account] : []),
+    ...(permissions.length > 0 ? [SUMMARY_CARDS.events] : []),
+    ...(permissions.includes("gatehouse.operate") ? [SUMMARY_CARDS.gate] : []),
+    ...(relations.length > 0 ? [SUMMARY_CARDS.today] : []),
+  ];
+  const { communityId } = useParams({ from: "/c/$communityId/" });
+  const count = cards.length;
+  useEffect(() => {
+    if (grouped) {
+      rememberStart(communityId, { kind: "cards", count });
+    }
+  }, [communityId, grouped, count]);
   return (
     <div className="preview-grid">
-      {permissions.includes("units.manage") && (
-        <PreviewCardView card={SUMMARY_CARDS.account} sample />
+      {grouped ? (
+        <Deck label={previewTexts.cards} by="peek">
+          {cards.map((card) => (
+            <Slide key={card.title} name={card.title}>
+              <PreviewCardView card={card} sample />
+            </Slide>
+          ))}
+        </Deck>
+      ) : (
+        cards.map((card) => <PreviewCardView key={card.title} card={card} sample />)
       )}
-      {permissions.length > 0 && <PreviewCardView card={SUMMARY_CARDS.events} sample />}
-      {permissions.includes("gatehouse.operate") && (
-        <PreviewCardView card={SUMMARY_CARDS.gate} sample />
-      )}
-      {relations.length > 0 && <PreviewCardView card={SUMMARY_CARDS.today} sample />}
     </div>
   );
 }

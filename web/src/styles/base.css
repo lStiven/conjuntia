@@ -12,9 +12,8 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 1rem;
   line-height: 1.5;
-  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -28,8 +27,47 @@ dl {
   padding: 0;
 }
 
+/* Figures in a column line up. */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
 ul {
   list-style: none;
+}
+
+/* The title of a screen, in one place. Over the landscape it is larger (`.scene-title`). */
+h1 {
+  font-size: var(--title);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.scene-title {
+  /* Two or three lines at the left: the sun crosses the sky at the right, never behind it. */
+  max-width: 34rem;
+  font-size: var(--title-scene);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+
+  .summary-head > & + p {
+    max-width: 32rem;
+    margin-top: 16px;
+  }
+}
+/* A large screen has room for a name on one line before the buildings. */
+@media (min-width: 1600px) {
+  .scene-title {
+    max-width: 39rem;
+  }
+}
+/* Beside the side menu, the line under the title ends before the buildings. */
+@media (min-width: 1040px) {
+  .summary-head > .scene-title + p {
+    max-width: min(32rem, 65vw - 360px);
+  }
 }
 
 a {
@@ -38,6 +76,8 @@ a {
 }
 
 html {
+  /* Every control has its own pressed state; the phone's grey flash over it is noise. */
+  -webkit-tap-highlight-color: transparent;
   /* The sticky header never covers the element that takes focus (WCAG 2.4.11). */
   scroll-padding-top: 96px;
 }
@@ -55,6 +95,78 @@ html {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Motion shared by every screen (IDENTIDAD_VISUAL.md, "Movimiento"). It never holds an action
+ * back: what enters can be used from its first frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .panel-main > :not(.loading) {
+    animation: screen-in 0.7s 0.12s var(--ease) backwards;
+  }
+  /* A quick answer shows no grey at all; a slow one, a grey that comes in softly. */
+  .loading:not(.skeleton-contents),
+  .skeleton-contents > * {
+    animation: arrive 0.3s 0.15s var(--ease-soft) backwards;
+  }
+  /* What replaces the grey fades in on a surface that does not blink. `:where` weighs nothing,
+   * so a component's own entrance wins. */
+  :where(.arriving) {
+    display: inline-block;
+  }
+  :where(.arriving, .panel > :not(.panel-head), .card > *, .matter > *, [role="tabpanel"] > *) {
+    animation: arrive 0.4s var(--ease-soft);
+  }
+}
+/* Between screens (`defaultViewTransition` in router.ts) the browser keeps a picture of the one
+ * that leaves and fades it out over the new one, which is live from its first frame: a tap goes
+ * through to it. The menus are apart, so only their pill moves. */
+.bottom-bar {
+  view-transition-name: bottom-bar;
+}
+.panel-side {
+  view-transition-name: side-menu;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*),
+::view-transition-new(*) {
+  animation: none;
+}
+::view-transition-old(*) {
+  display: none;
+}
+::view-transition-old(root) {
+  z-index: 1;
+  display: block;
+  animation: leave 0.2s linear both;
+  mix-blend-mode: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root) {
+    display: none;
+  }
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes measure-in {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

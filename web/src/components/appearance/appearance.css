@@ -1,297 +1,83 @@
-.appearance {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-
+/* Light or dark, and the landscape's pause. Tokens only. */
 .icon-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink);
   display: grid;
   place-items: center;
-  cursor: pointer;
-  transition:
-    box-shadow 0.2s var(--ease),
-    transform 0.2s var(--ease);
-
-  &:hover {
-    box-shadow: var(--shadow);
-    transform: translateY(-1px);
-  }
-
-  & svg {
-    width: 18px;
-    height: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-}
-
-/* Icon morphing: both icons share one cell; the one that is not showing is turned away and
-   shrunk, so the switch turns from moon to sun instead of swapping. */
-.appearance .icon-btn:has(.sun) {
-  & svg {
-    grid-area: 1 / 1;
-  }
-  & .sun {
-    opacity: 0;
-    transform: rotate(-90deg) scale(0.4);
-  }
-}
-:root[data-theme="dark"] .appearance {
-  & .sun {
-    opacity: 1;
-    transform: none;
-  }
-  & .moon {
-    opacity: 0;
-    transform: rotate(90deg) scale(0.4);
-  }
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .appearance {
-    & .sun {
-      opacity: 1;
-      transform: none;
-    }
-    & .moon {
-      opacity: 0;
-      transform: rotate(90deg) scale(0.4);
-    }
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .appearance .icon-btn svg {
-    transition:
-      transform 0.45s var(--ease),
-      opacity 0.3s var(--ease);
-  }
-}
-
-/* Button press: every control sinks a little under the finger. */
-.icon-btn:active {
-  transform: scale(0.92);
-}
-
-/* Anchored to its button through the popover's implicit anchor: no positioning script. */
-.appearance-menu {
-  margin: 0;
-  inset: auto;
-  position-area: block-end span-inline-start;
-  position-try-fallbacks: flip-block, flip-inline;
-  margin-block-start: 0.5rem;
-  min-width: 19rem;
-  max-width: calc(100vw - 16px);
-  padding: 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--raised);
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--surface);
   color: var(--ink);
-  box-shadow: var(--shadow-hover);
-
-  &:popover-open {
-    animation: appearance-pop 0.28s var(--ease);
-  }
-}
-
-@keyframes appearance-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-}
-
-.appearance-group {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-inline-size: 0;
-}
-
-.appearance-label {
-  padding: 0;
-  margin: 0.8rem 0.6rem 0.4rem;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-
-  .appearance-group:first-child > & {
-    margin-top: 0.3rem;
-  }
-}
-
-.segmented {
-  display: flex;
-  margin: 0 0.35rem;
-  padding: 3px;
-  gap: 2px;
-  border-radius: 99px;
-  background: var(--line-soft);
-  border: 1px solid var(--line);
-  position: relative;
-
-  /* Tab indicator: one pill slides under the chosen segment (three, fixed). Only transform moves. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: 3px;
-    inset-inline-start: 3px;
-    width: calc((100% - 10px) / 3);
-    border-radius: 99px;
-    background: var(--ink);
-    transform: translateX(calc(var(--i, 0) * (100% + 2px)));
-  }
-  &:has(.segment:nth-child(2) :checked) {
-    --i: 1;
-  }
-  &:has(.segment:nth-child(3) :checked) {
-    --i: 2;
-  }
-
-  & .segment {
-    flex: 1;
-    text-align: center;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 580;
-    padding: 0.4rem 0.6rem;
-    border-radius: 99px;
-    border: 0;
-    background: transparent;
-    color: var(--muted);
-    cursor: pointer;
-    transition: color 0.2s var(--ease);
-
-    &:hover {
-      color: var(--ink);
-    }
-    &:has(:checked) {
-      color: var(--bg);
-    }
-    &:active {
-      transform: scale(0.94);
-    }
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .segmented::before {
-    transition: transform 0.4s var(--ease);
-  }
-}
-
-.palettes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.3rem;
-  padding: 0 0.25rem;
-}
-
-/* A palette is a small screen in day and in night above its name (design roadmap 2.8), so the
- * choice is made by seeing the result. The miniatures' colors are their own (`--m-*`), never
- * the page's, so they read the same whatever is showing now. */
-.palette {
-  display: grid;
-  justify-items: start;
-  gap: 0.4rem;
-  padding: 0.45rem;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.2s var(--ease);
 
-  &:hover {
-    background: var(--line-soft);
-  }
-  &:has(:checked) {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1.5px var(--accent);
-    font-weight: 650;
-  }
   &:active {
     transform: scale(0.96);
   }
 }
 
-.mini {
-  display: grid;
+.icon-btn svg,
+.segment svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.segmented {
+  position: relative;
+  display: inline-grid;
   grid-template-columns: 1fr 1fr;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--line);
-}
+  width: fit-content;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
 
-.mini-screen {
-  display: grid;
-  padding: 6px;
-  background: var(--m-bg);
-}
-
-.mini-card {
-  display: grid;
-  gap: 3px;
-  padding: 5px;
-  border-radius: 4px;
-  background: var(--m-surface);
-}
-
-.mini-line {
-  height: 3px;
-  width: 80%;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--m-ink) 35%, var(--m-surface));
-
-  &.title {
-    width: 60%;
-    background: var(--m-ink);
+  /* One pill slides under the chosen segment. Only transform moves. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: calc(50% - 4px);
+    border-radius: 12px;
+    background: var(--accent);
+  }
+  &:has(.segment:last-child :checked)::before {
+    transform: translateX(100%);
   }
 }
 
-.mini-row {
+/* Native radios carry the choice (arrow keys, "1 of 2"); the label is what is drawn. */
+.segment {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 2px;
-}
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 550;
+  cursor: pointer;
 
-.mini-button {
-  width: 55%;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--m-accent);
-}
-
-.mini-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 99px;
-  background: var(--m-support);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .palette {
-    transition:
-      background-color 0.2s var(--ease),
-      transform 0.2s var(--ease);
+  &:hover {
+    color: var(--ink);
   }
-}
-
-/* Native radios carry the choice (arrow keys, "1 of 3"); the label is what is drawn. */
-.segment,
-.palette {
-  position: relative;
-
+  &:has(:checked) {
+    color: var(--on-accent);
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
   & input {
     position: absolute;
     inset: 0;
@@ -299,17 +85,13 @@
     opacity: 0;
     cursor: pointer;
   }
-  &:has(:focus-visible) {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
 }
 
-/* Animated theme switching: the page cross-fades between day and night. Only opacity moves. */
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 0.5s;
-    animation-timing-function: var(--ease);
+  .icon-btn {
+    transition: transform 0.25s var(--ease);
+  }
+  .segmented::before {
+    transition: transform 0.55s var(--ease);
   }
 }

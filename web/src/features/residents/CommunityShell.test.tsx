@@ -419,7 +419,17 @@ describe("community shell and start", () => {
     expect(lastCommunity()).toBeNull();
   });
 
-  it("draws the start's own shape while it loads", async () => {
+  it.each([
+    ["one card, before the first visit", null, 0, 1],
+    ["the matters of the last visit", "matters:2", 2, 0],
+    ["the cards of the last visit", "cards:2", 0, 2],
+  ])("draws while it loads %s", async (_what, kept, matters, cards) => {
+    const start = `mi-conjunto.start:${COMMUNITY_ID}`;
+    if (kept === null) {
+      localStorage.removeItem(start);
+    } else {
+      localStorage.setItem(start, kept);
+    }
     setAccessToken("token-1");
     const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
     server.use(
@@ -431,8 +441,9 @@ describe("community shell and start", () => {
     );
     const { container } = renderAt(HOME);
     expect(await screen.findByText("Cargando tu conjunto…")).toBeInTheDocument();
-    // The raised card's own rows, so nothing jumps when the administrator's summary arrives.
-    expect(container.querySelectorAll(".community-home .summary-focus .todo-row")).toHaveLength(3);
+    // The loaded cards' own classes, so nothing jumps when they arrive.
+    expect(container.querySelectorAll(".community-home .matters .matter")).toHaveLength(matters);
+    expect(container.querySelectorAll(".community-home .preview-card")).toHaveLength(cards);
     release(undefined);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Torres del Parque" }),

@@ -58,7 +58,7 @@ function PeopleOfUnit(context: UnitContext) {
   return (
     <>
       {done !== null && <Done>{done}</Done>}
-      <Loaded query={people} label={texts.people.loading} rows={3}>
+      <Loaded query={people} label={texts.people.loading} rows={3} card={texts.people.title}>
         {(data) => {
           const leases = leasesOf(data, today);
           // A tenant follows their own lease; the owner, every one of the unit.

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useLoginIdentityTokenPost } from "../../api/generated/identity/identity";
 import { replaceSession } from "../../auth/session";
 import { StateShape } from "../../components/shapes";
+import { Landscape } from "../../components/landscape/Landscape";
 import { SiteHeader } from "../../components/site-header/SiteHeader";
 import "./identity.css";
 import { chooseLanding } from "./landing";
@@ -43,6 +44,7 @@ export function LoginPage() {
 
   return (
     <>
+      <Landscape />
       <SiteHeader />
       <main className="auth">
         <form

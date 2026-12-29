@@ -15,6 +15,9 @@ const NAMED_ROLES = 3;
 
 /** Every text of the administrator's summary, for review. */
 export const texts = {
+  matters: "Asuntos por resolver",
+  atHand: "A la mano",
+  more: "Más del conjunto",
   title: {
     loading: "Revisando tu conjunto",
     matters: (count: number) =>

@@ -1,12 +1,14 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
 import type { MyStanding } from "../../api/generated/model";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonLines, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { findUnit } from "../communities";
 import { longDay } from "../people";
 import { CalmCard, MattersCard, MattersSkeleton, type Reach } from "./Matters";
 import { SetupSteps } from "./SetupSteps";
+import { lastStart, rememberStart } from "./startShape";
 import "./summary.css";
 import { texts } from "./texts";
 import { useSummary, type Check, type Summary } from "./useSummary";
@@ -39,8 +41,9 @@ function headline(summary: Summary): { title: string; lead: string } {
   };
 }
 
-const isCalm = (checks: readonly Check[]) =>
-  checks.every((check) => check.state === "ready" && check.matter === null);
+/** How many cards the matters take: one each, also what could not be read. */
+const cardsOf = (checks: readonly Check[]) =>
+  checks.filter((check) => check.state !== "ready" || check.matter !== null).length;
 
 /**
  * The start of whoever administers a community (mockup "MC · 9", approved by the author
@@ -53,6 +56,7 @@ export function AdminSummary({
   now,
   today,
   samples,
+  whoSees,
 }: {
   communityId: string;
   standing: MyStanding;
@@ -61,20 +65,37 @@ export function AdminSummary({
   today: string;
   /** The example cards of the sections that are not connected yet. */
   samples: ReactNode;
+  /** What each role sees, closed until asked. */
+  whoSees: ReactNode;
 }) {
   const summary = useSummary(communityId, standing, now);
   const heading = useRef<HTMLHeadingElement>(null);
   const reach: Reach = { communityId, manages: summary.manages, readOnly: standing.read_only };
   const { title, lead } = headline(summary);
+  const [expected] = useState(() => lastStart(communityId));
+  const waiting = cardsOf(summary.checks);
+  // The steps of a new community are one card.
+  const count = summary.setup ? 1 : waiting;
+  const known = summary.setup || !summary.loading;
+  useEffect(() => {
+    if (known) {
+      rememberStart(communityId, { kind: "matters", count });
+    }
+  }, [communityId, known, count]);
 
   return (
     <>
       <header className="summary-head">
-        <h1 ref={heading} tabIndex={-1}>
-          {title}
+        <h1 ref={heading} tabIndex={-1} className="scene-title">
+          <span key={title} className="arriving">
+            {title}
+          </span>
         </h1>
         <p>
-          {today}. {lead}
+          <span className="summary-day">{today}. </span>
+          <span key={lead} className="arriving">
+            {lead}
+          </span>
         </p>
       </header>
       {summary.sessionEnded ? (
@@ -92,9 +113,9 @@ export function AdminSummary({
         />
       ) : summary.loading ? (
         <SkeletonStatus label={texts.loading}>
-          <MattersSkeleton />
+          <MattersSkeleton count={expected.kind === "matters" ? expected.count : 1} />
         </SkeletonStatus>
-      ) : isCalm(summary.checks) ? (
+      ) : waiting === 0 ? (
         <CalmCard
           topics={summary.checks.map((check) => check.topic)}
           tolerated={summary.configures}
@@ -106,20 +127,49 @@ export function AdminSummary({
           onRetry={() => heading.current?.focus()}
         />
       )}
-      {!summary.setup && (
-        <div className="summary-two">
-          {summary.manages && <UnitFinder communityId={communityId} units={summary.units} />}
-          <Facts summary={summary} />
-        </div>
-      )}
-      <details className="summary-samples">
-        <summary>
-          {texts.samples.title}
-          <span className="muted">{texts.samples.hint}</span>
-        </summary>
-        {samples}
-      </details>
+      <div className="summary-two">
+        <Deck label={texts.atHand} by="peek">
+          {!summary.setup && summary.manages && (
+            <Slide name={texts.finder.title}>
+              <UnitFinder communityId={communityId} units={summary.units} />
+            </Slide>
+          )}
+          {!summary.setup && (
+            <Slide name={texts.facts.title}>
+              <Facts summary={summary} />
+            </Slide>
+          )}
+          <Slide name={texts.more}>
+            <details className="summary-samples">
+              <summary>
+                {texts.samples.title}
+                <span className="muted">{texts.samples.hint}</span>
+              </summary>
+              {samples}
+            </details>
+            {whoSees}
+          </Slide>
+        </Deck>
+      </div>
     </>
+  );
+}
+
+/** The two cards at hand while it is not known who the person is. */
+export function AtHandSkeleton() {
+  return (
+    <div className="summary-two" aria-hidden="true">
+      <Deck label={texts.atHand} by="peek" waiting>
+        {[texts.finder.title, texts.facts.title].map((title) => (
+          <Slide key={title} name={title}>
+            <section>
+              <h2>{title}</h2>
+              <SkeletonLines lines={4} />
+            </section>
+          </Slide>
+        ))}
+      </Deck>
+    </div>
   );
 }
 
@@ -215,7 +265,7 @@ function Facts({ summary }: { summary: Summary }) {
               {query.isPending ? (
                 <Skeleton className="skeleton-line" width="56px" />
               ) : (
-                (value ?? t.unavailable)
+                <span className="arriving">{value ?? t.unavailable}</span>
               )}
             </dd>
           </div>

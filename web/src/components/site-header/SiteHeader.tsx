@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { AppearanceControls } from "../appearance/AppearanceControls";
+import { AppearanceControls, PauseButton } from "../appearance/AppearanceControls";
+import { BrandMark } from "../brand/Brand";
 import "./site-header.css";
 
 export interface SiteHeaderProps {
@@ -27,11 +28,7 @@ export function SiteHeader({
     <header className="site-header">
       <div className="site-header-inner">
         <Link to="/" className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20M14 11h2M14 15h2" />
-            </svg>
-          </span>
+          <BrandMark />
           Mi Conjunto
         </Link>
         {context}
@@ -46,6 +43,7 @@ export function SiteHeader({
         )}
         <div className="site-tools">
           {children}
+          <PauseButton />
           <AppearanceControls />
           {showSignIn && (
             <Link to="/ingresar" className="btn main">

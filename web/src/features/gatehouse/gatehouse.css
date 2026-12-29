@@ -1,8 +1,11 @@
 /* The gatehouse screens (stage 3, mockup "MC · 11"). Panels and titles come from
  * communities.css; this file adds only what is new. Tokens only. */
 
-.gate-card {
-  max-width: 36rem;
+.gate-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  align-items: start;
+  gap: 24px;
 }
 
 .gate-rows {
@@ -91,11 +94,6 @@
     width: fit-content;
     max-width: 100%;
     border-radius: 8px;
-    font-size: 32px;
-    font-stretch: 92%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
   }
   & .units-head p {
     margin-top: 4px;
@@ -118,16 +116,42 @@
   }
 }
 
+/* What is read and what is touched; one column on a phone, two beside the side menu. */
+.door-columns {
+  display: contents;
+}
+.picker-chips .skeleton {
+  border-radius: 99px;
+}
+
 .door-end {
   display: grid;
   gap: 12px;
   margin-top: auto;
 }
 
+/* The start of the door: its buttons follow what is read, with no empty stretch between them. On a
+ * tall phone they take the room that is left, up to a size that still looks like a button. */
+.door-end.door-actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin-top: 0;
+
+  & .door-scan {
+    flex: 1 0 auto;
+    max-height: 240px;
+  }
+  & .door-two {
+    flex: 1 0 auto;
+    max-height: 88px;
+  }
+}
+
 .panel-frame.narrow .door-step {
   max-width: none;
   /* The screen without the header and the bottom bar, so the buttons rest above the bar. */
-  min-height: calc(100dvh - 176px - env(safe-area-inset-bottom, 0px));
+  min-height: calc(100dvh - 180px - env(safe-area-inset-bottom, 0px));
 }
 
 .btn.door-big {
@@ -375,20 +399,44 @@ button.door-gate {
   }
 }
 .door-direction {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 4px;
   border-radius: 12px;
   background: var(--line-soft);
 
-  & span {
-    color: var(--muted);
-    transition: background-color 0.2s var(--ease);
-  }
-  & input:checked + span {
+  /* One pill slides under the chosen side. Only transform moves. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 4px auto 4px 4px;
+    width: calc(50% - 4px);
+    border-radius: 9px;
     background: var(--surface);
     box-shadow: 0 0 0 1px var(--line);
+  }
+  &:has(label:last-child :checked)::before {
+    transform: translateX(100%);
+  }
+  & span {
+    color: var(--muted);
+  }
+  & input:checked + span {
     color: var(--ink);
+  }
+}
+/* Both texts take the same cell, so the card keeps its size (`Swap` in parts.tsx). */
+.swap {
+  display: grid;
+
+  & > span {
+    grid-area: 1 / 1;
+    align-self: center;
+  }
+  & > [aria-hidden="true"] {
+    visibility: hidden;
+    opacity: 0;
   }
 }
 .gate-chips {
@@ -473,7 +521,7 @@ button.door-gate {
 
 .door-two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 
   & .btn {
@@ -801,8 +849,37 @@ body:has(.panel-frame.narrow .door-full) {
 @media (prefers-reduced-motion: no-preference) {
   /* `backwards`, not `both`: a kept `transform` would hold every fixed or floating child inside. */
   .door-step,
+  .door-cam > *,
   .door-result > :not(.door-end) {
     animation: door-in 0.35s var(--ease) backwards;
+  }
+  .door-direction::before {
+    transition: transform 0.55s var(--ease);
+  }
+  .door-direction span {
+    transition: color 0.25s var(--ease);
+  }
+  .swap > span {
+    transition:
+      opacity 0.3s var(--ease-soft),
+      visibility 0.3s;
+  }
+  .gate-chips span,
+  .tower-choice span,
+  .person-option {
+    transition:
+      background-color 0.25s var(--ease),
+      border-color 0.25s var(--ease),
+      color 0.25s var(--ease),
+      transform 0.25s var(--ease);
+  }
+  .gate-chips label:active span,
+  .tower-choice label:active span,
+  .day-step:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  .day-step {
+    transition: transform 0.25s var(--ease);
   }
   /* Transitions, not keyframes: opening and closing can be reversed midway without a jump. The
    * way out is shorter than the way in. */
@@ -853,5 +930,130 @@ body:has(.panel-frame.narrow .door-full) {
   from {
     opacity: 0;
     transform: translateY(8px);
+  }
+}
+
+/* A phone: reading a code comes first, so only the last two movements stay over it; "Ver minuta"
+ * has them all. */
+@media (max-width: 700px) {
+  .door-latest .movement-rows > li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* A short phone, or one with the browser's bar open: the door fits without scrolling. Reading a
+ * code matters most, so what is above it shrinks: only the last movement stays. */
+@media (max-width: 700px) and (max-height: 820px) {
+  .door-step:has(.door-actions) {
+    /* The gate goes beside the title; everything else takes the whole width. */
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: center;
+
+    /* Who manages the gates has one line more, the link to them. */
+    &:has(> .crumb) {
+      grid-template-rows: auto auto auto 1fr;
+    }
+
+    & > :not(h1, .door-gate, .gate-switcher) {
+      grid-column: 1 / -1;
+    }
+
+    & .door-latest {
+      gap: 4px;
+      padding-block: 8px;
+    }
+    & .door-latest .movement-rows > li:nth-child(n + 2) {
+      display: none;
+    }
+    & .door-latest .movement-rows > li {
+      column-gap: 8px;
+      padding-block: 4px;
+    }
+    & .door-latest .gate-glyph {
+      width: 32px;
+      height: 32px;
+    }
+  }
+  .door-end.door-actions {
+    gap: 8px;
+    align-self: stretch;
+
+    & .door-scan {
+      min-height: 92px;
+      padding: 10px 16px;
+    }
+    & .door-two .btn {
+      min-height: 56px;
+      padding: 6px 10px;
+      font-size: 15px;
+    }
+    & .door-scan svg {
+      width: 64px;
+      height: 64px;
+    }
+    & .door-scan strong {
+      font-size: 21px;
+    }
+  }
+}
+
+/* Beside the side menu: a list and its controls in two columns, and a form, which is one task,
+ * in the middle of the room it has. */
+@media (min-width: 1040px) {
+  .door-step,
+  .door-full {
+    max-width: 40rem;
+    margin-inline: auto;
+  }
+  .door-step:has(.door-actions, .door-columns) {
+    max-width: none;
+  }
+  .door-step:has(.door-actions) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr;
+    gap: 16px 24px;
+
+    & > * {
+      grid-column: 1;
+    }
+    /* As tall as the buttons beside it, also with nothing to list. */
+    & > .door-latest {
+      align-content: start;
+    }
+    & > .door-actions {
+      grid-row: 3;
+      grid-column: 2;
+    }
+    & .door-scan {
+      min-height: 200px;
+    }
+    & .door-two .btn {
+      min-height: 80px;
+      padding-inline: 20px;
+    }
+  }
+  .door-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(20rem, 1fr);
+    grid-template-rows: repeat(3, auto) 1fr;
+    align-items: start;
+    gap: 16px 24px;
+
+    & > * {
+      grid-column: 2;
+      margin-top: 0;
+    }
+    & > .panel,
+    & > .gate-problem {
+      grid-row: 1 / -1;
+      grid-column: 1;
+    }
+    /* First, so the search that comes with the list never pushes it down. */
+    & > .door-end {
+      grid-row: 1;
+    }
   }
 }

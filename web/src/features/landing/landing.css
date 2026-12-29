@@ -1,19 +1,17 @@
 /* The public page (approved mockup, 2026-12-04). Built only from the tokens in src/styles. */
 
 .landing {
-  & h1,
   & h2 {
-    font-weight: 800;
+    font-weight: 650;
     letter-spacing: -0.03em;
     text-wrap: balance;
   }
   & h2 {
     font-size: clamp(30px, 4.2vw, 52px);
-    font-stretch: 108%;
     line-height: 1.04;
   }
   & h3 {
-    font-weight: 800;
+    font-weight: 650;
     letter-spacing: -0.02em;
   }
   & .lead {
@@ -47,7 +45,24 @@
   }
 }
 
-/* Hero */
+/* Hero. The landscape is behind it and the short list, under the header too. */
+.landing-top {
+  position: relative;
+  isolation: isolate;
+
+  & > .landscape {
+    position: absolute;
+    inset: -72px calc(-1 * max(16px, env(safe-area-inset-left, 0px))) 0;
+  }
+  /* The hills start under the hero's words: on them no text is readable at every hour. */
+  & .hills {
+    translate: 0 30%;
+  }
+  /* Straight on the sky only the ink is. */
+  & .hero .lead {
+    color: var(--ink);
+  }
+}
 .landing .hero {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
@@ -56,9 +71,7 @@
   padding-block: clamp(40px, 8vw, 96px) clamp(56px, 9vw, 120px);
 
   & h1 {
-    font-size: clamp(38px, 5.4vw, 78px);
-    font-stretch: 112%;
-    line-height: 1;
+    max-width: none;
   }
   & .lead {
     margin-top: 26px;
@@ -109,7 +122,11 @@
   }
 }
 .landing .caption {
+  width: fit-content;
   margin-top: 14px;
+  padding: 8px 16px;
+  border-radius: var(--r-ctl);
+  background: var(--surface);
   color: var(--muted);
   font-size: 13px;
 }
@@ -133,8 +150,7 @@
   }
   & b {
     font-size: 20px;
-    font-stretch: 108%;
-    font-weight: 800;
+    font-weight: 650;
     letter-spacing: -0.02em;
   }
   & .detail {
@@ -177,7 +193,6 @@
 
   & h3 {
     font-size: 26px;
-    font-stretch: 108%;
   }
   & p {
     color: var(--muted);
@@ -230,7 +245,6 @@
   }
   & h3 {
     font-size: clamp(24px, 2.6vw, 34px);
-    font-stretch: 106%;
     line-height: 1.1;
     text-wrap: balance;
   }
@@ -238,8 +252,7 @@
 /* The hour, outlined; it fills with the accent as the scene scrolls into view. */
 .landing .time {
   font-size: clamp(60px, 9.4vw, 132px);
-  font-stretch: 125%;
-  font-weight: 850;
+  font-weight: 650;
   letter-spacing: -0.04em;
   line-height: 0.9;
   white-space: nowrap;
@@ -252,7 +265,6 @@
 
   & small {
     font-size: 0.32em;
-    font-stretch: 100%;
     font-weight: 700;
     letter-spacing: -0.01em;
   }
@@ -283,7 +295,7 @@
   }
   & .question {
     font-size: 22px;
-    font-weight: 800;
+    font-weight: 650;
     letter-spacing: -0.01em;
     line-height: 1.2;
   }
@@ -317,7 +329,7 @@
 
   & b {
     font-size: 22px;
-    font-weight: 800;
+    font-weight: 650;
     letter-spacing: -0.01em;
   }
   & span {
@@ -429,7 +441,7 @@
     background: var(--accent);
     color: var(--on-accent);
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 650;
   }
   & h3 {
     font-size: 22px;
@@ -522,6 +534,55 @@
   }
   .landing .scene .tx {
     position: static;
+  }
+}
+@media (max-width: 700px) {
+  /* Side by side the cards enter with the swipe, not with the page's scroll. */
+  .landing .deck .deck-track [data-slide] {
+    margin: 0;
+
+    &,
+    & * {
+      animation: none;
+    }
+  }
+  .landing .day .scene {
+    align-content: start;
+    padding-block: 16px;
+    border: 0;
+  }
+  .landing .scene .stage {
+    align-items: flex-start;
+  }
+  .landing .block,
+  .landing .day-head {
+    padding-top: 40px;
+  }
+  .landing .block {
+    padding-bottom: 32px;
+  }
+  .landing .head {
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .landing .scene {
+    gap: 16px;
+  }
+  .landing .stage {
+    min-height: 0;
+    padding-block: 0;
+  }
+  /* A phone: what it is, and the two ways in, before any scrolling. */
+  .landing .hero {
+    padding-block: 20px 40px;
+
+    & .lead {
+      margin-top: 12px;
+      font-size: 1rem;
+    }
+    & .ctas {
+      margin-top: 20px;
+    }
   }
 }
 @media (max-width: 520px) {

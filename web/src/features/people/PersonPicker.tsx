@@ -1,5 +1,6 @@
 import { useDeferredValue, useId, useState } from "react";
 import { useListPeopleCommunitiesCommunityIdPeopleGet } from "../../api/generated/residents/residents";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { statusOf } from "./problem";
 import { texts } from "./texts";
 
@@ -60,7 +61,10 @@ export function PersonPicker({
       ) : query.length === 0 ? (
         <p className="muted">{t.pickNone}</p>
       ) : people.isPending ? (
-        <output className="muted">{t.pickLoading}</output>
+        <SkeletonStatus label={t.pickLoading} className="field">
+          {label}
+          <Skeleton height="48px" />
+        </SkeletonStatus>
       ) : people.isError ? (
         <p className="muted">{texts.directory.failed}</p>
       ) : people.data.items.length === 0 ? (

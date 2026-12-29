@@ -127,3 +127,24 @@ button.context-switch {
     }
   }
 }
+
+/* A phone: the name and the role are two close lines beside the initials. */
+.panel-frame.narrow {
+  & .context-who {
+    gap: 0;
+  }
+  & .context-chip.plain {
+    min-height: 28px;
+  }
+  & .context-switch + .context-role {
+    margin-top: 4px;
+  }
+  & .context-role {
+    padding-left: 36px;
+    line-height: 1.3;
+
+    & svg {
+      display: none;
+    }
+  }
+}

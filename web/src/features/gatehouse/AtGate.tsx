@@ -4,12 +4,11 @@ import { useListGatesCommunitiesCommunityIdGatesGet } from "../../api/generated/
 import type { GateResponse } from "../../api/generated/model";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import "../communities/communities.css";
 import { useChosenGate } from "./chosenGate";
 import "./gatehouse.css";
 import { GateChoice, GateSwitcher } from "./GateSwitcher";
-import { LoadFailure, Notice } from "./parts";
+import { LoadFailure, Notice, RowsSkeleton } from "./parts";
 import { operateProblem } from "./problem";
 import { texts } from "./texts";
 
@@ -62,10 +61,9 @@ function GateOf({
   return (
     <GateFrame title={title}>
       {gates.isPending && (
-        <SkeletonStatus label={t.loading} className="panel">
-          <Skeleton height="56px" />
-          <Skeleton height="56px" />
-        </SkeletonStatus>
+        <section className="panel">
+          <RowsSkeleton label={t.loading} />
+        </section>
       )}
       {gates.isLoadingError && (
         <LoadFailure problem={operateProblem(gates.error)} onRetry={() => void gates.refetch()} />

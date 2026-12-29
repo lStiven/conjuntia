@@ -1,35 +1,45 @@
 import { useSyncExternalStore } from "react";
+import { bogotaMinute, momentAt, themeOf, type Moment } from "./hour";
 
 /**
- * The viewer's appearance (approved 2026-11-30): day, night or system, and one of four
- * palettes. It is a device preference, stored in localStorage; storage can be missing or
- * throw (private windows, blocked site data), so every access falls back to the defaults.
+ * The viewer's appearance (visual identity approved 2026-12-28): the hour of Bogotá gives the
+ * colors, and the person only chooses between light and dark; until they do, the hour decides
+ * that too. The choices are device preferences, stored in localStorage; storage can be missing or
+ * throw (private windows, blocked site data), so every access falls back to the hour.
  */
-export const THEMES = ["light", "dark", "system"] as const;
+export const THEMES = ["light", "dark"] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const PALETTES = ["senal", "petroleo", "grafito", "violeta"] as const;
-export type Palette = (typeof PALETTES)[number];
-
 export interface Appearance {
+  /** What is showing: the person's choice or, without one, the hour's. */
   readonly theme: Theme;
-  readonly palette: Palette;
+  readonly moment: Moment;
+  /** The minute of the day in Bogotá. */
+  readonly minute: number;
+  /** The person stopped the landscape's movement. */
+  readonly paused: boolean;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: "system", palette: "senal" };
-
 export const THEME_KEY = "mi-conjunto.theme";
-export const PALETTE_KEY = "mi-conjunto.palette";
+export const PAUSED_KEY = "mi-conjunto.scene-paused";
 
-let current: Appearance = DEFAULT_APPEARANCE;
+const MINUTE_MS = 60_000;
+
+let chosen: Theme | null = null;
+let paused = false;
+const clockMinute = () => bogotaMinute(new Date());
+let readMinute = clockMinute;
+let current: Appearance = appearanceNow();
 const listeners = new Set<() => void>();
+
+function appearanceNow(): Appearance {
+  const minute = readMinute();
+  const moment = momentAt(minute);
+  return { theme: chosen ?? themeOf(moment), moment, minute, paused };
+}
 
 function isTheme(value: string | null): value is Theme {
   return THEMES.some((theme) => theme === value);
-}
-
-function isPalette(value: string | null): value is Palette {
-  return PALETTES.some((palette) => palette === value);
 }
 
 function readStored(key: string): string | null {
@@ -48,93 +58,56 @@ function writeStored(key: string, value: string): void {
   }
 }
 
-/** Reflects the appearance on <html>; the tokens in src/styles react to these attributes. */
-function apply(appearance: Appearance): void {
+/** Shows the hour and the choices of now on <html>; the tokens react to these attributes. */
+function refresh(): void {
+  current = appearanceNow();
   const { dataset } = document.documentElement;
-  if (appearance.theme === "system") {
-    delete dataset["theme"];
-  } else {
-    dataset["theme"] = appearance.theme;
-  }
-  if (appearance.palette === "senal") {
-    delete dataset["palette"];
-  } else {
-    dataset["palette"] = appearance.palette;
-  }
-}
-
-/**
- * A change of day or night cross-fades the whole page through the View Transitions API
- * (animated theme switching). Without the API, or with reduced motion, it applies at once. A
- * palette change never uses a view transition: its snapshot would cover the page and take the
- * pointer while the person is still choosing among the palettes. Its colors glide instead, in
- * CSS (registered color properties in tokens.css, design roadmap 2.8).
- */
-function applyAnimated(next: Appearance): void {
-  const changesTheme = next.theme !== current.theme;
-  if (
-    !changesTheme ||
-    typeof document.startViewTransition !== "function" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  ) {
-    apply(next);
-    return;
-  }
-  document.startViewTransition(() => {
-    apply(next);
-  });
-}
-
-function update(next: Appearance, animate = true): void {
-  if (animate) {
-    applyAnimated(next);
-  } else {
-    apply(next);
-  }
-  current = next;
+  dataset["moment"] = current.moment;
+  dataset["theme"] = current.theme;
   for (const listener of listeners) {
     listener();
   }
 }
 
-/** Reads the stored preference and applies it. Called once before the first render. */
+/** Reads the stored choices and applies them. Called once before the first render. */
 export function loadAppearance(): void {
   const theme = readStored(THEME_KEY);
-  const palette = readStored(PALETTE_KEY);
-  update(
-    {
-      theme: isTheme(theme) ? theme : DEFAULT_APPEARANCE.theme,
-      palette: isPalette(palette) ? palette : DEFAULT_APPEARANCE.palette,
-    },
-    false,
-  );
-  // From the next frame on, a change of palette glides (tokens.css, `data-palette-ready`):
-  // the stored palette is painted at once on load, never animated in.
+  chosen = isTheme(theme) ? theme : null;
+  paused = readStored(PAUSED_KEY) === "true";
+  refresh();
+  // From the next frame on, a change of color glides (tokens.css, `data-appearance-ready`): the
+  // first colors are painted at once on load, never animated in.
   requestAnimationFrame(() => {
-    document.documentElement.dataset["paletteReady"] = "";
+    document.documentElement.dataset["appearanceReady"] = "";
   });
 }
 
-export function getAppearance(): Appearance {
-  return current;
+/** Keeps the colors at the hour: every minute, and when a tab left in the background comes back. */
+export function followTheHour(): () => void {
+  const timer = setInterval(refresh, MINUTE_MS);
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+/** Reads the hour from somewhere else (the development viewer, a test), or from the clock again. */
+export function setMinuteSource(read: (() => number) | null): void {
+  readMinute = read ?? clockMinute;
+  refresh();
 }
 
 export function setTheme(theme: Theme): void {
   writeStored(THEME_KEY, theme);
-  update({ ...current, theme });
+  chosen = theme;
+  refresh();
 }
 
-export function setPalette(palette: Palette): void {
-  writeStored(PALETTE_KEY, palette);
-  update({ ...current, palette });
-}
-
-/** Switches between day and night from whatever is showing now, system included. */
-export function toggleDayNight(): void {
-  const showingNight =
-    current.theme === "dark" ||
-    (current.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  setTheme(showingNight ? "light" : "dark");
+export function setPaused(next: boolean): void {
+  writeStored(PAUSED_KEY, String(next));
+  paused = next;
+  refresh();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -145,5 +118,5 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useAppearance(): Appearance {
-  return useSyncExternalStore(subscribe, getAppearance);
+  return useSyncExternalStore(subscribe, () => current);
 }

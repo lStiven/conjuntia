@@ -1,0 +1,226 @@
+/* The landscape behind the starts, the sign-in and the public page. Its colors are the hour's
+ * (tokens.css). Only transform and opacity move, and only with no reduced motion. */
+.landscape {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  container-type: size;
+  background: linear-gradient(178deg, var(--sky-1), var(--sky-2) 38%, var(--sky-3) 62%);
+  pointer-events: none;
+
+  & .land,
+  & .hills,
+  & .flow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  /* The drawing's own box, 1440 x 900, laid as `xMaxYMax slice` lays the still ones. */
+  & .canvas {
+    position: absolute;
+    inset: auto 0 0 auto;
+    width: max(100cqw, 160cqh);
+    aspect-ratio: 1440 / 900;
+
+    & > svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      fill: none;
+    }
+  }
+}
+
+.land {
+  & .hill-0 {
+    fill: var(--hill-1);
+  }
+  & .hill-1 {
+    fill: var(--hill-2);
+  }
+  & .hill-2 {
+    fill: var(--hill-3);
+  }
+  & .panes {
+    fill: #fff;
+    opacity: 0.16;
+  }
+  & .lit {
+    fill: var(--window);
+    opacity: 0;
+  }
+}
+
+.strokes {
+  stroke: var(--strokes);
+  stroke-width: 1.4;
+  opacity: 0.5;
+}
+.strokes-1 {
+  opacity: 0.42;
+}
+.strokes-2 {
+  opacity: 0.3;
+}
+
+/* Some windows light up at dusk, all of them at night; the stars, only on a dark night. */
+:root[data-moment="night"] .lit,
+:root[data-moment="dusk"] .lit.early {
+  opacity: 1;
+}
+.stars {
+  opacity: 0;
+  /* They fade out towards the titles: behind letters they read as stray dots. */
+  mask-image: linear-gradient(to right, transparent 40%, #000 68%);
+}
+:root[data-moment="night"][data-theme="dark"] .stars {
+  opacity: 0.8;
+}
+
+.sun {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 104px;
+  height: 104px;
+  margin: -52px;
+  border-radius: 50%;
+  background: var(--sun);
+  box-shadow: 0 0 90px 30px color-mix(in srgb, var(--sun) 45%, transparent);
+  /* Never behind the title, whose column ends before this width (`.scene-title`). */
+  transform: translate(max(var(--sun-x), 56rem), var(--sun-y));
+}
+.halo {
+  position: absolute;
+  inset: -648px;
+  width: 1400px;
+  height: 1400px;
+  mask-image: radial-gradient(closest-side, #000 20%, transparent 92%);
+
+  & .ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--strokes);
+    stroke-width: 1.3;
+    opacity: 0.62;
+  }
+}
+
+.landscape.narrow {
+  background: radial-gradient(70% 90% at 82% 8%, var(--glow), transparent) var(--sky-1);
+}
+.flow {
+  --second: var(--hill-3);
+  opacity: 0;
+  /* Out of sight is also out of the graphics memory. */
+  visibility: hidden;
+  mask-image: linear-gradient(100deg, rgb(0 0 0 / 0.12) 22%, #000 62%);
+
+  & .canvas {
+    inset: 0 0 auto auto;
+  }
+  & .line {
+    stroke: var(--accent);
+    stroke-width: 1.3;
+    opacity: 0.55;
+  }
+  & .second {
+    stroke: var(--second);
+    opacity: 0.42;
+  }
+}
+.landscape.narrow {
+  --glow: var(--sky-3);
+}
+:root[data-theme="dark"] .landscape.narrow {
+  --glow: var(--sky-2);
+}
+:root[data-theme="dark"] .flow {
+  --second: var(--strokes);
+}
+:root[data-moment="dawn"] .flow-dawn,
+:root[data-moment="noon"] .flow-noon,
+:root[data-moment="dusk"] .flow-dusk,
+:root[data-moment="night"] .flow-night {
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stars,
+  .lit,
+  .flow {
+    transition:
+      opacity 1.2s var(--ease-soft),
+      visibility 1.2s;
+  }
+  .strokes,
+  .ring,
+  .line {
+    will-change: transform;
+  }
+  .sun {
+    transition: transform 1.8s var(--ease-soft);
+  }
+  .strokes {
+    animation: landscape-run 60s linear infinite;
+  }
+  .strokes-1 {
+    animation-duration: 44s;
+    animation-direction: reverse;
+  }
+  .strokes-2 {
+    animation-duration: 80s;
+  }
+  .ring {
+    animation: landscape-turn 150s linear infinite;
+  }
+  .halo-2 {
+    animation-duration: 210s;
+    animation-direction: reverse;
+  }
+  .line {
+    animation: landscape-flow 48s linear infinite;
+  }
+  .line.second {
+    animation-duration: 70s;
+    animation-direction: reverse;
+  }
+  .flow-night .line {
+    animation: landscape-turn 120s linear infinite;
+    transform-origin: 70.14% 21.11%;
+  }
+  .flow-night .second {
+    animation-direction: reverse;
+  }
+  /* The drawings of the other moments wait still. */
+  :root:not([data-moment="dawn"]) .flow-dawn .line,
+  :root:not([data-moment="noon"]) .flow-noon .line,
+  :root:not([data-moment="dusk"]) .flow-dusk .line,
+  :root:not([data-moment="night"]) .flow-night .line,
+  .landscape.paused * {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes landscape-run {
+  from {
+    transform: translateX(-50%);
+  }
+}
+@keyframes landscape-flow {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes landscape-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

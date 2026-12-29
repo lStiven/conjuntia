@@ -1,5 +1,7 @@
 /** Every text of the account status screen (1.4), for review. */
 export const texts = {
+  /** The short names of the screen's cards on a phone, over the row that slides. */
+  tabs: { search: "Buscar", open: "Cargar", close: "Cerrar" },
   title: "Estado de cuenta",
   intro: "Aquí solo se registra si una unidad tiene pendientes. No hay valores, pagos ni saldos.",
   loading: "Cargando las unidades…",

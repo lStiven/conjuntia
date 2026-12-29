@@ -42,9 +42,15 @@ export function PersonChoice({
 
   if (people.isPending) {
     return (
-      <SkeletonStatus label={t.loadingPeople} className="panel">
-        <Skeleton height="56px" />
-        <Skeleton height="56px" />
+      <SkeletonStatus label={t.loadingPeople} className="panel person-choice">
+        <Skeleton className="skeleton-line" width="min(12rem, 60%)" />
+        {["70%", "55%"].map((width) => (
+          <div key={width} className="person-option" aria-hidden="true">
+            <Skeleton className="skeleton-round" width="20px" height="20px" />
+            <Skeleton className="skeleton-round" width="40px" height="40px" />
+            <Skeleton className="skeleton-line" width={width} />
+          </div>
+        ))}
       </SkeletonStatus>
     );
   }

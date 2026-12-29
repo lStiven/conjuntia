@@ -7,6 +7,13 @@ const count = (n: number, one: string, many: string) =>
 
 /** Every text of the people screens (residents of a unit, directory), for review. */
 export const texts = {
+  /** The short names of the screen's cards on a phone, over the row that slides. */
+  tabs: {
+    finder: "Buscar unidad",
+    directory: "Personas",
+    coefficient: "Coeficiente",
+    history: "Historial",
+  },
   finder: {
     title: "Residentes",
     intro:

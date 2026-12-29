@@ -27,6 +27,7 @@ import {
   useRegisterHouseholdCommunitiesCommunityIdUnitsUnitIdHouseholdPost,
   useRegisterOwnerCommunitiesCommunityIdUnitsUnitIdOwnersPost,
 } from "../../api/generated/residents/residents";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
@@ -111,16 +112,22 @@ export function UnitDetailPage() {
         />
       ) : (
         <div className="unit-grid">
-          <PeoplePanel
-            communityId={communityId}
-            unitId={unitId}
-            people={relations.data}
-            mayFind={standing.data?.permissions.includes("community.configure") === true}
-          />
-          <div className="unit-side">
-            <CoefficientPanel communityId={communityId} unit={unit.data} />
-            <CoefficientHistory communityId={communityId} unitId={unitId} />
-          </div>
+          <Deck label={title} by="tabs">
+            <PeoplePanel
+              communityId={communityId}
+              unitId={unitId}
+              people={relations.data}
+              mayFind={standing.data?.permissions.includes("community.configure") === true}
+            />
+            <div className="unit-side deck-group">
+              <Slide name={t.tabs.coefficient}>
+                <CoefficientPanel communityId={communityId} unit={unit.data} />
+              </Slide>
+              <Slide name={t.tabs.history}>
+                <CoefficientHistory communityId={communityId} unitId={unitId} />
+              </Slide>
+            </div>
+          </Deck>
         </div>
       )}
     </div>
@@ -135,53 +142,55 @@ function UnitSkeleton() {
   return (
     <SkeletonStatus label={t.unit.loading} className="skeleton-contents">
       <div className="unit-grid" aria-hidden="true">
-        <section className="panel">
-          <div className="panel-head">
-            <h2>{t.unit.people}</h2>
-          </div>
-          {[t.unit.owners, t.unit.tenants, t.unit.household].map((title) => (
-            <section key={title} className="people-group">
-              <h3>{title}</h3>
-              <div className="people-list">
-                <div className="person">
-                  <div className="person-line">
-                    <Skeleton className="skeleton-round" width="40px" height="40px" />
-                    <div className="person-who">
-                      <Skeleton className="skeleton-line" width="45%" />
-                      <Skeleton className="skeleton-line" width="30%" />
+        <Deck label={t.unit.people} by="tabs" waiting>
+          <section className="panel unit-people deck-group">
+            <div className="panel-head">
+              <h2>{t.unit.people}</h2>
+            </div>
+            {[t.unit.owners, t.unit.tenants, t.unit.household].map((title) => (
+              <section key={title} className="people-group" data-slide={title}>
+                <h3>{title}</h3>
+                <div className="people-list">
+                  <div className="person">
+                    <div className="person-line">
+                      <Skeleton className="skeleton-round" width="40px" height="40px" />
+                      <div className="person-who">
+                        <Skeleton className="skeleton-line" width="45%" />
+                        <Skeleton className="skeleton-line" width="30%" />
+                      </div>
                     </div>
                   </div>
                 </div>
+              </section>
+            ))}
+          </section>
+          <div className="unit-side deck-group">
+            <section className="panel" data-slide={t.tabs.coefficient}>
+              <div className="panel-head">
+                <h2>{t.coefficient.title}</h2>
               </div>
+              <dl className="facts">
+                {[t.coefficient.tower, t.coefficient.number, t.coefficient.coefficient].map(
+                  (label) => (
+                    <div key={label}>
+                      <dt>{label}</dt>
+                      <dd>
+                        <Skeleton className="skeleton-line" width="40%" />
+                      </dd>
+                    </div>
+                  ),
+                )}
+              </dl>
+              <Skeleton height="48px" />
             </section>
-          ))}
-        </section>
-        <div className="unit-side">
-          <section className="panel">
-            <div className="panel-head">
-              <h2>{t.coefficient.title}</h2>
-            </div>
-            <dl className="facts">
-              {[t.coefficient.tower, t.coefficient.number, t.coefficient.coefficient].map(
-                (label) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>
-                      <Skeleton className="skeleton-line" width="40%" />
-                    </dd>
-                  </div>
-                ),
-              )}
-            </dl>
-            <Skeleton height="48px" />
-          </section>
-          <section className="panel">
-            <div className="panel-head">
-              <h2>{t.coefficient.historyTitle}</h2>
-            </div>
-            <Skeleton className="skeleton-line" />
-          </section>
-        </div>
+            <section className="panel" data-slide={t.tabs.history}>
+              <div className="panel-head">
+                <h2>{t.coefficient.historyTitle}</h2>
+              </div>
+              <Skeleton className="skeleton-line" />
+            </section>
+          </div>
+        </Deck>
       </div>
     </SkeletonStatus>
   );
@@ -240,15 +249,17 @@ function PeoplePanel({
     people.find((person) => person.person_id === personId)?.full_name ?? null;
   // While a unit is leased only the tenant sponsors household (residents/CLAUDE.md).
   const sponsors = tenants.length > 0 ? tenants : [...owners, ...tenants];
-  const [closed, setClosed] = useState(false);
+  const [closed, setClosed] = useState<UnitPersonResponse["kind"] | null>(null);
   return (
-    <section className="panel" aria-labelledby="unit-people">
+    <section className="panel unit-people deck-group" aria-labelledby="unit-people">
       <div className="panel-head">
         <h2 id="unit-people">{t.unit.people}</h2>
       </div>
-      {/* Here, not in the row: a closed relation leaves the list and takes its row's message. */}
-      {closed && <FeedbackLine feedback={{ ok: true, message: t.actions.closed }} />}
-      <Group title={t.unit.owners} note={t.unit.registered(owners.length)}>
+      <Group
+        closed={closed === "owner"}
+        title={t.unit.owners}
+        note={t.unit.registered(owners.length)}
+      >
         {owners.map((person) => (
           <PersonRow
             key={person.id}
@@ -256,7 +267,7 @@ function PeoplePanel({
             unitId={unitId}
             person={person}
             onClosed={() => {
-              setClosed(true);
+              setClosed(person.kind);
             }}
             detail={t.unit.ownerSince(longDay(person.valid_from))}
             warnClose
@@ -273,7 +284,11 @@ function PeoplePanel({
           />
         )}
       </Group>
-      <Group title={t.unit.tenants} note={t.unit.registered(tenants.length)}>
+      <Group
+        closed={closed === "tenant"}
+        title={t.unit.tenants}
+        note={t.unit.registered(tenants.length)}
+      >
         {tenants.map((person) => (
           <PersonRow
             key={person.id}
@@ -281,7 +296,7 @@ function PeoplePanel({
             unitId={unitId}
             person={person}
             onClosed={() => {
-              setClosed(true);
+              setClosed(person.kind);
             }}
             detail={
               person.valid_until === null
@@ -294,7 +309,11 @@ function PeoplePanel({
         {tenants.length === 0 && <p className="muted">{t.unit.none}</p>}
         <p className="muted">{t.unit.ownerOnly}</p>
       </Group>
-      <Group title={t.unit.household} note={t.unit.householdNote(household.length)}>
+      <Group
+        closed={closed === "household"}
+        title={t.unit.household}
+        note={t.unit.householdNote(household.length)}
+      >
         {household.map((person) => (
           <PersonRow
             key={person.id}
@@ -302,7 +321,7 @@ function PeoplePanel({
             unitId={unitId}
             person={person}
             onClosed={() => {
-              setClosed(true);
+              setClosed(person.kind);
             }}
             detail={t.unit.householdSince(
               longDay(person.valid_from),
@@ -349,18 +368,22 @@ function leaseEnd(validUntil: string): string {
 function Group({
   title,
   note,
+  closed,
   children,
 }: {
   title: string;
   note: string;
+  /** One of its relations was just closed: said here, since the row left with its message. */
+  closed: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
   return (
-    <section className="people-group" aria-labelledby={id}>
+    <section className="people-group" aria-labelledby={id} data-slide={title}>
       <h3 id={id}>
         {title} <span className="muted">{note}</span>
       </h3>
+      {closed && <FeedbackLine feedback={{ ok: true, message: t.actions.closed }} />}
       <div className="people-list">{children}</div>
     </section>
   );

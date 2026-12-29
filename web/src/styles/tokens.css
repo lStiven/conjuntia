@@ -1,223 +1,225 @@
 /*
- * Design tokens (approved mockup, 2026-11-30; palettes given their own character 2026-12-15,
- * design roadmap 2.8). Each palette has its own tinted neutrals (background, surfaces, lines,
- * muted ink), its accent and a support color (`--support`, for tags and small indicators), so
- * the whole screen changes with it, not only the main button. State colors (ok, warn, bad) are
- * the same in every palette. Every text pair reaches 4.5:1 in both modes (design roadmap V.2;
- * `tokens.test.ts` keeps the appearance menu's miniatures in step with these values).
- * `data-theme` on <html> forces day or night; without it the system preference decides.
- * `data-palette` absent means Señal.
+ * Design tokens (visual identity approved 2026-12-28, docs/design/IDENTIDAD_VISUAL.md). The hour
+ * of Bogotá gives the colors: four moments (`data-moment`), each in light and in dark
+ * (`data-theme`). `public/appearance-boot.js` sets both attributes before the first paint and
+ * `components/appearance` keeps them; without them the registered initial values draw noon.
+ * State colors never change with the hour. Every text pair reaches 4.5:1 (`tokens.test.ts`).
  */
 :root {
   color-scheme: light;
-  /* Señal: cool blue-grey paper, signal blue, a burnt orange to support it. */
-  --bg: #eceff7;
-  --surface: #f8f9fd;
-  --raised: #ffffff;
-  --line: #d5daea;
-  --line-soft: #e3e7f2;
-  --muted: #4d566e;
-  --ink: #161b2e;
-  --accent: #3347e6;
-  --on-accent: #ffffff;
-  --support: #b93c0a;
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --support-soft: color-mix(in srgb, var(--support) 10%, var(--surface));
   --ok: #1f7a4d;
   --warn: #8f5500;
   --bad: #b3261e;
-  --shadow:
-    0 1px 2px rgb(22 27 46 / 0.1), 0 6px 14px -4px rgb(22 27 46 / 0.1),
-    0 24px 44px -18px rgb(22 27 46 / 0.28);
-  --shadow-hover:
-    0 2px 4px rgb(22 27 46 / 0.12), 0 12px 24px -6px rgb(22 27 46 / 0.14),
-    0 34px 56px -20px rgb(22 27 46 / 0.36);
+  --window: #ffd98a;
+  --shadow: 0 24px 50px -34px rgb(20 20 60 / 0.5);
+  --shadow-hover: 0 32px 56px -28px rgb(20 20 60 / 0.6);
 
-  --font:
-    "Archivo Variable", "Avenir Next", "Segoe UI Variable Display", "Segoe UI", system-ui,
-    sans-serif;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --ease-soft: cubic-bezier(0.37, 0, 0.2, 1);
-  --r-card: 16px;
-  --r-ctl: 10px;
-}
+  --font: "Onest Variable", system-ui, sans-serif;
+  /* The title over the landscape, and the one of a working screen. */
+  --title-scene: clamp(2.875rem, 6vw, 4.75rem);
+  --title: clamp(1.75rem, 3vw, 2.125rem);
+  --figure: 3.5rem;
 
-/* Petróleo: sea-green paper, deep teal, a rose to support it. */
-:root[data-palette="petroleo"] {
-  --bg: #e4efed;
-  --surface: #f5fbfa;
-  --raised: #ffffff;
-  --line: #c8dcd8;
-  --line-soft: #d9e8e5;
-  --muted: #3f5c59;
-  --ink: #0f2624;
-  --accent: #0a6878;
-  --on-accent: #ffffff;
-  --support: #ad2d63;
-}
-/* Grafito: warm grey paper, ink black, a blue pen to support it. */
-:root[data-palette="grafito"] {
-  --bg: #efede8;
-  --surface: #faf9f6;
-  --raised: #ffffff;
-  --line: #d6d3cc;
-  --line-soft: #e5e2dc;
-  --muted: #55524a;
-  --ink: #1a1917;
-  --accent: #1a1917;
-  --on-accent: #ffffff;
-  --support: #2a56bd;
-}
-/* Violeta: lilac paper, violet, a deep teal to support it. */
-:root[data-palette="violeta"] {
-  --bg: #eeebf7;
-  --surface: #fbfaff;
-  --raised: #ffffff;
-  --line: #dad4ec;
-  --line-soft: #e8e3f4;
-  --muted: #544e6f;
-  --ink: #1c1830;
-  --accent: #5440d6;
-  --on-accent: #ffffff;
-  --support: #0d6e66;
+  /* `--ease` answers the person; `--ease-soft` is for light and color. */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.45, 0, 0.2, 1);
+  --r-card: 26px;
+  --r-ctl: 14px;
 }
 
-/* Night values. Written twice: once for the system preference, once for a forced night. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0c1020;
-    --surface: #141a2d;
-    --raised: #1a2138;
-    --line: #283049;
-    --line-soft: #1f263b;
-    --muted: #a7afc8;
-    --ink: #e8ebf5;
-    --accent: #8a97ff;
-    --on-accent: #10152e;
-    --support: #ff9a62;
-    --ok: #5fd39b;
-    --warn: #f0b74f;
-    --bad: #ff8f86;
-    --shadow:
-      0 1px 0 rgb(255 255 255 / 0.05) inset, 0 2px 4px rgb(0 0 0 / 0.5),
-      0 22px 44px -14px rgb(0 0 0 / 0.85);
-    --shadow-hover:
-      0 1px 0 rgb(255 255 255 / 0.07) inset, 0 4px 8px rgb(0 0 0 / 0.5),
-      0 32px 56px -16px rgb(0 0 0 / 0.95);
-  }
-  :root[data-palette="petroleo"]:not([data-theme="light"]) {
-    --bg: #061715;
-    --surface: #0d221f;
-    --raised: #132b27;
-    --line: #21403b;
-    --line-soft: #19332f;
-    --muted: #96bab4;
-    --ink: #e3f1ef;
-    --accent: #4fc3d4;
-    --on-accent: #062228;
-    --support: #ff8ab8;
-  }
-  :root[data-palette="grafito"]:not([data-theme="light"]) {
-    --bg: #0f0f0e;
-    --surface: #1a1a18;
-    --raised: #222220;
-    --line: #302f2c;
-    --line-soft: #262624;
-    --muted: #aeaba3;
-    --ink: #eeede8;
-    --accent: #eeede8;
-    --on-accent: #141413;
-    --support: #93b3ff;
-  }
-  :root[data-palette="violeta"]:not([data-theme="light"]) {
-    --bg: #100c1f;
-    --surface: #19142c;
-    --raised: #201a37;
-    --line: #322a4d;
-    --line-soft: #271f3f;
-    --muted: #b2aacb;
-    --ink: #eeebf8;
-    --accent: #a79cff;
-    --on-accent: #14102e;
-    --support: #5fd4c4;
+@media (max-width: 700px) {
+  :root {
+    /* One line for a start's title at 360 px and up: the content is what the phone is for. */
+    --title-scene: clamp(1.625rem, 7.6vw, 2rem);
+    --title: 1.5rem;
+    --figure: 1.875rem;
+    --r-card: 20px;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0c1020;
-  --surface: #141a2d;
-  --raised: #1a2138;
-  --line: #283049;
-  --line-soft: #1f263b;
-  --muted: #a7afc8;
-  --ink: #e8ebf5;
-  --accent: #8a97ff;
-  --on-accent: #10152e;
-  --support: #ff9a62;
   --ok: #5fd39b;
   --warn: #f0b74f;
   --bad: #ff8f86;
-  --shadow:
-    0 1px 0 rgb(255 255 255 / 0.05) inset, 0 2px 4px rgb(0 0 0 / 0.5),
-    0 22px 44px -14px rgb(0 0 0 / 0.85);
-  --shadow-hover:
-    0 1px 0 rgb(255 255 255 / 0.07) inset, 0 4px 8px rgb(0 0 0 / 0.5),
-    0 32px 56px -16px rgb(0 0 0 / 0.95);
 }
-:root[data-palette="petroleo"][data-theme="dark"] {
-  --bg: #061715;
-  --surface: #0d221f;
-  --raised: #132b27;
-  --line: #21403b;
-  --line-soft: #19332f;
-  --muted: #96bab4;
-  --ink: #e3f1ef;
-  --accent: #4fc3d4;
-  --on-accent: #062228;
-  --support: #ff8ab8;
+
+:root[data-moment="dawn"][data-theme="light"] {
+  --bg: #f3eff8;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --line: #e6e2ee;
+  --line-soft: #f0edf5;
+  --ink: #2a2740;
+  --muted: #5d5873;
+  --accent: #4c4690;
+  --on-accent: #ffffff;
+  --support: #95405f;
+  --sky-1: #c4d3ee;
+  --sky-2: #e9d8e8;
+  --sky-3: #fbe2d2;
+  --hill-1: #cdbfda;
+  --hill-2: #a99fc8;
+  --hill-3: #7d78a6;
+  --sun: #fff1df;
+  --strokes: #fff4ea;
 }
-:root[data-palette="grafito"][data-theme="dark"] {
-  --bg: #0f0f0e;
-  --surface: #1a1a18;
-  --raised: #222220;
-  --line: #302f2c;
-  --line-soft: #262624;
-  --muted: #aeaba3;
-  --ink: #eeede8;
-  --accent: #eeede8;
-  --on-accent: #141413;
-  --support: #93b3ff;
+:root[data-moment="noon"][data-theme="light"] {
+  --bg: #ebf5f6;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --line: #dbe8ea;
+  --line-soft: #e9f1f3;
+  --ink: #12303f;
+  --muted: #44616e;
+  --accent: #1a637a;
+  --on-accent: #ffffff;
+  --support: #2b6a54;
+  --sky-1: #a6d2ee;
+  --sky-2: #d0e9f4;
+  --sky-3: #eef7f3;
+  --hill-1: #bcdcd0;
+  --hill-2: #8fc1af;
+  --hill-3: #5e9986;
+  --sun: #ffffff;
+  --strokes: #f4fffb;
 }
-:root[data-palette="violeta"][data-theme="dark"] {
-  --bg: #100c1f;
-  --surface: #19142c;
-  --raised: #201a37;
-  --line: #322a4d;
-  --line-soft: #271f3f;
-  --muted: #b2aacb;
-  --ink: #eeebf8;
-  --accent: #a79cff;
-  --on-accent: #14102e;
-  --support: #5fd4c4;
+:root[data-moment="dusk"][data-theme="light"] {
+  --bg: #f8eee9;
+  --surface: #fffaf7;
+  --raised: #ffffff;
+  --line: #eadfe2;
+  --line-soft: #f2e9ea;
+  --ink: #2b1e3c;
+  --muted: #66546c;
+  --accent: #5b3f78;
+  --on-accent: #ffffff;
+  --support: #97431f;
+  --sky-1: #a79fcb;
+  --sky-2: #dfb0ba;
+  --sky-3: #f6cfac;
+  --hill-1: #a988a9;
+  --hill-2: #7f6794;
+  --hill-3: #544a78;
+  --sun: #ffe9c9;
+  --strokes: #ffd8bd;
+}
+:root[data-moment="night"][data-theme="light"] {
+  --bg: #edf0fa;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --line: #d9dff0;
+  --line-soft: #e7ebf6;
+  --ink: #161e3c;
+  --muted: #4b5575;
+  --accent: #2c3a78;
+  --on-accent: #ffffff;
+  --support: #7a5a12;
+  --sky-1: #c3cdea;
+  --sky-2: #d5dcf1;
+  --sky-3: #e6eaf7;
+  --hill-1: #a9b6dc;
+  --hill-2: #8594c4;
+  --hill-3: #6072a8;
+  --sun: #ffffff;
+  --strokes: #f2f5ff;
+}
+:root[data-moment="dawn"][data-theme="dark"] {
+  --bg: #1e1b35;
+  --surface: #2c2748;
+  --raised: #353056;
+  --line: #453f68;
+  --line-soft: #383258;
+  --ink: #f3effb;
+  --muted: #c1bbdc;
+  --accent: #f3c3a8;
+  --on-accent: #2a1520;
+  --support: #c9a9d6;
+  --sky-1: #1e1b35;
+  --sky-2: #3a2f52;
+  --sky-3: #6b4a63;
+  --hill-1: #4a3f68;
+  --hill-2: #372f55;
+  --hill-3: #262041;
+  --sun: #ffd9b8;
+  --strokes: #c9a9d6;
+}
+:root[data-moment="noon"][data-theme="dark"] {
+  --bg: #0c2230;
+  --surface: #15323f;
+  --raised: #1b3d4c;
+  --line: #2b5060;
+  --line-soft: #224452;
+  --ink: #e9f5f8;
+  --muted: #a9c6d0;
+  --accent: #9fdce8;
+  --on-accent: #06232c;
+  --support: #6fc3c0;
+  --sky-1: #0c2230;
+  --sky-2: #15394a;
+  --sky-3: #27586a;
+  --hill-1: #1f5152;
+  --hill-2: #173f42;
+  --hill-3: #0f2e33;
+  --sun: #eaf8ff;
+  --strokes: #6fc3c0;
+}
+:root[data-moment="dusk"][data-theme="dark"] {
+  --bg: #1f1630;
+  --surface: #35213f;
+  --raised: #40294b;
+  --line: #54385c;
+  --line-soft: #452d4e;
+  --ink: #faeef5;
+  --muted: #d0b5cd;
+  --accent: #f7b58f;
+  --on-accent: #33140c;
+  --support: #e09a8f;
+  --sky-1: #1f1630;
+  --sky-2: #4a2a47;
+  --sky-3: #8a4a50;
+  --hill-1: #5a3450;
+  --hill-2: #42273f;
+  --hill-3: #2b1a2f;
+  --sun: #ffb48a;
+  --strokes: #e09a8f;
+}
+:root[data-moment="night"][data-theme="dark"] {
+  --bg: #101830;
+  --surface: #232e57;
+  --raised: #2b3766;
+  --line: #3d4a78;
+  --line-soft: #303c68;
+  --ink: #eef1fb;
+  --muted: #b6c0de;
+  --accent: #f2d199;
+  --on-accent: #221a08;
+  --support: #8fa6f2;
+  --sky-1: #101830;
+  --sky-2: #1f2b52;
+  --sky-3: #434e7e;
+  --hill-1: #2a3560;
+  --hill-2: #1d2649;
+  --hill-3: #131b38;
+  --sun: #eef0ff;
+  --strokes: #8fa6f2;
 }
 
 /*
- * Animated palette switching (design roadmap 2.8): the colors are registered as colors, so a
- * change of palette glides from one to the other instead of jumping. Everything built from them
- * (`--accent-soft`, the shadows' tints) follows. With reduced motion the change is immediate.
- * A change of day or night cross-fades the page instead (appearance.ts, View Transitions).
+ * The colors are registered, so a change of hour or of light and dark glides instead of jumping,
+ * and everything mixed from them follows. With reduced motion the change is immediate.
  */
 @property --bg {
   syntax: "<color>";
   inherits: true;
-  initial-value: #eceff7;
+  initial-value: #ebf5f6;
 }
 @property --surface {
   syntax: "<color>";
   inherits: true;
-  initial-value: #f8f9fd;
+  initial-value: #ffffff;
 }
 @property --raised {
   syntax: "<color>";
@@ -227,27 +229,27 @@
 @property --line {
   syntax: "<color>";
   inherits: true;
-  initial-value: #d5daea;
+  initial-value: #dbe8ea;
 }
 @property --line-soft {
   syntax: "<color>";
   inherits: true;
-  initial-value: #e3e7f2;
-}
-@property --muted {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #4d566e;
+  initial-value: #e9f1f3;
 }
 @property --ink {
   syntax: "<color>";
   inherits: true;
-  initial-value: #161b2e;
+  initial-value: #12303f;
+}
+@property --muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #44616e;
 }
 @property --accent {
   syntax: "<color>";
   inherits: true;
-  initial-value: #3347e6;
+  initial-value: #1a637a;
 }
 @property --on-accent {
   syntax: "<color>";
@@ -257,15 +259,55 @@
 @property --support {
   syntax: "<color>";
   inherits: true;
-  initial-value: #b93c0a;
+  initial-value: #2b6a54;
+}
+@property --sky-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #a6d2ee;
+}
+@property --sky-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d0e9f4;
+}
+@property --sky-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #eef7f3;
+}
+@property --hill-1 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #bcdcd0;
+}
+@property --hill-2 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #8fc1af;
+}
+@property --hill-3 {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5e9986;
+}
+@property --sun {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --strokes {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f4fffb;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-palette-ready] {
+  :root[data-appearance-ready] {
     transition-property:
-      --bg, --surface, --raised, --line, --line-soft, --muted, --ink, --accent, --on-accent,
-      --support;
-    transition-duration: 0.45s;
+      --bg, --surface, --raised, --line, --line-soft, --ink, --muted, --accent, --on-accent,
+      --support, --sky-1, --sky-2, --sky-3, --hill-1, --hill-2, --hill-3, --sun, --strokes;
+    transition-duration: 0.9s;
     transition-timing-function: var(--ease-soft);
   }
 }

@@ -7,6 +7,7 @@ import {
 } from "../../api/generated/gatehouse/gatehouse";
 import type { PackageResponse } from "../../api/generated/model";
 import { useListUnitPeopleCommunitiesCommunityIdUnitsUnitIdRelationsGet } from "../../api/generated/residents/residents";
+import { Deck, Slide } from "../../components/deck/Deck";
 import { StateShape } from "../../components/shapes";
 import { momentOf, writtenDay } from "./dates";
 import { leasesOf } from "./leases";
@@ -32,11 +33,25 @@ function UnitAtAGlance(context: UnitContext) {
           <span>{texts.unit.household}</span>
         </p>
       )}
-      <div className="mu-grid">
-        {titular && <StandingCard {...context} />}
-        <WaitingCard {...context} />
-        {titular && <GuestsCard {...context} />}
-        <PeopleCard {...context} />
+      <div className="mu-grid mu-pairs">
+        <Deck label={texts.unit.title} by="tabs">
+          {titular && (
+            <Slide name={texts.unit.tabs.standing}>
+              <StandingCard {...context} />
+            </Slide>
+          )}
+          <Slide name={texts.unit.tabs.packages}>
+            <WaitingCard {...context} />
+          </Slide>
+          {titular && (
+            <Slide name={texts.unit.tabs.guests}>
+              <GuestsCard {...context} />
+            </Slide>
+          )}
+          <Slide name={texts.unit.tabs.people}>
+            <PeopleCard {...context} />
+          </Slide>
+        </Deck>
       </div>
     </>
   );

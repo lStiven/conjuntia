@@ -53,21 +53,25 @@ export function GatesPage() {
         </h1>
         <p>{erases ? t.introManager : t.intro}</p>
       </header>
-      <section className="panel gate-card" aria-labelledby="gates">
-        <div className="panel-head">
-          <h2 id="gates">{t.list}</h2>
-          {gates.data !== undefined && <span className="muted">{t.count(gates.data.length)}</span>}
-        </div>
-        {gates.isPending && <GatesSkeleton />}
-        {gates.isLoadingError && (
-          <LoadFailure problem={loadProblem(gates.error)} onRetry={() => void gates.refetch()} />
-        )}
-        {gates.data !== undefined && <GateList gates={gates.data} creates={creates} />}
-        {creates && !gates.isLoadingError && (
-          <NewGate key={communityId} communityId={communityId} />
-        )}
-      </section>
-      {erases && <VisitorErasure key={`erase-${communityId}`} communityId={communityId} />}
+      <div className="gate-cards">
+        <section className="panel" aria-labelledby="gates">
+          <div className="panel-head">
+            <h2 id="gates">{t.list}</h2>
+            {gates.data !== undefined && (
+              <span className="muted">{t.count(gates.data.length)}</span>
+            )}
+          </div>
+          {gates.isPending && <GatesSkeleton />}
+          {gates.isLoadingError && (
+            <LoadFailure problem={loadProblem(gates.error)} onRetry={() => void gates.refetch()} />
+          )}
+          {gates.data !== undefined && <GateList gates={gates.data} creates={creates} />}
+          {creates && !gates.isLoadingError && (
+            <NewGate key={communityId} communityId={communityId} />
+          )}
+        </section>
+        {erases && <VisitorErasure key={`erase-${communityId}`} communityId={communityId} />}
+      </div>
     </div>
   );
 }

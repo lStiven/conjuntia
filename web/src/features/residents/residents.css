@@ -6,14 +6,16 @@
   width: min(720px, 100%);
   margin-inline: auto;
   padding-block: clamp(28px, 6vw, 72px);
+}
 
-  & h1 {
-    font-size: 30px;
-    font-stretch: 92%;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-  }
+/* All but the greeting stands on a card: the hills behind are no ground for text. */
+.picker-card {
+  display: grid;
+  gap: 24px;
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .picker-list {
@@ -29,10 +31,8 @@
   gap: 16px;
   min-height: 72px;
   padding: 16px 20px;
-  background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
+  border-radius: var(--r-ctl);
   font-size: 17px;
   font-weight: 650;
   transition: transform 0.2s var(--ease);
@@ -55,7 +55,7 @@
 /* A community row loading: the height of the real one, so nothing jumps when it arrives. */
 .picker-skeleton {
   height: 72px;
-  border-radius: var(--r-card);
+  border-radius: var(--r-ctl);
 }
 
 /* A button's place: the real button's padding and line, in grey. */
@@ -81,7 +81,6 @@
 .picker-hint {
   flex-basis: 100%;
   margin-top: 4px;
-  color: var(--muted);
   font-size: 14px;
 }
 
@@ -118,14 +117,6 @@ nav:has(> .picker-subtitle) .picker-hint {
   width: min(1180px, 100%);
   margin-inline: auto;
   padding-block: clamp(24px, 5vw, 56px);
-}
-
-.community-home h1 {
-  font-size: 30px;
-  font-stretch: 92%;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
 }
 
 .section-grid {
@@ -169,7 +160,9 @@ nav:has(> .picker-subtitle) .picker-hint {
 
 /* The short "who sees what" of the start (design roadmap 2.7): closed by default. */
 .who-sees {
-  max-width: 72ch;
+  padding: 8px 26px;
+  border-radius: var(--r-card);
+  background: var(--surface);
   color: var(--muted);
   font-size: 14px;
 
@@ -193,4 +186,12 @@ nav:has(> .picker-subtitle) .picker-hint {
 /* A platform administrator in a community that has its own administration (2026-12-15). */
 .read-only-note {
   max-width: 72ch;
+}
+
+/* The note about the example cards sits over the landscape: it brings its own ground. */
+.community-home > .summary-foot {
+  width: fit-content;
+  padding: 8px 16px;
+  border-radius: var(--r-ctl);
+  background: var(--surface);
 }

@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { AppearanceControls } from "../appearance/AppearanceControls";
+import { AppearanceControls, PauseButton } from "../appearance/AppearanceControls";
+import { BrandMark } from "../brand/Brand";
+import { Landscape } from "../landscape/Landscape";
 import { PanelNav, type PanelNavProps } from "../panel-nav/PanelNav";
 import { SkeletonNav } from "../skeleton/Skeleton";
 import { MAIN_ID, SkipLink } from "../skip-link/SkipLink";
@@ -23,6 +25,8 @@ export interface PanelFrameProps {
   readonly actions: ReactNode;
   /** The words of the phone menu's "Más" (design roadmap 2.1). */
   readonly moreTexts: BottomBarTexts;
+  /** The start of a role: the landscape is behind it. Every other screen has a still ground. */
+  readonly scene?: boolean;
   readonly children: ReactNode;
 }
 
@@ -44,6 +48,7 @@ export function PanelFrame({
   context,
   actions,
   moreTexts,
+  scene = false,
   children,
 }: PanelFrameProps) {
   const narrow = useMediaQuery(NARROW);
@@ -54,16 +59,13 @@ export function PanelFrame({
   // the platform could not be loaded) signing out stays in the header.
   const inMore = narrow && (nav !== null || navPending);
   return (
-    <div className={narrow ? "panel-frame narrow" : "panel-frame"}>
+    <div className={`panel-frame${narrow ? " narrow" : ""}${scene ? " on-scene" : ""}`}>
+      {scene && <Landscape />}
       <SkipLink label={skipLabel} />
       {!narrow && (
         <aside className="panel-side">
           <Link to="/" className="brand">
-            <span className="brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 24 24">
-                <path d="M4 21V9l6-4v16M10 21V3l10 5v13M2 21h20M14 11h2M14 15h2" />
-              </svg>
-            </span>
+            <BrandMark />
             Mi Conjunto
           </Link>
           {nav !== null && (
@@ -78,12 +80,11 @@ export function PanelFrame({
       <div className="panel-body">
         <header className="panel-top">
           <div className="panel-context">{context}</div>
-          {!inMore && (
-            <div className="panel-tools">
-              {!narrow && <AppearanceControls />}
-              {actions}
-            </div>
-          )}
+          <div className="panel-tools">
+            {scene && <PauseButton />}
+            {!narrow && <AppearanceControls />}
+            {!inMore && actions}
+          </div>
         </header>
         <main id={MAIN_ID} tabIndex={-1} className="panel-main">
           {children}

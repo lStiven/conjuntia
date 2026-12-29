@@ -39,7 +39,7 @@ export function SetupSteps({
         <TodoRow
           figure="2"
           title={t.owners.title}
-          tone={loaded ? "" : "waiting"}
+          waiting={!loaded}
           action={
             loaded && (
               <Link to="/c/$communityId/residentes" params={{ communityId }} className="btn main">

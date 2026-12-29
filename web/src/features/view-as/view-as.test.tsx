@@ -1,10 +1,11 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMMUNITY_ID, ME, STANDING, communityHandlers } from "../../../tests/fixtures";
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
+import { bogotaMinute, momentAt } from "../../components/appearance/hour";
 import type { MyStanding } from "../../api/generated/model";
 import { setAccessToken } from "../../auth/session";
 import { installViewAs } from ".";
@@ -176,6 +177,17 @@ describe("the switcher", () => {
 
   it("starts at the picker before any community was opened", () => {
     expect(chooseView("owner")).toBe("/inicio");
+  });
+
+  it("shows the app at another hour, and goes back to the clock", async () => {
+    render(<ViewAs open={vi.fn<(path: string) => void>()} />);
+    await userEvent.click(screen.getByText("Ver como: Mi cuenta"));
+    const { dataset } = document.documentElement;
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "1200" } });
+    expect(screen.getByRole("status")).toHaveTextContent("20:00");
+    expect(dataset["moment"]).toBe("night");
+    await userEvent.click(screen.getByRole("button", { name: "Ahora" }));
+    expect(dataset["moment"]).toBe(momentAt(bogotaMinute(new Date())));
   });
 
   it("installs itself next to the app", async () => {

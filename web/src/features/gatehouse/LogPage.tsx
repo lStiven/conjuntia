@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { useGateMovementsCommunitiesCommunityIdGatesGateIdMovementsGet } from "../../api/generated/gatehouse/gatehouse";
 import { NavIcon } from "../../components/panel-nav/NavIcon";
-import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { addDays, dayHeading, monthDay } from "../my-unit";
 import { bogotaDay } from "../people";
 import { AtGate, GateFrame, type Place } from "./AtGate";
 import { DocumentLookup, MovementRows, iconOf } from "./Movements";
-import { LoadFailure, Segments } from "./parts";
+import { LoadFailure, RowsSkeleton, Segments } from "./parts";
 import { operateProblem } from "./problem";
 import { texts } from "./texts";
 
@@ -28,29 +27,31 @@ function Log({ place }: { place: Place }) {
   return (
     <GateFrame title={t.title} place={place}>
       <p className="muted">{t.lead}</p>
-      <Segments<Way>
-        legend={t.way}
-        options={[
-          ["day", t.byDay],
-          ["document", t.byDocument],
-        ]}
-        value={way}
-        onChange={setWay}
-      />
-      {way === "day" ? (
-        <DayLog communityId={communityId} gateId={gate.id} />
-      ) : (
-        <section className="panel" aria-label={t.byDocument}>
-          <DocumentLookup communityId={communityId}>
-            {(movements) => (
-              <section aria-label={texts.movements.results}>
-                <MovementRows communityId={communityId} movements={movements} everywhere />
-              </section>
-            )}
-          </DocumentLookup>
-        </section>
-      )}
-      <p className="muted">{texts.movements.privacy}</p>
+      <div className="door-columns">
+        <Segments<Way>
+          legend={t.way}
+          options={[
+            ["day", t.byDay],
+            ["document", t.byDocument],
+          ]}
+          value={way}
+          onChange={setWay}
+        />
+        {way === "day" ? (
+          <DayLog communityId={communityId} gateId={gate.id} />
+        ) : (
+          <section className="panel" aria-label={t.byDocument}>
+            <DocumentLookup communityId={communityId}>
+              {(movements) => (
+                <section aria-label={texts.movements.results}>
+                  <MovementRows communityId={communityId} movements={movements} everywhere />
+                </section>
+              )}
+            </DocumentLookup>
+          </section>
+        )}
+        <p className="muted">{texts.movements.privacy}</p>
+      </div>
     </GateFrame>
   );
 }
@@ -104,20 +105,17 @@ function DayLog({ communityId, gateId }: { communityId: string; gateId: string }
         onChange={setFilter}
       />
       <section className="panel" aria-label={texts.movements.results}>
-        {log.isPending && (
-          <SkeletonStatus label={texts.movements.loading}>
-            <Skeleton height="56px" />
-            <Skeleton height="56px" />
-            <Skeleton height="56px" />
-          </SkeletonStatus>
-        )}
+        {log.isPending && <RowsSkeleton label={texts.movements.loading} rows={5} />}
         {log.isLoadingError && (
           <LoadFailure problem={operateProblem(log.error)} onRetry={() => void log.refetch()} />
         )}
         {log.data !== undefined && shown.length === 0 && (
           <p className="muted">{log.data.length === 0 ? t.none : t.noneOfKind}</p>
         )}
-        {shown.length > 0 && <MovementRows communityId={communityId} movements={shown} />}
+        {shown.length > 0 && (
+          // Another day or filter is another list: it comes in as one, not row by row.
+          <MovementRows key={`${day}-${filter}`} communityId={communityId} movements={shown} />
+        )}
         {log.data !== undefined && log.data.length >= LIMIT && (
           <p className="muted">{t.full(LIMIT)}</p>
         )}

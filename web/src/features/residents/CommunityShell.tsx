@@ -138,7 +138,7 @@ export function CommunityShell() {
         !sessionEnded &&
         !failed &&
         (path === "" ? (
-          <CommunityHomeSkeleton label={texts.shell.loading} />
+          <CommunityHomeSkeleton label={texts.shell.loading} communityId={communityId} />
         ) : (
           <SkeletonPage label={texts.shell.loading} />
         ))}
@@ -200,6 +200,7 @@ export function CommunityShell() {
       }
       actions={<SignOutButton />}
       moreTexts={texts.nav.more}
+      scene={path === ""}
       navPending={!ready && !notFound && !sessionEnded && !failed}
       nav={
         ready

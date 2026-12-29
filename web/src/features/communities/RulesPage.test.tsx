@@ -216,7 +216,7 @@ describe("rules screen", () => {
     await user.click(await editButton("Frecuencia del sorteo"));
     expect(screen.getByRole("radio", { name: "Anual" })).toHaveFocus();
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Anual" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Editar Frecuencia del sorteo" }));
     await user.click(screen.getByRole("radio", { name: "Semestral" }));
     await user.keyboard("{Enter}");

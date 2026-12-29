@@ -94,7 +94,7 @@ function answers(standing: MyStanding, community: Community = {}) {
 
 const title = (name: string) => screen.findByRole("heading", { level: 1, name });
 
-/** The row of the raised card under this title. */
+/** The card of a matter, or the step of the setup, under this title. */
 function row(name: string) {
   const item = screen.getByRole("heading", { level: 2, name }).closest("li");
   if (item === null) throw new Error(`"${name}" is not a row`);
@@ -133,6 +133,22 @@ describe("the administrator's summary", () => {
     const roles = row("Rol que termina en los próximos 7 días");
     expect(roles.getByText(/^Marta Ruiz, Portero, el /)).toBeInTheDocument();
     expect(roles.getByRole("link", { name: "Ver roles" })).toHaveAttribute("href", `${HOME}/roles`);
+  });
+
+  it("opens the first matter, and one at a time after that", async () => {
+    answers(ADMIN, { units: [unitBody("2", "504", "96.420000")], without: 38 });
+    renderAt(HOME);
+    const coefficients = await screen.findByRole("button", {
+      name: "Los coeficientes no suman 100 %",
+    });
+    const accounts = screen.getByRole("button", { name: "Personas sin cuenta" });
+    const open = () => [coefficients, accounts].map((card) => card.getAttribute("aria-expanded"));
+    expect(open()).toEqual(["true", "false"]);
+    const user = userEvent.setup();
+    await user.click(accounts);
+    expect(open()).toEqual(["false", "true"]);
+    await user.click(accounts);
+    expect(open()).toEqual(["false", "false"]);
   });
 
   it("says what it looked at when there is nothing to solve", async () => {
@@ -184,8 +200,10 @@ describe("the administrator's summary", () => {
     expect(screen.getAllByText("Ejemplo")).toHaveLength(2);
   });
 
-  it("shows placeholders until every check has answered", async () => {
+  it("shows as many placeholders as the last time, until every check has answered", async () => {
     answers(ADMIN);
+    const start = `mi-conjunto.start:${COMMUNITY_ID}`;
+    localStorage.setItem(start, "matters:2");
     const { promise: held, resolve: release } = Promise.withResolvers<undefined>();
     server.use(
       http.get("*/api/communities/:id/roles", async () => {
@@ -196,9 +214,11 @@ describe("the administrator's summary", () => {
     const { container } = renderAt(HOME);
     expect(await title("Revisando tu conjunto")).toBeInTheDocument();
     expect(screen.getByText("Cargando el resumen del conjunto")).toBeInTheDocument();
-    expect(container.querySelectorAll(".summary-focus .todo-row")).toHaveLength(3);
+    expect(container.querySelectorAll(".matters .matter")).toHaveLength(2);
     release(undefined);
     expect(await title("Nada por resolver")).toBeInTheDocument();
+    // Nothing waits now: the next time it promises no card.
+    expect(localStorage.getItem(start)).toBe("matters:0");
   });
 });
 

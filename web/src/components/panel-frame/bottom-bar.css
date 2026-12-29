@@ -20,6 +20,26 @@
     width: min(560px, 100%);
     margin-inline: auto;
   }
+  /* One pill slides to the entry that opens, as in the side menu. Only transform moves. */
+  & .marked {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: calc((100% - (var(--count) - 1) * 4px) / var(--count));
+      border-radius: 14px;
+      background: var(--accent);
+      transform: translateX(calc(var(--at) * (100% + 4px)));
+    }
+    & .bottom-link {
+      height: 100%;
+    }
+    & .bottom-link.on {
+      background: transparent;
+    }
+  }
 }
 
 .bottom-link {
@@ -47,11 +67,11 @@
     width: 22px;
     height: 22px;
   }
-  /* The open screen: tint, accent and weight, so it is not told by color alone. */
+  /* The open screen: fill and weight, so it is not told by color alone. */
   &.on {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 700;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 650;
   }
   &.soon {
     color: color-mix(in srgb, var(--muted) 88%, var(--surface));
@@ -98,6 +118,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .bottom-bar .marked::before {
+    transition: transform 0.55s var(--ease);
+  }
   .bottom-link:active {
     transform: scale(0.96);
     transition: transform 0.1s var(--ease);

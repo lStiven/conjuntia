@@ -5,7 +5,9 @@
   grid-template-columns: 15rem minmax(0, 1fr);
   gap: 36px;
   align-items: start;
-  width: min(1320px, 100%);
+  /* It grows with a large screen: with the menu at the left, a narrow frame in the middle of a wide
+   * window makes the content look pushed to the right. */
+  width: min(100%, clamp(1320px, 88vw, 2000px));
   margin-inline: auto;
   padding: 16px clamp(16px, 3vw, 32px) 48px;
 }
@@ -17,8 +19,7 @@
   gap: 16px;
   padding: 16px 12px;
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: var(--r-card);
   box-shadow: var(--shadow);
   /* A long menu on a short screen scrolls by itself, so no entry is out of reach. */
   max-height: calc(100dvh - 16px);
@@ -120,14 +121,48 @@
 .panel-frame.narrow {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
+  padding-top: 10px;
   padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
 
   & .panel-top {
     flex-wrap: nowrap;
-    padding-block: 0 8px;
+    padding-block: 0;
+  }
+  & .panel-main {
+    gap: 16px;
+    padding-top: 4px;
+  }
+  & .panel-main > .units {
+    gap: 12px;
+  }
+  /* The line under a screen's title. */
+  & h1 + p {
+    margin-top: 4px;
+    font-size: 0.875rem;
   }
 }
 
 .skeleton-bottom {
   height: calc(66px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Straight on the sky only the ink is readable at every hour (IDENTIDAD_VISUAL.md, Contraste). */
+.on-scene .context-role {
+  color: var(--ink);
+}
+
+/* A phone: the cards take the width, and a working screen starts at its cards. Its explanation is
+ * still read aloud after the title. */
+@media (max-width: 700px) {
+  .panel-frame.narrow {
+    padding-inline: 0;
+
+    & .units-head p {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
 }
