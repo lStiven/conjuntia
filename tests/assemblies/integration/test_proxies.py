@@ -236,6 +236,32 @@ def test_only_who_granted_it_or_an_owner_of_the_unit_revokes(
     assert unknown.status_code == 404
 
 
+def test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    account, co_owner = member(session_factory, open_account, clock, community, "co@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        people(session, clock).register_owner(community, UnitId(ids[0]), co_owner, ADMIN)
+    code = code_of(session_factory, clock, community, ids[1])
+    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code)
+
+    revoked = revoke(
+        client, auth_headers("co@example.com"), community, assembly, given.json()["id"]
+    )
+
+    assert (revoked.status_code, revoked.json()["status"]) == (200, "revoked")
+    (stored,) = rows(session_factory, community, "SELECT ended_by FROM assemblies.proxy")
+    assert stored.ended_by == account
+
+
 def test_a_holder_over_the_communitys_limit_is_refused(
     client: TestClient,
     session_factory: sessionmaker[Session],

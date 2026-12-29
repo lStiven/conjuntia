@@ -557,7 +557,8 @@ class PostgresProxyCodeRepository:
             diagnosis = getattr(error.orig, "diag", None)
             if getattr(diagnosis, "constraint_name", None) == CODE_TAKEN:
                 return False
-            raise
+            # PostgreSQL's detail quotes the row, so it must not reach a traceback.
+            raise RuntimeError("The proxy code could not be saved") from None
         return True
 
 

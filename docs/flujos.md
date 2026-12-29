@@ -72,7 +72,7 @@ Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (con
 | ASA-20 | Quien no puede convocar | Pide cualquiera de estas consultas | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
 | ASA-21 | Persona de otro conjunto | Pide «mis unidades», el quórum, las unidades que no votan o las de la asamblea | Responde igual que si la asamblea no existiera | Integración | `test_readings.py`, `test_another_communitys_assembly_reads_like_a_missing_one` |
 
-El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code and names in the proxies». Las pruebas unitarias son de `tests/assemblies/unit/test_proxy_code.py`; las de integración, de `test_proxy_codes.py`, salvo ASA-33, que es de `test_proxies.py`.
+El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code and names in the proxies». Las pruebas unitarias son de `tests/assemblies/unit/test_proxy_code.py`; las de integración, de `test_proxy_codes.py`, salvo ASA-33 y ASA-37, que son de `test_proxies.py`.
 
 | ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
 | --- | --- | --- | --- | --- | --- |
@@ -91,6 +91,7 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ASA-34 | Residente | Crea su código dos veces a la vez | Queda uno solo, el que lee después | Integración | `test_two_simultaneous_first_codes_of_one_person_leave_the_one_that_is_read_afterwards` |
 | ASA-35 | Dos residentes | Reciben el mismo código a la vez | Cada uno termina con uno distinto | Integración | `test_two_people_drawing_the_same_code_at_once_end_with_different_ones` |
 | ASA-36 | Propietario y apoderado | El código cambia mientras se usa | El poder queda para quien lo tenía, nunca para otra persona | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_its_person` |
+| ASA-37 | Copropietario | Revoca el poder que dio el otro propietario | Queda revocado y registrado a su nombre | Integración | `test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded` |
 
 ## Cuándo usar una e2e
 
