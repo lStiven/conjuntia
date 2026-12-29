@@ -5,7 +5,7 @@
 - `Capability`: what a relation with a unit lets a person do (a fixed matrix, not roles).
 - `Actor`: who acts in a community, resolved per request and immutable: `has(permission)`,
   `can(capability, unit_id)`.
-- `CommunityAccess(permission)`: the route dependency of every `/communities/{community_id}/...`
+- `CommunityAccess(*permissions)`: the route dependency of every `/communities/{community_id}/...`
   route (`actor: Annotated[Actor, CommunityAccess(Permission.UNITS_MANAGE)]`; no argument: any
   member). `COMMUNITY_ACCESS_RESPONSES` is what it answers, for `responses=`.
 - `guard_for(permission)`: the real check behind `shared.api.community_guard` for modules below

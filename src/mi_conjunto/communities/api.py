@@ -27,6 +27,7 @@
   number, for the gate staff's picker. The session must carry the community context.
 - `check_notice_period(now, event_at, rules)`: raises `NoticeTooShort` when an event is closer
   than the community's minimum days of notice; shared by assemblies and lottery.
+- `earliest_event_at(now, rules)`: the first instant `check_notice_period` accepts.
 - `community_names`: the name of each community asked for, for a picker of communities.
 - `unit_coefficient_changes`: a unit's audited coefficient changes, newest first (who, when,
   before and after). The session must carry the community context.
@@ -50,6 +51,7 @@ from mi_conjunto.communities.domain.rules import (
     LotteryFrequency,
     NoticeTooShort,
     check_notice_period,
+    earliest_event_at,
 )
 from mi_conjunto.communities.domain.unit import UnitBusy, UnitId
 
@@ -137,6 +139,7 @@ __all__ = [
     "community_rules",
     "community_unit_coefficients",
     "community_unit_labels",
+    "earliest_event_at",
     "lock_unit",
     "unit_coefficient_changes",
     "unit_coefficients",

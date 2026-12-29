@@ -57,7 +57,7 @@ Milestone M8, built slice by slice (what M8.1 built is under "Relations of a uni
 
 ### Request pipeline
 
-`CommunityAccess(permission)` replaces `CommunityContext` on every `/communities/{community_id}/...` route, in this fixed order (a test pins it):
+`CommunityAccess(*permissions)` (all of them are needed; none: any member) replaces `CommunityContext` on every `/communities/{community_id}/...` route, in this fixed order (a test pins it):
 
 1. Authenticate; the account is read and must be active.
 2. Set `app.account_id`, transaction-local and re-applied after a mid-request commit, like `app.community_id`.

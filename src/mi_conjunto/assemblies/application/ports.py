@@ -262,6 +262,10 @@ class AttendanceRepository(Protocol):
         """In arrival order."""
         ...
 
+    def present(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[UnitCopy]:
+        """What the opening copied of each unit that registered its attendance: each unit once."""
+        ...
+
 
 class Owners(Protocol):
     def is_owner(
@@ -291,6 +295,20 @@ class UnitFacts(Protocol):
     def current_coefficients(
         self, community_id: CommunityId, unit_ids: Collection[UnitId]
     ) -> dict[UnitId, Decimal]: ...
+
+    def copied(
+        self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
+    ) -> dict[UnitId, UnitCopy]:
+        """What the opening copied of those units; one loaded later is absent."""
+        ...
+
+
+class UnitNames(Protocol):
+    """The units whoever convenes names on a screen."""
+
+    def community_labels(self, community_id: CommunityId) -> dict[UnitId, tuple[str, str]]:
+        """The tower and number of every unit of the community, in that order."""
+        ...
 
     def copied(
         self, community_id: CommunityId, assembly_id: AssemblyId, unit_ids: Collection[UnitId]
