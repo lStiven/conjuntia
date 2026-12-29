@@ -1,7 +1,7 @@
 """FastAPI endpoints of assemblies (M11.1): convening an assembly and reading it.
 
-`events.convene` creates one; whoever is related to a unit (or convenes) reads. A domain error
-is answered by `routes_errors.http_error`.
+`events.convene` creates one; `application/reading.py` says who reads it. A domain error is
+answered by `routes_errors.http_error`.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from mi_conjunto.assemblies.adapters.postgres_repositories import (
     PostgresAttendanceRepository,
     PostgresProxyRepository,
     PostgresQuestionRepository,
+    PostgresUnitFacts,
     ResidentsOwners,
 )
 from mi_conjunto.assemblies.application.attendance import (
@@ -32,6 +33,7 @@ from mi_conjunto.assemblies.application.attendance import (
 )
 from mi_conjunto.assemblies.application.closing import CancelAssembly, CloseAssembly
 from mi_conjunto.assemblies.application.convene import Assemblies
+from mi_conjunto.assemblies.application.my_units import MyUnits, StandsAs
 from mi_conjunto.assemblies.application.opening import OpenAssembly
 from mi_conjunto.assemblies.domain.assembly import (
     IDEMPOTENCY_KEY_MAX_LENGTH,
@@ -41,16 +43,17 @@ from mi_conjunto.assemblies.domain.assembly import (
     Assembly,
     AssemblyId,
 )
-from mi_conjunto.assemblies.domain.attendance import Attendance
+from mi_conjunto.assemblies.domain.attendance import Attendance, Method
+from mi_conjunto.assemblies.domain.opening import terms_of
 from mi_conjunto.assemblies.routes_errors import (
     ANSWERED,
     OWN_FORBIDDEN,
     acting_person,
-    check_may_read,
     conflict,
     http_error,
 )
-from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.assemblies.routes_reading import reader_of, reading
+from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
 from mi_conjunto.residents.api import (
     COMMUNITY_ACCESS_RESPONSES,
     Actor,
@@ -101,9 +104,14 @@ class AssemblyResponse(BaseModel):
     closed_at: datetime | None
     units_confirmed: int | None
     coefficient_total: str | None  # a percentage as text, like every coefficient in the API
+    # From the community's rules until it opens, from the ones it copied afterwards.
+    good_standing_deadline: datetime  # when a unit must be in good standing to vote
+    max_proxies_per_person: int
+    unit_with_outstanding_items_may_vote: bool  # `true`: the deadline decides nothing
 
 
-def _response(assembly: Assembly) -> AssemblyResponse:
+def _response(assembly: Assembly, in_force: CommunityRules) -> AssemblyResponse:
+    terms = terms_of(assembly, in_force)
     return AssemblyResponse(
         id=assembly.id,
         title=assembly.title,
@@ -118,7 +126,14 @@ def _response(assembly: Assembly) -> AssemblyResponse:
         coefficient_total=(
             None if assembly.coefficient_total is None else f"{assembly.coefficient_total:f}"
         ),
+        good_standing_deadline=terms.good_standing_deadline,
+        max_proxies_per_person=terms.max_proxies_per_person,
+        unit_with_outstanding_items_may_vote=terms.unit_with_outstanding_items_may_vote,
     )
+
+
+def _rules(session: DbSession, actor: Actor) -> CommunityRules:
+    return CommunityRulesInForce(session)(CommunityId(actor.community_id))
 
 
 def _assemblies(session: DbSession, clock: AppClock) -> Assemblies:
@@ -179,10 +194,11 @@ def convene_assembly(
         )
     except ANSWERED as error:
         raise http_error(error) from error
+    answer = _response(convened.assembly, _rules(session, actor))
     session.commit()
     if not convened.created:
         response.status_code = status.HTTP_200_OK
-    return _response(convened.assembly)
+    return answer
 
 
 @router.get("", responses={**COMMUNITY_ACCESS_RESPONSES, **OWN_FORBIDDEN})
@@ -192,10 +208,16 @@ def list_assemblies(
     clock: AppClock,
     limit: Annotated[int, Query(ge=1, le=LIST_LIMIT)] = 50,
 ) -> list[AssemblyResponse]:
-    """The community's assemblies, the latest meeting first."""
-    check_may_read(actor)
-    found = _assemblies(session, clock).list(CommunityId(actor.community_id), limit)
-    return [_response(a) for a in found]
+    """The assemblies the caller may read, the latest meeting first: every one for an owner or
+    whoever convenes, those of the proxies they hold (maybe none) for anyone else with a unit."""
+    try:
+        found = reading(session, clock).list(
+            CommunityId(actor.community_id), reader_of(actor), limit
+        )
+    except ANSWERED as error:
+        raise http_error(error) from error
+    in_force = _rules(session, actor)
+    return [_response(a, in_force) for a in found]
 
 
 @router.get(
@@ -209,14 +231,70 @@ def list_assemblies(
 def get_assembly(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> AssemblyResponse:
-    check_may_read(actor)
     try:
-        found = _assemblies(session, clock).get(
-            CommunityId(actor.community_id), AssemblyId(assembly_id)
+        found = reading(session, clock).assembly(
+            CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor)
         )
     except ANSWERED as error:
         raise http_error(error) from error
-    return _response(found)
+    return _response(found, _rules(session, actor))
+
+
+class OwnAttendanceResponse(BaseModel):
+    arrived_at: datetime
+    method: Method
+
+
+class MyUnitResponse(BaseModel):
+    unit_id: UUID
+    tower: str
+    number: str
+    relation: StandsAs  # `owner`, or `proxy`: the caller holds the unit's proxy
+    grantor_name: str | None  # only for `proxy`: the owner represented
+    coefficient: str  # today's until the assembly opens, the copied one afterwards
+    may_vote: bool | None  # `null` until it opens: nothing is decided before
+    attendance: OwnAttendanceResponse | None
+
+
+@router.get(
+    "/{assembly_id}/my-units",
+    responses={
+        **COMMUNITY_ACCESS_RESPONSES,
+        **OWN_FORBIDDEN,
+        status.HTTP_404_NOT_FOUND: {"model": ErrorResponse, "description": "Not found"},
+    },
+)
+def my_units(
+    assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
+) -> list[MyUnitResponse]:
+    """The units the caller stands for in this assembly, their own first: the ones they own and
+    the ones whose proxy they hold. Empty for a convener with no unit."""
+    use = MyUnits(
+        reading(session, clock), PostgresAttendanceRepository(session), PostgresUnitFacts(session)
+    )
+    try:
+        found = use(CommunityId(actor.community_id), AssemblyId(assembly_id), reader_of(actor))
+    except ANSWERED as error:
+        raise http_error(error) from error
+    return [
+        MyUnitResponse(
+            unit_id=unit.unit_id,
+            tower=unit.tower,
+            number=unit.number,
+            relation=unit.relation,
+            grantor_name=unit.grantor_name,
+            coefficient=f"{unit.coefficient:f}",
+            may_vote=unit.may_vote,
+            attendance=(
+                None
+                if unit.attendance is None
+                else OwnAttendanceResponse(
+                    arrived_at=unit.attendance.arrived_at, method=unit.attendance.method
+                )
+            ),
+        )
+        for unit in found
+    ]
 
 
 @router.post(
@@ -252,8 +330,9 @@ def open_assembly(
         opened = use(CommunityId(actor.community_id), AssemblyId(assembly_id), body.units_confirmed)
     except ANSWERED as error:
         raise http_error(error) from error
+    answer = _response(opened, _rules(session, actor))
     session.commit()
-    return _response(opened)
+    return answer
 
 
 @router.post(
@@ -279,8 +358,9 @@ def close_assembly(
         closed = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
     except ANSWERED as error:
         raise http_error(error) from error
+    answer = _response(closed, _rules(session, actor))
     session.commit()
-    return _response(closed)
+    return answer
 
 
 @router.post(
@@ -299,8 +379,9 @@ def cancel_assembly(assembly_id: UUID, actor: Convener, session: DbSession) -> A
         cancelled = use(CommunityId(actor.community_id), AssemblyId(assembly_id))
     except ANSWERED as error:
         raise http_error(error) from error
+    answer = _response(cancelled, _rules(session, actor))
     session.commit()
-    return _response(cancelled)
+    return answer
 
 
 class AttendanceScanRequest(BaseModel):

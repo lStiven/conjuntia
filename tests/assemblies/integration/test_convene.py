@@ -177,7 +177,7 @@ def test_a_community_without_owners_answers_409_and_writes_nothing(
     assert assemblies_of(session_factory, community) == 0
 
 
-def test_only_events_convene_creates_but_any_member_reads(
+def test_only_events_convene_creates_and_an_owner_reads(
     client: TestClient,
     session_factory: sessionmaker[Session],
     open_account: Callable[..., AccountId],
