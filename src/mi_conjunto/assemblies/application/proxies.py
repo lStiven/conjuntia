@@ -1,10 +1,11 @@
 """Granting and revoking proxies (M11.3).
 
-A grant takes a share lock on the assembly row (an opening waits for it, so a proxy is always
-ordered before the opening or refused after it) and then the lock of the grantee's person row,
-counts what they hold and writes. The holder is named by the code they gave the owner, or by id
-when they are related to that same unit, whom the owner already sees. The partial unique index on
-`(assembly, unit)` where granted is the backstop for two simultaneous grants of one unit.
+A grant takes the unit's lock (as removing one of its owners does), then a share lock on the
+assembly row (an opening waits for it, so a proxy is always ordered before the opening or refused
+after it) and then the lock of the grantee's person row, counts what they hold and writes. The
+holder is named by the code they gave the owner, or by id when they are related to that same unit,
+whom the owner already sees. The partial unique index on `(assembly, unit)` where granted is the
+backstop for two simultaneous grants of one unit.
 """
 
 from __future__ import annotations
@@ -113,13 +114,16 @@ class Proxies:
         by_account: UUID,
     ) -> NamedProxy:
         """An owner names a resident to stand for their unit. Raises `AssemblyNotFound`,
-        `ProxyRefused`, `SelfProxy`, `NotAnOwner`, `HolderNotFound` or `HolderBusy`; nothing is
-        written then."""
+        `ProxyRefused`, `SelfProxy`, `NotAnOwner`, `HolderNotFound`, `UnitInUse` or `HolderBusy`;
+        nothing is written then."""
+        # Removing an owner takes the same lock and then voids their proxies: a removal waits
+        # for this one and voids it, or came first and is seen here (so the clock is read after).
+        locked = self.owners.lock(community_id, unit_id)
+        now = self.clock.now()
+        if not locked or not self.owners.is_owner(community_id, grantor_person, unit_id, now):
+            raise NotAnOwner  # before the assembly, which they may not know about
         assembly = self._assembly_shared(community_id, assembly_id)
         check_can_change(assembly)
-        now = self.clock.now()
-        if not self.owners.is_owner(community_id, grantor_person, unit_id, now):
-            raise NotAnOwner
         grantee_person = self._named_by_owner(community_id, unit_id, holder, now)
         # The count and the write of one grantee's proxies run one at a time.
         if not self.people.lock(community_id, grantee_person):
@@ -185,8 +189,8 @@ class Proxies:
         by_person: UUID,
         by_account: UUID,
     ) -> NamedProxy:
-        """The grantor or an owner of the unit takes it back, before the assembly opens."""
-        assembly = self._assembly_shared(community_id, assembly_id)
+        """The grantor or an owner of the unit takes it back, before the assembly opens. An
+        assembly that does not exist answers like a proxy that does not."""
         proxy = self.proxies.get(community_id, proxy_id)
         if proxy is None or proxy.assembly_id != assembly_id:
             raise ProxyNotFound("Proxy not found")
@@ -195,7 +199,9 @@ class Proxies:
             community_id, by_person, proxy.unit_id, now
         ):
             raise NotYourProxy
-        check_can_change(assembly)
+        if proxy.status is not ProxyStatus.GRANTED:
+            raise ProxyNotGranted  # before the assembly: who sold may not know about it any more
+        check_can_change(self._assembly_shared(community_id, assembly_id))
         if not self.proxies.end(
             community_id, proxy_id, status=ProxyStatus.REVOKED, at=now, by=by_account
         ):

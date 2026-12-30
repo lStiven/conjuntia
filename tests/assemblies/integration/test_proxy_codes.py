@@ -26,6 +26,7 @@ from tests.assemblies.integration.test_proxies import (
     grant,
     person_of,
     proxies_over,
+    remove_owner,
     revoke,
 )
 from tests.residents.integration.support import (
@@ -38,14 +39,13 @@ from tests.residents.integration.support import (
 )
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import PostgresProxyCodeRepository
-from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.application.proxies import HolderNotFound
 from mi_conjunto.assemblies.application.proxy_codes import ProxyCodes
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import HolderCode
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.residents.api import OwnerRemoved, PersonId, lock_person
+from mi_conjunto.residents.api import PersonId, lock_person
 from mi_conjunto.residents.domain.roles import GUARD
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
@@ -460,19 +460,13 @@ def test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it(
     earlier = grant(
         client, auth_headers("o0@example.com"), community, assembly, ids[0], neighbour
     ).json()["id"]
-    seller = PersonId(person_of(session_factory, community, ids[0]))
+    seller = person_of(session_factory, community, ids[0])
     clock.advance(timedelta(minutes=1))
     _, buyer = member(session_factory, open_account, clock, community, "buys@example.com")
     with session_factory.begin() as session:
         set_community_context(session, community)
         people(session, clock).register_owner(community, UnitId(ids[0]), buyer, ADMIN)
-        session.execute(
-            text("UPDATE residents.person_unit SET valid_until = :now WHERE person_id = :person"),
-            {"now": clock.now(), "person": seller},
-        )
-        VoidProxies(clock).on_owner_removed(
-            session, OwnerRemoved(community, UnitId(ids[0]), seller, clock.now())
-        )
+        remove_owner(session, clock, community, ids[0], seller)
     path = f"/communities/{community}/assemblies/{assembly}/proxies"
     owner = auth_headers("buys@example.com")
 

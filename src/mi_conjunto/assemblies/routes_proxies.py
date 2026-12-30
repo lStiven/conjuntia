@@ -69,7 +69,8 @@ _ERRORS: Final[dict[int | str, dict[str, object]]] = {
     **OWN_FORBIDDEN,
     **conflict(
         "The assembly already opened, the unit already has a proxy, the holder is at the "
-        "community's limit or in use by another change, or the proxy is no longer granted"
+        "community's limit, the holder or the unit is in use by another change, or the proxy is "
+        "no longer granted"
     ),
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
         "model": UnprocessableResponse,
