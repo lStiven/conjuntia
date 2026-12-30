@@ -318,28 +318,7 @@
 }
 
 .summary-find {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 8rem) auto;
-  gap: 12px;
-  align-items: end;
-  justify-content: start;
   margin-top: 14px;
-
-  & .field input {
-    width: 100%;
-  }
-  & .btn {
-    padding-inline: 16px;
-  }
-}
-
-/* One line is kept for the answer, so the page does not move when it is written. */
-.summary-result {
-  display: block;
-  min-height: 1lh;
-  margin-top: 8px;
-  color: var(--bad);
-  font-size: 14px;
 }
 
 .summary-facts {
@@ -465,13 +444,6 @@
     }
     & .todo-figure {
       font-size: 30px;
-    }
-  }
-  .summary-find {
-    grid-template-columns: 5rem minmax(0, 1fr);
-
-    & .btn {
-      grid-column: 1 / -1;
     }
   }
   .summary-samples > summary {

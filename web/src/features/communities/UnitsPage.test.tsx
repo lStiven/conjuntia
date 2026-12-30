@@ -70,18 +70,19 @@ async function pickAndSubmit(file = csv()) {
 }
 
 describe("units screen", () => {
-  it("lists the units with the decimal comma and the exact total", async () => {
+  it("lists the units, without their coefficients, and the exact total", async () => {
     open(MANAGER, [unit("1", "101", "0.398500"), unit("2", "504", "0.412000")]);
     expect(await screen.findByRole("heading", { level: 1, name: "Unidades" })).toBeInTheDocument();
-    const table = await screen.findByRole("table", { name: "Unidades del conjunto" });
-    expect(within(table).getByText("0,412000 %")).toBeInTheDocument();
-    // Each unit opens its people and coefficient screen (1.2).
-    expect(
-      within(table).getByRole("link", { name: "Ver la unidad: torre 2, apto 504" }),
-    ).toHaveAttribute("href", expect.stringMatching(new RegExp(`^/c/${COMMUNITY_ID}/unidades/`)));
-    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    const list = await screen.findByRole("list", { name: "Unidades encontradas" });
+    // Each unit opens its people and coefficient screen (1.2), where the coefficient is told.
+    expect(within(list).getByRole("link", { name: "Torre 2 504" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/unidades/${unit("2", "504", "").id}`,
+    );
+    expect(within(list).getAllByRole("link")).toHaveLength(2);
+    expect(within(list).queryByText(/%/)).not.toBeInTheDocument();
     expect(screen.getByText("0,810500")).toBeInTheDocument();
-    expect(screen.getByText("2 unidades")).toBeInTheDocument();
+    expect(screen.getAllByText("2 unidades")).toHaveLength(2);
     expect(screen.getByText(/2 unidades cargadas\./)).toBeInTheDocument();
     // The menu's "Inicio" is the way back: no second link with another name.
     expect(screen.queryByRole("link", { name: "Inicio del conjunto" })).not.toBeInTheDocument();
@@ -161,7 +162,7 @@ describe("units screen", () => {
     const user = userEvent.setup();
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos cargar las unidades");
     await user.click(screen.getByRole("button", { name: "Reintentar" }));
-    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Torre 1 101" })).toBeInTheDocument();
   });
 
   it.each([
@@ -200,12 +201,6 @@ describe("units screen: states and accessibility", () => {
     expect(document.title).toBe("Unidades · Mi Conjunto");
   });
 
-  it("makes the list a labelled, keyboard-scrollable region", async () => {
-    open(MANAGER, [unit("1", "101", "0.400000")]);
-    const region = await screen.findByRole("region", { name: "Lista de unidades" });
-    expect(region).toHaveAttribute("tabindex", "0");
-  });
-
   it("says one unit in the singular", async () => {
     open(MANAGER, [unit("1", "101", "0.400000")]);
     expect(await screen.findByText(/1 unidad cargada\./)).toBeInTheDocument();
@@ -221,7 +216,7 @@ describe("units screen: states and accessibility", () => {
   it("says when a coefficient cannot be read, instead of hiding the total silently", async () => {
     open(MANAGER, [unit("1", "101", "oops")]);
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos calcular el total");
-    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Torre 1 101" })).toBeInTheDocument();
   });
 
   it("hides the upload when the list answers 403", async () => {
@@ -289,7 +284,12 @@ describe("loading units from a CSV", () => {
     await pickAndSubmit();
     expect(await screen.findByText("62 unidades creadas.", { exact: false })).toBeInTheDocument();
     expect(screen.getByText(/Total cargado ahora: 96,420000 %/)).toBeInTheDocument();
-    expect(screen.getByText(/Línea 4: torre 1, número 102/)).toBeInTheDocument();
+    expect(screen.getByText(/Resultado de la carga/).closest("p")).toHaveTextContent(
+      /^Resultado de la carga\. 62 unidades creadas\. Total cargado ahora: 96,420000 %\.$/,
+    );
+    expect(screen.getByText("Línea 4").closest("li")).toHaveTextContent(
+      "Línea 4: torre 1, número 102",
+    );
     expect(
       screen.getByText("Already exists with coefficient 0.3985; the file has 0.412"),
     ).toHaveAttribute("lang", "en");
@@ -297,8 +297,9 @@ describe("loading units from a CSV", () => {
       type: "text/csv",
       text: "tower,number,coefficient\n1,101,0.400000\n",
     });
-    expect(await screen.findByRole("table")).toBeInTheDocument();
-    expect(screen.getByLabelText("Archivo CSV")).toHaveValue("");
+    expect(await screen.findByRole("link", { name: "Torre 1 101" })).toBeInTheDocument();
+    const card = within(screen.getByRole("region", { name: "Cargar unidades desde un CSV" }));
+    expect(card.getByLabelText("Archivo CSV")).toHaveValue("");
   });
 
   it("says when every row already existed", async () => {
@@ -310,6 +311,7 @@ describe("loading units from a CSV", () => {
     );
     await pickAndSubmit();
     expect(await screen.findByText(/Todas las filas ya existían/)).toBeInTheDocument();
+    expect(screen.queryByText(/omitida/)).not.toBeInTheDocument();
   });
 
   it("says one unit in the singular", async () => {
@@ -362,7 +364,7 @@ describe("loading units from a CSV", () => {
     await user.upload(await screen.findByLabelText("Archivo CSV"), csv());
     await screen.findByText(/Listo para enviar/);
     await user.click(screen.getByRole("button", { name: "Cargar unidades" }));
-    const sending = await screen.findByRole("button", { name: "Cargando…" });
+    const sending = await screen.findByRole("button", { name: "Enviando…" });
     expect(sending).toHaveAttribute("aria-disabled", "true");
     await user.click(sending);
     gate.resolve();
@@ -391,7 +393,7 @@ describe("loading units from a CSV", () => {
     );
     await pickAndSubmit();
     expect(await screen.findByRole("alert")).toHaveTextContent("No se creó ninguna unidad");
-    const problem = document.getElementById("units-problem");
+    const problem = document.getElementById("units-load-problem");
     if (problem === null) {
       throw new Error("The refused rows are not on the page");
     }
@@ -540,5 +542,348 @@ describe("loading units from a CSV", () => {
     await waitFor(() => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
+  });
+});
+
+const TOWERS = [
+  unit("A", "101", "20.000000"),
+  unit("A", "504", "30.000000"),
+  unit("B", "101", "50.000000"),
+];
+const UPDATE = "Actualizar coeficientes desde un CSV";
+
+const field = () => screen.findByRole("searchbox", { name: "Buscar una unidad" });
+const shown = () => screen.getAllByRole("link", { name: /^Torre/ }).map((tile) => tile.textContent);
+/** What is seen on each unit: the name read aloud carries the rest in `sr-only`. */
+const seen = () =>
+  screen.getAllByRole("link", { name: /^Torre/ }).map((link) => {
+    const copy = document.createElement("div");
+    copy.append(...[...link.childNodes].map((node) => node.cloneNode(true)));
+    copy.querySelector(".sr-only")?.remove();
+    return copy.textContent.trim();
+  });
+
+describe("finding units in the list", () => {
+  it("narrows by tower and by what is typed, and keeps the community's total", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "Torre A" }));
+    expect(shown()).toEqual(["Torre A 101", "Torre A 504"]);
+    expect(screen.queryByRole("button", { name: "Borrar lo escrito" })).not.toBeInTheDocument();
+    await user.type(await field(), "50");
+    expect(shown()).toEqual(["Torre A 504"]);
+    expect(screen.getByText("1 unidad")).toBeInTheDocument();
+    expect(screen.getByText("3 unidades")).toBeInTheDocument();
+    expect(screen.getByText("100,000000")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Todas" }));
+    await user.click(screen.getByRole("button", { name: "Borrar lo escrito" }));
+    expect(await field()).toHaveFocus();
+    expect(shown()).toHaveLength(3);
+  });
+
+  it("shows a page at a time, in order, and starts over with each search", async () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      unit("A", String(1010 - index * 10), "1"),
+    );
+    open(MANAGER, many);
+    const user = userEvent.setup();
+    expect(await screen.findByText("1 a 24 de 30")).toBeInTheDocument();
+    expect(shown().slice(0, 2)).toEqual(["Torre A 720", "Torre A 730"]);
+    const previous = screen.getByRole("button", { name: "Página anterior" });
+    const next = screen.getByRole("button", { name: "Página siguiente" });
+    expect(previous).toHaveAttribute("aria-disabled", "true");
+    expect(next).toHaveAttribute("aria-disabled", "false");
+    await user.click(previous);
+    expect(screen.getByText("1 a 24 de 30")).toBeInTheDocument();
+    await user.click(next);
+    expect(previous).toHaveAttribute("aria-disabled", "false");
+    expect(screen.getByText("25 a 30 de 30")).toBeInTheDocument();
+    expect(shown()).toHaveLength(6);
+    expect(next).toHaveAttribute("aria-disabled", "true");
+    expect(next).toHaveFocus();
+    await user.click(next);
+    expect(screen.getByText("25 a 30 de 30")).toBeInTheDocument();
+    await user.click(previous);
+    expect(screen.getByText("1 a 24 de 30")).toBeInTheDocument();
+    await user.click(next);
+    await user.type(await field(), "7");
+    expect(screen.getByText("8 unidades")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Página/ })).not.toBeInTheDocument();
+    await user.clear(await field());
+    expect(screen.getByText("1 a 24 de 30")).toBeInTheDocument();
+  });
+
+  it("says how the units are written here when nothing matches, and brings them all back", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.type(await field(), " D 704");
+    expect(screen.getByText("No encontramos «D 704»")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Las torres de este conjunto son A y B. Los números se escriben así: 101, 504.",
+      ),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ver todas las unidades" }));
+    expect(shown()).toHaveLength(3);
+    expect(await field()).toHaveValue("");
+    expect(await field()).toHaveFocus();
+  });
+
+  it("says when the unit is in another tower, and looks in all of them", async () => {
+    open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "Torre B" }));
+    await user.type(await field(), "504");
+    expect(screen.getByText("No está en Torre B")).toBeInTheDocument();
+    expect(screen.getByText("Hay coincidencias en otras torres.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Buscar en todas las torres" }));
+    expect(shown()).toEqual(["Torre A 504"]);
+    expect(screen.getByRole("radio", { name: "Todas" })).toBeChecked();
+    expect(await field()).toHaveFocus();
+  });
+
+  it("asks for no tower where there is one or none, and hints with a unit that exists", async () => {
+    open(MANAGER, [unit("A", "101", "50.000000"), unit("A", "102", "50.000000")]);
+    expect(await field()).toHaveAttribute("placeholder", "Número, ej.: 102");
+    expect(screen.queryByRole("radio", { name: "Todas" })).not.toBeInTheDocument();
+    expect(shown()).toEqual(["Torre A 101", "Torre A 102"]);
+    await userEvent.setup().type(await field(), "9");
+    expect(screen.getByText("Los números se escriben así: 101, 102.")).toBeInTheDocument();
+  });
+
+  it("shows the tower on each unit only while every tower is on screen", async () => {
+    open(MANAGER, TOWERS);
+    const tower = await screen.findByRole("radio", { name: "Torre A" });
+    expect(seen()).toEqual(["A 101", "A 504", "B 101"]);
+    await userEvent.setup().click(tower);
+    expect(seen()).toEqual(["101", "504"]);
+  });
+
+  it("leaves the units without a tower out of the towers it names", async () => {
+    open(MANAGER, [unit("A", "101", "1"), unit("", "7", "1"), unit("B", "101", "1")]);
+    expect(await field()).toHaveAttribute("placeholder", "Número, ej.: 7");
+    await userEvent.setup().type(await field(), "D 9");
+    expect(screen.getByText(/^Las torres de este conjunto son A y B\./)).toBeInTheDocument();
+  });
+
+  it("names the units that have no tower", async () => {
+    open(MANAGER, [...TOWERS, unit("", "7", "1.000000")]);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "Sin torre" }));
+    expect(screen.getByRole("link", { name: "Unidad 7" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Torre/ })).not.toBeInTheDocument();
+    await user.type(await field(), "504");
+    expect(screen.getByText("No está entre las unidades sin torre")).toBeInTheDocument();
+  });
+
+  it("keeps a tower's own word instead of repeating it", async () => {
+    open(MANAGER, [unit("Bloque 1", "101", "1"), unit("Bloque 2", "101", "1")]);
+    expect(await screen.findByRole("radio", { name: "Bloque 1" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Bloque 2 101" })).toBeInTheDocument();
+    expect(await field()).toHaveAttribute("placeholder", "Torre o número, ej.: Bloque 2 101");
+  });
+
+  it("does not carry the search into another community", async () => {
+    const view = open(MANAGER, TOWERS);
+    const user = userEvent.setup();
+    await user.type(await field(), "504");
+    await view.router.navigate({
+      to: "/c/$communityId/unidades",
+      params: { communityId: OTHER_COMMUNITY_ID },
+    });
+    await waitFor(async () => {
+      expect(await field()).toHaveValue("");
+    });
+  });
+});
+
+async function sendUpdate() {
+  const user = userEvent.setup();
+  const card = within(await screen.findByRole("region", { name: UPDATE }));
+  await user.upload(card.getByLabelText("Archivo CSV"), csv());
+  await card.findByText(/Listo para enviar/);
+  await user.click(card.getByRole("button", { name: "Actualizar coeficientes" }));
+  return card;
+}
+const updateAnswers = (body: Record<string, unknown>, status = 200) =>
+  http.patch("*/api/communities/:id/units", () => HttpResponse.json(body, { status }));
+
+describe("updating coefficients from a CSV", () => {
+  it("sends the picked file as text/csv, says what changed and reads the list again", async () => {
+    open(MANAGER, TOWERS);
+    let received: { type: string | null; text: string } | null = null;
+    let updated = false;
+    server.use(
+      http.get("*/api/communities/:id/units", () =>
+        HttpResponse.json(updated ? [unit("A", "101", "9.074420")] : TOWERS),
+      ),
+      http.patch("*/api/communities/:id/units", async ({ request }) => {
+        received = { type: request.headers.get("content-type"), text: await request.text() };
+        updated = true;
+        return HttpResponse.json({
+          units_updated: 2,
+          unchanged: [{ line: 4, tower: "B", number: "101" }],
+          total_coefficient: "59.074420",
+        });
+      }),
+    );
+    const card = await sendUpdate();
+    const result = await card.findByText(/2 coeficientes actualizados\./);
+    expect(result).toHaveTextContent(
+      /^Resultado de la actualización\. 2 coeficientes actualizados\. 1 unidad ya tenía ese coeficiente\. Total cargado ahora: 59,074420 %\.$/,
+    );
+    expect(received).toEqual({
+      type: "text/csv",
+      text: "tower,number,coefficient\n1,101,0.400000\n",
+    });
+    expect(card.getByLabelText("Archivo CSV")).toHaveValue("");
+    expect(await screen.findByText("9,074420")).toBeInTheDocument();
+  });
+
+  it("says when the file changes nothing", async () => {
+    open(MANAGER, TOWERS);
+    server.use(
+      updateAnswers({
+        units_updated: 0,
+        unchanged: [
+          { line: 2, tower: "A", number: "101" },
+          { line: 3, tower: "A", number: "504" },
+        ],
+        total_coefficient: "100.000000",
+      }),
+    );
+    const card = await sendUpdate();
+    expect(await card.findByText(/Ningún coeficiente cambió\./)).toBeInTheDocument();
+    expect(card.getByText(/2 unidades ya tenían ese coeficiente\./)).toBeInTheDocument();
+  });
+
+  it("lists the units that do not exist, and says that nothing changed", async () => {
+    open(MANAGER, TOWERS);
+    const message = "No unit of the community has this tower and number";
+    server.use(
+      updateAnswers(
+        { detail: { message: "Unknown", errors: [{ line: 2, message }], truncated: false } },
+        422,
+      ),
+    );
+    const card = await sendUpdate();
+    expect(await card.findByRole("alert")).toHaveTextContent("No se cambió ningún coeficiente");
+    expect(card.getByText("Línea 2")).toBeInTheDocument();
+    expect(card.getByText(message)).toHaveAttribute("lang", "en");
+    expect(card.getByText("Línea 2").closest("li")).toHaveTextContent(
+      /^Línea 2 \(detalle técnico: No unit of the community has this tower and number\)$/,
+    );
+    expect(card.queryByRole("link", { name: "Ingresar" })).not.toBeInTheDocument();
+  });
+
+  it("explains a total above the limit, and reads the list again", async () => {
+    open(MANAGER, TOWERS);
+    let listed = 0;
+    server.use(
+      http.get("*/api/communities/:id/units", () => {
+        listed += 1;
+        return HttpResponse.json(TOWERS);
+      }),
+      updateAnswers({ detail: { message: "Too much", total_coefficient: "100.600000" } }, 409),
+    );
+    const card = await sendUpdate();
+    const alert = await card.findByRole("alert");
+    expect(alert).toHaveTextContent("No se cambió ningún coeficiente");
+    expect(alert).toHaveTextContent("el total sería 100,600000 %");
+    await waitFor(() => {
+      expect(listed).toBe(2);
+    });
+  });
+
+  it("says nothing of unchanged units when every one changed, and clears it for the next file", async () => {
+    open(MANAGER, TOWERS);
+    server.use(updateAnswers({ units_updated: 1, unchanged: [], total_coefficient: "99.000000" }));
+    const card = await sendUpdate();
+    expect(await card.findByText(/1 coeficiente actualizado\./)).toBeInTheDocument();
+    expect(card.queryByText(/ese coeficiente/)).not.toBeInTheDocument();
+    await userEvent.upload(card.getByLabelText("Archivo CSV"), csv());
+    await waitFor(() => {
+      expect(card.queryByText(/1 coeficiente actualizado\./)).not.toBeInTheDocument();
+    });
+  });
+
+  it("reads again only the list, and only when the units may have changed", async () => {
+    open(CONFIGURER, TOWERS);
+    const read = { units: 0, rules: 0 };
+    server.use(
+      http.get("*/api/communities/:id/units", () => {
+        read.units += 1;
+        return HttpResponse.json(TOWERS);
+      }),
+      http.get("*/api/communities/:id/rules", () => {
+        read.rules += 1;
+        return HttpResponse.json(RULES);
+      }),
+      updateAnswers({ detail: "x" }, 415),
+    );
+    const refused = await sendUpdate();
+    expect(await refused.findByRole("alert")).toHaveTextContent("no es un CSV");
+    expect(refused.queryByText(/Corrige estas filas/)).not.toBeInTheDocument();
+    expect(read).toEqual({ units: 1, rules: 1 });
+    server.use(updateAnswers({ units_updated: 1, unchanged: [], total_coefficient: "99.000000" }));
+    await sendUpdate();
+    await waitFor(() => {
+      expect(read).toEqual({ units: 2, rules: 1 });
+    });
+  });
+
+  it("describes the file it expects before anything is sent", async () => {
+    open(MANAGER, TOWERS);
+    const card = within(await screen.findByRole("region", { name: UPDATE }));
+    expect(card.getByLabelText("Archivo CSV")).toHaveAccessibleDescription(
+      /tower,number,coefficient/,
+    );
+  });
+
+  it("says who may not change them", async () => {
+    open(MANAGER, TOWERS);
+    server.use(updateAnswers({ detail: "x" }, 403));
+    const card = await sendUpdate();
+    expect(await card.findByRole("alert")).toHaveTextContent(
+      "No tienes permiso para cambiar los coeficientes",
+    );
+  });
+
+  it("is offered only when there are units to change", async () => {
+    open();
+    expect(await screen.findByText(/Todavía no hay unidades/)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: UPDATE })).not.toBeInTheDocument();
+  });
+});
+
+async function loadTooMuch() {
+  server.use(
+    http.post("*/api/communities/:id/units", () =>
+      HttpResponse.json(
+        { detail: { message: "Too much", total_coefficient: "190.000000" } },
+        { status: 409 },
+      ),
+    ),
+  );
+  const user = userEvent.setup();
+  const card = within(await screen.findByRole("region", { name: "Cargar unidades desde un CSV" }));
+  await user.upload(card.getByLabelText("Archivo CSV"), csv());
+  await card.findByText(/Listo para enviar/);
+  await user.click(card.getByRole("button", { name: "Cargar unidades" }));
+  return card.findByRole("alert");
+}
+
+describe("loading a new tower into a community that adds up to 100 %", () => {
+  it("says to lower the current coefficients first", async () => {
+    open(MANAGER, TOWERS);
+    const alert = await loadTooMuch();
+    expect(alert).toHaveTextContent("el total sería 190,000000 %");
+    expect(alert).toHaveTextContent("baja primero los coeficientes de las unidades actuales");
+  });
+
+  it("does not say it when there are no units yet: the file itself is wrong", async () => {
+    open();
+    await screen.findByText(/Todavía no hay unidades/);
+    expect(await loadTooMuch()).not.toHaveTextContent("baja primero");
   });
 });

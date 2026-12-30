@@ -78,6 +78,7 @@ function open(
     standing?: MyStanding;
     relations?: unknown[];
     changes?: unknown[];
+    owing?: boolean;
   } = {},
 ) {
   setAccessToken("token-1");
@@ -90,12 +91,25 @@ function open(
     http.get("*/api/communities/:id/units/:unit/coefficient-changes", () =>
       HttpResponse.json(options.changes ?? [CHANGE]),
     ),
+    http.get("*/api/communities/:id/account-status/units/:unit/standing", () =>
+      HttpResponse.json({
+        unit_id: UNIT.id,
+        in_good_standing: options.owing !== true,
+        open_items: [],
+      }),
+    ),
   );
   return renderAt(PAGE);
 }
 
 async function heading() {
   return screen.findByRole("heading", { level: 1, name: "Torre 2, apto 504" });
+}
+
+/** What can be done with a person waits under their row until it is pressed. */
+async function openRow(name: string): Promise<HTMLElement> {
+  await userEvent.setup().click(screen.getByRole("button", { name: new RegExp(`^${name}`) }));
+  return rowOf(name);
 }
 
 function rowOf(name: string): HTMLElement {
@@ -110,16 +124,11 @@ describe("unit people screen", () => {
   it("shows owners, tenants and household with their dates and states", async () => {
     open();
     await heading();
-    expect(screen.getByText("Propietario desde el 12 de marzo de 2021")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Contrato del 1 de feb de 2026 al 31 de ene de 2027/),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Desde el 12 mar 2021 · Con cuenta")).toBeInTheDocument();
+    expect(screen.getByText("Hasta el 31 ene 2027 · Con cuenta")).toBeInTheDocument();
     expect(screen.getByText("No renueva")).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Desde el 12 de marzo de 2021, a cargo de Luisa Ortiz/),
-    ).toHaveLength(2);
-    expect(screen.getByText("Menor de edad")).toBeInTheDocument();
-    expect(screen.getAllByText("Con cuenta")).toHaveLength(2);
+    expect(screen.getByText("Desde el 12 mar 2021 · Menor de edad")).toBeInTheDocument();
+    expect(screen.getByText("Desde el 12 mar 2021 · Sin cuenta")).toBeInTheDocument();
     expect(screen.getByText("0,412000 %")).toBeInTheDocument();
     expect(
       await screen.findByText("Laura Pérez lo cambió de 0,410000 % a 0,412000 %."),
@@ -131,10 +140,58 @@ describe("unit people screen", () => {
     ).toHaveAttribute("href", `/c/${COMMUNITY_ID}/unidades`);
   });
 
+  it("keeps what can be done with a person closed until their row is pressed", async () => {
+    open();
+    await heading();
+    const row = screen.getByRole("button", { name: /^Luisa Ortiz/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Cerrar relación" })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Contrato del 1 feb 2026 al 31 ene 2027.")).toBeVisible();
+    expect(screen.getByText(/^El propietario registra a los arrendatarios/)).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Cerrar relación" })).toHaveLength(1);
+    await user.click(row);
+    expect(screen.queryByRole("button", { name: "Cerrar relación" })).not.toBeInTheDocument();
+    await openRow("Mateo Ortiz");
+    expect(within(rowOf("Mateo Ortiz")).getByText("A cargo de Luisa Ortiz.")).toBeVisible();
+  });
+
+  it("says the unit is up to date", async () => {
+    open();
+    expect(await screen.findByText("Al día")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ver en Estado de cuenta" })).not.toBeInTheDocument();
+  });
+
+  it("says the unit owes something, and leads to it", async () => {
+    open({ owing: true });
+    expect(await screen.findByText("Con pendientes")).toBeInTheDocument();
+    expect(screen.queryByText("Al día")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ver en Estado de cuenta" })).toHaveAttribute(
+      "href",
+      `/c/${COMMUNITY_ID}/estado-de-cuenta?unidad=${UNIT.id}`,
+    );
+  });
+
+  it("never says a unit is up to date when it could not be known", async () => {
+    open();
+    server.use(
+      http.get("*/api/communities/:id/account-status/units/:unit/standing", () =>
+        HttpResponse.json({ detail: "x" }, { status: 403 }),
+      ),
+    );
+    await heading();
+    expect(
+      await screen.findByText("No pudimos consultar si la unidad está al día."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Al día")).not.toBeInTheDocument();
+  });
+
   it("explains an empty unit and that a household needs an owner first", async () => {
     open({ relations: [], changes: [] });
     await heading();
-    expect(screen.getAllByText("Nadie registrado todavía.")).toHaveLength(3);
+    expect(screen.getAllByText(/^Nadie registrado todavía\./)).toHaveLength(3);
     expect(screen.getByText(/primero se registra un propietario/)).toBeInTheDocument();
     expect(await screen.findByText("El coeficiente nunca se ha cambiado.")).toBeInTheDocument();
   });
@@ -150,7 +207,7 @@ describe("unit people screen", () => {
     );
     await heading();
     const user = userEvent.setup();
-    const row = rowOf("Rosa Díaz");
+    const row = await openRow("Rosa Díaz");
     await user.click(within(row).getByRole("button", { name: "Cerrar relación" }));
     expect(closed).toBe(0);
     await user.click(within(row).getByRole("button", { name: "Cancelar" }));
@@ -169,7 +226,7 @@ describe("unit people screen", () => {
     );
     await heading();
     const user = userEvent.setup();
-    const row = rowOf("Rosa Díaz");
+    const row = await openRow("Rosa Díaz");
     await user.click(within(row).getByRole("button", { name: "Cerrar relación" }));
     await user.click(within(row).getByRole("button", { name: "Sí, cerrar" }));
     expect(await within(row).findByRole("alert")).toHaveTextContent(
@@ -185,7 +242,9 @@ describe("unit people screen", () => {
       ),
     );
     await heading();
-    expect(screen.getAllByRole("button", { name: "Reenviar invitación" })).toHaveLength(1);
+    await openRow("Mateo Ortiz");
+    expect(screen.queryByRole("button", { name: "Reenviar invitación" })).not.toBeInTheDocument();
+    await openRow("Rosa Díaz");
     await userEvent.setup().click(screen.getByRole("button", { name: "Reenviar invitación" }));
     expect(await screen.findByText("Le enviamos la invitación otra vez.")).toBeInTheDocument();
   });
@@ -198,6 +257,7 @@ describe("unit people screen", () => {
       ),
     );
     await heading();
+    await openRow("Rosa Díaz");
     await userEvent.setup().click(screen.getByRole("button", { name: "Reenviar invitación" }));
     expect(await screen.findByText(/ya tenía cuenta/)).toBeInTheDocument();
   });
@@ -210,6 +270,7 @@ describe("unit people screen", () => {
       ),
     );
     await heading();
+    await openRow("Rosa Díaz");
     await userEvent.setup().click(screen.getByRole("button", { name: "Reenviar invitación" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("ya activó su cuenta");
   });
@@ -228,6 +289,7 @@ describe("unit people screen", () => {
     );
     await heading();
     const user = userEvent.setup();
+    await openRow("Luisa Ortiz");
     await user.click(screen.getByRole("button", { name: "Acortar contrato" }));
     await user.type(screen.getByLabelText("Nuevo último día del contrato"), "2027-01-15");
     await user.click(screen.getByRole("button", { name: "Guardar fecha" }));
@@ -244,7 +306,7 @@ describe("unit people screen", () => {
     );
     await heading();
     const user = userEvent.setup();
-    const row = rowOf("Luisa Ortiz");
+    const row = await openRow("Luisa Ortiz");
     await user.click(within(row).getByRole("button", { name: "Acortar contrato" }));
     await user.click(within(row).getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByLabelText("Nuevo último día del contrato")).not.toBeInTheDocument();
@@ -406,6 +468,7 @@ describe("unit people screen", () => {
       ],
     });
     await heading();
+    await openRow("Luisa Ortiz");
     await userEvent.setup().click(screen.getByRole("button", { name: "Acortar contrato" }));
     const input = screen.getByLabelText("Nuevo último día del contrato");
     expect(input).toHaveAttribute("min", "2099-02-01");

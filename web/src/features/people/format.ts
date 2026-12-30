@@ -24,9 +24,9 @@ export function longDay(iso: string): string {
   return LONG.format(new Date(iso));
 }
 
-/** "12 mar. 2021". */
+/** "12 mar 2021": without the two "de" of the Colombian form, so it fits on a phone's line. */
 export function shortDay(iso: string): string {
-  return SHORT.format(new Date(iso));
+  return SHORT.format(new Date(iso)).replaceAll(/\.| de/g, "");
 }
 
 /** "2026-03-12": the day an instant falls on in Bogotá, as a date input and the API write it. */

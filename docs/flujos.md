@@ -11,9 +11,9 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Módulo | Flujos |
 | --- | --- |
 | Ingreso y sesión (`identity`) | Pendiente |
-| Conjuntos, unidades y reglas (`communities`) | Pendiente |
-| Residentes y roles (`residents`) | Pendiente |
-| Estado de cuenta (`account_status`) | Pendiente |
+| Conjuntos, unidades y reglas (`communities`) | En parte: buscar unidades y actualizar coeficientes por CSV |
+| Residentes y roles (`residents`) | En parte: la ficha de una unidad |
+| Estado de cuenta (`account_status`) | En parte: llegar al estado de cuenta de una unidad |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
 | Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades» y lo que consulta quien convoca |
@@ -38,6 +38,52 @@ Cada flujo cubre:
 4. Las fallas a la mitad: sin red, sesión vencida o un servicio caído.
 5. Dos personas que lo hacen a la vez.
 6. Si tiene pantalla: cargando, vacía, con error y al recargar.
+
+## Conjuntos, unidades y reglas
+
+Las reglas están en `src/mi_conjunto/communities/CLAUDE.md`, «Units load» y «Coefficient updates». Las pruebas de pantalla son de `web/src/features/communities/UnitsPage.test.tsx`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CON-01 | Administración | Filtra las unidades por torre y por lo que escribe | La lista se reduce y dice cuántas quedan; el total sigue siendo el del conjunto | Pantalla | `narrows by tower and by what is typed, and keeps the community's total` |
+| CON-02 | Administración | Busca y ninguna unidad coincide | Dice cómo se escriben las unidades del conjunto y ofrece ver todas | Pantalla | `says how the units are written here when nothing matches, and brings them all back` |
+| CON-03 | Administración | Actualiza coeficientes con un CSV | Dice cuántos cambiaron y el total nuevo, y la lista se actualiza | Pantalla | `sends the picked file as text/csv, says what changed and reads the list again` |
+| CON-04 | Administración | Envía un CSV con una unidad que no existe | No cambia ningún coeficiente y señala la línea | Pantalla | `lists the units that do not exist, and says that nothing changed` |
+| CON-05 | Administración | Envía coeficientes que suman más que el límite | No cambia ninguno y dice cuál sería el total | Pantalla | `explains a total above the limit, and reads the list again` |
+| CON-06 | Persona sin permiso | Actualiza coeficientes con un CSV | 403, y la pantalla lo dice | Pantalla | `says who may not change them` |
+| CON-07 | Administración | Carga una torre nueva cuando el conjunto ya suma 100 % | No se crea ninguna unidad; se le indica bajar primero los coeficientes actuales | Pantalla | `says to lower the current coefficients first` |
+| CON-08 | Administración | Recorre la lista de unidades | Ve una página a la vez, en orden; cada búsqueda empieza en la primera | Pantalla | `shows a page at a time, in order, and starts over with each search` |
+| CON-09 | Administración | Busca en una torre una unidad que está en otra | Lo dice y ofrece buscar en todas | Pantalla | `says when the unit is in another tower, and looks in all of them` |
+
+Buscar una unidad desde Inicio, Residentes o Estado de cuenta. Las pruebas son de `web/src/features/communities/UnitFinder.test.tsx`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CON-10 | Administración | Toca el campo sin saber cómo se llaman las torres | Ve las torres y los apartamentos que hay, y elige uno | Pantalla | `shows what there is when the field is pressed, not before, and links each unit` |
+| CON-11 | Administración | Escribe la unidad completa y oprime Enter | Abre esa, aunque otras empiecen igual | Pantalla | `opens the unit typed whole although others start like it` |
+| CON-12 | Administración | Oprime Enter cuando coinciden varias | No abre ninguna | Pantalla | `does not guess with Enter while several units match` |
+| CON-13 | Administración, en el celular | Abre el buscador y elige una unidad | Se abre a pantalla completa y se cierra al elegir | Pantalla | `closes with the unit chosen, by pressing it or with Enter` |
+
+## Residentes y roles
+
+La ficha de una unidad. Las reglas están en `src/mi_conjunto/residents/CLAUDE.md`. Las pruebas son de `web/src/features/people/UnitDetailPage.test.tsx`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| RES-01 | Administración | Abre una unidad que está al día | Lo dice bajo el nombre de la unidad | Pantalla | `says the unit is up to date` |
+| RES-02 | Administración | Abre una unidad con pendientes | Lo dice y lleva a su estado de cuenta | Pantalla | `says the unit owes something, and leads to it` |
+| RES-03 | Administración | Abre una unidad y no se pudo consultar si está al día | Lo dice; nunca la da por al día | Pantalla | `never says a unit is up to date when it could not be known` |
+| RES-04 | Administración | Toca a una persona de la unidad | Se abren sus datos y lo que se puede hacer con ella | Pantalla | `keeps what can be done with a person closed until their row is pressed` |
+
+## Estado de cuenta
+
+Las reglas están en `src/mi_conjunto/account_status/CLAUDE.md`. Las pruebas son de `web/src/features/account-status/AccountStatusPage.test.tsx`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CTA-01 | Administración | Busca una unidad y la elige | Ve sus pendientes | Pantalla | `looks a unit up and tells it has outstanding items` |
+| CTA-02 | Administración | Llega desde la ficha de la unidad, o recarga | La unidad sigue elegida | Pantalla | `keeps the unit in the address, so it can be opened from its own page` |
+| CTA-03 | Administración | Abre una dirección con una unidad que no es del conjunto | Dice que no está aquí | Pantalla | `says when the address names a unit that is not here` |
 
 ## Asambleas
 

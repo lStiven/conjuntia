@@ -12,14 +12,9 @@
       grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     }
   }
-  & .unit-side {
-    display: grid;
-    gap: 24px;
-  }
   & .people-group {
     display: grid;
-    gap: 12px;
-    padding-block: 12px;
+    gap: 4px;
 
     & h3 {
       display: flex;
@@ -32,32 +27,104 @@
   }
   & .people-list {
     display: grid;
-    gap: 12px;
-  }
-  & .person {
-    display: grid;
-    gap: 10px;
-    padding: 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-ctl);
-    background: var(--bg);
+    gap: 4px;
   }
   & .person-line {
     display: flex;
-    flex-wrap: wrap;
     gap: 12px;
     align-items: center;
+    width: 100%;
+    min-height: 56px;
+    padding: 4px 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  & button.person-line {
+    cursor: pointer;
+  }
+  & .person-mark {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.2s var(--ease);
+
+    [aria-expanded="true"] > & {
+      transform: rotate(180deg);
+    }
   }
   & .person-who {
     display: grid;
-    flex: 1 1 14rem;
+    flex: 1 1 0;
     min-width: 0;
     overflow-wrap: anywhere;
+
+    & .pill {
+      justify-self: start;
+      margin-top: 4px;
+    }
   }
-  & .person-state {
+  & .person-more:not([hidden]) {
+    display: grid;
+    gap: 10px;
+    padding: 4px 0 10px;
+  }
+  & .unit-standing {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 4px 16px;
+    align-items: center;
+    min-height: 44px;
+    margin-top: 0;
+
+    & a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      color: var(--accent);
+      font-size: 15px;
+      font-weight: 600;
+    }
+  }
+  & .unit-coefficient {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .unit-history {
+    display: grid;
+    gap: 8px;
+
+    & h3 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+  /* The two ways to add someone, side by side; an open form takes the whole width. */
+  & .people-add {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: start;
+
+    & .add-form,
+    & > .notice {
+      grid-column: 1 / -1;
+    }
+    & .btn.small {
+      width: 100%;
+      padding-inline: 6px;
+    }
+    & .add-form .btn.small {
+      width: auto;
+    }
   }
   & .avatar {
     display: grid;
@@ -84,13 +151,8 @@
     font-size: 14px;
   }
   & .add {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-    align-items: center;
-    padding: 14px;
-    border: 1px dashed var(--line);
-    border-radius: var(--r-ctl);
+    display: grid;
+    gap: 8px;
   }
   & .add-form,
   & .inline-form {
@@ -135,24 +197,6 @@
     font: inherit;
     font-weight: 400;
   }
-  & .facts {
-    display: grid;
-    gap: 8px;
-    margin: 0;
-
-    & div {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    & dt {
-      color: var(--muted);
-    }
-    & dd {
-      margin: 0;
-      font-weight: 650;
-    }
-  }
   & .feed {
     display: grid;
     gap: 10px;
@@ -181,32 +225,8 @@
   }
 }
 
-/* A phone: tower and number on one line. */
 @media (max-width: 700px) {
-  /* Each kind of person is a card of its own, one swipe from the next. */
   .people .unit-grid {
     display: block;
-  }
-  .unit-people > .panel-head {
-    display: none;
-  }
-  .people .deck .people-group {
-    padding: 16px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-card);
-    background: var(--surface);
-    box-shadow: var(--shadow);
-  }
-  .people .unit-find {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-
-    & input {
-      width: 100%;
-      min-width: 0;
-    }
-    & .btn,
-    & .notice {
-      grid-column: 1 / -1;
-    }
   }
 }

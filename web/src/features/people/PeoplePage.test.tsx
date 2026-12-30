@@ -31,33 +31,24 @@ function open(standing: MyStanding = MANAGER, units: unknown[] = [UNIT]) {
     http.get("*/api/communities/:id/units/:unit", () => HttpResponse.json(UNIT)),
     http.get("*/api/communities/:id/units/:unit/relations", () => HttpResponse.json([])),
     http.get("*/api/communities/:id/units/:unit/coefficient-changes", () => HttpResponse.json([])),
+    http.get("*/api/communities/:id/account-status/units/:unit/standing", () =>
+      HttpResponse.json({ unit_id: UNIT.id, in_good_standing: true, open_items: [] }),
+    ),
   );
   return renderAt(PAGE);
 }
 
 describe("residents screen", () => {
-  it("finds a unit by tower and number, ignoring case and edges, and opens it", async () => {
+  it("finds a unit however it is written and opens it", async () => {
     open();
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Torre"), " 2 ");
-    await user.type(screen.getByLabelText("Número"), "504");
-    await user.click(screen.getByRole("button", { name: "Ver personas de la unidad" }));
+    await user.type(
+      await screen.findByRole("searchbox", { name: "Buscar una unidad" }),
+      "504 torre 2{Enter}",
+    );
     expect(
       await screen.findByRole("heading", { level: 1, name: "Torre 2, apto 504" }),
     ).toBeInTheDocument();
-  });
-
-  it("says when no unit has that tower and number", async () => {
-    open();
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Torre"), "9");
-    await user.type(screen.getByLabelText("Número"), "999");
-    await user.click(screen.getByRole("button", { name: "Ver personas de la unidad" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No hay una unidad con esa torre y número.",
-    );
-    await user.type(screen.getByLabelText("Número"), "1");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("sends the person to load units when there are none", async () => {
@@ -71,7 +62,7 @@ describe("residents screen", () => {
 
   it("does not show the directory to someone who cannot configure the community", async () => {
     open();
-    await screen.findByLabelText("Torre");
+    await screen.findByRole("searchbox", { name: "Buscar una unidad" });
     expect(
       screen.queryByRole("heading", { name: "Personas del conjunto" }),
     ).not.toBeInTheDocument();
@@ -225,7 +216,7 @@ const answer = (status: number) => new ApiError(status, null, new Headers());
 describe("people helpers", () => {
   it("writes days in the community's zone", () => {
     expect(longDay("2021-03-12T04:30:00Z")).toBe("11 de marzo de 2021");
-    expect(shortDay("2026-02-01T05:00:00Z")).toBe("1 de feb de 2026");
+    expect(shortDay("2026-02-01T05:00:00Z")).toBe("1 feb 2026");
     expect(bogotaDay(new Date("2026-03-01T03:00:00Z"))).toBe("2026-02-28");
     expect(leaseLastDay("2027-02-01T05:00:00Z")).toBe("2027-01-31");
   });

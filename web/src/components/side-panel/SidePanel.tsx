@@ -7,10 +7,12 @@ export interface SidePanelProps {
   readonly onClose: () => void;
   readonly closeLabel: string;
   readonly children: ReactNode;
-  /** The buttons at the bottom (cancel and the main action). */
-  readonly footer: ReactNode;
+  /** The buttons at the bottom (cancel and the main action); none when choosing closes it. */
+  readonly footer?: ReactNode;
   /** Always a bottom sheet, whatever the width (the phone menu's "Más"). */
   readonly sheet?: boolean;
+  /** On a phone, as tall as the screen: for what is searched with the keyboard open. */
+  readonly full?: boolean;
 }
 
 const FOCUSABLE =
@@ -29,6 +31,7 @@ export function SidePanel({
   children,
   footer,
   sheet = false,
+  full = false,
 }: SidePanelProps) {
   const root = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -88,7 +91,7 @@ export function SidePanel({
       <dialog
         ref={root}
         open
-        className={sheet ? "side-panel sheet" : "side-panel"}
+        className={`side-panel${sheet ? " sheet" : ""}${full ? " full" : ""}`}
         aria-modal="true"
         aria-labelledby={titleId}
       >
@@ -102,7 +105,7 @@ export function SidePanel({
           </button>
         </div>
         <div className="side-body">{children}</div>
-        <div className="side-foot">{footer}</div>
+        {footer !== undefined && <div className="side-foot">{footer}</div>}
       </dialog>
     </>
   );

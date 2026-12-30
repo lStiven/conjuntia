@@ -1,7 +1,10 @@
 /** Every text of the units screens, for review. */
+const list = new Intl.ListFormat("es-CO");
+const units = (n: number) => `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad" : "unidades"}`;
+
 export const texts = {
   units: {
-    tabs: { total: "Total", list: "Lista", upload: "Cargar" },
+    tabs: { total: "Total", list: "Lista", upload: "Cargar", update: "Coeficientes" },
     title: "Unidades",
     intro: "Las unidades del conjunto, con su coeficiente de copropiedad.",
     loading: "Cargando las unidades…",
@@ -11,7 +14,7 @@ export const texts = {
     signIn: "Ingresar",
     forbidden: "No tienes permiso para ver las unidades de este conjunto.",
     notFound: "No encontramos este conjunto. Puede que ya no pertenezcas a él.",
-    count: (n: number) => `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad" : "unidades"}`,
+    count: units,
     empty: "Todavía no hay unidades. Carga el archivo CSV para crearlas.",
   },
   total: {
@@ -30,48 +33,80 @@ export const texts = {
     below: (gap: string) => `Faltan ${gap} % para llegar a 100 %.`,
     above: (gap: string) => `Sobran ${gap} % sobre 100 %.`,
   },
-  list: {
-    title: "Lista de unidades",
-    caption: "Unidades del conjunto",
+  list: { title: "Lista de unidades" },
+  finder: {
+    label: "Buscar una unidad",
+    hintTower: (example: string) => `Torre o número, ej.: ${example}`,
+    hintNumber: (example: string) => `Número, ej.: ${example}`,
+    erase: "Borrar lo escrito",
+    close: "Cerrar",
+    units: "Unidades encontradas",
+    unit: "Unidad",
     tower: "Torre",
-    number: "Número",
-    coefficient: "Coeficiente",
-    open: (tower: string, number: string) => `Ver la unidad: torre ${tower}, apto ${number}`,
+    allTowers: "Todas",
+    noTower: "Sin torre",
+    count: units,
+    range: (from: number, to: number, total: number) =>
+      `${from.toLocaleString("es-CO")} a ${to.toLocaleString("es-CO")} de ${total.toLocaleString("es-CO")}`,
+    previous: "Página anterior",
+    next: "Página siguiente",
+    nothing: (typed: string) => `No encontramos «${typed}»`,
+    howTheyAre: (towers: readonly string[], numbers: readonly string[]) =>
+      `${towers.length > 1 && towers.length <= 10 ? `Las torres de este conjunto son ${list.format(towers)}. ` : ""}Los números se escriben así: ${numbers.join(", ")}.`,
+    showAll: "Ver todas las unidades",
+    notInTower: (tower: string) => `No está en ${tower}`,
+    notWithoutTower: "No está entre las unidades sin torre",
+    elsewhere: "Hay coincidencias en otras torres.",
+    searchEverywhere: "Buscar en todas las torres",
   },
   upload: {
     title: "Cargar unidades desde un CSV",
     help: "Archivo CSV con el encabezado tower,number,coefficient, separado por comas. El coeficiente lleva punto decimal (por ejemplo, 0.412000), no coma. Las unidades que ya existen se omiten y se listan con su motivo.",
-    file: "Archivo CSV",
     submit: "Cargar unidades",
-    submitting: "Cargando…",
-    noFile: "Elige un archivo CSV antes de cargar.",
     done: "Resultado de la carga",
     created: (n: number) =>
       `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad creada" : "unidades creadas"}.`,
     nothingNew: "Todas las filas ya existían: no se creó ninguna unidad.",
     skipped: (n: number) =>
       `${n.toLocaleString("es-CO")} ${n === 1 ? "fila omitida porque la unidad ya existía" : "filas omitidas porque las unidades ya existían"}:`,
-    skippedRow: (line: number, tower: string, number: string) =>
-      `Línea ${String(line)}: torre ${tower}, número ${number}`,
+    skippedRow: (tower: string, number: string) => `torre ${tower}, número ${number}`,
     newTotal: (total: string) => `Total cargado ahora: ${total} %.`,
+    refused: {
+      forbidden: "No tienes permiso para cargar unidades en este conjunto.",
+      rejected: "No se creó ninguna unidad: el archivo tiene filas con errores.",
+      tooMuch: (total: string) =>
+        `No se creó ninguna unidad: con este archivo el total sería ${total} %, por encima del límite del conjunto.`,
+    },
+    /** Added when the community already has units: the usual case is a new tower. */
+    lowerFirst:
+      "Si vas a agregar una torre, baja primero los coeficientes de las unidades actuales en «Actualizar coeficientes» y luego vuelve a cargar este archivo.",
+  },
+  update: {
+    title: "Actualizar coeficientes desde un CSV",
+    help: "Usa el mismo formato: tower,number,coefficient. Cambia el coeficiente de las unidades del archivo y deja igual las demás. Si una fila tiene un error o su unidad no existe, no se cambia ninguna.",
+    submit: "Actualizar coeficientes",
+    done: "Resultado de la actualización",
+    updated: (n: number) =>
+      `${n.toLocaleString("es-CO")} ${n === 1 ? "coeficiente actualizado" : "coeficientes actualizados"}.`,
+    nothingChanged: "Ningún coeficiente cambió.",
+    unchanged: (n: number) =>
+      `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad ya tenía" : "unidades ya tenían"} ese coeficiente.`,
+    refused: {
+      forbidden: "No tienes permiso para cambiar los coeficientes de este conjunto.",
+      rejected: "No se cambió ningún coeficiente: el archivo tiene filas con errores.",
+      tooMuch: (total: string) =>
+        `No se cambió ningún coeficiente: con este archivo el total sería ${total} %, por encima del límite del conjunto.`,
+    },
   },
   problems: {
     offline: "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
-    forbidden: "No tienes permiso para cargar unidades en este conjunto.",
     notFound: "No encontramos este conjunto.",
     tooLarge: "El archivo es demasiado grande. Divídelo en partes más pequeñas.",
     notCsv: "El archivo no es un CSV de texto en UTF-8. Expórtalo de nuevo como CSV.",
     tooSlow: "La carga tardó demasiado y se canceló. Inténtalo de nuevo.",
     unexpected: "No pudimos cargar el archivo. Inténtalo de nuevo.",
     invalidFile: "El archivo no se pudo leer. Revisa que sea un CSV con el encabezado indicado.",
-    rejected: "No se creó ninguna unidad: el archivo tiene filas con errores.",
-    rejectedList: "Corrige estas filas y vuelve a cargar el archivo:",
-    truncated: "Hay más errores; se muestran los primeros.",
-    row: (line: number) => `Línea ${String(line)}`,
-    detail: "detalle técnico",
-    tooMuch: (total: string) =>
-      `No se creó ninguna unidad: con este archivo el total sería ${total} %, por encima del límite del conjunto.`,
     conflict:
       "Otra carga o actualización de coeficientes está en curso, o el conjunto cambió. Revisa la lista e inténtalo de nuevo en unos segundos.",
   },
