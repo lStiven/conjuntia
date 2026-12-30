@@ -67,7 +67,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 - [x] Resumen del administrador (PR #62, 2026-12-23, mockup MC · 9), junto con el detalle de cada pendiente en Estado de cuenta (cuándo y quién lo registró y lo cerró)
 - [x] Recorrido completo del guion de demostración (PR #63, 2026-12-23), en Chromium contra el backend real. El arrendatario lo registra el propietario, con la pantalla de la etapa 2. Encontró un texto engañoso en Roles, corregido en el mismo PR: a quien se acaba de invitar no se le puede asignar un rol hasta que active su cuenta.
 
-**Etapa cerrada el 2026-12-23.** Quedó para después: cambiar coeficientes por CSV y filtrar unidades (ver Transversal), y las mejoras de Reglas (Fase 3 de `docs/design/HOJA_DE_RUTA_DISENO.md`).
+**Etapa cerrada el 2026-12-23.** Quedó para después: cambiar coeficientes por CSV y filtrar unidades (hechos en el PR #102), y las mejoras de Reglas (Fase 3 de `docs/design/HOJA_DE_RUTA_DISENO.md`).
 
 ## Etapa 2. Mi unidad (residente)
 
@@ -203,17 +203,17 @@ Se intercalan entre etapas cuando hagan falta para una demostración. Ninguno bl
 
 El detalle y el estado de cada tema están en su issue.
 
-| Tema                                                    | Issue                                                 | ¿Necesita backend?                     |
-| ------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------- |
-| Unidades: filtro y coeficientes por CSV                 | [#75](https://github.com/lStiven/conjuntia/issues/75) | No                                     |
-| Plataforma: filtrar los conjuntos y entrar a uno        | [#76](https://github.com/lStiven/conjuntia/issues/76) | No                                     |
-| Plataforma: cifras reales en el inicio                  | [#77](https://github.com/lStiven/conjuntia/issues/77) | Sí                                     |
-| Cuenta: recuperar la contraseña                         | [#78](https://github.com/lStiven/conjuntia/issues/78) | Sí                                     |
-| Avisos internos y bandeja del residente                 | [#79](https://github.com/lStiven/conjuntia/issues/79) | Sí, sin hito asignado                  |
-| Inicio del residente: «Para ti hoy»                     | [#80](https://github.com/lStiven/conjuntia/issues/80) | No                                     |
-| App instalable                                          | [#81](https://github.com/lStiven/conjuntia/issues/81) | No                                     |
-| Mejoras de Reglas (fase 3 de la hoja de ruta de diseño) | [#82](https://github.com/lStiven/conjuntia/issues/82) | Solo una parte                         |
-| Pulido visual (fase 4 de la hoja de ruta de diseño)     | [#83](https://github.com/lStiven/conjuntia/issues/83) | No                                     |
-| Correo: que las invitaciones lleguen de verdad          | Hito M15                                              | Sí, el proveedor es simulado hasta M15 |
+| Tema                                                    | Issue                                                   | ¿Necesita backend?                     |
+| ------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------- |
+| Unidades y Estado de cuenta: carga con un archivo       | [#100](https://github.com/lStiven/conjuntia/issues/100) | No                                     |
+| Plataforma: filtrar los conjuntos y entrar a uno        | [#76](https://github.com/lStiven/conjuntia/issues/76)   | No                                     |
+| Plataforma: cifras reales en el inicio                  | [#77](https://github.com/lStiven/conjuntia/issues/77)   | Sí                                     |
+| Cuenta: recuperar la contraseña                         | [#78](https://github.com/lStiven/conjuntia/issues/78)   | Sí                                     |
+| Avisos internos y bandeja del residente                 | [#79](https://github.com/lStiven/conjuntia/issues/79)   | Sí, sin hito asignado                  |
+| Inicio del residente: «Para ti hoy»                     | [#80](https://github.com/lStiven/conjuntia/issues/80)   | No                                     |
+| App instalable                                          | [#81](https://github.com/lStiven/conjuntia/issues/81)   | No                                     |
+| Mejoras de Reglas (fase 3 de la hoja de ruta de diseño) | [#82](https://github.com/lStiven/conjuntia/issues/82)   | Solo una parte                         |
+| Pulido visual (fase 4 de la hoja de ruta de diseño)     | [#83](https://github.com/lStiven/conjuntia/issues/83)   | No                                     |
+| Correo: que las invitaciones lleguen de verdad          | Hito M15                                                | Sí, el proveedor es simulado hasta M15 |
 
 Crear una unidad suelta no tiene endpoint: las unidades se cargan por CSV.

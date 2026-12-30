@@ -70,13 +70,3 @@ export function canShareImages(): boolean {
   const probe = new File([], "codigo.png", { type: "image/png" });
   return typeof navigator.canShare === "function" && navigator.canShare({ files: [probe] });
 }
-
-/** Saves a file on the device, as a link with `download` does. */
-export function saveFile(file: File): void {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  URL.revokeObjectURL(url);
-}

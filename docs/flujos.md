@@ -11,9 +11,9 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Módulo | Flujos |
 | --- | --- |
 | Ingreso y sesión (`identity`) | Pendiente |
-| Conjuntos, unidades y reglas (`communities`) | En parte: buscar unidades y actualizar coeficientes por CSV |
+| Conjuntos, unidades y reglas (`communities`) | En parte: buscar unidades, y crearlas o cambiar sus coeficientes con un archivo |
 | Residentes y roles (`residents`) | En parte: la ficha de una unidad |
-| Estado de cuenta (`account_status`) | En parte: llegar al estado de cuenta de una unidad |
+| Estado de cuenta (`account_status`) | En parte: llegar al estado de cuenta de una unidad, y registrar o cerrar pendientes con un archivo |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
 | Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades», lo que consulta quien convoca y los poderes |
@@ -47,13 +47,27 @@ Las reglas están en `src/mi_conjunto/communities/CLAUDE.md`, «Units load» y �
 | --- | --- | --- | --- | --- | --- |
 | CON-01 | Administración | Filtra las unidades por torre y por lo que escribe | La lista se reduce y dice cuántas quedan; el total sigue siendo el del conjunto | Pantalla | `narrows by tower and by what is typed, and keeps the community's total` |
 | CON-02 | Administración | Busca y ninguna unidad coincide | Dice cómo se escriben las unidades del conjunto y ofrece ver todas | Pantalla | `says how the units are written here when nothing matches, and brings them all back` |
-| CON-03 | Administración | Actualiza coeficientes con un CSV | Dice cuántos cambiaron y el total nuevo, y la lista se actualiza | Pantalla | `sends the picked file as text/csv, says what changed and reads the list again` |
-| CON-04 | Administración | Envía un CSV con una unidad que no existe | No cambia ningún coeficiente y señala la línea | Pantalla | `lists the units that do not exist, and says that nothing changed` |
-| CON-05 | Administración | Envía coeficientes que suman más que el límite | No cambia ninguno y dice cuál sería el total | Pantalla | `explains a total above the limit, and reads the list again` |
-| CON-06 | Persona sin permiso | Actualiza coeficientes con un CSV | 403, y la pantalla lo dice | Pantalla | `says who may not change them` |
-| CON-07 | Administración | Carga una torre nueva cuando el conjunto ya suma 100 % | No se crea ninguna unidad; se le indica bajar primero los coeficientes actuales | Pantalla | `says to lower the current coefficients first` |
 | CON-08 | Administración | Recorre la lista de unidades | Ve una página a la vez, en orden; cada búsqueda empieza en la primera | Pantalla | `shows a page at a time, in order, and starts over with each search` |
 | CON-09 | Administración | Busca en una torre una unidad que está en otra | Lo dice y ofrece buscar en todas | Pantalla | `says when the unit is in another tower, and looks in all of them` |
+
+Crear unidades o cambiar coeficientes con un archivo CSV. Las pruebas son de `web/src/features/communities/UnitsFiles.test.tsx`; las reglas por fila se prueban en `unitsCsv.test.ts` y la lectura del archivo en `web/src/components/csv-card/csv.test.ts`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CON-03 | Administración | Cambia coeficientes con un archivo | Antes de enviar ve el valor de hoy, el nuevo y el total que quedaría; después, cuántos cambiaron, y la lista se actualiza | Pantalla | `shows the old and new values, sends the file and reads the list again` |
+| CON-04 | Administración | Elige un archivo con una unidad que no existe | Dice la fila y el motivo, y no envía nada | Pantalla | `names the units that do not exist, and sends nothing` |
+| CON-05 | Administración | Envía coeficientes que suman más que el límite | No cambia ninguno y dice cuál sería el total | Pantalla | `explains a total above the limit, and reads the list again` |
+| CON-06 | Persona sin permiso | Cambia coeficientes con un archivo | 403, y la pantalla lo dice | Pantalla | `says who may not change them` |
+| CON-07 | Administración | Crea una torre nueva cuando el conjunto ya suma 100 % | Se le indica bajar primero los coeficientes actuales, antes de enviar y si el sistema la rechaza | Pantalla | `says to lower the current coefficients first, before and after sending` |
+| CON-14 | Administración | Crea unidades con un archivo | Ve cuántas son nuevas y el total antes de enviar; después, el resultado y la lista al día | Pantalla | `shows what the file would do, sends it as it is, and reads the list again` |
+| CON-15 | Administración | Usa un archivo guardado por un Excel en español (punto y coma, coma decimal) | La app lo convierte y el sistema lo lee | Pantalla | `sends the semicolons and decimal commas of a Spanish Excel as the backend reads them` |
+| CON-16 | Administración | Elige un archivo con errores y luego el corregido | Cada error dice su fila y cómo arreglarlo; no se envía nada hasta que el archivo esté bien | Pantalla | `tells the errors by row before sending, and takes the corrected file` |
+| CON-17 | Administración | Crea unidades que ya existen | No hay nada que enviar, y lo dice | Pantalla | `offers nothing to send when every unit exists` |
+| CON-18 | Dos personas | Crean las mismas unidades a la vez | A la segunda le dice que ya existían | Pantalla | `says when somebody created them first` |
+| CON-19 | Administración | Oprime dos veces el botón de enviar | Se envía una sola vez | Pantalla | `keeps the focus while sending, ignores a second press and takes no other file` |
+| CON-20 | Administración | Envía el archivo sin red | Lo dice, y puede intentarlo otra vez | Pantalla | `says the server could not be reached` |
+| CON-21 | Administración | Se le vence la sesión al enviar | Lo dice y lleva a ingresar | Pantalla | `offers to sign in again, and not to retry, when the session ended` |
+| CON-22 | Administración | Descarga la plantilla de coeficientes | Trae todas las unidades con su valor de hoy; si se sube igual, no hay nada que cambiar | Pantalla | `has every unit to change its coefficient, and comes back with nothing to change` |
 
 Buscar una unidad desde Inicio, Residentes o Estado de cuenta. Las pruebas son de `web/src/features/communities/UnitFinder.test.tsx`.
 
@@ -84,6 +98,19 @@ Las reglas están en `src/mi_conjunto/account_status/CLAUDE.md`. Las pruebas son
 | CTA-01 | Administración | Busca una unidad y la elige | Ve sus pendientes | Pantalla | `looks a unit up and tells it has outstanding items` |
 | CTA-02 | Administración | Llega desde la ficha de la unidad, o recarga | La unidad sigue elegida | Pantalla | `keeps the unit in the address, so it can be opened from its own page` |
 | CTA-03 | Administración | Abre una dirección con una unidad que no es del conjunto | Dice que no está aquí | Pantalla | `says when the address names a unit that is not here` |
+
+Registrar o cerrar muchos pendientes con un archivo CSV. Las pruebas son de `web/src/features/account-status/AccountStatusPage.test.tsx`; las reglas por fila se prueban en `itemsCsv.test.ts`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| CTA-04 | Administración | Elige un archivo para registrar pendientes | Ve cuántos son y los primeros, con su tipo y su fecha, antes de enviar | Pantalla | `says what the file would record before sending it` |
+| CTA-05 | Administración | Elige un archivo con errores | Cada error dice su fila; no se registra nada | Pantalla | `tells the errors of the file by row, and sends nothing` |
+| CTA-06 | Administración | Usa un archivo guardado por un Excel en español | La app convierte los separadores y las fechas, y el sistema lo lee | Pantalla | `sends what a Spanish Excel saved as the backend reads it` |
+| CTA-07 | Administración | Cierra pendientes con un archivo | Dice cuántos se cerraron y qué unidades no tenían nada abierto | Pantalla | `closes many items from a CSV and lists the units that had nothing open` |
+| CTA-08 | Administración | Cierra sin decir el tipo | Antes de enviar advierte que se cierran todos y que no se deshace | Pantalla | `warns that closing is not undone, and says when nothing was open` |
+| CTA-09 | Administración | Pierde la respuesta, recarga y envía el mismo archivo | No se registra ni se cierra dos veces | Pantalla | `%s: after a lost answer and a reload, the same file goes with the same key` |
+| CTA-10 | Dos personas en el mismo navegador | Una sale y otra ingresa mientras se lee el archivo | No se envía con la cuenta de la otra | Pantalla | `never sends an upload when, while the file is read, %s` |
+| CTA-11 | Administración | Sube la plantilla sin cambiarla | No cambia nada | Pantalla | `%s: gives a template with each kind, which changes nothing if it comes back untouched` |
 
 ## Asambleas
 

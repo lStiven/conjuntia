@@ -29,6 +29,11 @@ export function unitName(tower: string, number: string): string {
   return tower === "" ? `Unidad ${number}` : `${towerName(tower)}, apto ${number}`;
 }
 
+/** The same, short enough to go in a list: "Torre B 504". */
+export function towerAndNumber(tower: string, number: string): string {
+  return tower === "" ? `Unidad ${number}` : `${towerName(tower)} ${number}`;
+}
+
 /** How the numbers are written here: the first, one from the middle and the last. */
 export function examplesOf(units: readonly UnitPlace[]): readonly string[] {
   const numbers = [...new Set(units.map((unit) => unit.number))].toSorted(collator.compare);
