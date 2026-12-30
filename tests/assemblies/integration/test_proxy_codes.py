@@ -608,6 +608,39 @@ def test_two_owners_using_one_code_at_once_leave_one_proxy(
     assert len(rows(session_factory, community, "SELECT 1 FROM assemblies.proxy")) == 1
 
 
+def test_a_code_read_before_an_assembly_opens_and_used_after_it_names_nobody(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """(C) Deterministic: the grant for a later assembly has read the code and waits for its
+    holder's row while another assembly opens, which ends the code."""
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    code = new_code(client, auth_headers("o1@example.com"), community)
+    clock.advance(timedelta(days=20))
+    admin, owner = auth_headers("admin@example.com"), auth_headers("o0@example.com")
+    later = convene(client, admin, community, clock).json()["id"]
+    holder = person_of(session_factory, community, ids[1])
+
+    with session_factory() as holding:
+        set_community_context(holding, community)
+        assert lock_person(holding, community, PersonId(holder))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            waiting = pool.submit(grant, client, owner, community, later, ids[0], code)
+            with pytest.raises(FutureTimeout):
+                waiting.result(timeout=1.5)
+            assert open_it(client, admin, community, assembly, 4).status_code == 200
+            holding.commit()
+            refused = waiting.result(timeout=30)
+
+    assert refusal(refused) == (404, "holder_not_found")
+    assert rows(session_factory, community, "SELECT 1 FROM assemblies.proxy") == []
+
+
 def test_a_code_changed_and_given_to_someone_else_while_it_is_used_names_nobody(
     client: TestClient,
     session_factory: sessionmaker[Session],

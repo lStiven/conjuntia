@@ -97,6 +97,7 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ASA-40 | Propietario | Consulta el nombre de un código, o lo usa y el poder se rechaza | El código sigue sirviendo | Integración | `test_a_code_gives_one_proxy_and_only_granting_it_spends_it` |
 | ASA-41 | Residente | Tiene un código sin usar cuando abre una asamblea del conjunto | El código vence; uno creado después sirve para la siguiente | Integración | `test_a_code_nobody_used_ends_when_an_assembly_of_the_community_opens` |
 | ASA-42 | Dos propietarios | Usan el mismo código a la vez | Queda un poder; el otro recibe la respuesta de un código que no existe | Integración | `test_two_owners_using_one_code_at_once_leave_one_proxy` |
+| ASA-43 | Propietario y quien convoca | El código se usa justo cuando abre otra asamblea | Si la apertura queda primero, el código ya venció y no se da el poder | Integración | `test_a_code_read_before_an_assembly_opens_and_used_after_it_names_nobody` |
 
 ## Cuándo usar una e2e
 
