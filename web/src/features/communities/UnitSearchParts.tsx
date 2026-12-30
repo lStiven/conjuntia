@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useId, type RefObject } from "react";
+import { LineIcon } from "../../components/line-icon/LineIcon";
 import { texts } from "./texts";
 import { examplesOf, towerName, towersOf, type UnitPlace } from "./unitSearch";
 import type { UnitSearch } from "./useUnitSearch";
@@ -9,14 +10,6 @@ const t = texts.finder;
 
 const LENS = "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20";
 const CROSS = "M6 6l12 12M18 6L6 18";
-
-export function LineIcon({ d }: { d: string }) {
-  return (
-    <svg className="line-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} />
-    </svg>
-  );
-}
 
 export function Lens() {
   return <LineIcon d={LENS} />;

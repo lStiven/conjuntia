@@ -1,6 +1,6 @@
 import { ApiError, NetworkError } from "../../api/client";
 import type { RowErrorResponse } from "../../api/generated/model";
-import type { FileProblem } from "../../components/csv-card/CsvCard";
+import type { FileProblem } from "../../components/csv-card/task";
 import { texts } from "./texts";
 
 export type Problem = FileProblem;

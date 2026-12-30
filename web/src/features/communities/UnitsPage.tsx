@@ -7,6 +7,7 @@ import {
 } from "../../api/generated/communities/communities";
 import { useMyStandingCommunitiesCommunityIdMeGet } from "../../api/generated/residents/residents";
 import type { UnitResponse } from "../../api/generated/model";
+import { CsvCardSkeleton } from "../../components/csv-card/CsvCardSkeleton";
 import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
@@ -14,15 +15,15 @@ import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
 import "./communities.css";
 import { texts } from "./texts";
-import { LoadCard, UpdateCard } from "./UnitsFiles";
+import { UnitsFiles } from "./UnitsFiles";
 import { UnitsList } from "./UnitsList";
 import { BrowserSkeleton } from "./UnitFinderSkeleton";
 
 const t = texts;
 
 /**
- * The community's units: the total loaded against 100 %, the list, and the CSVs that create
- * units and change their coefficients. Every number is the backend's decimal string; the total is summed exactly (no floats)
+ * The community's units: the total loaded against 100 %, the list, and the file that creates
+ * units or changes their coefficients. Every number is the backend's decimal string; the total is summed exactly (no floats)
  * and the tolerance is shown only when this person may read the rules.
  */
 export function UnitsPage() {
@@ -34,10 +35,8 @@ export function UnitsPage() {
   const rules = useGetRulesCommunitiesCommunityIdRulesGet(communityId, {
     query: { enabled: mayReadRules },
   });
-  const hasUnits = units.isSuccess && units.data.length > 0;
+  const tolerance = rules.isSuccess ? rules.data.coefficient_tolerance : null;
   const heading = usePageHeading(t.units.title);
-  // A convenience, not a control: the upload would answer 403 as well.
-  const mayUpload = !(units.isError && statusOf(units.error) === 403);
 
   return (
     <div className="units">
@@ -48,21 +47,7 @@ export function UnitsPage() {
         <p>{t.units.intro}</p>
       </header>
       <Deck label={t.units.title} by="tabs">
-        <UnitsBody
-          communityId={communityId}
-          units={units}
-          tolerance={rules.isSuccess ? rules.data.coefficient_tolerance : null}
-        />
-        {mayUpload && (
-          <Slide name={t.units.tabs.upload}>
-            <LoadCard key={communityId} communityId={communityId} hasUnits={hasUnits} />
-          </Slide>
-        )}
-        {hasUnits && (
-          <Slide name={t.units.tabs.update}>
-            <UpdateCard key={communityId} communityId={communityId} />
-          </Slide>
-        )}
+        <UnitsBody communityId={communityId} units={units} tolerance={tolerance} />
       </Deck>
     </div>
   );
@@ -117,6 +102,9 @@ function UnitsBody({
             <BrowserSkeleton />
           </div>
         </Slide>
+        <Slide name={t.units.tabs.files}>
+          <CsvCardSkeleton title={t.files.title} />
+        </Slide>
       </SkeletonStatus>
     );
   }
@@ -168,6 +156,14 @@ function UnitsBody({
       )}
       <Slide name={t.units.tabs.list}>
         <UnitsList key={communityId} communityId={communityId} units={list} />
+      </Slide>
+      <Slide name={t.units.tabs.files}>
+        <UnitsFiles
+          key={communityId}
+          communityId={communityId}
+          units={list}
+          tolerance={tolerance}
+        />
       </Slide>
     </>
   );

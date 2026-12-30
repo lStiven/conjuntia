@@ -13,6 +13,7 @@ export function sizeText(bytes: number): string {
 
 export const texts = {
   rest: "Arrastra el archivo aquí o elígelo",
+  choose: "Elegir archivo",
   restHint: (type: string) => `Solo archivos ${type}`,
   over: "Suéltalo aquí",
   overHint: (type: string) => `Es un ${type}: se puede cargar`,

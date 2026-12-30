@@ -1,6 +1,6 @@
 /* Screen 1.4, the account status. It reuses the units screens' panels, uploads and tables
  * (communities.css) and adds only what is its own: the register form, the
- * items table and the two file cards side by side. */
+ * items table. */
 
 .units.account {
   container: account / inline-size;
@@ -33,13 +33,6 @@
   & .field .muted {
     font-weight: 400;
   }
-}
-
-.account-files {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: stretch;
 }
 
 /* The items: what the item is (kind over reason), when, its state, and "Cerrar". No column
@@ -152,9 +145,6 @@
       align-self: start;
       padding-top: 26px;
     }
-  }
-  .account-files {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

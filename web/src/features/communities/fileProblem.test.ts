@@ -3,7 +3,7 @@ import { ApiError, NetworkError } from "../../api/client";
 import { describeFileError as describeWith } from "./fileProblem";
 import { texts } from "./texts";
 
-const refused = texts.update.refused;
+const refused = texts.files.update.refused;
 const error = (status: number, body: unknown) => new ApiError(status, body, new Headers());
 const describeFileError = (failure: unknown) => describeWith(failure, refused);
 const rejection = {

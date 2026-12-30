@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { StateShape } from "../../components/shapes";
-import { canShareImages, drawQr, groupDigits, qrImage, saveFile } from "./qr";
+import { saveFile } from "../../components/file-drop/saveFile";
+import { canShareImages, drawQr, groupDigits, qrImage } from "./qr";
 import { texts } from "./texts";
 import type { Visit, VisitCredential } from "./visits";
 

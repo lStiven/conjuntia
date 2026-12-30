@@ -4,8 +4,9 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
-  type Ref,
+  type RefObject,
 } from "react";
+import { PHONE, useMediaQuery } from "../panel-frame/useMediaQuery";
 import "./file-drop.css";
 import { readInBrowser, type FileReading } from "./readFile";
 import { sizeText, texts } from "./texts";
@@ -36,8 +37,8 @@ export interface FileDropProps {
   readonly onPick?: () => void;
   /** Changing it empties the zone (after a successful send). */
   readonly resetKey?: number;
-  /** The zone, so a screen can send the focus there. */
-  readonly zoneRef?: Ref<HTMLButtonElement>;
+  /** The input, so a screen can open the picker from a button of its own. */
+  readonly inputRef?: RefObject<HTMLInputElement | null>;
 }
 
 type Phase = "reading" | "ready" | "failed";
@@ -90,9 +91,12 @@ export function FileDrop({
   onFiles,
   onPick,
   resetKey = 0,
-  zoneRef,
+  inputRef,
 }: FileDropProps) {
-  const input = useRef<HTMLInputElement>(null);
+  const ownInput = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? ownInput;
+  // Nothing is dragged on a phone: there the zone is a button that says so.
+  const phone = useMediaQuery(PHONE);
   const hintId = useId();
   const [items, setItems] = useState<readonly Item[]>([]);
   const [over, setOver] = useState<Over>(null);
@@ -259,7 +263,7 @@ export function FileDrop({
           : {
               cls: armed ? "armed" : "",
               icon: "up",
-              msg: texts.rest,
+              msg: phone ? texts.choose : texts.rest,
               hint: texts.restHint(kind.name),
             };
 
@@ -289,7 +293,6 @@ export function FileDrop({
       />
       {showZone && (
         <button
-          ref={zoneRef}
           type="button"
           className={`filedrop-zone${zone.cls === "" ? "" : ` ${zone.cls}`}`}
           disabled={disabled}
