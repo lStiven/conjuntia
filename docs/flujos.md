@@ -144,6 +144,9 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ASA-41 | Residente | Tiene un código sin usar cuando abre una asamblea del conjunto | El código vence; uno creado después sirve para la siguiente | Integración | `test_a_code_nobody_used_ends_when_an_assembly_of_the_community_opens` |
 | ASA-42 | Dos propietarios | Usan el mismo código a la vez | Queda un poder; el otro recibe la respuesta de un código que no existe | Integración | `test_two_owners_using_one_code_at_once_leave_one_proxy` |
 | ASA-43 | Propietario y quien convoca | El código se usa justo cuando abre otra asamblea | Si la apertura queda primero, el código ya venció y no se da el poder | Integración | `test_a_code_read_before_an_assembly_opens_and_used_after_it_names_nobody` |
+| ASA-44 | Propietario que vende y quien administra | Da un poder justo cuando la administración registra la venta | Si la venta queda primero, no se da el poder; si queda después, el poder se anula. Quien compró puede nombrar al suyo | Integración | `test_a_grant_made_while_the_owner_is_being_removed_gives_nothing`, `test_an_owner_removed_while_their_grant_is_being_written_leaves_it_void` |
+| ASA-45 | Quien compró una unidad | La administración registra la venta tarde, con la asamblea abierta | Registra su asistencia; el apoderado de quien vendió ya no puede | Integración | `test_a_sale_registered_after_the_opening_leaves_the_unit_to_who_bought_it` |
+| ASA-46 | Residente que no es propietario | Intenta dar o revocar un poder | La misma respuesta exista o no la asamblea, y esté como esté | Integración | `test_who_owns_nothing_learns_nothing_of_an_assembly_by_trying_to_act_on_it` |
 
 ## Cuándo usar una e2e
 

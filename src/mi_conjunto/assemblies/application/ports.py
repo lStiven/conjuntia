@@ -41,6 +41,15 @@ class HolderBusy(Refusal):
         super().__init__("Another change involving this person is in progress")
 
 
+class UnitInUse(Refusal):
+    """Another change to the unit, such as its owners, is in progress: try again."""
+
+    reason = AssemblyReason.UNIT_BUSY
+
+    def __init__(self) -> None:
+        super().__init__("Another change to this unit is in progress")
+
+
 class AssemblyRepository(Protocol):
     def add(self, assembly: Assembly) -> bool:
         """`False` when the community already has an assembly with this idempotency key (a
@@ -301,6 +310,12 @@ class AttendanceRepository(Protocol):
 
 
 class Owners(Protocol):
+    def lock(self, community_id: CommunityId, unit_id: UnitId) -> bool:
+        """Nobody becomes or stops being an owner of the unit until the transaction ends;
+        `False` if there is no such unit. Raises `UnitInUse` when another transaction does not
+        release it in time."""
+        ...
+
     def is_owner(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...

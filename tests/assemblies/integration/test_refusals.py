@@ -28,7 +28,7 @@ from tests.residents.integration.support import (
     roles,
 )
 
-from mi_conjunto.communities.api import CommunityId
+from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.api import PersonId, lock_person
 from mi_conjunto.residents.domain.roles import GUARD
@@ -135,6 +135,27 @@ def test_a_holder_another_change_is_using_answers_busy(
 
     assert refusal(busy) == (409, "person_busy")
     assert retried.status_code == 201  # nothing was half written
+
+
+def test_a_unit_another_change_is_using_answers_busy(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    code = code_of(session_factory, clock, community, ids[1])
+    owner = auth_headers("o0@example.com")
+
+    with session_factory() as holding:  # never commits: the grant gives up waiting
+        set_community_context(holding, community)
+        assert lock_unit(holding, community, UnitId(ids[0]))
+        busy = grant(client, owner, community, assembly, ids[0], code)
+
+    assert refusal(busy) == (409, "unit_busy")
 
 
 def test_repeating_a_secret_vote_answers_the_same_whatever_the_option(

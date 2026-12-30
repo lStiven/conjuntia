@@ -37,9 +37,10 @@ from mi_conjunto.assemblies.application.proxies import Proxies
 from mi_conjunto.assemblies.application.proxy_codes import ProxyCodes
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import HolderCode, ProxyRefused
-from mi_conjunto.communities.api import CommunityId, UnitId
+from mi_conjunto.communities.api import CommunityId, UnitId, lock_unit
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.api import OwnerRemoved, PersonId, lock_person
+from mi_conjunto.residents.domain.relations import RelationId
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
 
@@ -56,6 +57,25 @@ def person_of(session_factory: sessionmaker[Session], community: CommunityId, un
         )
     assert found is not None
     return UUID(str(found))
+
+
+def remove_owner(
+    session: Session, clock: ManualClock, community: CommunityId, unit: UUID, owner: UUID
+) -> None:
+    """What the administrator does when the unit is sold, with the reaction of this module, in
+    the caller's transaction."""
+    relation = session.scalar(
+        text(
+            "SELECT id FROM residents.person_unit "
+            "WHERE unit_id = :unit AND person_id = :owner AND kind = 'owner'"
+        ),
+        {"unit": unit, "owner": owner},
+    )
+    assert relation is not None
+    people(session, clock).close(community, UnitId(unit), RelationId(relation), ADMIN)
+    VoidProxies(clock).on_owner_removed(
+        session, OwnerRemoved(community, UnitId(unit), PersonId(owner), clock.now())
+    )
 
 
 def convened_world(
@@ -301,14 +321,26 @@ def test_proxies_close_when_the_assembly_opens(
     owner = auth_headers("o0@example.com")
     proxy = grant(client, owner, community, assembly, ids[0], holder).json()["id"]
     other = auth_headers("o2@example.com")
+    ended = grant(
+        client,
+        other,
+        community,
+        assembly,
+        ids[2],
+        code_of(session_factory, clock, community, ids[1]),
+    ).json()["id"]
+    assert revoke(client, other, community, assembly, ended).status_code == 200
 
     assert open_it(client, admin, community, assembly, 4).status_code == 200
+    of_an_ended_one = revoke(client, other, community, assembly, ended)
     late_grant = grant(client, other, community, assembly, ids[2], holder)
     late_revoke = revoke(client, owner, community, assembly, proxy)
 
     assert refusal(late_grant) == refusal(late_revoke) == (409, "proxies_closed")
+    # Whoever no longer has a proxy there is not told that the assembly opened.
+    assert refusal(of_an_ended_one) == (409, "proxy_not_granted")
     states = rows(session_factory, community, "SELECT status FROM assemblies.proxy")
-    assert [state.status for state in states] == ["granted"]  # the earlier one stands
+    assert {state.status for state in states} == {"granted", "revoked"}  # the earlier one stands
 
 
 def test_the_holder_registers_the_unit_with_the_code_and_the_entry_names_who_is_represented(
@@ -370,22 +402,7 @@ def test_removing_the_owner_voids_what_they_granted_but_not_another_units(
     clock.advance(timedelta(minutes=1))
     with session_factory.begin() as session:  # the owner of the first unit leaves
         set_community_context(session, community)
-        session.execute(
-            text(
-                "UPDATE residents.person_unit SET valid_until = :now "
-                "WHERE unit_id = :unit AND kind = 'owner'"
-            ),
-            {"now": clock.now(), "unit": ids[0]},
-        )
-        VoidProxies(clock).on_owner_removed(
-            session,
-            OwnerRemoved(
-                community_id=community,
-                unit_id=UnitId(ids[0]),
-                person_id=PersonId(removed),
-                at=clock.now(),
-            ),
-        )
+        remove_owner(session, clock, community, ids[0], removed)
 
     states = rows(
         session_factory, community, "SELECT unit_id, status, ended_at FROM assemblies.proxy"
@@ -395,6 +412,66 @@ def test_removing_the_owner_voids_what_they_granted_but_not_another_units(
         (ids[1], "granted"),
     }
     assert [s.ended_at is not None for s in states if s.status == "void"] == [True]
+
+
+def test_a_sale_registered_after_the_opening_leaves_the_unit_to_who_bought_it(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """The administrator learns of the sale late, with the meeting already on."""
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    ids = units(session_factory, open_account, clock, community)
+    assembly, admin = opened_ready(client, auth_headers, community, clock, admin)
+    seller = person_of(session_factory, community, ids[0])
+    holder = code_of(session_factory, clock, community, ids[1])
+    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder)
+    assert given.status_code == 201
+    assert open_it(client, admin, community, assembly, 4).status_code == 200
+    _, buyer = member(session_factory, open_account, clock, community, "buys@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        remove_owner(session, clock, community, ids[0], seller)
+        people(session, clock).register_owner(community, UnitId(ids[0]), buyer, ADMIN)
+    code = screen_code(client, admin, community, assembly)
+
+    by_holder = scan(client, auth_headers("o1@example.com"), community, assembly, ids[0], code)
+    by_buyer = scan(client, auth_headers("buys@example.com"), community, assembly, ids[0], code)
+
+    assert refusal(by_holder) == (403, "not_your_unit")
+    assert by_buyer.status_code == 201, by_buyer.text
+
+
+def test_who_owns_nothing_learns_nothing_of_an_assembly_by_trying_to_act_on_it(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
+    ids = units(session_factory, open_account, clock, community)
+    opened, admin = opened_ready(client, auth_headers, community, clock, admin)
+    assert open_it(client, admin, community, opened, 4).status_code == 200
+    waiting = str(convene(client, admin, community, clock).json()["id"])
+    owner = person_of(session_factory, community, ids[0])
+    _, relative = member(session_factory, open_account, clock, community, "home@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        people(session, clock).register_household(
+            community, UnitId(ids[0]), relative, sponsor_id=PersonId(owner), by=ADMIN
+        )
+    who = auth_headers("home@example.com")
+
+    asked = [waiting, opened, str(uuid4())]
+    granted = [grant(client, who, community, one, ids[0], owner) for one in asked]
+    revoked = [revoke(client, who, community, one, str(uuid4())) for one in asked]
+
+    assert [refusal(answer) for answer in granted] == [(403, "not_your_unit")] * 3
+    assert [answer.status_code for answer in revoked] == [404] * 3
+    assert len({answer.text for answer in granted}) == len({a.text for a in revoked}) == 1
 
 
 def test_proxies_of_another_community_are_a_404(
@@ -516,8 +593,8 @@ def test_two_owners_of_one_unit_naming_different_holders_at_once_leave_one_proxy
     auth_headers: Headers,
     clock: ManualClock,
 ) -> None:
-    """(C) The partial unique index on (assembly, unit) where granted is what holds a unit to one
-    proxy when two co-owners name different holders in the same instant."""
+    """(C) Two co-owners name different holders in the same instant: the unit keeps one proxy.
+    The grants of one unit queue on its row, and the partial unique index refuses the second."""
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
@@ -601,3 +678,76 @@ def test_a_grant_waits_while_another_transaction_holds_the_holders_person_row(
                 waiting.result(timeout=1.5)
             holding.commit()
             assert waiting.result(timeout=30) == "granted"
+
+
+def test_a_grant_made_while_the_owner_is_being_removed_gives_nothing(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """(C) Deterministic: the grant waits for the removal, then finds that the unit is no longer
+    theirs. Without the unit's lock its proxy would stay granted, after the reaction that voids
+    them, and whoever bought the unit could not name anyone."""
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    seller = person_of(session_factory, community, ids[0])
+    code = code_of(session_factory, clock, community, ids[1])
+
+    with session_factory() as removing, ThreadPoolExecutor(max_workers=1) as pool:
+        set_community_context(removing, community)
+        assert lock_unit(removing, community, UnitId(ids[0]))
+        waiting = pool.submit(
+            grant, client, auth_headers("o0@example.com"), community, assembly, ids[0], code
+        )
+        with pytest.raises(FutureTimeout):
+            waiting.result(timeout=1.5)
+        clock.advance(timedelta(seconds=1))  # the removal is later than the request
+        remove_owner(removing, clock, community, ids[0], seller)
+        removing.commit()
+        late = waiting.result(timeout=30)
+
+    assert refusal(late) == (403, "not_your_unit")
+    assert rows(session_factory, community, "SELECT 1 FROM assemblies.proxy") == []
+
+
+def test_an_owner_removed_while_their_grant_is_being_written_leaves_it_void(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    """(C) Deterministic, the other order: the removal waits for the grant and then voids it.
+    Without the unit's lock it would not see the proxy, which would stay granted."""
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    seller = person_of(session_factory, community, ids[0])
+    code = code_of(session_factory, clock, community, ids[1])
+
+    def remove() -> None:
+        with session_factory.begin() as session:
+            set_community_context(session, community)
+            remove_owner(session, clock, community, ids[0], seller)
+
+    with session_factory() as granting, ThreadPoolExecutor(max_workers=1) as pool:
+        set_community_context(granting, community)
+        proxies_over(granting, clock).grant(
+            community,
+            AssemblyId(UUID(assembly)),
+            unit_id=UnitId(ids[0]),
+            grantor_person=seller,
+            holder=HolderCode(code),
+            by_account=seller,
+        )
+        waiting = pool.submit(remove)
+        with pytest.raises(FutureTimeout):
+            waiting.result(timeout=1.5)
+        granting.commit()
+        waiting.result(timeout=30)
+
+    states = rows(session_factory, community, "SELECT status FROM assemblies.proxy")
+    assert [state.status for state in states] == ["void"]

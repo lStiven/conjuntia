@@ -45,6 +45,7 @@ class AssemblyReason(StrEnum):
     PROXY_LIMIT_REACHED = "proxy_limit_reached"
     PROXY_NOT_GRANTED = "proxy_not_granted"
     PERSON_BUSY = "person_busy"
+    UNIT_BUSY = "unit_busy"
     # Questions.
     QUESTION_NOT_DRAFT = "question_not_draft"
     QUESTION_NOT_OPEN = "question_not_open"

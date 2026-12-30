@@ -41,7 +41,7 @@ from mi_conjunto.assemblies.adapters.tables import (
     VoteRow,
 )
 from mi_conjunto.assemblies.application.jobkinds import GENERATE_MINUTES
-from mi_conjunto.assemblies.application.ports import HolderBusy
+from mi_conjunto.assemblies.application.ports import HolderBusy, UnitInUse
 from mi_conjunto.assemblies.domain.assembly import Assembly, AssemblyId, AssemblyStatus
 from mi_conjunto.assemblies.domain.attendance import Attendance, AttendanceId, Method
 from mi_conjunto.assemblies.domain.minutes import MinutesId, StoredMinutes
@@ -59,11 +59,13 @@ from mi_conjunto.assemblies.domain.vote import UnitStanding, VoteOption
 from mi_conjunto.communities.api import (
     CommunityId,
     CommunityRules,
+    UnitBusy,
     UnitId,
     community_names,
     community_rules,
     community_unit_coefficients,
     community_unit_labels,
+    lock_unit,
     unit_coefficients,
     unit_labels,
 )
@@ -999,10 +1001,16 @@ class ResidentsPeople:
 
 
 class ResidentsOwners:
-    """`residents.api` as the `Owners` port."""
+    """`residents.api` as the `Owners` port, and the unit's lock its changes of owner take."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def lock(self, community_id: CommunityId, unit_id: UnitId) -> bool:
+        try:
+            return lock_unit(self._session, community_id, unit_id)
+        except UnitBusy as error:
+            raise UnitInUse from error
 
     def is_owner(
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
