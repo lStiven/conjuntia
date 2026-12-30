@@ -1,6 +1,6 @@
 import { keepPreviousData, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { useDeferredValue, useState, type SubmitEvent } from "react";
+import { Link, useParams } from "@tanstack/react-router";
+import { useDeferredValue, useState } from "react";
 import { useListUnitsCommunitiesCommunityIdUnitsGet } from "../../api/generated/communities/communities";
 import {
   getListPeopleCommunitiesCommunityIdPeopleGetQueryKey,
@@ -11,8 +11,8 @@ import {
 import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
-import { findUnit } from "../communities";
+import { SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
+import { FinderSkeleton, UnitFinder } from "../communities";
 import { describeProblem, statusOf } from "./problem";
 import { texts } from "./texts";
 import "../communities/communities.css";
@@ -45,7 +45,7 @@ export function PeoplePage() {
       </header>
       <Deck label={t.finder.title} by="tabs">
         <Slide name={t.tabs.finder}>
-          <UnitFinder communityId={communityId} />
+          <FinderCard communityId={communityId} />
         </Slide>
         {mayList && (
           <Slide name={t.tabs.directory}>
@@ -57,43 +57,16 @@ export function PeoplePage() {
   );
 }
 
-function UnitFinder({ communityId }: { communityId: string }) {
+function FinderCard({ communityId }: { communityId: string }) {
   const units = useListUnitsCommunitiesCommunityIdUnitsGet(communityId);
-  const navigate = useNavigate();
-  const [tower, setTower] = useState("");
-  const [number, setNumber] = useState("");
-  const [missing, setMissing] = useState(false);
-
-  function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const found = findUnit(units.data ?? [], tower, number);
-    if (found === undefined) {
-      setMissing(true);
-      return;
-    }
-    setMissing(false);
-    void navigate({
-      to: "/c/$communityId/unidades/$unitId",
-      params: { communityId, unitId: found.id },
-    });
-  }
-
   return (
     <section className="panel" aria-labelledby="finder">
       <div className="panel-head">
         <h2 id="finder">{t.finder.searchTitle}</h2>
       </div>
       {units.isPending ? (
-        <SkeletonStatus label={t.finder.loadingUnits} className="inline-form unit-find">
-          <div className="field" aria-hidden="true">
-            {t.finder.tower}
-            <Skeleton height="48px" />
-          </div>
-          <div className="field" aria-hidden="true">
-            {t.finder.number}
-            <Skeleton height="48px" />
-          </div>
-          <Skeleton width="120px" height="44px" />
+        <SkeletonStatus label={t.finder.loadingUnits}>
+          <FinderSkeleton />
         </SkeletonStatus>
       ) : units.isError ? (
         <p className="notice warn" role="alert">
@@ -113,39 +86,7 @@ function UnitFinder({ communityId }: { communityId: string }) {
           </span>
         </p>
       ) : (
-        <form className="inline-form unit-find" onSubmit={submit}>
-          <label className="field">
-            {t.finder.tower}
-            <input
-              value={tower}
-              required
-              onChange={(event) => {
-                setTower(event.target.value);
-                setMissing(false);
-              }}
-            />
-          </label>
-          <label className="field">
-            {t.finder.number}
-            <input
-              value={number}
-              required
-              onChange={(event) => {
-                setNumber(event.target.value);
-                setMissing(false);
-              }}
-            />
-          </label>
-          <button type="submit" className="btn main">
-            {t.finder.open}
-          </button>
-          {missing && (
-            <p className="notice warn" role="alert">
-              <StateShape shape="warn" />
-              <span>{t.finder.notFound}</span>
-            </p>
-          )}
-        </form>
+        <UnitFinder key={communityId} communityId={communityId} units={units.data} />
       )}
     </section>
   );

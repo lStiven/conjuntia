@@ -164,7 +164,7 @@ Onest no tiene eje de ancho. Los `font-stretch` actuales (de 92 % a 125 %) se el
 - **Tarjetas que se leen una tras otra** (inicios y portada pública): se asoma el borde de la siguiente y debajo hay un punto por tarjeta.
 - **Partes de una pantalla de trabajo** (unidades, residentes, reglas, estado de cuenta, mi unidad, visitantes): arriba va el nombre de cada parte, como pestañas.
 - Cada tarjeta se alcanza deslizando o con un toque. Nada se mueve solo.
-- Las listas y tablas largas sí se desplazan hacia abajo.
+- Una lista larga de unidades se muestra por páginas, con dos flechas para pasarlas, para que la pantalla no crezca con el conjunto (autor, 2026-12-30). Las demás listas y tablas largas se desplazan hacia abajo.
 
 ### Escritorio
 

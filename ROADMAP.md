@@ -77,6 +77,8 @@ Postponed tasks and known bugs are tracked in the [GitHub issues](https://github
 How issues are kept:
 
 - **New:** search for an existing one first. An issue is written in Spanish and says what is missing, why it was postponed and what unblocks it.
+- **Before any development** (author, 2026-12-30): check whether it belongs to an open issue. If it does, follow that issue and add to it whatever the work grew into; if it does not and the work will not be finished at once, open one.
+- **Status** (author, 2026-12-30): an open issue with no status label has not started. `en progreso` goes on when a branch starts on it, `en revisión` replaces it when its pull request opens, and the merge closes it. If the work stops, the label comes off.
 - **Progress:** tick its checkboxes when the pull request that resolves them merges. If what unblocks it changes, edit the text.
 - **Done:** the pull request that completes it says `Closes #N`, so the merge closes it. One that covers only a part says `Refs #N`.
 - **Discarded:** close it as "not planned", with the reason in a comment.

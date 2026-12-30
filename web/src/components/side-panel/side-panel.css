@@ -112,6 +112,17 @@
   .side-grab {
     display: block;
   }
+
+  .side-panel.full {
+    top: 0;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+
+    & .side-grab {
+      display: none;
+    }
+  }
 }
 
 /* The phone menu's "Más" (design roadmap 2.1) is a bottom sheet at any width it appears in. */

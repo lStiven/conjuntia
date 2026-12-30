@@ -1,15 +1,9 @@
 import { ApiError, NetworkError } from "../../api/client";
 import type { RowErrorResponse } from "../../api/generated/model";
+import type { FileProblem } from "../../components/csv-card/CsvCard";
 import { texts } from "./texts";
 
-export interface Problem {
-  readonly message: string;
-  /** The rows the backend refused, when the whole file was rejected. */
-  readonly rows: readonly RowErrorResponse[];
-  readonly truncated: boolean;
-  /** The session is over: the way forward is to sign in, not to retry. */
-  readonly signInInstead: boolean;
-}
+export type Problem = FileProblem;
 
 /**
  * The session that started an upload ended (sign-out, or another account signed in) before the

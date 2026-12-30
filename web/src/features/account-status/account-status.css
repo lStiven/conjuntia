@@ -1,21 +1,9 @@
 /* Screen 1.4, the account status. It reuses the units screens' panels, uploads and tables
- * (communities.css) and adds only what is its own: the search row, the register form, the
+ * (communities.css) and adds only what is its own: the register form, the
  * items table and the two file cards side by side. */
 
 .units.account {
   container: account / inline-size;
-}
-
-.account-search {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 16px;
-
-  & .field {
-    flex: 1 1 10rem;
-    min-width: 0;
-  }
 }
 
 /* The unit's items, then the form to register one, each as wide as the screen. */
@@ -195,17 +183,5 @@
 @keyframes account-settle {
   from {
     background-color: color-mix(in srgb, var(--ok) 16%, transparent);
-  }
-}
-
-/* A phone: tower and number on one line. */
-@media (max-width: 700px) {
-  .account-search .field {
-    flex-basis: 7rem;
-
-    & input {
-      width: 100%;
-      min-width: 0;
-    }
   }
 }

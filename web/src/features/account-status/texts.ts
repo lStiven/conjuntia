@@ -1,3 +1,5 @@
+import { unitName } from "../communities";
+
 /** Every text of the account status screen (1.4), for review. */
 export const texts = {
   /** The short names of the screen's cards on a phone, over the row that slides. */
@@ -23,20 +25,10 @@ export const texts = {
   },
   search: {
     title: "Buscar una unidad",
-    tower: "Torre",
-    number: "Número",
-    submit: "Ver estado",
-    missing: "Escribe el número de la unidad.",
-    towerHint: "Déjala vacía si tu conjunto no tiene torres.",
     noUnits: "El conjunto todavía no tiene unidades. Cárgalas desde la sección Unidades.",
-    notFound: (tower: string, number: string) =>
-      tower === ""
-        ? `No encontramos la unidad ${number}. Revisa que esté escrita como en la lista de unidades.`
-        : `No encontramos la torre ${tower}, apto ${number}. Revisa que estén escritos como en la lista de unidades.`,
   },
   unit: {
-    title: (tower: string, number: string) =>
-      tower === "" ? `Unidad ${number}` : `Torre ${tower}, apto ${number}`,
+    title: unitName,
     loading: "Cargando los pendientes de la unidad…",
     failed: "No pudimos cargar los pendientes de la unidad.",
     notFound: "No encontramos esta unidad. Puede que ya no exista en el conjunto.",
@@ -102,11 +94,6 @@ export const texts = {
     skipped: (n: number) =>
       `${n.toLocaleString("es-CO")} ${n === 1 ? "fila omitida porque la unidad no tenía pendientes abiertos" : "filas omitidas porque las unidades no tenían pendientes abiertos"}:`,
   },
-  file: {
-    label: "Archivo CSV",
-    submitting: "Enviando…",
-    noFile: "Elige un archivo CSV antes de enviarlo.",
-  },
   problems: {
     offline: "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
     sessionEnded: "Tu sesión terminó. Ingresa de nuevo para continuar.",
@@ -118,10 +105,6 @@ export const texts = {
     unexpected: "No pudimos completar la acción. Inténtalo de nuevo.",
     invalidFile: "El archivo no se pudo leer. Revisa que sea un CSV con el encabezado indicado.",
     rejected: "No se cambió nada: el archivo tiene filas con errores.",
-    rejectedList: "Corrige estas filas y vuelve a enviar el archivo:",
-    truncated: "Hay más errores; se muestran los primeros.",
-    row: (line: number) => `Línea ${String(line)}`,
-    detail: "detalle técnico",
     fileConflict:
       "Otra carga está en curso o este archivo ya se envió con otro contenido. Espera unos segundos e inténtalo de nuevo.",
     alreadyClosed: "Ese pendiente ya estaba cerrado. Mostramos la lista al día.",

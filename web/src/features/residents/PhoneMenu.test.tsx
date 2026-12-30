@@ -186,13 +186,13 @@ describe("the panel's menu on a phone", () => {
     );
     renderAt(`${HOME}/residentes`);
     const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Torre"), "2");
+    await user.type(await screen.findByRole("searchbox", { name: "Buscar una unidad" }), "2");
 
     phone = true;
     act(() => {
       for (const listener of changed) listener();
     });
     expect(await bar()).toBeInTheDocument();
-    expect(screen.getByLabelText("Torre")).toHaveValue("2");
+    expect(screen.getByRole("searchbox", { name: "Buscar una unidad" })).toHaveValue("2");
   });
 });
