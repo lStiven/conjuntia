@@ -10,12 +10,13 @@ import type { UnitResponse } from "../../api/generated/model";
 import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
+import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
 import { barWidth, distanceToHundred, sumCoefficients, withComma } from "./coefficient";
 import "./communities.css";
 import { texts } from "./texts";
 import { LoadCard, UpdateCard } from "./UnitsFiles";
 import { UnitsList } from "./UnitsList";
+import { BrowserSkeleton } from "./UnitFinderSkeleton";
 
 const t = texts;
 
@@ -113,22 +114,7 @@ function UnitsBody({
                 <Skeleton className="skeleton-line" width="72px" />
               </span>
             </div>
-            <div className="unit-filter">
-              {[t.list.tower, t.list.number].map((label) => (
-                <div key={label} className="field">
-                  {label}
-                  <Skeleton height="48px" />
-                </div>
-              ))}
-            </div>
-            <SkeletonTable
-              wrapClassName="table-wrap"
-              columns={[
-                { label: t.list.tower },
-                { label: t.list.number },
-                { label: t.list.coefficient, numeric: true },
-              ]}
-            />
+            <BrowserSkeleton />
           </div>
         </Slide>
       </SkeletonStatus>

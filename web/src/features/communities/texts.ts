@@ -1,4 +1,7 @@
 /** Every text of the units screens, for review. */
+const list = new Intl.ListFormat("es-CO");
+const units = (n: number) => `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad" : "unidades"}`;
+
 export const texts = {
   units: {
     tabs: { total: "Total", list: "Lista", upload: "Cargar", update: "Coeficientes" },
@@ -11,9 +14,7 @@ export const texts = {
     signIn: "Ingresar",
     forbidden: "No tienes permiso para ver las unidades de este conjunto.",
     notFound: "No encontramos este conjunto. Puede que ya no pertenezcas a él.",
-    count: (n: number) => `${n.toLocaleString("es-CO")} ${n === 1 ? "unidad" : "unidades"}`,
-    countOf: (shown: number, all: number) =>
-      `${shown.toLocaleString("es-CO")} de ${all.toLocaleString("es-CO")} unidades`,
+    count: units,
     empty: "Todavía no hay unidades. Carga el archivo CSV para crearlas.",
   },
   total: {
@@ -32,17 +33,31 @@ export const texts = {
     below: (gap: string) => `Faltan ${gap} % para llegar a 100 %.`,
     above: (gap: string) => `Sobran ${gap} % sobre 100 %.`,
   },
-  list: {
-    title: "Lista de unidades",
-    caption: "Unidades del conjunto",
+  list: { title: "Lista de unidades" },
+  finder: {
+    label: "Buscar una unidad",
+    hintTower: (example: string) => `Torre o número, ej.: ${example}`,
+    hintNumber: (example: string) => `Número, ej.: ${example}`,
+    erase: "Borrar lo escrito",
+    close: "Cerrar",
+    units: "Unidades encontradas",
+    unit: "Unidad",
     tower: "Torre",
-    number: "Número",
-    coefficient: "Coeficiente",
     allTowers: "Todas",
     noTower: "Sin torre",
-    noMatch: "Ninguna unidad coincide con el filtro.",
-    showAll: "Ver todas",
-    open: (tower: string, number: string) => `Ver la unidad: torre ${tower}, apto ${number}`,
+    count: units,
+    range: (from: number, to: number, total: number) =>
+      `${from.toLocaleString("es-CO")} a ${to.toLocaleString("es-CO")} de ${total.toLocaleString("es-CO")}`,
+    previous: "Página anterior",
+    next: "Página siguiente",
+    nothing: (typed: string) => `No encontramos «${typed}»`,
+    howTheyAre: (towers: readonly string[], numbers: readonly string[]) =>
+      `${towers.length > 1 && towers.length <= 10 ? `Las torres de este conjunto son ${list.format(towers)}. ` : ""}Los números se escriben así: ${numbers.join(", ")}.`,
+    showAll: "Ver todas las unidades",
+    notInTower: (tower: string) => `No está en ${tower}`,
+    notWithoutTower: "No está entre las unidades sin torre",
+    elsewhere: "Hay coincidencias en otras torres.",
+    searchEverywhere: "Buscar en todas las torres",
   },
   upload: {
     title: "Cargar unidades desde un CSV",

@@ -115,12 +115,7 @@ export const texts = {
   finder: {
     title: "Ir a una unidad",
     hint: "Personas, coeficiente e historial de la unidad.",
-    tower: "Torre",
-    number: "Número",
-    open: "Abrir unidad",
-    missing: "Escribe la torre y el número.",
-    notFound: (tower: string, number: string) =>
-      `No hay una unidad ${number} en la torre ${tower}. Revisa los datos.`,
+    loading: "Cargando las unidades…",
     failed: "No pudimos cargar las unidades para buscar en ellas.",
   },
   facts: {

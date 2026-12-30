@@ -1,0 +1,246 @@
+/* Looking for a unit (mockup "MC · 14"): one field, the towers, the units and the pages. */
+
+.line-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.unit-browser {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* The box is the field: the lens and the button to erase sit inside it. */
+.unit-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  & > .line-icon {
+    position: absolute;
+    left: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  & input {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px 0 42px;
+    border: 1px solid color-mix(in srgb, var(--ink) 50%, var(--surface));
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px; /* smaller, and an iPhone zooms the page when it is pressed */
+    text-overflow: ellipsis;
+    appearance: none;
+
+    &::placeholder {
+      color: var(--muted);
+      opacity: 1;
+    }
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+    &:not(:placeholder-shown) {
+      padding-right: 48px;
+    }
+  }
+  & button {
+    position: absolute;
+    right: 2px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+}
+
+/* On a phone the field is a button that opens the search over the whole screen. */
+.unit-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 50%, var(--surface));
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* One of N: native radios, styled through their label. */
+.tower-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  & label {
+    position: relative;
+    flex: none;
+    cursor: pointer;
+  }
+  & input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    background: var(--surface);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 0.2s var(--ease),
+      color 0.2s var(--ease);
+  }
+  & :checked + span {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  & :focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* The columns divide a full page, so only the last page may end in a short row. */
+.unit-tiles {
+  --rows: 3;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-rows: minmax(48px, auto);
+  align-content: start;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  /* As tall as a full page, so the buttons to turn it stay under the finger on the last one. */
+  &.paged {
+    min-height: calc(var(--rows) * 56px - 8px);
+  }
+  @media (max-width: 1200px) {
+    --rows: 4;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .unit-drop & {
+    --rows: 4;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  @media (max-width: 700px) {
+    --rows: 5;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .side-panel & {
+    --rows: 6;
+  }
+}
+
+.unit-tile {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--line-soft);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease);
+
+  &:hover {
+    border-color: var(--accent);
+  }
+}
+
+.unit-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  & .btn {
+    width: 52px;
+    min-height: 44px;
+    padding: 0;
+  }
+  & .btn[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.unit-nothing {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+
+  & output {
+    display: grid;
+    gap: 6px;
+  }
+}
+
+.unit-drop {
+  position: relative;
+  max-width: 620px;
+}
+
+.unit-drop-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-hover);
+}
+
+/* Waiting: only the rows a page has here, however many tiles are drawn. */
+.unit-tiles.waiting {
+  max-height: calc(var(--rows) * 56px - 8px);
+  overflow: hidden;
+}

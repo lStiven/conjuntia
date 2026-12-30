@@ -290,7 +290,7 @@ describe("what could not be checked", () => {
     expect(await title("No pudimos revisar todo el conjunto")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Reintentar" })).toHaveLength(3);
     expect(screen.getByText(/No pudimos cargar las unidades/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Abrir unidad" })).toBeDisabled();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     expect(await screen.findAllByText("No disponible")).toHaveLength(4);
   });
 
@@ -432,24 +432,18 @@ describe("a community just created", () => {
 });
 
 describe("the way to a unit", () => {
-  it("asks for both parts, says when there is no such unit and opens the one there is", async () => {
+  it("opens the unit found, and only once it is known which one", async () => {
     answers(ADMIN);
     const { router } = renderAt(HOME);
     await title("Nada por resolver");
     const user = userEvent.setup();
     const finder = within(screen.getByRole("region", { name: "Ir a una unidad" }));
-    const open = finder.getByRole("button", { name: "Abrir unidad" });
-    await user.type(finder.getByLabelText("Torre"), "2");
-    await user.click(open);
-    expect(finder.getByText("Escribe la torre y el número.")).toBeInTheDocument();
-
-    await user.type(finder.getByLabelText("Número"), "999");
-    expect(finder.queryByText("Escribe la torre y el número.")).not.toBeInTheDocument();
-    await user.click(open);
-    expect(finder.getByText(/No hay una unidad 999 en la torre 2/)).toBeInTheDocument();
-
-    await user.clear(finder.getByLabelText("Número"));
-    await user.type(finder.getByLabelText("Número"), "504{Enter}");
+    const field = await finder.findByRole("searchbox", { name: "Buscar una unidad" });
+    await user.type(field, "999{Enter}");
+    expect(finder.getByText("No encontramos «999»")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(HOME);
+    await user.clear(field);
+    await user.type(field, "2 504{Enter}");
     await waitFor(() =>
       expect(router.state.location.pathname).toBe(
         `${HOME}/unidades/${unitBody("2", "504", "1").id}`,

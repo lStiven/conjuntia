@@ -29,10 +29,11 @@ import {
 } from "../../api/generated/residents/residents";
 import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
+import { useUnitStandingCommunitiesCommunityIdAccountStatusUnitsUnitIdStandingGet } from "../../api/generated/account-status/account-status";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonStatus } from "../../components/skeleton/Skeleton";
-import { withComma } from "../communities/coefficient";
-import { bogotaDay, initials, leaseLastDay, longDay, shortDay } from "./format";
+import { unitName, withComma } from "../communities";
+import { bogotaDay, initials, leaseLastDay, shortDay } from "./format";
 import { PersonPicker, type PickedPerson } from "./PersonPicker";
 import { describeProblem, statusOf, type Action } from "./problem";
 import { texts } from "./texts";
@@ -40,6 +41,7 @@ import "../communities/communities.css";
 import "./people.css";
 
 const t = texts;
+const NOTHING_MORE: readonly string[] = [];
 const MAX_OWNERS = 2;
 const MAX_HOUSEHOLD = 4;
 const DOCUMENT_TYPES: readonly DocumentType[] = ["CC", "CE", "TI", "PA", "PPT"];
@@ -84,7 +86,7 @@ export function UnitDetailPage() {
     unitId,
   );
   const standing = useMyStandingCommunitiesCommunityIdMeGet(communityId);
-  const title = unit.isSuccess ? t.unit.title(unit.data.tower, unit.data.number) : t.unit.back;
+  const title = unit.isSuccess ? unitName(unit.data.tower, unit.data.number) : t.unit.back;
   const heading = usePageHeading(title);
 
   return (
@@ -98,7 +100,7 @@ export function UnitDetailPage() {
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
-        <p>{t.unit.intro}</p>
+        <GoodStanding communityId={communityId} unitId={unitId} />
       </header>
       {unit.isPending || relations.isPending ? (
         <UnitSkeleton />
@@ -113,20 +115,17 @@ export function UnitDetailPage() {
       ) : (
         <div className="unit-grid">
           <Deck label={title} by="tabs">
-            <PeoplePanel
-              communityId={communityId}
-              unitId={unitId}
-              people={relations.data}
-              mayFind={standing.data?.permissions.includes("community.configure") === true}
-            />
-            <div className="unit-side deck-group">
-              <Slide name={t.tabs.coefficient}>
-                <CoefficientPanel communityId={communityId} unit={unit.data} />
-              </Slide>
-              <Slide name={t.tabs.history}>
-                <CoefficientHistory communityId={communityId} unitId={unitId} />
-              </Slide>
-            </div>
+            <Slide name={t.tabs.people}>
+              <PeoplePanel
+                communityId={communityId}
+                unitId={unitId}
+                people={relations.data}
+                mayFind={standing.data?.permissions.includes("community.configure") === true}
+              />
+            </Slide>
+            <Slide name={t.tabs.coefficient}>
+              <CoefficientPanel communityId={communityId} unit={unit.data} />
+            </Slide>
           </Deck>
         </div>
       )}
@@ -143,53 +142,35 @@ function UnitSkeleton() {
     <SkeletonStatus label={t.unit.loading} className="skeleton-contents">
       <div className="unit-grid" aria-hidden="true">
         <Deck label={t.unit.people} by="tabs" waiting>
-          <section className="panel unit-people deck-group">
-            <div className="panel-head">
-              <h2>{t.unit.people}</h2>
-            </div>
-            {[t.unit.owners, t.unit.tenants, t.unit.household].map((title) => (
-              <section key={title} className="people-group" data-slide={title}>
-                <h3>{title}</h3>
-                <div className="people-list">
-                  <div className="person">
-                    <div className="person-line">
-                      <Skeleton className="skeleton-round" width="40px" height="40px" />
-                      <div className="person-who">
-                        <Skeleton className="skeleton-line" width="45%" />
-                        <Skeleton className="skeleton-line" width="30%" />
-                      </div>
+          <Slide name={t.tabs.people}>
+            <section className="panel unit-people">
+              <h2 className="sr-only">{t.unit.people}</h2>
+              {[t.unit.owners, t.unit.tenants, t.unit.household].map((title) => (
+                <section key={title} className="people-group">
+                  <h3>{title}</h3>
+                  <div className="person-line">
+                    <Skeleton className="skeleton-round" width="40px" height="40px" />
+                    <div className="person-who">
+                      <Skeleton className="skeleton-line" width="45%" />
+                      <Skeleton className="skeleton-line" width="30%" />
                     </div>
                   </div>
-                </div>
-              </section>
-            ))}
-          </section>
-          <div className="unit-side deck-group">
-            <section className="panel" data-slide={t.tabs.coefficient}>
+                </section>
+              ))}
+              <Skeleton height="44px" />
+            </section>
+          </Slide>
+          <Slide name={t.tabs.coefficient}>
+            <section className="panel">
               <div className="panel-head">
                 <h2>{t.coefficient.title}</h2>
+                <Skeleton className="skeleton-line" width="96px" />
               </div>
-              <dl className="facts">
-                {[t.coefficient.tower, t.coefficient.number, t.coefficient.coefficient].map(
-                  (label) => (
-                    <div key={label}>
-                      <dt>{label}</dt>
-                      <dd>
-                        <Skeleton className="skeleton-line" width="40%" />
-                      </dd>
-                    </div>
-                  ),
-                )}
-              </dl>
               <Skeleton height="48px" />
-            </section>
-            <section className="panel" data-slide={t.tabs.history}>
-              <div className="panel-head">
-                <h2>{t.coefficient.historyTitle}</h2>
-              </div>
+              <h3>{t.coefficient.historyTitle}</h3>
               <Skeleton className="skeleton-line" />
             </section>
-          </div>
+          </Slide>
         </Deck>
       </div>
     </SkeletonStatus>
@@ -231,6 +212,49 @@ function LoadProblem({ error, retry }: { error: unknown; retry: () => void }) {
   );
 }
 
+/** Whether the unit is up to date, and the way to what it owes. */
+function GoodStanding({ communityId, unitId }: { communityId: string; unitId: string }) {
+  const standing = useUnitStandingCommunitiesCommunityIdAccountStatusUnitsUnitIdStandingGet(
+    communityId,
+    unitId,
+  );
+  if (standing.isPending) {
+    return (
+      <SkeletonStatus label={t.standing.loading} className="unit-standing">
+        <Skeleton className="skeleton-line" width="120px" />
+      </SkeletonStatus>
+    );
+  }
+  if (standing.isError) {
+    return <div className="unit-standing muted">{t.standing.failed}</div>;
+  }
+  // Not a paragraph: a phone hides those of a screen's heading (panel-frame.css).
+  return (
+    <div className="unit-standing">
+      {standing.data.in_good_standing ? (
+        <span className="state-tag ok">
+          <StateShape shape="ok" />
+          {t.standing.good}
+        </span>
+      ) : (
+        <>
+          <span className="state-tag bad">
+            <StateShape shape="bad" />
+            {t.standing.owing}
+          </span>
+          <Link
+            to="/c/$communityId/estado-de-cuenta"
+            params={{ communityId }}
+            search={{ unidad: unitId }}
+          >
+            {t.standing.see}
+          </Link>
+        </>
+      )}
+    </div>
+  );
+}
+
 function PeoplePanel({
   communityId,
   unitId,
@@ -251,15 +275,11 @@ function PeoplePanel({
   const sponsors = tenants.length > 0 ? tenants : [...owners, ...tenants];
   const [closed, setClosed] = useState<UnitPersonResponse["kind"] | null>(null);
   return (
-    <section className="panel unit-people deck-group" aria-labelledby="unit-people">
-      <div className="panel-head">
-        <h2 id="unit-people">{t.unit.people}</h2>
-      </div>
-      <Group
-        closed={closed === "owner"}
-        title={t.unit.owners}
-        note={t.unit.registered(owners.length)}
-      >
+    <section className="panel unit-people" aria-labelledby="unit-people">
+      <h2 id="unit-people" className="sr-only">
+        {t.unit.people}
+      </h2>
+      <Group closed={closed === "owner"} title={t.unit.owners}>
         {owners.map((person) => (
           <PersonRow
             key={person.id}
@@ -269,26 +289,13 @@ function PeoplePanel({
             onClosed={() => {
               setClosed(person.kind);
             }}
-            detail={t.unit.ownerSince(longDay(person.valid_from))}
+            since={t.unit.since(shortDay(person.valid_from))}
             warnClose
           />
         ))}
         {owners.length === 0 && <p className="muted">{t.unit.none}</p>}
-        {owners.length < MAX_OWNERS && (
-          <AddPerson
-            kind="owner"
-            communityId={communityId}
-            unitId={unitId}
-            mayFind={mayFind}
-            sponsors={[]}
-          />
-        )}
       </Group>
-      <Group
-        closed={closed === "tenant"}
-        title={t.unit.tenants}
-        note={t.unit.registered(tenants.length)}
-      >
+      <Group closed={closed === "tenant"} title={t.unit.tenants}>
         {tenants.map((person) => (
           <PersonRow
             key={person.id}
@@ -298,22 +305,28 @@ function PeoplePanel({
             onClosed={() => {
               setClosed(person.kind);
             }}
-            detail={
+            since={
               person.valid_until === null
-                ? longDay(person.valid_from)
-                : t.unit.lease(shortDay(person.valid_from), shortDay(leaseEnd(person.valid_until)))
+                ? t.unit.since(shortDay(person.valid_from))
+                : t.unit.until(shortDay(leaseEnd(person.valid_until)))
             }
+            more={[
+              ...(person.valid_until === null
+                ? []
+                : [
+                    t.unit.lease(
+                      shortDay(person.valid_from),
+                      shortDay(leaseEnd(person.valid_until)),
+                    ),
+                  ]),
+              t.unit.ownerOnly,
+            ]}
             tenant
           />
         ))}
-        {tenants.length === 0 && <p className="muted">{t.unit.none}</p>}
-        <p className="muted">{t.unit.ownerOnly}</p>
+        {tenants.length === 0 && <p className="muted">{t.unit.noTenants}</p>}
       </Group>
-      <Group
-        closed={closed === "household"}
-        title={t.unit.household}
-        note={t.unit.householdNote(household.length)}
-      >
+      <Group closed={closed === "household"} title={t.unit.household}>
         {household.map((person) => (
           <PersonRow
             key={person.id}
@@ -323,13 +336,22 @@ function PeoplePanel({
             onClosed={() => {
               setClosed(person.kind);
             }}
-            detail={t.unit.householdSince(
-              longDay(person.valid_from),
-              nameOf(person.sponsor_person_id),
-            )}
+            since={t.unit.since(shortDay(person.valid_from))}
+            more={sponsoredBy(nameOf(person.sponsor_person_id))}
           />
         ))}
         {household.length === 0 && <p className="muted">{t.unit.none}</p>}
+      </Group>
+      <div className="people-add">
+        {owners.length < MAX_OWNERS && (
+          <AddPerson
+            kind="owner"
+            communityId={communityId}
+            unitId={unitId}
+            mayFind={mayFind}
+            sponsors={[]}
+          />
+        )}
         {household.length < MAX_HOUSEHOLD &&
           (sponsors.length === 0 ? (
             <p className="notice info">
@@ -345,9 +367,13 @@ function PeoplePanel({
               sponsors={sponsors}
             />
           ))}
-      </Group>
+      </div>
     </section>
   );
+}
+
+function sponsoredBy(sponsor: string | null): readonly string[] {
+  return sponsor === null ? [] : [t.unit.sponsoredBy(sponsor)];
 }
 
 /** The later of two `YYYY-MM-DD` days (they sort as text). */
@@ -367,22 +393,18 @@ function leaseEnd(validUntil: string): string {
 
 function Group({
   title,
-  note,
   closed,
   children,
 }: {
   title: string;
-  note: string;
   /** One of its relations was just closed: said here, since the row left with its message. */
   closed: boolean;
   children: React.ReactNode;
 }) {
   const id = useId();
   return (
-    <section className="people-group" aria-labelledby={id} data-slide={title}>
-      <h3 id={id}>
-        {title} <span className="muted">{note}</span>
-      </h3>
+    <section className="people-group" aria-labelledby={id}>
+      <h3 id={id}>{title}</h3>
       {closed && <FeedbackLine feedback={{ ok: true, message: t.actions.closed }} />}
       <div className="people-list">{children}</div>
     </section>
@@ -393,7 +415,8 @@ function PersonRow({
   communityId,
   unitId,
   person,
-  detail,
+  since,
+  more = NOTHING_MORE,
   warnClose = false,
   tenant = false,
   onClosed,
@@ -401,12 +424,17 @@ function PersonRow({
   communityId: string;
   unitId: string;
   person: UnitPersonResponse;
-  detail: string;
+  /** One short line under the name. */
+  since: string;
+  /** What is told once the row is open. */
+  more?: readonly string[];
   warnClose?: boolean;
   tenant?: boolean;
   onClosed: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const actionsId = useId();
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [signIn, setSignIn] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -466,135 +494,150 @@ function PersonRow({
     },
   });
   const busy = close.isPending || invite.isPending || lease.isPending;
-  const state = person.is_minor
-    ? { tone: "info", text: t.unit.minor }
+  const account = person.is_minor
+    ? t.unit.minor
     : person.has_account
-      ? { tone: "ok", text: t.unit.withAccount }
-      : { tone: "info", text: t.unit.withoutAccount };
+      ? t.unit.withAccount
+      : t.unit.withoutAccount;
 
   return (
     <div className="person">
-      <div className="person-line">
+      <button
+        type="button"
+        className="person-line"
+        aria-expanded={open}
+        aria-controls={actionsId}
+        onClick={() => setOpen(!open)}
+      >
         <span className="avatar" aria-hidden="true">
           {initials(person.full_name)}
         </span>
-        <div className="person-who">
+        <span className="person-who">
           <strong>{person.full_name}</strong>
-          <span className="muted">{detail}</span>
-        </div>
-        <div className="person-state">
-          <span className={`pill ${state.tone}`}>{state.text}</span>
+          <span className="muted">
+            {since} · {account}
+          </span>
           {person.not_renewing && <span className="pill info">{t.unit.notRenewing}</span>}
-        </div>
-      </div>
-      <div className="person-actions">
-        {!person.is_minor && !person.has_account && (
-          <button
-            type="button"
-            className="btn small"
-            disabled={busy}
-            onClick={() => {
-              setFeedback(null);
-              invite.mutate({ communityId, personId: person.person_id });
-            }}
-          >
-            {t.actions.resend}
-          </button>
-        )}
-        {tenant && !shortening && (
-          <button
-            type="button"
-            className="btn small"
-            disabled={busy}
-            onClick={() => {
-              setFeedback(null);
-              setShortening(true);
-            }}
-          >
-            {t.actions.shorten}
-          </button>
-        )}
-        {!confirming ? (
-          <button
-            type="button"
-            className="btn small"
-            disabled={busy}
-            onClick={() => {
-              setFeedback(null);
-              setConfirming(true);
-            }}
-          >
-            {t.actions.close}
-          </button>
-        ) : (
-          <span className="confirm">
-            {warnClose && <span className="muted">{t.actions.closeOwnerWarning}</span>}
-            <button
-              type="button"
-              className="btn small main"
-              disabled={busy}
-              onClick={() => {
-                close.mutate({ communityId, unitId, relationId: person.id });
-              }}
-            >
-              {t.actions.confirmClose}
-            </button>
+        </span>
+        <svg className="person-mark" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <div id={actionsId} className="person-more" hidden={!open}>
+        {more.map((line) => (
+          <p key={line} className="muted">
+            {line}
+          </p>
+        ))}
+        <div className="person-actions">
+          {!person.is_minor && !person.has_account && (
             <button
               type="button"
               className="btn small"
               disabled={busy}
               onClick={() => {
-                setConfirming(false);
+                setFeedback(null);
+                invite.mutate({ communityId, personId: person.person_id });
+              }}
+            >
+              {t.actions.resend}
+            </button>
+          )}
+          {tenant && !shortening && (
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy}
+              onClick={() => {
+                setFeedback(null);
+                setShortening(true);
+              }}
+            >
+              {t.actions.shorten}
+            </button>
+          )}
+          {!confirming ? (
+            <button
+              type="button"
+              className="btn small"
+              disabled={busy}
+              onClick={() => {
+                setFeedback(null);
+                setConfirming(true);
+              }}
+            >
+              {t.actions.close}
+            </button>
+          ) : (
+            <span className="confirm">
+              {warnClose && <span className="muted">{t.actions.closeOwnerWarning}</span>}
+              <button
+                type="button"
+                className="btn small main"
+                disabled={busy}
+                onClick={() => {
+                  close.mutate({ communityId, unitId, relationId: person.id });
+                }}
+              >
+                {t.actions.confirmClose}
+              </button>
+              <button
+                type="button"
+                className="btn small"
+                disabled={busy}
+                onClick={() => {
+                  setConfirming(false);
+                }}
+              >
+                {t.actions.cancel}
+              </button>
+            </span>
+          )}
+        </div>
+        {shortening && (
+          <form
+            className="inline-form"
+            onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
+              event.preventDefault();
+              if (until === "") {
+                return;
+              }
+              lease.mutate({ communityId, unitId, relationId: person.id, data: { end: until } });
+            }}
+          >
+            <label className="field">
+              {t.actions.shortenTitle}
+              <input
+                type="date"
+                required
+                value={until}
+                min={laterDay(today, bogotaDay(new Date(person.valid_from)))}
+                max={
+                  person.valid_until === null
+                    ? undefined
+                    : dayBefore(leaseLastDay(person.valid_until))
+                }
+                onChange={(event) => {
+                  setUntil(event.target.value);
+                }}
+              />
+            </label>
+            <button type="submit" className="btn main small" disabled={busy}>
+              {t.actions.shortenSave}
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                setShortening(false);
               }}
             >
               {t.actions.cancel}
             </button>
-          </span>
+          </form>
         )}
+        <FeedbackLine feedback={feedback} signIn={signIn} />
       </div>
-      {shortening && (
-        <form
-          className="inline-form"
-          onSubmit={(event: SubmitEvent<HTMLFormElement>) => {
-            event.preventDefault();
-            if (until === "") {
-              return;
-            }
-            lease.mutate({ communityId, unitId, relationId: person.id, data: { end: until } });
-          }}
-        >
-          <label className="field">
-            {t.actions.shortenTitle}
-            <input
-              type="date"
-              required
-              value={until}
-              min={laterDay(today, bogotaDay(new Date(person.valid_from)))}
-              max={
-                person.valid_until === null
-                  ? undefined
-                  : dayBefore(leaseLastDay(person.valid_until))
-              }
-              onChange={(event) => {
-                setUntil(event.target.value);
-              }}
-            />
-          </label>
-          <button type="submit" className="btn main small" disabled={busy}>
-            {t.actions.shortenSave}
-          </button>
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              setShortening(false);
-            }}
-          >
-            {t.actions.cancel}
-          </button>
-        </form>
-      )}
-      <FeedbackLine feedback={feedback} signIn={signIn} />
     </div>
   );
 }
@@ -708,13 +751,15 @@ function AddPerson({
         >
           {title}
         </button>
-        <span className="muted">{note}</span>
         <FeedbackLine feedback={feedback} signIn={signIn} />
       </div>
     );
   }
   return (
     <form className="add-form" onSubmit={submit} aria-label={title} noValidate>
+      <h3>
+        {title} <span className="muted">{note}</span>
+      </h3>
       <fieldset disabled={pending}>
         <legend>{t.add.mode}</legend>
         <label className="rule-option">
@@ -908,21 +953,8 @@ function CoefficientPanel({ communityId, unit }: { communityId: string; unit: Un
     <section className="panel" aria-labelledby="unit-data">
       <div className="panel-head">
         <h2 id="unit-data">{t.coefficient.title}</h2>
+        <strong className="unit-coefficient">{withComma(unit.coefficient)} %</strong>
       </div>
-      <dl className="facts">
-        <div>
-          <dt>{t.coefficient.tower}</dt>
-          <dd>{unit.tower}</dd>
-        </div>
-        <div>
-          <dt>{t.coefficient.number}</dt>
-          <dd>{unit.number}</dd>
-        </div>
-        <div>
-          <dt>{t.coefficient.coefficient}</dt>
-          <dd>{withComma(unit.coefficient)} %</dd>
-        </div>
-      </dl>
       {editing ? (
         <form
           className="inline-form"
@@ -979,6 +1011,7 @@ function CoefficientPanel({ communityId, unit }: { communityId: string; unit: Un
         </button>
       )}
       <FeedbackLine feedback={feedback} signIn={signIn} />
+      <CoefficientHistory communityId={communityId} unitId={unit.id} />
     </section>
   );
 }
@@ -989,10 +1022,8 @@ function CoefficientHistory({ communityId, unitId }: { communityId: string; unit
     unitId,
   );
   return (
-    <section className="panel" aria-labelledby="unit-history">
-      <div className="panel-head">
-        <h2 id="unit-history">{t.coefficient.historyTitle}</h2>
-      </div>
+    <section className="unit-history" aria-labelledby="unit-history">
+      <h3 id="unit-history">{t.coefficient.historyTitle}</h3>
       {changes.isPending ? (
         <SkeletonStatus label={t.coefficient.historyLoading}>
           <Skeleton height="18px" />

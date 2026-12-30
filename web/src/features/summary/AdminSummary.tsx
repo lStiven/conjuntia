@@ -1,10 +1,10 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type { MyStanding } from "../../api/generated/model";
 import { Deck, Slide } from "../../components/deck/Deck";
 import { StateShape } from "../../components/shapes";
 import { Skeleton, SkeletonLines, SkeletonStatus } from "../../components/skeleton/Skeleton";
-import { findUnit } from "../communities";
+import { FinderSkeleton, UnitFinder } from "../communities";
 import { longDay } from "../people";
 import { CalmCard, MattersCard, MattersSkeleton, type Reach } from "./Matters";
 import { SetupSteps } from "./SetupSteps";
@@ -131,7 +131,7 @@ export function AdminSummary({
         <Deck label={texts.atHand} by="peek">
           {!summary.setup && summary.manages && (
             <Slide name={texts.finder.title}>
-              <UnitFinder communityId={communityId} units={summary.units} />
+              <FinderCard communityId={communityId} units={summary.units} />
             </Slide>
           )}
           {!summary.setup && (
@@ -173,58 +173,27 @@ export function AtHandSkeleton() {
   );
 }
 
-function UnitFinder({ communityId, units }: { communityId: string; units: Summary["units"] }) {
+function FinderCard({ communityId, units }: { communityId: string; units: Summary["units"] }) {
   const t = texts.finder;
   const titleId = useId();
-  const navigate = useNavigate();
-  const [typed, setTyped] = useState({ tower: "", number: "" });
-  const [problem, setProblem] = useState("");
-
-  function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const tower = typed.tower.trim();
-    const number = typed.number.trim();
-    if (tower === "" || number === "") {
-      setProblem(t.missing);
-      return;
-    }
-    const found = findUnit(units.data ?? [], tower, number);
-    if (found === undefined) {
-      setProblem(t.notFound(tower, number));
-      return;
-    }
-    void navigate({
-      to: "/c/$communityId/unidades/$unitId",
-      params: { communityId, unitId: found.id },
-    });
-  }
-
-  const field = (name: "tower" | "number") => (
-    <label className="field">
-      {t[name]}
-      <input
-        value={typed[name]}
-        autoComplete="off"
-        onChange={(event) => {
-          setTyped({ ...typed, [name]: event.target.value });
-          setProblem("");
-        }}
-      />
-    </label>
-  );
-
   return (
     <section aria-labelledby={titleId}>
       <h2 id={titleId}>{t.title}</h2>
       <p className="muted">{t.hint}</p>
-      <form className="summary-find" onSubmit={submit}>
-        {field("tower")}
-        {field("number")}
-        <button type="submit" className="btn" disabled={!units.isSuccess}>
-          {t.open}
-        </button>
-      </form>
-      <output className="summary-result">{units.isError ? t.failed : problem}</output>
+      <div className="summary-find">
+        {units.isError ? (
+          <p className="notice warn" role="alert">
+            <StateShape shape="warn" />
+            <span>{t.failed}</span>
+          </p>
+        ) : units.isPending ? (
+          <SkeletonStatus label={t.loading}>
+            <FinderSkeleton />
+          </SkeletonStatus>
+        ) : (
+          <UnitFinder communityId={communityId} units={units.data} />
+        )}
+      </div>
     </section>
   );
 }

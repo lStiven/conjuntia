@@ -68,11 +68,11 @@ function open(items: unknown[] = [], units: unknown[] = [UNIT]) {
   return renderAt(PAGE);
 }
 
-async function lookUp(tower = "2", number = "504") {
+const field = () => screen.findByRole("searchbox", { name: "Buscar una unidad" });
+
+async function lookUp(typed = "2 504") {
   const user = userEvent.setup();
-  await user.type(await screen.findByLabelText("Torre"), tower);
-  await user.type(screen.getByLabelText("Número"), number);
-  await user.click(screen.getByRole("button", { name: "Ver estado" }));
+  await user.type(await field(), `${typed}{Enter}`);
   return user;
 }
 
@@ -94,7 +94,7 @@ async function sendFile(card: string, button: string) {
 }
 
 describe("account status screen", () => {
-  it("looks a unit up by tower and number and tells it has outstanding items", async () => {
+  it("looks a unit up and tells it has outstanding items", async () => {
     open([OPEN_FEE, CLOSED_FINE]);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Estado de cuenta" }),
@@ -137,35 +137,36 @@ describe("account status screen", () => {
     expect(card.getByText(/^20 oct 2026, 10:00\sa\.\sm\.$/)).toBeInTheDocument();
   });
 
-  it("matches the tower and number without caring about case or edge spaces", async () => {
-    open([], [unitBody("A", "12B", "1.000000")]);
-    await lookUp(" a ", "12b ");
-    expect(await screen.findByRole("heading", { name: "Torre A, apto 12B" })).toBeInTheDocument();
+  it("keeps the unit in the address, so it can be opened from its own page", async () => {
+    open([OPEN_FEE]);
+    cleanup();
+    const { router } = renderAt(`${PAGE}?unidad=${UNIT.id}`);
+    expect(await screen.findByRole("heading", { name: "Torre 2, apto 504" })).toBeInTheDocument();
+    await router.navigate({
+      to: "/c/$communityId/estado-de-cuenta",
+      params: { communityId: COMMUNITY_ID },
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Torre 2, apto 504" })).not.toBeInTheDocument(),
+    );
+    await lookUp();
+    await waitFor(() => expect(router.state.location.search).toEqual({ unidad: UNIT.id }));
   });
 
-  it("finds a unit that belongs to no tower, leaving the tower empty", async () => {
+  it("says when the address names a unit that is not here", async () => {
+    open();
+    cleanup();
+    renderAt(`${PAGE}?unidad=otra`);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No encontramos esta unidad");
+    await lookUp();
+    expect(await screen.findByRole("heading", { name: "Torre 2, apto 504" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("finds a unit that belongs to no tower", async () => {
     open([], [unitBody("", "5", "1.000000")]);
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Ver estado" }));
-    expect(await screen.findByText("Escribe el número de la unidad.")).toBeVisible();
-    expect(screen.getByLabelText("Número")).toHaveFocus();
-    await user.type(screen.getByLabelText("Número"), "5");
-    await user.click(screen.getByRole("button", { name: "Ver estado" }));
+    await lookUp("5");
     expect(await screen.findByRole("heading", { name: "Unidad 5" })).toBeInTheDocument();
-  });
-
-  it("says a house number that does not exist when no tower was typed", async () => {
-    open([], [unitBody("", "5", "1.000000")]);
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Número"), "9");
-    await user.click(screen.getByRole("button", { name: "Ver estado" }));
-    expect(await screen.findByText(/No encontramos la unidad 9/)).toBeVisible();
-  });
-
-  it("prefers the unit typed exactly when two differ only in case", async () => {
-    open([], [unitBody("A", "1", "0.500000"), unitBody("a", "1", "0.500000")]);
-    await lookUp("a", "1");
-    expect(await screen.findByRole("heading", { name: "Torre a, apto 1" })).toBeInTheDocument();
   });
 
   it("says the unit is up to date when nothing is open", async () => {
@@ -180,19 +181,6 @@ describe("account status screen", () => {
     await lookUp();
     expect(await screen.findByText(/no tiene pendientes registrados/)).toBeInTheDocument();
     expect(screen.getByText("Al día")).toBeInTheDocument();
-  });
-
-  it("asks for the number, and says when the unit does not exist", async () => {
-    open();
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Ver estado" }));
-    expect(await screen.findByText("Escribe el número de la unidad.")).toBeVisible();
-    expect(screen.getByLabelText("Número")).toHaveFocus();
-    await user.type(screen.getByLabelText("Torre"), "9");
-    expect(screen.queryByText(/Escribe el número/)).not.toBeInTheDocument();
-    await user.type(screen.getByLabelText("Número"), "999");
-    await user.click(screen.getByRole("button", { name: "Ver estado" }));
-    expect(await screen.findByText(/No encontramos la torre 9, apto 999/)).toBeVisible();
   });
 
   it("points to the units section when the community has no units", async () => {
@@ -659,7 +647,7 @@ describe("account status screen", () => {
     status = 200;
     server.use(http.get("*/api/communities/:id/units", () => HttpResponse.json([UNIT])));
     await userEvent.setup().click(retry);
-    expect(await screen.findByRole("button", { name: "Ver estado" })).toBeVisible();
+    expect(await field()).toBeVisible();
   });
 
   it("offers no retry after a 403 on the unit list", async () => {

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { ApiError } from "../../api/client";
 import { accountOf, getAccessToken, getSessionGeneration } from "../../auth/session";
@@ -17,8 +17,8 @@ import { CsvCard, FileRows } from "../../components/csv-card/CsvCard";
 import { Deck, Slide } from "../../components/deck/Deck";
 import { usePageHeading } from "../../components/page-heading/usePageHeading";
 import { StateShape } from "../../components/shapes";
-import { Skeleton, SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
-import { findUnit } from "../communities";
+import { SkeletonStatus, SkeletonTable } from "../../components/skeleton/Skeleton";
+import { FinderSkeleton, UnitFinder } from "../communities";
 import "../communities/communities.css";
 import "./account-status.css";
 import { prepareKey, type Operation } from "./operationKeys";
@@ -37,19 +37,18 @@ function statusOf(error: unknown): number | null {
 }
 
 /**
- * Screen 1.4: whether a unit has outstanding items. An administrator looks a unit up by tower
- * and number, registers or closes its items, or loads and closes many with a CSV. Nothing here
+ * Screen 1.4: whether a unit has outstanding items. An administrator looks a unit up,
+ * registers or closes its items, or loads and closes many with a CSV. Nothing here
  * is money: the backend keeps a kind, a reason and a date, never an amount.
  */
 export function AccountStatusPage() {
   const { communityId } = useParams({ from: "/c/$communityId/estado-de-cuenta" });
   const units = useListUnitsCommunitiesCommunityIdUnitsGet(communityId);
   const heading = usePageHeading(t.title);
-  const [looked, setLooked] = useState<{ tower: string; number: string } | null>(null);
-  const unit =
-    looked !== null && units.isSuccess
-      ? findUnit(units.data, looked.tower, looked.number)
-      : undefined;
+  // The unit is in the address, so its own page leads here and "back" returns to the one before.
+  const { unidad } = useSearch({ from: "/c/$communityId/estado-de-cuenta" });
+  const navigate = useNavigate({ from: "/c/$communityId/estado-de-cuenta" });
+  const unit = units.data?.find(({ id }) => id === unidad);
 
   return (
     <div className="units account">
@@ -68,18 +67,7 @@ export function AccountStatusPage() {
                 <div className="panel-head">
                   <h2>{t.search.title}</h2>
                 </div>
-                <div className="account-search">
-                  <div className="field">
-                    {t.search.tower}
-                    <Skeleton height="48px" />
-                  </div>
-                  <div className="field">
-                    {t.search.number}
-                    <Skeleton height="48px" />
-                  </div>
-                  <Skeleton height="48px" width="120px" />
-                </div>
-                <p className="muted">{t.search.towerHint}</p>
+                <FinderSkeleton />
               </section>
             </SkeletonStatus>
           )}
@@ -87,10 +75,10 @@ export function AccountStatusPage() {
           {units.isSuccess && (
             <>
               <SearchCard
-                empty={units.data.length === 0}
-                notFound={looked !== null && unit === undefined}
-                looked={looked}
-                onSearch={setLooked}
+                communityId={communityId}
+                units={units.data}
+                missing={unidad !== undefined && unit === undefined}
+                onPick={({ id }) => void navigate({ search: { unidad: id }, resetScroll: false })}
               />
               {unit !== undefined && (
                 <UnitSection key={unit.id} communityId={communityId} unit={unit} />
@@ -184,83 +172,28 @@ function ItemsError({ error, retry }: { error: unknown; retry: () => void }) {
 }
 
 function SearchCard({
-  empty,
-  notFound,
-  looked,
-  onSearch,
+  communityId,
+  units,
+  missing,
+  onPick,
 }: {
-  empty: boolean;
-  notFound: boolean;
-  looked: { tower: string; number: string } | null;
-  onSearch: (value: { tower: string; number: string }) => void;
+  communityId: string;
+  units: readonly UnitResponse[];
+  /** The address names a unit that this community does not have. */
+  missing: boolean;
+  onPick: (unit: UnitResponse) => void;
 }) {
-  const [tower, setTower] = useState("");
-  const [number, setNumber] = useState("");
-  const [missing, setMissing] = useState(false);
-  const numberInput = useRef<HTMLInputElement>(null);
-  const problem = missing
-    ? t.search.missing
-    : empty
-      ? t.search.noUnits
-      : notFound && looked !== null
-        ? t.search.notFound(looked.tower, looked.number)
-        : null;
-
+  const problem = units.length === 0 ? t.search.noUnits : missing ? t.unit.notFound : null;
   return (
     <section className="panel" aria-labelledby="account-search">
       <div className="panel-head">
         <h2 id="account-search">{t.search.title}</h2>
       </div>
-      <form
-        className="account-search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          // A unit may belong to no tower (houses): only the number is required.
-          if (number.trim() === "") {
-            setMissing(true);
-            numberInput.current?.focus();
-            return;
-          }
-          setMissing(false);
-          onSearch({ tower: tower.trim(), number: number.trim() });
-        }}
-      >
-        <label className="field">
-          {t.search.tower}
-          <input
-            value={tower}
-            autoComplete="off"
-            aria-describedby={
-              problem === null ? "account-tower-hint" : "account-tower-hint account-search-problem"
-            }
-            onChange={(event) => {
-              setTower(event.target.value);
-              setMissing(false);
-            }}
-          />
-        </label>
-        <label className="field">
-          {t.search.number}
-          <input
-            ref={numberInput}
-            value={number}
-            autoComplete="off"
-            aria-describedby={problem === null ? undefined : "account-search-problem"}
-            onChange={(event) => {
-              setNumber(event.target.value);
-              setMissing(false);
-            }}
-          />
-        </label>
-        <button type="submit" className="btn main">
-          {t.search.submit}
-        </button>
-      </form>
-      <p className="muted" id="account-tower-hint">
-        {t.search.towerHint}
-      </p>
+      {units.length > 0 && (
+        <UnitFinder key={communityId} communityId={communityId} units={units} onPick={onPick} />
+      )}
       {problem !== null && (
-        <p className="notice warn" id="account-search-problem" role="alert">
+        <p className="notice warn" role="alert">
           <StateShape shape="warn" />
           <span>{problem}</span>
         </p>
