@@ -46,11 +46,13 @@ def units(
     community: CommunityId,
     coefficients: tuple[str, ...] = ("25", "25", "25", "25"),
 ) -> list[UUID]:
-    """One owned unit per coefficient (so the notice has recipients)."""
+    """One owned unit per coefficient (so the notice has recipients): unit 1 is of o0@example.com,
+    called "Owner 0", and so on."""
     made: list[UUID] = []
     for index, coefficient in enumerate(coefficients):
         number = str(index + 1)
-        own(session_factory, open_account, clock, community, number, f"o{index}@example.com")
+        email, name = f"o{index}@example.com", f"Owner {index}"
+        own(session_factory, open_account, clock, community, number, email, name)
         # `own` created the unit with the default coefficient: set the one this test wants.
         with session_factory.begin() as session:
             set_community_context(session, community)

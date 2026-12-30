@@ -16,7 +16,7 @@ Mientras un módulo diga «Pendiente», sus flujos no están documentados aquí,
 | Estado de cuenta (`account_status`) | En parte: llegar al estado de cuenta de una unidad |
 | Portería, visitantes y paquetes (`gatehouse`) | Pendiente |
 | Notificaciones y cola de trabajos (`notifications`, `shared`) | Pendiente |
-| Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades» y lo que consulta quien convoca |
+| Asambleas (`assemblies`) | En parte: quién las lee, «mis unidades», lo que consulta quien convoca y los poderes |
 | Sorteos, reservas y solicitudes (`lottery`, `reservations`, `service_requests`) | Módulos sin construir |
 
 ## Formato
@@ -87,7 +87,7 @@ Las reglas están en `src/mi_conjunto/account_status/CLAUDE.md`. Las pruebas son
 
 ## Asambleas
 
-La regla de lectura está en `src/mi_conjunto/assemblies/CLAUDE.md`, «Reading rule». Las pruebas unitarias son de `tests/assemblies/unit/test_reading.py`.
+La regla de lectura está en `src/mi_conjunto/assemblies/CLAUDE.md`, «Reading rule». Las pruebas unitarias son de `tests/assemblies/unit/test_reading.py`; las consultas a PostgreSQL de «mis unidades» se prueban en `test_readings.py`.
 
 | ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
 | --- | --- | --- | --- | --- | --- |
@@ -102,12 +102,12 @@ La regla de lectura está en `src/mi_conjunto/assemblies/CLAUDE.md`, «Reading r
 | ASA-09 | Quien lee una asamblea | Ve el plazo y las reglas | Las vigentes hasta que abre; después, las que se copiaron | Unitaria | `test_the_terms_follow_the_rules_until_the_opening_freezes_them` |
 | ASA-10 | Apoderado | Recibe un poder, asiste, vota y ve el resultado | Lee solo esa asamblea en cada paso, también después del cierre | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
 
-Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (convener)». Las pruebas unitarias son de `tests/assemblies/unit/test_convener_view.py`.
+Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (convener)». Las pruebas unitarias son de `tests/assemblies/unit/test_convener_view.py`; las consultas a PostgreSQL se prueban en `test_readings.py`.
 
 | ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
 | --- | --- | --- | --- | --- | --- |
 | ASA-11 | Quien convoca | Ve el quórum mientras llega la gente | Con la mitad exacta no hay quórum; con el coeficiente mínimo por encima, sí. Una unidad con deuda suma | Unitaria | `test_exactly_half_is_no_quorum_and_the_smallest_coefficient_above_is` |
-| ASA-12 | Dos propietarios de una unidad | Registran su asistencia | La unidad suma una sola vez al quórum | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL. La entrada única la cubre `test_attendance.py` |
+| ASA-12 | Dos propietarios de una unidad | Registran su asistencia | La unidad suma una sola vez al quórum | Integración | `test_readings.py`, `test_the_convener_reads_the_units_present_from_what_the_opening_copied` |
 | ASA-13 | Quien convoca | Ve el quórum de una asamblea sin abrir, cancelada o cerrada | 409 si no abrió; si ya cerró, lo sigue viendo | Unitaria | `test_the_quorum_is_read_once_opened_and_also_after_closing` |
 | ASA-14 | Quien convoca y administra unidades | Ve qué unidades presentes no votan | Solo las presentes, sin decir por qué | Unitaria | `test_the_units_not_voting_are_the_present_ones_only` |
 | ASA-15 | Quien tiene solo uno de los dos permisos | Ve qué unidades presentes no votan | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
@@ -116,7 +116,34 @@ Lo que consulta quien convoca. La regla está en «B1, B5 (convener) and B6 (con
 | ASA-18 | Quien convoca | Ve las unidades de la asamblea | Las del conjunto hasta que abre; después, solo las que se copiaron | Unitaria | `test_a_unit_loaded_after_the_opening_is_not_one_of_the_assembly` |
 | ASA-19 | Quien convoca | Pregunta desde qué fecha puede convocar | La primera fecha que la convocatoria acepta | Unitaria | `test_the_earliest_date_is_the_first_one_convening_accepts` |
 | ASA-20 | Quien no puede convocar | Pide cualquiera de estas consultas | 403 | Unitaria | `test_who_may_ask_for_each_reading` |
-| ASA-21 | Persona de otro conjunto | Pide cualquiera de estas consultas | Responde igual que si la asamblea no existiera | A mano (2026-12-29) | Recorrido por HTTP contra PostgreSQL |
+| ASA-21 | Persona de otro conjunto | Pide «mis unidades», el quórum, las unidades que no votan o las de la asamblea | Responde igual que si la asamblea no existiera | Integración | `test_readings.py`, `test_another_communitys_assembly_reads_like_a_missing_one` |
+
+El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code and names in the proxies». Las pruebas unitarias son de `tests/assemblies/unit/test_proxy_code.py`; las de integración, de `test_proxy_codes.py`, salvo ASA-33 y ASA-37, que son de `test_proxies.py`.
+
+| ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
+| --- | --- | --- | --- | --- | --- |
+| ASA-22 | Residente | Pide su código de apoderado sin tener uno | Responde que no tiene y no se guarda nada | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
+| ASA-23 | Residente | Crea su código y después lo cambia | El anterior deja de servir de inmediato | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
+| ASA-24 | Portería, plataforma o alguien sin relación vigente con una unidad | Pide o crea un código | 403 si es miembro sin unidad; 404 si ya no es miembro | Integración | `test_only_someone_related_to_a_unit_has_a_code` |
+| ASA-25 | Propietario | Escribe el código de un residente de otra unidad, con espacios y minúsculas | Ve el nombre, lo confirma y da el poder. El apoderado empieza a ver esa asamblea | Integración | `test_an_owner_names_with_the_code_a_resident_of_another_unit_who_then_reads_the_assembly` |
+| ASA-26 | Propietario | Escribe un código desconocido, mal escrito, de otro conjunto o de alguien que ya no es residente | La misma respuesta en todos los casos, sin decir la causa. No se guarda nada | Integración | `test_a_code_that_names_nobody_here_answers_the_same_whatever_the_cause` |
+| ASA-27 | Propietario | Escribe su propio código | 422 | Integración | `test_a_code_that_names_nobody_here_answers_the_same_whatever_the_cause` |
+| ASA-28 | Propietario | Envía el código y el id a la vez, o ninguno | 422 | Integración | `test_naming_takes_exactly_one_of_the_code_and_the_id` |
+| ASA-29 | Propietario | Nombra por id a alguien de su unidad, o a un vecino | A quien es de su unidad, sí; el id de un vecino responde igual que uno que no existe | Integración | `test_an_id_names_only_someone_of_the_same_unit` |
+| ASA-30 | Quien no es propietario, incluido quien convoca | Consulta de quién es un código | 403 | Integración | `test_only_an_owner_looks_a_code_up` |
+| ASA-31 | Propietario | Consulta un código cuando la asamblea ya abrió, cerró o se canceló | 409 | Unitaria | `test_a_code_is_looked_up_only_by_an_owner_and_while_proxies_are_granted` |
+| ASA-32 | Quien convoca, propietarios y apoderado | Ven los poderes con nombres y unidad | Quien convoca, todos; un propietario, los de sus unidades desde que es dueño y el que esté vigente; el apoderado, los que tiene vigentes; los demás, ninguno | Integración | `test_each_person_reads_the_names_of_the_proxies_that_are_theirs` |
+| ASA-33 | Tres propietarios | Nombran a la vez a la misma persona, con límite de dos | Quedan dos poderes y el tercero recibe 409 | Integración | `test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two` |
+| ASA-34 | Residente | Crea su código dos veces a la vez | Queda uno solo, el que lee después | Integración | `test_two_simultaneous_first_codes_of_one_person_leave_the_one_that_is_read_afterwards` |
+| ASA-35 | Dos residentes | Reciben el mismo código a la vez | Cada uno termina con uno distinto | Integración | `test_two_people_drawing_the_same_code_at_once_end_with_different_ones` |
+| ASA-36 | Propietario y apoderado | El código cambia mientras se usa | No se da el poder a nadie, y el código de la otra persona queda intacto | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_names_nobody` |
+| ASA-37 | Copropietario | Revoca el poder que dio el otro propietario | Queda revocado y registrado a su nombre | Integración | `test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded` |
+| ASA-38 | Quien compra una unidad | Ve los poderes de una asamblea convocada antes de comprar | No ve los que dio el dueño anterior; quien convoca los sigue viendo todos | Integración | `test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it` |
+| ASA-39 | Propietario | Usa un código que ya dio un poder, también si ese poder se revocó | Responde como un código que no existe; el apoderado debe crear otro | Integración | `test_a_code_gives_one_proxy_and_only_granting_it_spends_it` |
+| ASA-40 | Propietario | Consulta el nombre de un código, o lo usa y el poder se rechaza | El código sigue sirviendo | Integración | `test_a_code_gives_one_proxy_and_only_granting_it_spends_it` |
+| ASA-41 | Residente | Tiene un código sin usar cuando abre una asamblea del conjunto | El código vence; uno creado después sirve para la siguiente | Integración | `test_a_code_nobody_used_ends_when_an_assembly_of_the_community_opens` |
+| ASA-42 | Dos propietarios | Usan el mismo código a la vez | Queda un poder; el otro recibe la respuesta de un código que no existe | Integración | `test_two_owners_using_one_code_at_once_leave_one_proxy` |
+| ASA-43 | Propietario y quien convoca | El código se usa justo cuando abre otra asamblea | Si la apertura queda primero, el código ya venció y no se da el poder | Integración | `test_a_code_read_before_an_assembly_opens_and_used_after_it_names_nobody` |
 
 ## Cuándo usar una e2e
 

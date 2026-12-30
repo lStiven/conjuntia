@@ -8,7 +8,21 @@ from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
 
-from sqlalchemy import Integer, String, Uuid, and_, func, literal, or_, select, text, update
+from sqlalchemy import (
+    ColumnElement,
+    Integer,
+    String,
+    Uuid,
+    and_,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    true,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -20,6 +34,7 @@ from mi_conjunto.assemblies.adapters.tables import (
     AttendanceRow,
     MinutesRow,
     ParticipationRow,
+    ProxyCodeRow,
     ProxyRow,
     QuestionRow,
     TallyRow,
@@ -58,15 +73,18 @@ from mi_conjunto.residents.api import (
     PersonId,
     account_of,
     audience,
+    has_unit_access,
     is_owner,
     is_resident,
     lock_person,
     names_of_persons,
+    relation_started,
     unit_has_owner,
 )
 from mi_conjunto.shared.api import Clock, enqueue_job
 
 UNIQUE_VIOLATION: Final = "23505"
+CODE_TAKEN: Final = "uq_proxy_code_community_id_code"
 
 
 def _assembly(row: AssemblyRow) -> Assembly:
@@ -440,17 +458,31 @@ class PostgresProxyRepository:
         ).one_or_none()
         return None if row is None else _proxy(row)
 
-    def list(
-        self, community_id: CommunityId, assembly_id: AssemblyId, person: UUID | None
+    def list(self, community_id: CommunityId, assembly_id: AssemblyId) -> Sequence[Proxy]:
+        return self._of_assembly(community_id, assembly_id, true())
+
+    def list_for(
+        self,
+        community_id: CommunityId,
+        assembly_id: AssemblyId,
+        person: UUID,
+        owned: Collection[UnitId],
     ) -> Sequence[Proxy]:
-        query = select(ProxyRow).where(
-            ProxyRow.community_id == community_id, ProxyRow.assembly_id == assembly_id
+        holds = and_(
+            ProxyRow.grantee_person == person, ProxyRow.status == ProxyStatus.GRANTED.value
         )
-        if person is not None:
-            query = query.where(
-                or_(ProxyRow.grantor_person == person, ProxyRow.grantee_person == person)
+        return self._of_assembly(community_id, assembly_id, or_(ProxyRow.unit_id.in_(owned), holds))
+
+    def _of_assembly(
+        self, community_id: CommunityId, assembly_id: AssemblyId, which: ColumnElement[bool]
+    ) -> Sequence[Proxy]:
+        rows = self._session.scalars(
+            select(ProxyRow)
+            .where(
+                ProxyRow.community_id == community_id, ProxyRow.assembly_id == assembly_id, which
             )
-        rows = self._session.scalars(query.order_by(ProxyRow.granted_at, ProxyRow.id))
+            .order_by(ProxyRow.granted_at, ProxyRow.id)
+        )
         return [_proxy(row) for row in rows]
 
     def granted_to(
@@ -485,6 +517,75 @@ class PostgresProxyRepository:
             .returning(ProxyRow.id)
         )
         return len(list(voided))
+
+
+class PostgresProxyCodeRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None:
+        row = self._one(community_id, ProxyCodeRow.person_id == person_id)
+        return None if row is None else row.code
+
+    def person_with(self, community_id: CommunityId, code: str) -> UUID | None:
+        row = self._one(community_id, ProxyCodeRow.code == code)
+        return None if row is None else row.person_id
+
+    def _one(self, community_id: CommunityId, which: ColumnElement[bool]) -> ProxyCodeRow | None:
+        # Read again every time: the row may have changed since this session last saw it.
+        return self._session.scalars(
+            select(ProxyCodeRow)
+            .where(ProxyCodeRow.community_id == community_id, which, *self._serves(community_id))
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+
+    @staticmethod
+    def _serves(community_id: CommunityId) -> tuple[ColumnElement[bool], ...]:
+        """Not spent, and no assembly of the community has opened since it was made."""
+        opened_since = exists().where(
+            AssemblyRow.community_id == community_id,
+            AssemblyRow.opened_at > ProxyCodeRow.created_at,
+        )
+        return ProxyCodeRow.used_at.is_(None), ~opened_since
+
+    def spend(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        spent = self._session.scalar(
+            update(ProxyCodeRow)
+            .where(
+                ProxyCodeRow.community_id == community_id,
+                ProxyCodeRow.person_id == person_id,
+                ProxyCodeRow.code == code,
+                *self._serves(community_id),
+            )
+            .values(used_at=at)
+            .returning(ProxyCodeRow.person_id)
+        )
+        return spent is not None
+
+    def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        statement = insert(ProxyCodeRow).values(
+            community_id=community_id, person_id=person_id, code=code, created_at=at
+        )
+        try:
+            # A savepoint: the caller draws another code in the same transaction.
+            with self._session.begin_nested():
+                self._session.execute(
+                    statement.on_conflict_do_update(
+                        index_elements=["community_id", "person_id"],
+                        set_={
+                            "code": statement.excluded.code,
+                            "created_at": statement.excluded.created_at,
+                            "used_at": None,
+                        },
+                    )
+                )
+        except IntegrityError as error:
+            diagnosis = getattr(error.orig, "diag", None)
+            if getattr(diagnosis, "constraint_name", None) == CODE_TAKEN:
+                return False
+            # PostgreSQL's detail quotes the row, so it must not reach a traceback.
+            raise RuntimeError("The proxy code could not be saved") from None
+        return True
 
 
 def _question(row: QuestionRow) -> Question:
@@ -891,6 +992,11 @@ class ResidentsPeople:
             self._session, community_id, person, at
         )
 
+    def has_unit_access(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> bool:
+        return has_unit_access(self._session, community_id, PersonId(person_id), unit_id, at)
+
 
 class ResidentsOwners:
     """`residents.api` as the `Owners` port."""
@@ -902,6 +1008,15 @@ class ResidentsOwners:
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return is_owner(self._session, community_id, PersonId(person_id), unit_id, at)
+
+    def owner_since(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> datetime | None:
+        # A person has one relation at a time with a unit, so an owner's is the one that began.
+        person = PersonId(person_id)
+        if not is_owner(self._session, community_id, person, unit_id, at):
+            return None
+        return relation_started(self._session, community_id, person, unit_id, at)
 
     def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool:
         return unit_has_owner(self._session, community_id, unit_id, at)

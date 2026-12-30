@@ -8940,11 +8940,19 @@
             }
           },
           "404": {
-            "description": "No such assembly, proxy or proxy holder",
+            "description": "No such assembly or proxy, as a text; or `holder_not_found`: the code or the id names nobody this owner may name",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 404 Grant Proxy Communities  Community Id  Assemblies  Assembly Id  Proxies Post"
                 }
               }
             }
@@ -8960,7 +8968,7 @@
             }
           },
           "422": {
-            "description": "An owner cannot name themselves",
+            "description": "An owner cannot name themselves, and names a holder in exactly one way",
             "content": {
               "application/json": {
                 "schema": {
@@ -8976,7 +8984,7 @@
           "assemblies"
         ],
         "summary": "List Proxies",
-        "description": "Every proxy of the assembly for whoever convenes; the ones they granted or hold for\nanyone else who may read it.",
+        "description": "Every proxy of the assembly for whoever convenes; for anyone else who may read it, those\nthey hold granted and those of the units they own, from the moment they own them.",
         "operationId": "list_proxies_communities__community_id__assemblies__assembly_id__proxies_get",
         "security": [
           {
@@ -9056,11 +9064,19 @@
             }
           },
           "404": {
-            "description": "No such assembly, proxy or proxy holder",
+            "description": "No such assembly or proxy, as a text; or `holder_not_found`: the code or the id names nobody this owner may name",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 404 List Proxies Communities  Community Id  Assemblies  Assembly Id  Proxies Get"
                 }
               }
             }
@@ -9076,7 +9092,139 @@
             }
           },
           "422": {
-            "description": "An owner cannot name themselves",
+            "description": "An owner cannot name themselves, and names a holder in exactly one way",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/assemblies/{assembly_id}/proxies/holder": {
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Find Holder",
+        "description": "The name of the resident whose code this is, so an owner confirms who it is before\ngranting. A `POST` with the code in the body, so it stays out of the access logs. It\ndoes not spend the code: granting the proxy does.",
+        "operationId": "find_holder_communities__community_id__assemblies__assembly_id__proxies_holder_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "assembly_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assembly Id"
+            }
+          },
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HolderResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Find Holder Communities  Community Id  Assemblies  Assembly Id  Proxies Holder Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such assembly or proxy, as a text; or `holder_not_found`: the code or the id names nobody this owner may name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 404 Find Holder Communities  Community Id  Assemblies  Assembly Id  Proxies Holder Post"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The assembly already opened, the unit already has a proxy, the holder is at the community's limit or in use by another change, or the proxy is no longer granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssemblyRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An owner cannot name themselves, and names a holder in exactly one way",
             "content": {
               "application/json": {
                 "schema": {
@@ -9180,11 +9328,19 @@
             }
           },
           "404": {
-            "description": "No such assembly, proxy or proxy holder",
+            "description": "No such assembly or proxy, as a text; or `holder_not_found`: the code or the id names nobody this owner may name",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 404 Revoke Proxy Communities  Community Id  Assemblies  Assembly Id  Proxies  Proxy Id  Revoke Post"
                 }
               }
             }
@@ -9200,11 +9356,197 @@
             }
           },
           "422": {
-            "description": "An owner cannot name themselves",
+            "description": "An owner cannot name themselves, and names a holder in exactly one way",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UnprocessableResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/communities/{community_id}/proxy-code": {
+      "get": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "My Proxy Code",
+        "description": "The caller's code while it serves, or `null`: reading creates none. A code serves for one\nproxy, and ends when an assembly of the community opens. 403 for someone related to no unit.",
+        "operationId": "my_proxy_code_communities__community_id__proxy_code_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProxyCodeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 My Proxy Code Communities  Community Id  Proxy Code Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "assemblies"
+        ],
+        "summary": "Change My Proxy Code",
+        "description": "Creates the caller's code, for one proxy, or changes it for another: the earlier one stops\nworking. The proxies already granted stay.",
+        "operationId": "change_my_proxy_code_communities__community_id__proxy_code_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "community_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Community Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewProxyCodeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated",
+            "headers": {
+              "WWW-Authenticate": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal of assemblies, with its reason; or, as a text, the account lacks access to the community",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AssemblyRefusal"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ],
+                  "title": "Response 403 Change My Proxy Code Communities  Community Id  Proxy Code Post"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Community not found, or the account is not a member of it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -10158,6 +10500,7 @@
           "may_not_read",
           "not_your_unit",
           "not_your_proxy",
+          "not_a_resident",
           "unit_may_not_vote",
           "unit_not_present",
           "no_recipients",
@@ -10174,6 +10517,7 @@
           "question_still_open",
           "entry_closed",
           "unit_without_owner",
+          "holder_not_found",
           "proxies_closed",
           "unit_already_represented",
           "proxy_limit_reached",
@@ -10200,7 +10544,7 @@
           "detail"
         ],
         "title": "AssemblyRefusal",
-        "description": "The body of a 403 or a 409 that assemblies answers itself."
+        "description": "The body of a 403 or a 409 that assemblies answers itself, and of a holder's 404."
       },
       "AssemblyResponse": {
         "properties": {
@@ -11309,17 +11653,35 @@
             "title": "Unit Id"
           },
           "grantee_person_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Grantee Person Id"
+          },
+          "holder_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holder Code"
           }
         },
         "type": "object",
         "required": [
-          "unit_id",
-          "grantee_person_id"
+          "unit_id"
         ],
-        "title": "GrantRequest"
+        "title": "GrantRequest",
+        "description": "The holder, in exactly one of the two ways."
       },
       "HTTPValidationError": {
         "properties": {
@@ -11347,6 +11709,32 @@
           "status"
         ],
         "title": "Health"
+      },
+      "HolderRequest": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "HolderRequest"
+      },
+      "HolderResponse": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "HolderResponse"
       },
       "InvitationResponse": {
         "properties": {
@@ -11955,6 +12343,19 @@
         ],
         "title": "NamedUnitResponse"
       },
+      "NewProxyCodeResponse": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "NewProxyCodeResponse"
+      },
       "OpenReportResponse": {
         "properties": {
           "items_opened": {
@@ -12410,6 +12811,26 @@
         ],
         "title": "PersonSummaryResponse"
       },
+      "ProxyCodeResponse": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "ProxyCodeResponse"
+      },
       "ProxyResponse": {
         "properties": {
           "id": {
@@ -12422,15 +12843,31 @@
             "format": "uuid",
             "title": "Unit Id"
           },
+          "tower": {
+            "type": "string",
+            "title": "Tower"
+          },
+          "number": {
+            "type": "string",
+            "title": "Number"
+          },
           "grantor_person_id": {
             "type": "string",
             "format": "uuid",
             "title": "Grantor Person Id"
           },
+          "grantor_name": {
+            "type": "string",
+            "title": "Grantor Name"
+          },
           "grantee_person_id": {
             "type": "string",
             "format": "uuid",
             "title": "Grantee Person Id"
+          },
+          "grantee_name": {
+            "type": "string",
+            "title": "Grantee Name"
           },
           "status": {
             "type": "string",
@@ -12458,8 +12895,12 @@
         "required": [
           "id",
           "unit_id",
+          "tower",
+          "number",
           "grantor_person_id",
+          "grantor_name",
           "grantee_person_id",
+          "grantee_name",
           "status",
           "granted_at",
           "ended_at"

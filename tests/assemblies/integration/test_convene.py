@@ -80,9 +80,10 @@ def own(
     community: CommunityId,
     number: str,
     email: str,
+    full_name: str = "Bea Ruiz",
 ) -> PersonId:
     unit = new_unit(session_factory, community, number)
-    _, person = member(session_factory, open_account, clock, community, email)
+    _, person = member(session_factory, open_account, clock, community, email, full_name)
     with session_factory.begin() as session:
         set_community_context(session, community)
         people(session, clock).register_owner(community, unit, person, ADMIN)

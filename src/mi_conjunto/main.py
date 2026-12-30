@@ -25,6 +25,7 @@ from mi_conjunto.assemblies.routes import router as assemblies
 from mi_conjunto.assemblies.routes_convener import router as assemblies_convener
 from mi_conjunto.assemblies.routes_minutes import router as assemblies_minutes
 from mi_conjunto.assemblies.routes_proxies import router as assemblies_proxies
+from mi_conjunto.assemblies.routes_proxy_code import router as assemblies_proxy_code
 from mi_conjunto.assemblies.routes_questions import router as assemblies_questions
 from mi_conjunto.communities.routes import platform_router as communities_platform
 from mi_conjunto.communities.routes import router as communities
@@ -118,6 +119,7 @@ ROUTERS: tuple[APIRouter, ...] = (
     assemblies_convener,
     assemblies_minutes,
     assemblies_proxies,
+    assemblies_proxy_code,
     assemblies_questions,
     lottery,
     reservations,

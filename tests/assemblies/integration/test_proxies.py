@@ -26,14 +26,17 @@ from tests.residents.integration.support import ADMIN, member, people
 from mi_conjunto.assemblies.adapters.postgres_repositories import (
     CommunityRulesInForce,
     PostgresAssemblyRepository,
+    PostgresProxyCodeRepository,
     PostgresProxyRepository,
+    PostgresUnitFacts,
     ResidentsOwners,
     ResidentsPeople,
 )
 from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.application.proxies import Proxies
+from mi_conjunto.assemblies.application.proxy_codes import ProxyCodes
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
-from mi_conjunto.assemblies.domain.proxy import ProxyRefused
+from mi_conjunto.assemblies.domain.proxy import HolderCode, ProxyRefused
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
 from mi_conjunto.residents.api import OwnerRemoved, PersonId, lock_person
@@ -81,13 +84,29 @@ def grant(
     community: CommunityId,
     assembly: str,
     unit: UUID,
-    grantee: UUID,
+    holder: UUID | str,
 ) -> Any:
+    """`holder`: the code of a resident, or the id of someone of the same unit."""
+    named = {"holder_code": holder} if isinstance(holder, str) else {"grantee_person_id": holder}
     return client.post(
         f"/communities/{community}/assemblies/{assembly}/proxies",
-        json={"unit_id": str(unit), "grantee_person_id": str(grantee)},
+        json={"unit_id": str(unit), **{field: str(value) for field, value in named.items()}},
         headers=who,
     )
+
+
+def code_of(
+    session_factory: sessionmaker[Session],
+    clock: ManualClock,
+    community: CommunityId,
+    unit: UUID,
+) -> str:
+    """A new proxy code of the unit's owner, created as they would: it serves once."""
+    person = person_of(session_factory, community, unit)
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        codes = ProxyCodes(PostgresProxyCodeRepository(session), clock)
+        return codes.change(community, person)
 
 
 def revoke(
@@ -98,12 +117,14 @@ def revoke(
     )
 
 
-def _proxies(session: Session, clock: ManualClock) -> Proxies:
+def proxies_over(session: Session, clock: ManualClock) -> Proxies:
     return Proxies(
         PostgresAssemblyRepository(session),
         PostgresProxyRepository(session),
+        PostgresProxyCodeRepository(session),
         ResidentsOwners(session),
         ResidentsPeople(session),
+        PostgresUnitFacts(session),
         CommunityRulesInForce(session),
         clock,
     )
@@ -122,7 +143,8 @@ def test_an_owner_names_a_neighbour_and_each_side_sees_it(
     grantee = person_of(session_factory, community, ids[1])
     grantor = person_of(session_factory, community, ids[0])
 
-    made = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], grantee)
+    code = code_of(session_factory, clock, community, ids[1])
+    made = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code)
 
     assert made.status_code == 201, made.text
     body = made.json()
@@ -151,7 +173,7 @@ def test_only_an_owner_of_the_unit_grants_a_proxy_for_it(
     community, admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    grantee = person_of(session_factory, community, ids[2])
+    grantee = code_of(session_factory, clock, community, ids[2])
 
     by_neighbour = grant(
         client, auth_headers("o1@example.com"), community, assembly, ids[0], grantee
@@ -160,28 +182,6 @@ def test_only_an_owner_of_the_unit_grants_a_proxy_for_it(
 
     assert refusal(by_neighbour) == refusal(by_admin) == (403, "not_your_unit")
     assert rows(session_factory, community, "SELECT 1 FROM assemblies.proxy") == []
-
-
-def test_the_holder_must_be_a_resident_with_an_account(
-    client: TestClient,
-    session_factory: sessionmaker[Session],
-    open_account: Callable[..., AccountId],
-    auth_headers: Headers,
-    clock: ManualClock,
-) -> None:
-    community, _admin, assembly, ids = convened_world(
-        session_factory, open_account, auth_headers, clock, client
-    )
-    owner = auth_headers("o0@example.com")
-    _, outsider = member(session_factory, open_account, clock, community, "guard@example.com")
-    oneself = person_of(session_factory, community, ids[0])
-
-    unknown = grant(client, owner, community, assembly, ids[0], uuid4())
-    no_unit = grant(client, owner, community, assembly, ids[0], outsider)
-    to_oneself = grant(client, owner, community, assembly, ids[0], oneself)
-
-    assert unknown.status_code == no_unit.status_code == 404
-    assert to_oneself.status_code == 422
 
 
 def test_a_unit_has_one_proxy_until_it_is_revoked(
@@ -195,7 +195,7 @@ def test_a_unit_has_one_proxy_until_it_is_revoked(
         session_factory, open_account, auth_headers, clock, client
     )
     owner = auth_headers("o0@example.com")
-    first, second = (person_of(session_factory, community, ids[n]) for n in (1, 2))
+    first, second = (code_of(session_factory, clock, community, ids[n]) for n in (1, 2))
 
     one = grant(client, owner, community, assembly, ids[0], first)
     again = grant(client, owner, community, assembly, ids[0], second)
@@ -221,7 +221,7 @@ def test_only_who_granted_it_or_an_owner_of_the_unit_revokes(
     community, admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    holder = person_of(session_factory, community, ids[1])
+    holder = code_of(session_factory, clock, community, ids[1])
     proxy = grant(
         client, auth_headers("o0@example.com"), community, assembly, ids[0], holder
     ).json()["id"]
@@ -236,6 +236,32 @@ def test_only_who_granted_it_or_an_owner_of_the_unit_revokes(
     assert unknown.status_code == 404
 
 
+def test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    account, co_owner = member(session_factory, open_account, clock, community, "co@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        people(session, clock).register_owner(community, UnitId(ids[0]), co_owner, ADMIN)
+    code = code_of(session_factory, clock, community, ids[1])
+    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code)
+
+    revoked = revoke(
+        client, auth_headers("co@example.com"), community, assembly, given.json()["id"]
+    )
+
+    assert (revoked.status_code, revoked.json()["status"]) == (200, "revoked")
+    (stored,) = rows(session_factory, community, "SELECT ended_by FROM assemblies.proxy")
+    assert stored.ended_by == account
+
+
 def test_a_holder_over_the_communitys_limit_is_refused(
     client: TestClient,
     session_factory: sessionmaker[Session],
@@ -246,12 +272,14 @@ def test_a_holder_over_the_communitys_limit_is_refused(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 1}
     )
-    holder = person_of(session_factory, community, ids[3])
 
-    first = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder)
-    second = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], holder)
+    def code() -> str:
+        return code_of(session_factory, clock, community, ids[3])
+
+    first = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code())
+    second = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], code())
     freed = revoke(client, auth_headers("o0@example.com"), community, assembly, first.json()["id"])
-    third = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], holder)
+    third = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], code())
 
     assert first.status_code == 201
     assert refusal(second) == (409, "proxy_limit_reached")
@@ -269,7 +297,7 @@ def test_proxies_close_when_the_assembly_opens(
     community, admin = community_with_admin(session_factory, open_account, clock, auth_headers)
     ids = units(session_factory, open_account, clock, community)
     assembly, admin = opened_ready(client, auth_headers, community, clock, admin)
-    holder = person_of(session_factory, community, ids[1])
+    holder = code_of(session_factory, clock, community, ids[1])
     owner = auth_headers("o0@example.com")
     proxy = grant(client, owner, community, assembly, ids[0], holder).json()["id"]
     other = auth_headers("o2@example.com")
@@ -294,9 +322,13 @@ def test_the_holder_registers_the_unit_with_the_code_and_the_entry_names_who_is_
     ids = units(session_factory, open_account, clock, community)
     assembly, admin = opened_ready(client, auth_headers, community, clock, admin)
     holder, grantor = (person_of(session_factory, community, ids[n]) for n in (1, 0))
-    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder)
+    holder_code = code_of(session_factory, clock, community, ids[1])
+    given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder_code)
     assert given.status_code == 201
-    taken_back = grant(client, auth_headers("o2@example.com"), community, assembly, ids[2], holder)
+    holder_code = code_of(session_factory, clock, community, ids[1])
+    taken_back = grant(
+        client, auth_headers("o2@example.com"), community, assembly, ids[2], holder_code
+    )
     revoke(client, auth_headers("o2@example.com"), community, assembly, taken_back.json()["id"])
     assert open_it(client, admin, community, assembly, 4).status_code == 200
     code = screen_code(client, admin, community, assembly)
@@ -330,9 +362,9 @@ def test_removing_the_owner_voids_what_they_granted_but_not_another_units(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    holder = person_of(session_factory, community, ids[3])
     removed = person_of(session_factory, community, ids[0])
     for unit, who in ((ids[0], "o0@example.com"), (ids[1], "o1@example.com")):
+        holder = code_of(session_factory, clock, community, ids[3])
         made = grant(client, auth_headers(who), community, assembly, unit, holder)
         assert made.status_code == 201
     clock.advance(timedelta(minutes=1))
@@ -394,7 +426,7 @@ def test_an_assembly_that_does_not_exist_is_a_404(
     community, _admin, _assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    holder = person_of(session_factory, community, ids[1])
+    holder = code_of(session_factory, clock, community, ids[1])
 
     missing = grant(client, auth_headers("o0@example.com"), community, str(uuid4()), ids[0], holder)
 
@@ -411,7 +443,7 @@ def test_the_application_role_never_deletes_or_rewrites_a_proxy(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    holder = person_of(session_factory, community, ids[1])
+    holder = code_of(session_factory, clock, community, ids[1])
     made = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder)
     assert made.status_code == 201
 
@@ -437,14 +469,20 @@ def test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 2}
     )
-    holder = person_of(session_factory, community, ids[3])
     owners = [person_of(session_factory, community, ids[n]) for n in range(3)]
+    holder = person_of(session_factory, community, ids[3])
+    with session_factory.begin() as session:  # of the household of the three: named by id
+        set_community_context(session, community)
+        for unit, owner in zip(ids, owners, strict=False):
+            people(session, clock).register_household(
+                community, UnitId(unit), PersonId(holder), sponsor_id=PersonId(owner), by=ADMIN
+            )
     start = Barrier(3)
 
     def name(n: int) -> str:
         with session_factory() as session:
             set_community_context(session, community)
-            proxies = _proxies(session, clock)
+            proxies = proxies_over(session, clock)
             start.wait()
             try:
                 proxies.grant(
@@ -452,7 +490,7 @@ def test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two(
                     AssemblyId(UUID(assembly)),
                     unit_id=UnitId(ids[n]),
                     grantor_person=owners[n],
-                    grantee_person=holder,
+                    holder=holder,
                     by_account=owners[n],
                 )
             except ProxyRefused as refused:
@@ -488,14 +526,14 @@ def test_two_owners_of_one_unit_naming_different_holders_at_once_leave_one_proxy
     with session_factory.begin() as session:
         set_community_context(session, community)
         people(session, clock).register_owner(community, UnitId(ids[0]), co_owner, ADMIN)
-    holders = [person_of(session_factory, community, ids[n]) for n in (1, 2)]
+    holders = [code_of(session_factory, clock, community, ids[n]) for n in (1, 2)]
     grantors = [first_owner, co_owner]
     start = Barrier(2)
 
     def name(n: int) -> str:
         with session_factory() as session:
             set_community_context(session, community)
-            proxies = _proxies(session, clock)
+            proxies = proxies_over(session, clock)
             start.wait()
             try:
                 proxies.grant(
@@ -503,7 +541,7 @@ def test_two_owners_of_one_unit_naming_different_holders_at_once_leave_one_proxy
                     AssemblyId(UUID(assembly)),
                     unit_id=UnitId(ids[0]),
                     grantor_person=grantors[n],
-                    grantee_person=holders[n],
+                    holder=HolderCode(holders[n]),
                     by_account=grantors[n],
                 )
             except ProxyRefused as refused:
@@ -532,19 +570,20 @@ def test_a_grant_waits_while_another_transaction_holds_the_holders_person_row(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 1}
     )
-    holder = person_of(session_factory, community, ids[3])
+    person = person_of(session_factory, community, ids[3])
+    holder = code_of(session_factory, clock, community, ids[3])
     owner = person_of(session_factory, community, ids[0])
 
     def grant_one() -> str:
         with session_factory() as session:
             set_community_context(session, community)
             try:
-                _proxies(session, clock).grant(
+                proxies_over(session, clock).grant(
                     community,
                     AssemblyId(UUID(assembly)),
                     unit_id=UnitId(ids[0]),
                     grantor_person=owner,
-                    grantee_person=holder,
+                    holder=HolderCode(holder),
                     by_account=owner,
                 )
             except ProxyRefused as refused:
@@ -555,7 +594,7 @@ def test_a_grant_waits_while_another_transaction_holds_the_holders_person_row(
 
     with session_factory() as holding:
         set_community_context(holding, community)
-        assert lock_person(holding, community, PersonId(holder))
+        assert lock_person(holding, community, PersonId(person))
         with ThreadPoolExecutor(max_workers=1) as pool:
             waiting = pool.submit(grant_one)
             with pytest.raises(FutureTimeout):
