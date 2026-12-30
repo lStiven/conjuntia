@@ -67,7 +67,7 @@ Las pantallas 1.2 a 1.5 se construyen sobre el Mockup Fase 1 aprobado. Al cerrar
 - [x] Resumen del administrador (PR #62, 2026-12-23, mockup MC · 9), junto con el detalle de cada pendiente en Estado de cuenta (cuándo y quién lo registró y lo cerró)
 - [x] Recorrido completo del guion de demostración (PR #63, 2026-12-23), en Chromium contra el backend real. El arrendatario lo registra el propietario, con la pantalla de la etapa 2. Encontró un texto engañoso en Roles, corregido en el mismo PR: a quien se acaba de invitar no se le puede asignar un rol hasta que active su cuenta.
 
-**Etapa cerrada el 2026-12-23.** Quedó para después: cambiar coeficientes por CSV y filtrar unidades (ver Transversal), y las mejoras de Reglas (Fase 3 de `docs/design/HOJA_DE_RUTA_DISENO.md`).
+**Etapa cerrada el 2026-12-23.** Quedó para después: cambiar coeficientes por CSV y filtrar unidades (hechos en el PR #102), y las mejoras de Reglas (Fase 3 de `docs/design/HOJA_DE_RUTA_DISENO.md`).
 
 ## Etapa 2. Mi unidad (residente)
 
