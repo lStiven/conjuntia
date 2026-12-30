@@ -9110,7 +9110,7 @@
           "assemblies"
         ],
         "summary": "Find Holder",
-        "description": "The name of the resident whose code this is, so an owner confirms who it is before\ngranting. A `POST` with the code in the body, so it stays out of the access logs.",
+        "description": "The name of the resident whose code this is, so an owner confirms who it is before\ngranting. A `POST` with the code in the body, so it stays out of the access logs. It\ndoes not spend the code: granting the proxy does.",
         "operationId": "find_holder_communities__community_id__assemblies__assembly_id__proxies_holder_post",
         "security": [
           {
@@ -9374,7 +9374,7 @@
           "assemblies"
         ],
         "summary": "My Proxy Code",
-        "description": "The caller's code, or `null`: reading creates none. 403 for someone related to no unit.",
+        "description": "The caller's code while it serves, or `null`: reading creates none. A code serves for one\nproxy, and ends when an assembly of the community opens. 403 for someone related to no unit.",
         "operationId": "my_proxy_code_communities__community_id__proxy_code_get",
         "security": [
           {
@@ -9466,7 +9466,7 @@
           "assemblies"
         ],
         "summary": "Change My Proxy Code",
-        "description": "Creates the caller's code, or changes it for another: the earlier one stops working. The\nproxies already granted with it stay.",
+        "description": "Creates the caller's code, for one proxy, or changes it for another: the earlier one stops\nworking. The proxies already granted stay.",
         "operationId": "change_my_proxy_code_communities__community_id__proxy_code_post",
         "security": [
           {

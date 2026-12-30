@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from mi_conjunto.assemblies.application.ports import (
@@ -82,6 +83,13 @@ class NamedProxy:
     grantee_name: str
 
 
+def _read(code: HolderCode) -> str:
+    read = read_code(code)
+    if read is None:
+        raise HolderNotFound
+    return read
+
+
 @dataclass(frozen=True, slots=True)
 class Proxies:
     assemblies: AssemblyRepository
@@ -112,17 +120,14 @@ class Proxies:
         now = self.clock.now()
         if not self.owners.is_owner(community_id, grantor_person, unit_id, now):
             raise NotAnOwner
-        if isinstance(holder, UUID):
-            # Someone of the unit, whom the owner already sees: an id is no way around the code.
-            if not self.people.has_unit_access(community_id, holder, unit_id, now):
-                raise HolderNotFound
-            grantee_person = holder
-        else:
-            grantee_person = self._person_with(community_id, holder)
-        if not self.people.can_hold_proxy(community_id, grantee_person, now):
-            raise HolderNotFound
+        grantee_person = self._named_by_owner(community_id, unit_id, holder, now)
         # The count and the write of one grantee's proxies run one at a time.
         if not self.people.lock(community_id, grantee_person):
+            raise HolderNotFound
+        # A refusal further on undoes this with the transaction: only a proxy spends the code.
+        if not isinstance(holder, UUID) and not self.codes.spend(
+            community_id, grantee_person, _read(holder), at=now
+        ):
             raise HolderNotFound
         held = self.proxies.count_granted_to(community_id, assembly_id, grantee_person)
         check_grant(
@@ -224,9 +229,23 @@ class Proxies:
         found = self.proxies.list_for(community_id, assembly.id, person, owned)
         return self._named(community_id, [proxy for proxy in found if reads(proxy)])
 
+    def _named_by_owner(
+        self, community_id: CommunityId, unit_id: UnitId, holder: UUID | HolderCode, at: datetime
+    ) -> UUID:
+        """The resident named by their code or, when they are someone of the unit, whom the owner
+        already sees, by id: an id is no way around the code."""
+        if not isinstance(holder, UUID):
+            person = self._person_with(community_id, holder)
+        elif self.people.has_unit_access(community_id, holder, unit_id, at):
+            person = holder
+        else:
+            raise HolderNotFound
+        if not self.people.can_hold_proxy(community_id, person, at):
+            raise HolderNotFound
+        return person
+
     def _person_with(self, community_id: CommunityId, code: HolderCode) -> UUID:
-        read = read_code(code)
-        person = None if read is None else self.codes.person_with(community_id, read)
+        person = self.codes.person_with(community_id, _read(code))
         if person is None:
             raise HolderNotFound
         return person

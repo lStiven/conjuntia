@@ -32,7 +32,7 @@ _ERRORS: Final[dict[int | str, dict[str, object]]] = {
 
 
 class ProxyCodeResponse(BaseModel):
-    code: str | None  # 8 characters with no space; `null` until they create one
+    code: str | None  # 8 characters with no space; `null` when they have none that serves
 
 
 class NewProxyCodeResponse(BaseModel):
@@ -52,7 +52,8 @@ def _codes(session: DbSession, clock: AppClock) -> ProxyCodes:
 
 @router.get("", responses=_ERRORS)
 def my_proxy_code(actor: Member, session: DbSession, clock: AppClock) -> ProxyCodeResponse:
-    """The caller's code, or `null`: reading creates none. 403 for someone related to no unit."""
+    """The caller's code while it serves, or `null`: reading creates none. A code serves for one
+    proxy, and ends when an assembly of the community opens. 403 for someone related to no unit."""
     try:
         person = _resident(actor)
     except ANSWERED as error:
@@ -66,8 +67,8 @@ def my_proxy_code(actor: Member, session: DbSession, clock: AppClock) -> ProxyCo
 def change_my_proxy_code(
     actor: Member, session: DbSession, clock: AppClock
 ) -> NewProxyCodeResponse:
-    """Creates the caller's code, or changes it for another: the earlier one stops working. The
-    proxies already granted with it stay."""
+    """Creates the caller's code, for one proxy, or changes it for another: the earlier one stops
+    working. The proxies already granted stay."""
     try:
         person = _resident(actor)
     except ANSWERED as error:

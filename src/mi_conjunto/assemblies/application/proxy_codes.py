@@ -35,7 +35,7 @@ class ProxyCodes:
         return self.codes.code_of(community_id, person_id)
 
     def change(self, community_id: CommunityId, person_id: UUID) -> str:
-        """Gives them a new code; the one they had stops working at once."""
+        """Gives them a new code, for one proxy; the one they had stops working at once."""
         while not self.codes.save(
             community_id, person_id, code := self.draw(), at=self.clock.now()
         ):

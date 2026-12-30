@@ -19,8 +19,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.assemblies.integration.refusals import refusal
-from tests.assemblies.integration.test_convene import Headers, community_with_admin, own
-from tests.assemblies.integration.test_opening import rows
+from tests.assemblies.integration.test_convene import Headers, community_with_admin, convene, own
+from tests.assemblies.integration.test_opening import open_it, rows
 from tests.assemblies.integration.test_proxies import (
     convened_world,
     grant,
@@ -39,6 +39,7 @@ from tests.residents.integration.support import (
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import PostgresProxyCodeRepository
 from mi_conjunto.assemblies.adapters.reactions import VoidProxies
+from mi_conjunto.assemblies.application.proxies import HolderNotFound
 from mi_conjunto.assemblies.application.proxy_codes import ProxyCodes
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import HolderCode
@@ -119,19 +120,81 @@ def test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one(
     assert client.get(path, headers=holder).json() == {"code": None}
     assert rows(session_factory, community, CODES) == []  # reading wrote nothing
 
-    first = new_code(client, holder, community)
-    given = grant(client, owner, community, assembly, ids[0], first)
-    second = new_code(client, holder, community)
+    first, second = (new_code(client, holder, community) for _ in range(2))
 
-    assert given.status_code == 201, given.text
     assert client.get(path, headers=holder).json() == {"code": second}
     person = person_of(session_factory, community, ids[1])
     assert [tuple(row) for row in rows(session_factory, community, CODES)] == [(person, second)]
     assert look_up(client, owner, community, assembly, first).status_code == 404
     assert look_up(client, owner, community, assembly, second).json() == {"name": "Owner 1"}
-    # What was granted with the earlier code stands.
-    states = rows(session_factory, community, "SELECT status FROM assemblies.proxy")
-    assert [state.status for state in states] == ["granted"]
+
+
+def test_a_code_gives_one_proxy_and_only_granting_it_spends_it(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    holder, owner = auth_headers("o1@example.com"), auth_headers("o0@example.com")
+    neighbour = auth_headers("o2@example.com")
+    path = f"/communities/{community}/proxy-code"
+    other = new_code(client, auth_headers("o3@example.com"), community)
+    taken = grant(client, neighbour, community, assembly, ids[2], other)
+    code = new_code(client, holder, community)
+
+    look_up(client, owner, community, assembly, code)
+    refused = grant(client, neighbour, community, assembly, ids[2], code)
+    assert refusal(refused) == (409, "unit_already_represented")
+    assert client.get(path, headers=holder).json() == {"code": code}  # still theirs to use
+    given = grant(client, owner, community, assembly, ids[0], code)
+    assert given.status_code == 201, given.text
+
+    # Spent: for its person, for a look up and for another grant, also once it is revoked.
+    revoke(client, neighbour, community, assembly, taken.json()["id"])
+    assert client.get(path, headers=holder).json() == {"code": None}
+    assert refusal(look_up(client, owner, community, assembly, code)) == (404, "holder_not_found")
+    revoke(client, owner, community, assembly, given.json()["id"])
+    for who, unit in ((neighbour, ids[2]), (owner, ids[0])):
+        again = grant(client, who, community, assembly, unit, code)
+        assert refusal(again) == (404, "holder_not_found")
+    # Another one names them again.
+    fresh = new_code(client, holder, community)
+    assert grant(client, owner, community, assembly, ids[0], fresh).status_code == 201
+
+
+def test_a_code_nobody_used_ends_when_an_assembly_of_the_community_opens(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    unused = new_code(client, auth_headers("o1@example.com"), community)
+    clock.advance(timedelta(days=20))
+    admin, owner, holder = (auth_headers(f"{who}@example.com") for who in ("admin", "o0", "o1"))
+    later = convene(client, admin, community, clock).json()["id"]
+    path = f"/communities/{community}/proxy-code"
+
+    waiting = look_up(client, owner, community, later, unused)
+    assert open_it(client, admin, community, assembly, 4).status_code == 200
+    clock.advance(timedelta(seconds=1))
+    ended = [
+        look_up(client, owner, community, later, unused),
+        grant(client, owner, community, later, ids[0], unused),
+    ]
+
+    assert waiting.json() == {"name": "Owner 1"}  # until then it serves for any assembly
+    assert [refusal(answer) for answer in ended] == [(404, "holder_not_found")] * 2
+    assert client.get(path, headers=holder).json() == {"code": None}
+    fresh = new_code(client, holder, community)  # one made afterwards serves for the next
+    assert grant(client, owner, community, later, ids[0], fresh).status_code == 201
 
 
 def test_only_someone_related_to_a_unit_has_a_code(
@@ -414,7 +477,8 @@ def test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it(
     owner = auth_headers("buys@example.com")
 
     on_buying = client.get(path, headers=owner).json()
-    own_one = grant(client, owner, community, assembly, ids[0], neighbour).json()["id"]
+    fresh = new_code(client, auth_headers("o1@example.com"), community)
+    own_one = grant(client, owner, community, assembly, ids[0], fresh).json()["id"]
 
     assert on_buying == []
     assert [proxy["id"] for proxy in client.get(path, headers=owner).json()] == [own_one]
@@ -502,7 +566,49 @@ def test_two_people_drawing_the_same_code_at_once_end_with_different_ones(
     assert "AAAAAAAA" in stored and len(stored) == 2
 
 
-def test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_its_person(
+def test_two_owners_using_one_code_at_once_leave_one_proxy(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, _admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    """(C) The conditional update that spends the code has one winner."""
+    code = new_code(client, auth_headers("o3@example.com"), community)
+    owners = [person_of(session_factory, community, ids[n]) for n in range(2)]
+    start = Barrier(2)
+
+    def name(n: int) -> str:
+        with session_factory() as session:
+            set_community_context(session, community)
+            proxies = proxies_over(session, clock)
+            start.wait()
+            try:
+                proxies.grant(
+                    community,
+                    AssemblyId(UUID(assembly)),
+                    unit_id=UnitId(ids[n]),
+                    grantor_person=owners[n],
+                    holder=HolderCode(code),
+                    by_account=owners[n],
+                )
+            except HolderNotFound as refused:
+                session.rollback()
+                return refused.reason.value
+            session.commit()
+            return "granted"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = sorted(pool.map(name, range(2)))
+
+    assert outcomes == ["granted", "holder_not_found"]
+    assert len(rows(session_factory, community, "SELECT 1 FROM assemblies.proxy")) == 1
+
+
+def test_a_code_changed_and_given_to_someone_else_while_it_is_used_names_nobody(
     client: TestClient,
     session_factory: sessionmaker[Session],
     open_account: Callable[..., AccountId],
@@ -510,7 +616,7 @@ def test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_i
     clock: ManualClock,
 ) -> None:
     """(C) Deterministic: the grant has read the code and waits for its holder's row while the
-    code changes hands. It names who had it, never who has it now."""
+    code changes hands. It names neither who had it nor who has it now, whose code is intact."""
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
@@ -522,19 +628,20 @@ def test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_i
             repository = PostgresProxyCodeRepository(session)
             assert repository.save(community, person, code, at=clock.now())
 
-    def name() -> UUID:
+    def name() -> str:
         with session_factory() as session:
             set_community_context(session, community)
-            named = proxies_over(session, clock).grant(
-                community,
-                AssemblyId(UUID(assembly)),
-                unit_id=UnitId(ids[0]),
-                grantor_person=grantor,
-                holder=HolderCode("AAAAAAAA"),
-                by_account=grantor,
-            )
-            session.commit()
-            return named.proxy.grantee_person
+            with pytest.raises(HolderNotFound) as refused:
+                proxies_over(session, clock).grant(
+                    community,
+                    AssemblyId(UUID(assembly)),
+                    unit_id=UnitId(ids[0]),
+                    grantor_person=grantor,
+                    holder=HolderCode("AAAAAAAA"),
+                    by_account=grantor,
+                )
+            session.commit()  # even so, nothing was written
+            return refused.value.reason.value
 
     give(holder, "AAAAAAAA")
     with session_factory() as holding:
@@ -547,7 +654,9 @@ def test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_i
             give(holder, "NNNNNNNN")
             give(other, "AAAAAAAA")
             holding.commit()
-            assert waiting.result(timeout=30) == holder
+            assert waiting.result(timeout=30) == "holder_not_found"
 
-    granted = rows(session_factory, community, "SELECT grantee_person FROM assemblies.proxy")
-    assert [row.grantee_person for row in granted] == [holder]
+    assert rows(session_factory, community, "SELECT 1 FROM assemblies.proxy") == []
+    with session_factory() as session:
+        set_community_context(session, community)
+        assert PostgresProxyCodeRepository(session).code_of(community, other) == "AAAAAAAA"

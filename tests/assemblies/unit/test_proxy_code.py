@@ -107,6 +107,9 @@ class World:
     def person_with(self, community_id: CommunityId, code: str) -> UUID | None:
         return self.codes.get(code)
 
+    def spend(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        return self.codes.pop(code, None) == person_id
+
     def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None:
         return next((code for code, person in self.codes.items() if person == person_id), None)
 
@@ -193,6 +196,16 @@ def test_a_code_that_names_no_resident_is_not_found_and_grants_nothing(code: str
     # The same answer whatever the cause, and without what was typed.
     assert str(looked_up.value) == str(granted.value) == str(HolderNotFound())
     assert code not in str(looked_up.value)
+
+
+def test_a_code_is_spent_by_the_proxy_it_gives_and_not_by_looking_it_up() -> None:
+    world = World()
+    world.look_up("R4TN6HYP")
+    world.grant(HolderCode("r4tn 6hyp"))
+
+    with pytest.raises(HolderNotFound):
+        world.grant(HolderCode("R4TN6HYP"))
+    assert len(world.granted) == 1
 
 
 def test_ones_own_code_is_wrong_input() -> None:

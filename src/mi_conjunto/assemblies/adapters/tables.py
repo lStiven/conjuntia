@@ -131,8 +131,8 @@ class AssemblyUnitRow(Base):
 
 
 class ProxyCodeRow(Base):
-    """The code a resident gives to be named a proxy holder: one per person, the current one only.
-    The application role has no `DELETE`, and `UPDATE` only on the code and its instant."""
+    """The code a resident gives to be named a proxy holder: one per person, the latest only.
+    The application role has no `DELETE`, and `UPDATE` only on the code and its two instants."""
 
     __tablename__ = "proxy_code"
     __table_args__ = (
@@ -143,6 +143,7 @@ class ProxyCodeRow(Base):
     person_id: Mapped[UUID] = mapped_column(primary_key=True)
     code: Mapped[str] = mapped_column(String(8))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ProxyRow(Base):

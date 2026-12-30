@@ -174,7 +174,8 @@ def find_holder(
     assembly_id: UUID, body: HolderRequest, actor: Member, session: DbSession, clock: AppClock
 ) -> HolderResponse:
     """The name of the resident whose code this is, so an owner confirms who it is before
-    granting. A `POST` with the code in the body, so it stays out of the access logs."""
+    granting. A `POST` with the code in the body, so it stays out of the access logs. It
+    does not spend the code: granting the proxy does."""
     try:
         name = _proxies(session, clock).holder_name(
             CommunityId(actor.community_id),

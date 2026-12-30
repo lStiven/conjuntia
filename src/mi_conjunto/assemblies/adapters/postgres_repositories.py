@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Uuid,
     and_,
+    exists,
     func,
     literal,
     or_,
@@ -534,9 +535,32 @@ class PostgresProxyCodeRepository:
         # Read again every time: the row may have changed since this session last saw it.
         return self._session.scalars(
             select(ProxyCodeRow)
-            .where(ProxyCodeRow.community_id == community_id, which)
+            .where(ProxyCodeRow.community_id == community_id, which, *self._serves(community_id))
             .execution_options(populate_existing=True)
         ).one_or_none()
+
+    @staticmethod
+    def _serves(community_id: CommunityId) -> tuple[ColumnElement[bool], ...]:
+        """Not spent, and no assembly of the community has opened since it was made."""
+        opened_since = exists().where(
+            AssemblyRow.community_id == community_id,
+            AssemblyRow.opened_at > ProxyCodeRow.created_at,
+        )
+        return ProxyCodeRow.used_at.is_(None), ~opened_since
+
+    def spend(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        spent = self._session.scalar(
+            update(ProxyCodeRow)
+            .where(
+                ProxyCodeRow.community_id == community_id,
+                ProxyCodeRow.person_id == person_id,
+                ProxyCodeRow.code == code,
+                *self._serves(community_id),
+            )
+            .values(used_at=at)
+            .returning(ProxyCodeRow.person_id)
+        )
+        return spent is not None
 
     def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
         statement = insert(ProxyCodeRow).values(
@@ -551,6 +575,7 @@ class PostgresProxyCodeRepository:
                         set_={
                             "code": statement.excluded.code,
                             "created_at": statement.excluded.created_at,
+                            "used_at": None,
                         },
                     )
                 )

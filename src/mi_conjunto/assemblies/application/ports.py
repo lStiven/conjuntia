@@ -122,9 +122,17 @@ class ProxyRepository(Protocol):
 
 
 class ProxyCodeRepository(Protocol):
+    """A code serves once, and until an assembly of the community opens after it was made: a
+    spent or ended one is read as if it did not exist."""
+
     def code_of(self, community_id: CommunityId, person_id: UUID) -> str | None: ...
 
     def person_with(self, community_id: CommunityId, code: str) -> UUID | None: ...
+
+    def spend(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
+        """One conditional update. `False` when it is no longer that person's code or no longer
+        serves: of two simultaneous uses, one wins."""
+        ...
 
     def save(self, community_id: CommunityId, person_id: UUID, code: str, *, at: datetime) -> bool:
         """The person's only code from now on. `False` when someone else of the community has

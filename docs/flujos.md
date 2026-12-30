@@ -77,7 +77,7 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ID | Quién | Qué hace | Qué debe pasar | Nivel | Prueba |
 | --- | --- | --- | --- | --- | --- |
 | ASA-22 | Residente | Pide su código de apoderado sin tener uno | Responde que no tiene y no se guarda nada | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
-| ASA-23 | Residente | Crea su código y después lo cambia | El anterior deja de servir de inmediato; los poderes ya dados con él se conservan | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
+| ASA-23 | Residente | Crea su código y después lo cambia | El anterior deja de servir de inmediato | Integración | `test_a_resident_creates_their_code_and_changing_it_ends_the_earlier_one` |
 | ASA-24 | Portería, plataforma o alguien sin relación vigente con una unidad | Pide o crea un código | 403 si es miembro sin unidad; 404 si ya no es miembro | Integración | `test_only_someone_related_to_a_unit_has_a_code` |
 | ASA-25 | Propietario | Escribe el código de un residente de otra unidad, con espacios y minúsculas | Ve el nombre, lo confirma y da el poder. El apoderado empieza a ver esa asamblea | Integración | `test_an_owner_names_with_the_code_a_resident_of_another_unit_who_then_reads_the_assembly` |
 | ASA-26 | Propietario | Escribe un código desconocido, mal escrito, de otro conjunto o de alguien que ya no es residente | La misma respuesta en todos los casos, sin decir la causa. No se guarda nada | Integración | `test_a_code_that_names_nobody_here_answers_the_same_whatever_the_cause` |
@@ -90,9 +90,13 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ASA-33 | Tres propietarios | Nombran a la vez a la misma persona, con límite de dos | Quedan dos poderes y el tercero recibe 409 | Integración | `test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two` |
 | ASA-34 | Residente | Crea su código dos veces a la vez | Queda uno solo, el que lee después | Integración | `test_two_simultaneous_first_codes_of_one_person_leave_the_one_that_is_read_afterwards` |
 | ASA-35 | Dos residentes | Reciben el mismo código a la vez | Cada uno termina con uno distinto | Integración | `test_two_people_drawing_the_same_code_at_once_end_with_different_ones` |
-| ASA-36 | Propietario y apoderado | El código cambia mientras se usa | El poder queda para quien lo tenía, nunca para otra persona | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_its_person` |
+| ASA-36 | Propietario y apoderado | El código cambia mientras se usa | No se da el poder a nadie, y el código de la otra persona queda intacto | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_names_nobody` |
 | ASA-37 | Copropietario | Revoca el poder que dio el otro propietario | Queda revocado y registrado a su nombre | Integración | `test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded` |
 | ASA-38 | Quien compra una unidad | Ve los poderes de una asamblea convocada antes de comprar | No ve los que dio el dueño anterior; quien convoca los sigue viendo todos | Integración | `test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it` |
+| ASA-39 | Propietario | Usa un código que ya dio un poder, también si ese poder se revocó | Responde como un código que no existe; el apoderado debe crear otro | Integración | `test_a_code_gives_one_proxy_and_only_granting_it_spends_it` |
+| ASA-40 | Propietario | Consulta el nombre de un código, o lo usa y el poder se rechaza | El código sigue sirviendo | Integración | `test_a_code_gives_one_proxy_and_only_granting_it_spends_it` |
+| ASA-41 | Residente | Tiene un código sin usar cuando abre una asamblea del conjunto | El código vence; uno creado después sirve para la siguiente | Integración | `test_a_code_nobody_used_ends_when_an_assembly_of_the_community_opens` |
+| ASA-42 | Dos propietarios | Usan el mismo código a la vez | Queda un poder; el otro recibe la respuesta de un código que no existe | Integración | `test_two_owners_using_one_code_at_once_leave_one_proxy` |
 
 ## Cuándo usar una e2e
 

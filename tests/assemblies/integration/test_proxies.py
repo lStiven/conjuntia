@@ -101,12 +101,12 @@ def code_of(
     community: CommunityId,
     unit: UUID,
 ) -> str:
-    """The proxy code of the unit's owner, created as they would."""
+    """A new proxy code of the unit's owner, created as they would: it serves once."""
     person = person_of(session_factory, community, unit)
     with session_factory.begin() as session:
         set_community_context(session, community)
         codes = ProxyCodes(PostgresProxyCodeRepository(session), clock)
-        return codes.of(community, person) or codes.change(community, person)
+        return codes.change(community, person)
 
 
 def revoke(
@@ -272,12 +272,14 @@ def test_a_holder_over_the_communitys_limit_is_refused(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 1}
     )
-    holder = code_of(session_factory, clock, community, ids[3])
 
-    first = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder)
-    second = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], holder)
+    def code() -> str:
+        return code_of(session_factory, clock, community, ids[3])
+
+    first = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], code())
+    second = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], code())
     freed = revoke(client, auth_headers("o0@example.com"), community, assembly, first.json()["id"])
-    third = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], holder)
+    third = grant(client, auth_headers("o1@example.com"), community, assembly, ids[1], code())
 
     assert first.status_code == 201
     assert refusal(second) == (409, "proxy_limit_reached")
@@ -323,6 +325,7 @@ def test_the_holder_registers_the_unit_with_the_code_and_the_entry_names_who_is_
     holder_code = code_of(session_factory, clock, community, ids[1])
     given = grant(client, auth_headers("o0@example.com"), community, assembly, ids[0], holder_code)
     assert given.status_code == 201
+    holder_code = code_of(session_factory, clock, community, ids[1])
     taken_back = grant(
         client, auth_headers("o2@example.com"), community, assembly, ids[2], holder_code
     )
@@ -359,9 +362,9 @@ def test_removing_the_owner_voids_what_they_granted_but_not_another_units(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client
     )
-    holder = code_of(session_factory, clock, community, ids[3])
     removed = person_of(session_factory, community, ids[0])
     for unit, who in ((ids[0], "o0@example.com"), (ids[1], "o1@example.com")):
+        holder = code_of(session_factory, clock, community, ids[3])
         made = grant(client, auth_headers(who), community, assembly, unit, holder)
         assert made.status_code == 201
     clock.advance(timedelta(minutes=1))
@@ -466,8 +469,14 @@ def test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two(
     community, _admin, assembly, ids = convened_world(
         session_factory, open_account, auth_headers, clock, client, {"max_proxies_per_person": 2}
     )
-    holder = code_of(session_factory, clock, community, ids[3])
     owners = [person_of(session_factory, community, ids[n]) for n in range(3)]
+    holder = person_of(session_factory, community, ids[3])
+    with session_factory.begin() as session:  # of the household of the three: named by id
+        set_community_context(session, community)
+        for unit, owner in zip(ids, owners, strict=False):
+            people(session, clock).register_household(
+                community, UnitId(unit), PersonId(holder), sponsor_id=PersonId(owner), by=ADMIN
+            )
     start = Barrier(3)
 
     def name(n: int) -> str:
@@ -481,7 +490,7 @@ def test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two(
                     AssemblyId(UUID(assembly)),
                     unit_id=UnitId(ids[n]),
                     grantor_person=owners[n],
-                    holder=HolderCode(holder),
+                    holder=holder,
                     by_account=owners[n],
                 )
             except ProxyRefused as refused:
