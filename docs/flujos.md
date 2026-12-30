@@ -86,12 +86,13 @@ El código de apoderado y los poderes. La regla está en «B2 and B3. Proxy code
 | ASA-29 | Propietario | Nombra por id a alguien de su unidad, o a un vecino | A quien es de su unidad, sí; el id de un vecino responde igual que uno que no existe | Integración | `test_an_id_names_only_someone_of_the_same_unit` |
 | ASA-30 | Quien no es propietario, incluido quien convoca | Consulta de quién es un código | 403 | Integración | `test_only_an_owner_looks_a_code_up` |
 | ASA-31 | Propietario | Consulta un código cuando la asamblea ya abrió, cerró o se canceló | 409 | Unitaria | `test_a_code_is_looked_up_only_by_an_owner_and_while_proxies_are_granted` |
-| ASA-32 | Quien convoca, propietarios y apoderado | Ven los poderes con nombres y unidad | Quien convoca, todos; un propietario, los de sus unidades; el apoderado, los que tiene vigentes; los demás, ninguno | Integración | `test_each_person_reads_the_names_of_the_proxies_that_are_theirs` |
+| ASA-32 | Quien convoca, propietarios y apoderado | Ven los poderes con nombres y unidad | Quien convoca, todos; un propietario, los de sus unidades desde que es dueño y el que esté vigente; el apoderado, los que tiene vigentes; los demás, ninguno | Integración | `test_each_person_reads_the_names_of_the_proxies_that_are_theirs` |
 | ASA-33 | Tres propietarios | Nombran a la vez a la misma persona, con límite de dos | Quedan dos poderes y el tercero recibe 409 | Integración | `test_three_owners_naming_one_holder_at_once_with_a_limit_of_two_leave_two` |
 | ASA-34 | Residente | Crea su código dos veces a la vez | Queda uno solo, el que lee después | Integración | `test_two_simultaneous_first_codes_of_one_person_leave_the_one_that_is_read_afterwards` |
 | ASA-35 | Dos residentes | Reciben el mismo código a la vez | Cada uno termina con uno distinto | Integración | `test_two_people_drawing_the_same_code_at_once_end_with_different_ones` |
 | ASA-36 | Propietario y apoderado | El código cambia mientras se usa | El poder queda para quien lo tenía, nunca para otra persona | Integración | `test_a_code_changed_and_given_to_someone_else_while_it_is_used_still_names_its_person` |
 | ASA-37 | Copropietario | Revoca el poder que dio el otro propietario | Queda revocado y registrado a su nombre | Integración | `test_a_co_owner_revokes_the_proxy_the_other_one_granted_and_is_recorded` |
+| ASA-38 | Quien compra una unidad | Ve los poderes de una asamblea convocada antes de comprar | No ve los que dio el dueño anterior; quien convoca los sigue viendo todos | Integración | `test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it` |
 
 ## Cuándo usar una e2e
 

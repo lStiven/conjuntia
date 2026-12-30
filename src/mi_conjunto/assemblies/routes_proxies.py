@@ -213,14 +213,14 @@ def list_proxies(
     assembly_id: UUID, actor: Member, session: DbSession, clock: AppClock
 ) -> list[ProxyResponse]:
     """Every proxy of the assembly for whoever convenes; for anyone else who may read it, those
-    of the units they own and those they hold granted."""
-    community, assembly = CommunityId(actor.community_id), AssemblyId(assembly_id)
+    they hold granted and those of the units they own, from the moment they own them."""
+    community = CommunityId(actor.community_id)
     reader = reader_of(actor)
     try:
-        reading(session, clock).assembly(community, assembly, reader)
+        assembly = reading(session, clock).assembly(community, AssemblyId(assembly_id), reader)
         proxies = _proxies(session, clock)
         if reader.convenes:
-            found = proxies.every(community, assembly)
+            found = proxies.every(community, assembly.id)
         else:
             person = acting_person(actor, MayNotRead())
             found = proxies.of(community, assembly, person, reader.owned)

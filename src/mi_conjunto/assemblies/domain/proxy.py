@@ -100,3 +100,14 @@ def check_grant(*, grantor: UUID, grantee: UUID, held_by_grantee: int, limit: in
         raise SelfProxy
     if held_by_grantee >= limit:
         raise ProxyLimitReached(limit)
+
+
+def owner_reads(proxy: Proxy, assembly: AssemblyStatus, *, since: datetime) -> bool:
+    """Whether someone who owns the proxy's unit from `since` reads it: the ones granted from then
+    on and, whenever it was granted, the one that stands for the unit now. A proxy stays `granted`
+    once its assembly ends, so the state alone does not say that it is in force."""
+    in_force = proxy.status is ProxyStatus.GRANTED and assembly in (
+        AssemblyStatus.CONVENED,
+        AssemblyStatus.OPEN,
+    )
+    return in_force or proxy.granted_at >= since

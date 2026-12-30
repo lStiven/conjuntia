@@ -8984,7 +8984,7 @@
           "assemblies"
         ],
         "summary": "List Proxies",
-        "description": "Every proxy of the assembly for whoever convenes; for anyone else who may read it, those\nof the units they own and those they hold granted.",
+        "description": "Every proxy of the assembly for whoever convenes; for anyone else who may read it, those\nthey hold granted and those of the units they own, from the moment they own them.",
         "operationId": "list_proxies_communities__community_id__assemblies__assembly_id__proxies_get",
         "security": [
           {

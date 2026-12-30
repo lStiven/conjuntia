@@ -77,6 +77,7 @@ from mi_conjunto.residents.api import (
     is_resident,
     lock_person,
     names_of_persons,
+    relation_started,
     unit_has_owner,
 )
 from mi_conjunto.shared.api import Clock, enqueue_job
@@ -982,6 +983,15 @@ class ResidentsOwners:
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool:
         return is_owner(self._session, community_id, PersonId(person_id), unit_id, at)
+
+    def owner_since(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> datetime | None:
+        # A person has one relation at a time with a unit, so an owner's is the one that began.
+        person = PersonId(person_id)
+        if not is_owner(self._session, community_id, person, unit_id, at):
+            return None
+        return relation_started(self._session, community_id, person, unit_id, at)
 
     def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool:
         return unit_has_owner(self._session, community_id, unit_id, at)

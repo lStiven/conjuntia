@@ -4,7 +4,7 @@ rows. What PostgreSQL decides is in `integration/test_proxy_codes.py`."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import cast
 from uuid import UUID, uuid4
 
@@ -25,8 +25,11 @@ from mi_conjunto.assemblies.domain.proxy import (
     HolderCode,
     ProxiesClosed,
     Proxy,
+    ProxyId,
     ProxyLimitReached,
+    ProxyStatus,
     SelfProxy,
+    owner_reads,
 )
 from mi_conjunto.assemblies.domain.proxy_code import ALPHABET, read_code
 from mi_conjunto.communities.api import CommunityId, CommunityRules, UnitId
@@ -240,3 +243,35 @@ def test_changing_the_code_draws_again_when_someone_else_has_it() -> None:
 
     assert codes.of(COMMUNITY, CO_OWNER) == "NNNNNNNN"
     assert world.codes["R4TN6HYP"] == NEIGHBOUR  # nobody lost theirs
+
+
+@pytest.mark.parametrize(
+    ("granted", "status", "assembly", "reads"),
+    [
+        (timedelta(0), ProxyStatus.REVOKED, AssemblyStatus.CLOSED, True),  # theirs, whatever state
+        (timedelta(microseconds=-1), ProxyStatus.REVOKED, AssemblyStatus.CONVENED, False),
+        (timedelta(microseconds=-1), ProxyStatus.VOID, AssemblyStatus.CONVENED, False),
+        # A co-owner gave it before they bought: it stands for their unit too.
+        (timedelta(days=-1), ProxyStatus.GRANTED, AssemblyStatus.CONVENED, True),
+        (timedelta(days=-1), ProxyStatus.GRANTED, AssemblyStatus.OPEN, True),
+        # A proxy keeps `granted` for ever once its assembly ends: it is only history.
+        (timedelta(days=-1), ProxyStatus.GRANTED, AssemblyStatus.CLOSED, False),
+        (timedelta(days=-1), ProxyStatus.GRANTED, AssemblyStatus.CANCELLED, False),
+    ],
+)
+def test_an_owner_reads_the_proxies_since_they_own_the_unit_and_the_ones_in_force(
+    granted: timedelta, status: ProxyStatus, assembly: AssemblyStatus, reads: bool
+) -> None:
+    proxy = Proxy(
+        id=ProxyId(uuid4()),
+        community_id=COMMUNITY,
+        assembly_id=uuid4(),
+        unit_id=MINE,
+        grantor_person=GONE,
+        grantee_person=NEIGHBOUR,
+        status=status,
+        granted_at=NOW + granted,
+        granted_by=uuid4(),
+    )
+
+    assert owner_reads(proxy, assembly, since=NOW) is reads

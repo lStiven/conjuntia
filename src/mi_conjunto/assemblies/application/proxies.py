@@ -35,6 +35,7 @@ from mi_conjunto.assemblies.domain.proxy import (
     UnitAlreadyRepresented,
     check_can_change,
     check_grant,
+    owner_reads,
 )
 from mi_conjunto.assemblies.domain.proxy_code import read_code
 from mi_conjunto.assemblies.domain.refusal import AssemblyReason, Refusal
@@ -205,13 +206,23 @@ class Proxies:
     def of(
         self,
         community_id: CommunityId,
-        assembly_id: AssemblyId,
+        assembly: Assembly,
         person: UUID,
         owned: Collection[UnitId],
     ) -> Sequence[NamedProxy]:
-        """Those of the units they own, which they may revoke, and those they hold granted."""
-        found = self.proxies.list_for(community_id, assembly_id, person, owned)
-        return self._named(community_id, found)
+        """Those they hold granted and, of the units they own, those `owner_reads` lets them
+        read: who buys a unit does not learn who represented the seller."""
+        now = self.clock.now()
+        since = {unit: self.owners.owner_since(community_id, person, unit, now) for unit in owned}
+
+        def reads(proxy: Proxy) -> bool:
+            if proxy.grantee_person == person and proxy.status is ProxyStatus.GRANTED:
+                return True
+            began = since.get(proxy.unit_id)
+            return began is not None and owner_reads(proxy, assembly.status, since=began)
+
+        found = self.proxies.list_for(community_id, assembly.id, person, owned)
+        return self._named(community_id, [proxy for proxy in found if reads(proxy)])
 
     def _person_with(self, community_id: CommunityId, code: HolderCode) -> UUID:
         read = read_code(code)

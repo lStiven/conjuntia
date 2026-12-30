@@ -297,6 +297,12 @@ class Owners(Protocol):
         self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
     ) -> bool: ...
 
+    def owner_since(
+        self, community_id: CommunityId, person_id: UUID, unit_id: UnitId, at: datetime
+    ) -> datetime | None:
+        """When an owner of the unit began to be one; `None` if they are not."""
+        ...
+
     def unit_has_owner(self, community_id: CommunityId, unit_id: UnitId, at: datetime) -> bool: ...
 
 

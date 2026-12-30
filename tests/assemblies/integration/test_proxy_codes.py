@@ -38,12 +38,13 @@ from tests.residents.integration.support import (
 )
 
 from mi_conjunto.assemblies.adapters.postgres_repositories import PostgresProxyCodeRepository
+from mi_conjunto.assemblies.adapters.reactions import VoidProxies
 from mi_conjunto.assemblies.application.proxy_codes import ProxyCodes
 from mi_conjunto.assemblies.domain.assembly import AssemblyId
 from mi_conjunto.assemblies.domain.proxy import HolderCode
 from mi_conjunto.communities.api import CommunityId, UnitId
 from mi_conjunto.identity.domain.account import AccountId
-from mi_conjunto.residents.api import PersonId, lock_person
+from mi_conjunto.residents.api import OwnerRemoved, PersonId, lock_person
 from mi_conjunto.residents.domain.roles import GUARD
 from mi_conjunto.shared.adapters.community_context import set_community_context
 from mi_conjunto.shared.api import ManualClock
@@ -380,6 +381,46 @@ def test_each_person_reads_the_names_of_the_proxies_that_are_theirs(
     assert read(auth_headers("o2@example.com")) == {granted}  # who holds it
     assert read(auth_headers("o1@example.com")) == set()  # who no longer does
     assert read(auth_headers("o3@example.com")) == set()
+
+
+def test_who_buys_a_unit_does_not_read_the_proxies_of_who_sold_it(
+    client: TestClient,
+    session_factory: sessionmaker[Session],
+    open_account: Callable[..., AccountId],
+    auth_headers: Headers,
+    clock: ManualClock,
+) -> None:
+    community, admin, assembly, ids = convened_world(
+        session_factory, open_account, auth_headers, clock, client
+    )
+    neighbour = new_code(client, auth_headers("o1@example.com"), community)
+    earlier = grant(
+        client, auth_headers("o0@example.com"), community, assembly, ids[0], neighbour
+    ).json()["id"]
+    seller = PersonId(person_of(session_factory, community, ids[0]))
+    clock.advance(timedelta(minutes=1))
+    _, buyer = member(session_factory, open_account, clock, community, "buys@example.com")
+    with session_factory.begin() as session:
+        set_community_context(session, community)
+        people(session, clock).register_owner(community, UnitId(ids[0]), buyer, ADMIN)
+        session.execute(
+            text("UPDATE residents.person_unit SET valid_until = :now WHERE person_id = :person"),
+            {"now": clock.now(), "person": seller},
+        )
+        VoidProxies(clock).on_owner_removed(
+            session, OwnerRemoved(community, UnitId(ids[0]), seller, clock.now())
+        )
+    path = f"/communities/{community}/assemblies/{assembly}/proxies"
+    owner = auth_headers("buys@example.com")
+
+    on_buying = client.get(path, headers=owner).json()
+    own_one = grant(client, owner, community, assembly, ids[0], neighbour).json()["id"]
+
+    assert on_buying == []
+    assert [proxy["id"] for proxy in client.get(path, headers=owner).json()] == [own_one]
+    # Nothing is lost: whoever convenes still reads both.
+    everything = client.get(path, headers=admin).json()
+    assert {proxy["id"] for proxy in everything} == {earlier, own_one}
 
 
 def test_a_code_is_of_one_person_of_one_community_and_is_never_deleted_or_handed_over(
