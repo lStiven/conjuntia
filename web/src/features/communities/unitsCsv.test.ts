@@ -50,6 +50,7 @@ describe("reviewing the units to create", () => {
   it("offers nothing to send when all of them exist", () => {
     const review = reviewCreate(UNITS, null)(rows(["A", "101", "1"], ["A", "102", "1"]));
     expect(review.title).toBe("Todas las unidades del archivo ya existen");
+    expect(review.rows).toEqual([]);
     expect(review.note).toContain("«Cambiar coeficientes»");
     expect(review.action).toBeNull();
     expect(review.warning).toBeNull();
@@ -83,7 +84,11 @@ describe("reviewing the units to create", () => {
     [["B", "1".repeat(51), "1"], "el número tiene más de 50 letras."],
     [["B", "1", ""], "falta el coeficiente."],
     [["B", "1", "0,425"], "el coeficiente «0,425» lleva coma. Escríbelo con punto: 0.425."],
-    [["B", "1", "un medio"], "el coeficiente «un medio» no es un número."],
+    [["B", "1", "12,5"], "el coeficiente «12,5» lleva coma. Escríbelo con punto: 12.5."],
+    [["B", "1", "a0,5"], "el coeficiente «a0,5» no es un número."],
+    [["B", "1", "0,5 %"], "el coeficiente «0,5 %» no es un número."],
+    [["B", "1", "a1"], "el coeficiente «a1» no es un número."],
+    [["B", "1", "0.5 %"], "el coeficiente «0.5 %» no es un número."],
     [["B", "1", "0.1234567"], "el coeficiente «0.1234567» tiene más de seis decimales."],
     [["B", "1", "0"], "el coeficiente debe ser mayor que 0 y hasta 100."],
     [["B", "1", "100.000001"], "el coeficiente debe ser mayor que 0 y hasta 100."],
@@ -91,8 +96,11 @@ describe("reviewing the units to create", () => {
     expect(reviewCreate(UNITS, null)(rows(cells)).problems).toEqual([{ line: 2, message }]);
   });
 
-  it("takes the smallest and the largest coefficient", () => {
-    const review = reviewCreate([], null)(rows(["B", "1", "0.000001"], ["B", "2", "100"]));
+  it("takes the smallest and the largest coefficient, and the longest names", () => {
+    const review = reviewCreate(
+      [],
+      null,
+    )(rows(["B", "1", "0.000001"], ["B".repeat(50), "2".repeat(50), "100"]));
     expect(review.problems).toEqual([]);
   });
 
@@ -138,6 +146,12 @@ describe("reviewing the coefficients to change", () => {
       warning: null,
       action: null,
     });
+  });
+
+  it("does not offer to create a unit when the row says no number", () => {
+    expect(reviewUpdate(UNITS, null)(rows(["A", "", "1"])).problems).toEqual([
+      { line: 2, message: "falta el número." },
+    ]);
   });
 
   it("names a unit or a tower that is not there", () => {

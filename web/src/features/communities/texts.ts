@@ -67,7 +67,6 @@ export const texts = {
   /** What a file with many units says and does (mockup "MC · 15"). */
   files: {
     title: "Varias unidades con un archivo",
-    loading: "Cargando las unidades…",
     columns: {
       tower: {
         name: "Torre",

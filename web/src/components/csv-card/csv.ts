@@ -55,6 +55,18 @@ export function isoDate(cell: string): string {
   return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
+/**
+ * A cell that starts like this is run as a formula when a spreadsheet opens the file. An
+ * apostrophe before it makes it text; it is taken away when the file comes back.
+ */
+const FORMULA = /^'*[=+\-@]/;
+
+/**
+ * Characters nobody sees, which the backend and the browser do not treat alike: a name with one
+ * would look like another unit. A tab is only a space.
+ */
+const HIDDEN = /[^\P{Cc}\t]|\uFEFF/u;
+
 type Separator = "," | ";";
 
 /** One cell and what ends it: in quotes, where a quote is written twice, or as it is. */
@@ -140,6 +152,10 @@ export function readCsv(content: BufferSource, columns: readonly CsvColumn[]): C
     if (line === "" || (fromSheet && cells.every((cell) => cell.trim() === ""))) {
       continue;
     }
+    if (HIDDEN.test(line)) {
+      problems.push({ line: number, message: t.hidden });
+      continue;
+    }
     if (cells.length !== columns.length) {
       problems.push({ line: number, message: t.columnCount(cells.length, columns.length) });
       continue;
@@ -147,7 +163,10 @@ export function readCsv(content: BufferSource, columns: readonly CsvColumn[]): C
     rows.push({
       line: number,
       cells: fromSheet
-        ? cells.map((cell, column) => columns[column]?.fromSheet?.(cell) ?? cell)
+        ? cells.map((cell, column) => {
+            const plain = FORMULA.test(cell) ? cell.replace(/^'/, "") : cell;
+            return columns[column]?.fromSheet?.(plain) ?? plain;
+          })
         : cells,
     });
   }
@@ -184,7 +203,8 @@ export function sheetCsv(
   columns: readonly CsvColumn[],
   rows: readonly (readonly string[])[],
 ): string {
-  const lines = [columns.map(({ key }) => key), ...rows].map((cells) => write(cells, ";"));
+  const texts = rows.map((cells) => cells.map((cell) => (FORMULA.test(cell) ? `'${cell}` : cell)));
+  const lines = [columns.map(({ key }) => key), ...texts].map((cells) => write(cells, ";"));
   return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 

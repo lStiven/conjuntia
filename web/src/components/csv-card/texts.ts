@@ -17,6 +17,7 @@ export const texts = {
   detail: "detalle técnico",
   columnCount: (found: number, expected: number) =>
     `tiene ${String(found)} ${found === 1 ? "columna" : "columnas"} y deben ser ${String(expected)}.`,
+  hidden: "tiene un carácter que no se ve. Escribe la fila de nuevo.",
   openQuote:
     "hay unas comillas sin cerrar o un salto de línea dentro de una celda. Las filas que siguen no se revisaron.",
   unreadable: {

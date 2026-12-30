@@ -14,7 +14,9 @@ const SAMPLE = 3;
 const ERRORS = 20;
 
 interface Picked {
-  readonly file: File;
+  readonly name: string;
+  /** Its bytes when it was read: what is sent is what was shown, even if the file changes. */
+  readonly content: ArrayBuffer;
   readonly reading: CsvReading;
 }
 
@@ -24,10 +26,8 @@ const focusTitle = (title: HTMLHeadingElement | null) => {
 };
 
 /** The file to send: the one picked, or the same rows as the backend reads them. */
-function toSend({ file, reading }: Picked): File {
-  return reading.rewritten === null
-    ? file
-    : new File([reading.rewritten], file.name, { type: "text/csv" });
+function toSend({ name, content, reading }: Picked): File {
+  return new File([reading.rewritten ?? content], name, { type: "text/csv" });
 }
 
 /**
@@ -64,7 +64,7 @@ export function CsvCard({
     const content = await file.arrayBuffer();
     // Another file, or another task, may have been chosen while this one was read.
     if (latest.current === file) {
-      setPicked({ file, reading: readCsv(content, task.columns) });
+      setPicked({ name: file.name, content, reading: readCsv(content, task.columns) });
     }
   };
   const forget = () => {
@@ -211,7 +211,7 @@ function Outcome({
   onChange: () => void;
   onStartOver: () => void;
 }) {
-  const { file, reading } = picked;
+  const { reading } = picked;
   if (task.done !== null) {
     const { title, detail } = task.done(reading.rows);
     return (
@@ -225,7 +225,7 @@ function Outcome({
       </>
     );
   }
-  const fileRow = <FileLine name={file.name} disabled={task.pending} onChange={onChange} />;
+  const fileRow = <FileLine name={picked.name} disabled={task.pending} onChange={onChange} />;
   if (reading.unreadable !== null) {
     const why = t.unreadable[reading.unreadable];
     const keys = task.columns.map(({ key }) => key).join(", ");

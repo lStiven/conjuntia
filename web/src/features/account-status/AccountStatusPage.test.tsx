@@ -6,9 +6,11 @@ import { COMMUNITY_ID, STANDING, communityHandlers, unitBody } from "../../../te
 import { renderAt } from "../../../tests/render";
 import { server } from "../../../tests/server";
 import { replaceSession, setAccessToken } from "../../auth/session";
+import { instantDay } from "./dates";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 const PAGE = `/c/${COMMUNITY_ID}/estado-de-cuenta`;
@@ -421,6 +423,20 @@ describe("account status screen", () => {
     expect(found).toHaveFocus();
     expect(within(section).getByText("Multa · 1 dic 2026")).toBeVisible();
     expect(within(section).getByText("Cuota de administración · 5 dic 2026")).toBeVisible();
+  });
+
+  it("takes the day the file is read, on a screen left open since the day before", async () => {
+    open([]);
+    await screen.findByRole("region", { name: FILES });
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    vi.useFakeTimers({ now: tomorrow, toFake: ["Date"] });
+    const { section } = await pickFile(
+      "Registrar",
+      "tower,number,kind,reason,incurred_on\n2,504,fine,Ruido,\n",
+    );
+    expect(
+      await within(section).findByText(`Multa · ${instantDay(tomorrow.toISOString())}`),
+    ).toBeVisible();
   });
 
   it("tells the errors of the file by row, and sends nothing", async () => {

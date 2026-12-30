@@ -93,7 +93,11 @@ async function sendWithKey<T>(
   }
 }
 
-function useOpen(communityId: string, units: readonly UnitResponse[], today: string): CsvTask {
+const todayInBogota = () => bogotaDay(new Date());
+
+function useOpen(communityId: string, units: readonly UnitResponse[]): CsvTask {
+  // The backend takes the day the file arrives, so it is read again with each file.
+  const [today, setToday] = useState(todayInBogota);
   const queryClient = useQueryClient();
   const send = useMutation({
     mutationFn: (file: File) =>
@@ -121,7 +125,10 @@ function useOpen(communityId: string, units: readonly UnitResponse[], today: str
             title: t.open.done(answer.items_opened),
             detail: t.open.doneMore(answer.items_opened),
           }),
-    reset: send.reset,
+    reset: () => {
+      send.reset();
+      setToday(todayInBogota());
+    },
   };
 }
 
@@ -168,8 +175,7 @@ export function AccountFiles({
   communityId: string;
   units: readonly UnitResponse[];
 }) {
-  const [today] = useState(() => bogotaDay(new Date()));
-  const open = useOpen(communityId, units, today);
+  const open = useOpen(communityId, units);
   const close = useClose(communityId, units);
   return <CsvCard id="account-files" title={t.title} tasks={[open, close]} />;
 }

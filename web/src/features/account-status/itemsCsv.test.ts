@@ -63,6 +63,14 @@ describe("reviewing the items to open", () => {
       ["B", "504", "fine", "x", "5/12/26"],
       "la fecha «5/12/26» no se entiende. Escríbela así: 2026-12-05.",
     ],
+    [
+      ["B", "504", "fine", "x", "el 2026-12-05"],
+      "la fecha «el 2026-12-05» no se entiende. Escríbela así: 2026-12-05.",
+    ],
+    [
+      ["B", "504", "fine", "x", "2026-12-05 8:00"],
+      "la fecha «2026-12-05 8:00» no se entiende. Escríbela así: 2026-12-05.",
+    ],
     [["B", "504", "fine", "x", "2026-13-05"], "la fecha 2026-13-05 no existe."],
     [["B", "504", "fine", "x", "2026-02-30"], "la fecha 2026-02-30 no existe."],
     [["B", "504", "fine", "x", "2026-12-31"], "la fecha 2026-12-31 es posterior a hoy."],
